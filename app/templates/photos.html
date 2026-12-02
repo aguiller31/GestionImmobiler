@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Photos — {{ property.name }} — Gestion immobilière{% endblock %}
+{% block content %}
+  <p><a href="/properties/{{ property.id }}">← Retour au bien</a></p>
+  <div class="page-heading">
+    <div>
+      <h1>Photos — {{ property.name }}</h1>
+      <p>Les originaux sont conservés sans modification.</p>
+    </div>
+  </div>
+
+  {% if messages %}
+    <article class="notice success" role="status">
+      {% for message in messages %}<p>{{ message }}</p>{% endfor %}
+    </article>
+  {% endif %}
+  {% if error %}<article class="notice error" role="alert">{{ error }}</article>{% endif %}
+
+  <form class="photo-upload" action="/properties/{{ property.id }}/photos/upload" method="post" enctype="multipart/form-data">
+    <label class="photo-drop-zone" id="photo-drop-zone" for="photo-files">
+      Déposez vos photos ici ou utilisez le sélecteur
+      <input id="photo-files" type="file" name="files" accept="image/*" capture multiple required>
+    </label>
+    <div class="photo-upload-options">
+      <label for="upload-room">Pièce / contexte
+        <select id="upload-room" name="room">
+          {% for value, label in rooms.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label for="upload-caption">Légende commune (facultative)
+        <input id="upload-caption" name="caption" maxlength="500">
+      </label>
+      <button type="submit">Ajouter les photos</button>
+    </div>
+    <small id="photo-selection-count" aria-live="polite"></small>
+  </form>
+
+  {% for room, photos in photo_groups %}
+    <section class="photo-room" aria-labelledby="room-{{ room }}">
+      <h2 id="room-{{ room }}">{{ rooms.get(room, room) }} <small>({{ photos|length }})</small></h2>
+      <div class="photo-grid">
+        {% for photo in photos %}
+          <article class="photo-card">
+            <button type="button" class="photo-open" aria-label="Afficher {{ photo.caption or rooms.get(photo.room, photo.room) }}"
+              data-photo-id="{{ photo.id }}"
+              data-display="/properties/{{ property.id }}/photos/{{ photo.id }}/display"
+              data-caption="{{ photo.caption }}"
+              data-room="{{ photo.room }}"
+              data-taken="{{ photo.taken_at.strftime('%d/%m/%Y %H:%M') if photo.taken_at else '' }}"
+              data-download="/properties/{{ property.id }}/photos/{{ photo.id }}/download">
+              <img loading="lazy" src="/properties/{{ property.id }}/photos/{{ photo.id }}/thumbnail" alt="{{ photo.caption or rooms.get(photo.room, photo.room) }}">
+            </button>
+            <div class="photo-card-info">
+              <span>{{ photo.caption or 'Sans légende' }}</span>
+              {% if photo.is_cover %}<span class="badge">Couverture</span>{% endif %}
+            </div>
+            {% if not photo.is_cover %}
+              <form action="/properties/{{ property.id }}/photos/{{ photo.id }}/cover" method="post">
+                <button class="secondary outline" type="submit">Définir en couverture</button>
+              </form>
+            {% endif %}
+          </article>
+        {% endfor %}
+      </div>
+    </section>
+  {% else %}
+    <article><p>Aucune photo pour ce bien.</p></article>
+  {% endfor %}
+
+  <dialog id="photo-viewer" class="photo-viewer" aria-label="Visionneuse de photos">
+    <div class="photo-viewer-layout">
+      <button class="photo-viewer-close secondary" type="button" aria-label="Fermer">Fermer</button>
+      <button class="photo-previous secondary" type="button" aria-label="Photo précédente">←</button>
+      <img class="photo-viewer-image" src="" alt="">
+      <button class="photo-next secondary" type="button" aria-label="Photo suivante">→</button>
+      <aside class="photo-viewer-details">
+        <p class="photo-viewer-date"></p>
+        <form class="photo-edit-form" method="post">
+          <label for="viewer-room">Pièce / contexte
+            <select id="viewer-room" name="room">
+              {% for value, label in rooms.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </select>
+          </label>
+          <label for="viewer-caption">Légende
+            <input id="viewer-caption" name="caption" maxlength="500">
+          </label>
+          <button type="submit">Enregistrer</button>
+        </form>
+        <a class="photo-download" href="">Télécharger l’original</a>
+        <form class="photo-delete-form" method="post">
+          <button class="secondary outline" type="submit">Supprimer la photo</button>
+        </form>
+      </aside>
+    </div>
+  </dialog>
+  <script defer src="{{ url_for('static', path='js/photos.js') }}"></script>
+{% endblock %}

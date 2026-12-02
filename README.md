@@ -22,7 +22,12 @@ uvicorn app.main:app --host $env:APP_HOST --port $env:APP_PORT --reload
 
 Open <http://127.0.0.1:8000>. The first time, create a user from **Utilisateurs**.
 The SQLite database and managed files are stored in `APP_DATA_DIR`; the application creates
-the directory along with its `files` and `thumbs` subdirectories at startup.
+the directory along with its `files` and `thumbs` subdirectories at startup. From a property,
+open **Photos** to drop or select multiple images, group them by room/context, edit captions,
+choose a cover photo, and view or download originals. Gallery cards load only 320 px thumbnails;
+the fullscreen viewer loads a JPEG display derivative capped at 1600 px. Originals are stored
+unchanged by SHA-256, with one thumbnail and one display derivative per unique image. Uploads
+are processed one at a time.
 Uploads are limited to 100 MiB per file by default; change `APP_MAX_UPLOAD_SIZE_MB` to
 configure the limit. Document data is stored by SHA-256, independently of display names.
 From the dashboard, open a property to add key information, tenants and events; verify the
@@ -49,11 +54,11 @@ uvicorn app.main:app --host "$APP_HOST" --port "$APP_PORT"
 ```
 
 Open <http://127.0.0.1:8000>. For a server reachable from other machines, set `APP_HOST=0.0.0.0`
-and place the application behind an HTTPS reverse proxy. Back up the SQLite database and
-the `files` directory together.
+and place the application behind an HTTPS reverse proxy. Back up the SQLite database and both the `files` and `thumbs` directories together.
 
 ## Tests
 
 The pytest suite exercises user and property creation, per-user visibility, property access
 control, practical information, tenant date/status calculations, property and emergency-sheet
-rendering, document upload/deduplication/deletion/rename, and ZIP export.
+rendering, document and photo upload/deduplication/deletion, photo EXIF/orientation and cover
+selection, plus document ZIP export.

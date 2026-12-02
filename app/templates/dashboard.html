@@ -30,6 +30,12 @@
     <div class="property-grid">
       {% for property in properties %}
         <article class="property-card">
+          {% if cover_photos.get(property.id) %}
+            {% set cover = cover_photos.get(property.id) %}
+            <a href="/properties/{{ property.id }}/photos" aria-label="Voir les photos de {{ property.name }}">
+              <img class="property-card-cover" src="/properties/{{ property.id }}/photos/{{ cover.id }}/thumbnail" alt="">
+            </a>
+          {% endif %}
           <div class="card-title-row">
             <h2><a href="/properties/{{ property.id }}">{{ property.name }}</a></h2>
             {% if property.archived %}<span class="badge">Archivé</span>{% endif %}

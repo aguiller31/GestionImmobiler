@@ -1,6 +1,6 @@
 from sqlmodel import Session, select
 
-from app.models import Document, MemberRole, Property, PropertyMember, User
+from app.models import Document, MemberRole, Photo, Property, PropertyMember, User
 
 
 def list_users(session: Session) -> list[User]:
@@ -32,8 +32,13 @@ def delete_user(session: Session, user: User) -> None:
     uploaded_document = session.exec(
         select(Document.id).where(Document.uploaded_by == user.id)
     ).first()
-    if uploaded_document is not None:
-        raise ValueError("Cet utilisateur a déposé des documents et ne peut pas être supprimé.")
+    uploaded_photo = session.exec(
+        select(Photo.id).where(Photo.uploaded_by == user.id)
+    ).first()
+    if uploaded_document is not None or uploaded_photo is not None:
+        raise ValueError(
+            "Cet utilisateur a déposé des documents ou des photos et ne peut pas être supprimé."
+        )
 
     memberships = list(
         session.exec(

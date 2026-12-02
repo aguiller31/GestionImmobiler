@@ -11,6 +11,7 @@
     <nav aria-label="Actions du bien" class="document-nav">
       <a role="button" href="/properties/{{ property.id }}/emergency">Fiche d’urgence</a>
       <a role="button" href="/properties/{{ property.id }}/documents">Documents</a>
+      <a role="button" href="/properties/{{ property.id }}/photos">Photos</a>
       <a role="button" class="secondary" href="/properties/{{ property.id }}/invoices">Factures</a>
       <a role="button" class="secondary" href="/properties/{{ property.id }}/edit">Modifier</a>
     </nav>
@@ -21,6 +22,12 @@
 
     {% include "partials/rental_summary.html" %}
   </div>
+  {% if cover_photo %}
+    <figure class="property-cover">
+      <img src="/properties/{{ property.id }}/photos/{{ cover_photo.id }}/thumbnail" alt="Photo de couverture de {{ property.name }}">
+      <figcaption>Photo de couverture</figcaption>
+    </figure>
+  {% endif %}
 
   <div class="property-columns">
     <section aria-labelledby="key-info-title" class="key-info-section">

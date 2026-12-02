@@ -12,7 +12,7 @@ from PIL import Image
 from sqlalchemy import func
 from sqlmodel import Session, select
 
-from app.models import Document, DocumentCategory, DocumentTag, Tag
+from app.models import Document, DocumentCategory, DocumentTag, Photo, Tag
 
 
 CHUNK_SIZE = 1024 * 1024
@@ -358,8 +358,12 @@ def delete_document(session: Session, document: Document, data_dir: Path) -> Non
         select(Document.id).where(Document.sha256 == sha256).limit(1)
     ).first()
     if still_referenced is None:
-        document_path(data_dir, sha256).unlink(missing_ok=True)
         (data_dir / "thumbs" / f"{sha256}.jpg").unlink(missing_ok=True)
+        photo_referenced = session.exec(
+            select(Photo.id).where(Photo.sha256 == sha256).limit(1)
+        ).first()
+        if photo_referenced is None:
+            document_path(data_dir, sha256).unlink(missing_ok=True)
 
 
 def create_zip(

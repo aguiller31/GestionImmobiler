@@ -78,6 +78,36 @@ class Property(SQLModel, table=True):
     archived: bool = Field(default=False, index=True)
 
 
+class Photo(SQLModel, table=True):
+    __tablename__ = "photos"
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("properties.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    room: str = Field(max_length=50)
+    caption: str = Field(default="", max_length=500)
+    taken_at: datetime | None = Field(default=None)
+    sha256: str = Field(max_length=64, index=True)
+    mime: str = Field(max_length=50)
+    width: int
+    height: int
+    uploaded_by: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("users.id", ondelete="RESTRICT"),
+            nullable=False,
+            index=True,
+        )
+    )
+    is_cover: bool = Field(default=False, index=True)
+
+
 class PropertyMember(SQLModel, table=True):
     __tablename__ = "property_members"
 

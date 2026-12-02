@@ -2,7 +2,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response, StreamingResponse
 from sqlmodel import Session, select
 from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.templating import Jinja2Templates
@@ -15,6 +15,7 @@ from app.models import (
     Event,
     EventKind,
     KeyInfo,
+    Photo,
     Property,
     Tenant,
     User,
@@ -48,6 +49,15 @@ from app.services.properties import (
     parse_property_form,
     property_form_values,
     update_property as update_property_service,
+)
+from app.services.photos import (
+    ROOMS,
+    delete_photo as delete_photo_service,
+    list_photo_groups,
+    photo_derivative_path,
+    set_cover_photo as set_cover_photo_service,
+    update_photo as update_photo_service,
+    upload_photo,
 )
 from app.services.tenancy import (
     current_tenant,
@@ -210,6 +220,13 @@ def _member_document(
     if document is None or document.property_id != property_id:
         raise HTTPException(status_code=404, detail="Document introuvable")
     return document
+
+
+def _member_photo(session: Session, property_id: int, photo_id: int) -> Photo:
+    photo = session.get(Photo, photo_id)
+    if photo is None or photo.property_id != property_id:
+        raise HTTPException(status_code=404, detail="Photo introuvable")
+    return photo
 
 
 def _render(
@@ -420,12 +437,24 @@ def dashboard(request: Request, session: Session = Depends(get_session)):
             property_.id: current_tenant(tenants_by_property.get(property_.id, []))
             for property_ in property_cards
         }
+    cover_photos = {}
+    if property_cards:
+        cover_photos = {
+            photo.property_id: photo
+            for photo in session.exec(
+                select(Photo).where(
+                    Photo.property_id.in_([item.id for item in property_cards]),
+                    Photo.is_cover.is_(True),
+                )
+            ).all()
+        }
     return _render(
         request,
         "dashboard.html",
         session,
         properties=property_cards,
         current_tenants=current_by_property,
+        cover_photos=cover_photos,
         monthly_rent_cents=sum(
             tenant.rent_cents
             for tenant in current_by_property.values()
@@ -637,6 +666,19 @@ def property_page(
         events=list_events(session, property_id),
         recent_documents=documents,
         recent_invoices=invoices,
+        cover_photo=next(
+            iter(
+                session.exec(
+                    select(Photo)
+                    .where(
+                        Photo.property_id == property_id,
+                        Photo.is_cover.is_(True),
+                    )
+                    .limit(1)
+                ).all()
+            ),
+            None,
+        ),
         **_event_context(),
     )
 
@@ -1070,6 +1112,200 @@ async def upload_documents(
         property_,
         messages=messages,
         error=" ".join(errors) or None,
+    )
+
+
+@router.get(
+    "/properties/{property_id}/photos",
+    response_class=HTMLResponse,
+)
+def photos_page(
+    property_id: int, request: Request, session: Session = Depends(get_session)
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    return _render(
+        request,
+        "photos.html",
+        session,
+        property=property_,
+        photo_groups=list_photo_groups(session, property_id),
+        rooms=ROOMS,
+        messages=[],
+        error=None,
+    )
+
+
+@router.post(
+    "/properties/{property_id}/photos/upload",
+    response_class=HTMLResponse,
+)
+async def upload_photos(
+    property_id: int, request: Request, session: Session = Depends(get_session)
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    form = await request.form()
+    files = form.getlist("files")
+    uploads = [
+        item
+        for item in files
+        if isinstance(item, StarletteUploadFile) and item.filename
+    ]
+    room = str(form.get("room", "other"))
+    caption = str(form.get("caption", ""))
+    messages = []
+    errors = []
+    if not uploads:
+        errors.append("Choisissez au moins une photo.")
+    for uploaded in uploads:
+        try:
+            if (
+                uploaded.size is not None
+                and uploaded.size > settings.max_upload_size_bytes
+            ):
+                raise ValueError("Le fichier dépasse la taille maximale autorisée.")
+            _photo, message = upload_photo(
+                session,
+                property_id,
+                user.id,
+                uploaded.filename,
+                uploaded.file,
+                settings.data_dir,
+                settings.max_upload_size_bytes,
+                room=room,
+                caption=caption,
+            )
+            messages.append(message)
+        except ValueError as exc:
+            errors.append(f"{uploaded.filename} : {exc}")
+        finally:
+            await uploaded.close()
+    return _render(
+        request,
+        "photos.html",
+        session,
+        property=property_,
+        photo_groups=list_photo_groups(session, property_id),
+        rooms=ROOMS,
+        messages=messages,
+        error=" ".join(errors) or None,
+    )
+
+
+@router.post("/properties/{property_id}/photos/{photo_id}/edit")
+async def edit_photo(
+    property_id: int,
+    photo_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    photo = _member_photo(session, property_id, photo_id)
+    form = await request.form()
+    try:
+        update_photo_service(
+            session,
+            photo,
+            str(form.get("room", "")),
+            str(form.get("caption", "")),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return RedirectResponse(f"/properties/{property_id}/photos", status_code=303)
+
+
+@router.post("/properties/{property_id}/photos/{photo_id}/cover")
+def set_cover_photo(
+    property_id: int,
+    photo_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    try:
+        set_cover_photo_service(session, property_id, photo_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return RedirectResponse("/", status_code=303)
+
+
+@router.post("/properties/{property_id}/photos/{photo_id}/delete")
+def delete_photo(
+    property_id: int,
+    photo_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    photo = _member_photo(session, property_id, photo_id)
+    delete_photo_service(session, photo, settings.data_dir)
+    return RedirectResponse(f"/properties/{property_id}/photos", status_code=303)
+
+
+@router.get("/properties/{property_id}/photos/{photo_id}/thumbnail")
+def photo_thumbnail(
+    property_id: int,
+    photo_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    photo = _member_photo(session, property_id, photo_id)
+    path = photo_derivative_path(settings.data_dir, photo.sha256, "thumb")
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Miniature introuvable")
+    return FileResponse(path, media_type="image/jpeg")
+
+
+@router.get("/properties/{property_id}/photos/{photo_id}/display")
+def photo_display(
+    property_id: int,
+    photo_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    photo = _member_photo(session, property_id, photo_id)
+    path = photo_derivative_path(settings.data_dir, photo.sha256, "display")
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Image introuvable")
+    return FileResponse(path, media_type="image/jpeg")
+
+
+@router.get("/properties/{property_id}/photos/{photo_id}/download")
+def download_photo(
+    property_id: int,
+    photo_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    photo = _member_photo(session, property_id, photo_id)
+    path = document_path(settings.data_dir, photo.sha256)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Fichier original introuvable")
+    extension = {
+        "image/jpeg": ".jpg",
+        "image/png": ".png",
+        "image/webp": ".webp",
+        "image/bmp": ".bmp",
+        "image/gif": ".gif",
+    }.get(photo.mime, "")
+    return FileResponse(
+        path,
+        media_type=photo.mime,
+        headers={
+            "Content-Disposition": (
+                f"attachment; filename*=UTF-8''{quote(f'photo-{photo.id}{extension}', safe='')}"
+            )
+        },
     )
 
 
