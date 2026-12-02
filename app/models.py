@@ -1,0 +1,165 @@
+from datetime import date, datetime
+from enum import Enum
+
+from sqlalchemy import Column, DateTime, Enum as SAEnum, ForeignKey, Integer, String
+from sqlmodel import Field, SQLModel
+
+
+class PropertyKind(str, Enum):
+    APARTMENT = "apartment"
+    PARKING = "parking"
+    CELLAR = "cellar"
+    OTHER = "other"
+
+
+class MemberRole(str, Enum):
+    OWNER = "owner"
+    VIEWER = "viewer"
+
+
+class User(SQLModel, table=True):
+    __tablename__ = "users"
+
+    id: int | None = Field(default=None, primary_key=True)
+    name: str = Field(min_length=1, max_length=100)
+
+
+class Property(SQLModel, table=True):
+    __tablename__ = "properties"
+
+    id: int | None = Field(default=None, primary_key=True)
+    kind: PropertyKind = Field(
+        sa_column=Column(
+            SAEnum(
+                PropertyKind,
+                values_callable=lambda enum: [item.value for item in enum],
+                name="property_kind",
+            ),
+            nullable=False,
+        )
+    )
+    name: str = Field(max_length=150)
+    address: str = Field(max_length=300)
+    lot: str | None = Field(default=None, max_length=100)
+    surface_m2: float | None = Field(default=None)
+    floor: str | None = Field(default=None, max_length=50)
+    purchase_price_cents: int | None = Field(default=None)
+    purchase_date: date | None = Field(default=None)
+    notes: str | None = Field(default=None)
+    parent_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("properties.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
+    archived: bool = Field(default=False, index=True)
+
+
+class PropertyMember(SQLModel, table=True):
+    __tablename__ = "property_members"
+
+    user_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("users.id", ondelete="CASCADE"),
+            primary_key=True,
+        )
+    )
+    property_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("properties.id", ondelete="CASCADE"),
+            primary_key=True,
+        )
+    )
+    role: MemberRole = Field(
+        sa_column=Column(
+            SAEnum(
+                MemberRole,
+                values_callable=lambda enum: [item.value for item in enum],
+                name="member_role",
+            ),
+            nullable=False,
+        )
+    )
+
+
+class KeyInfo(SQLModel, table=True):
+    __tablename__ = "key_infos"
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("properties.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    label: str = Field(max_length=100)
+    value: str = Field(max_length=500)
+    sort_order: int = Field(default=0)
+
+
+class Document(SQLModel, table=True):
+    __tablename__ = "documents"
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("properties.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    display_name: str = Field(max_length=200)
+    original_name: str = Field(max_length=255)
+    sha256: str = Field(max_length=64, index=True)
+    mime: str = Field(max_length=150)
+    size_bytes: int
+    category: str = Field(max_length=100)
+    doc_date: date | None = Field(default=None)
+    amount_cents: int | None = Field(default=None)
+    supplier: str | None = Field(default=None, max_length=200)
+    uploaded_by: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("users.id", ondelete="RESTRICT"),
+            nullable=False,
+            index=True,
+        )
+    )
+    uploaded_at: datetime = Field(
+        default_factory=datetime.utcnow,
+        sa_column=Column(DateTime, nullable=False),
+    )
+    notes: str | None = Field(default=None)
+
+
+class Tag(SQLModel, table=True):
+    __tablename__ = "tags"
+
+    id: int | None = Field(default=None, primary_key=True)
+    name: str = Field(max_length=100, unique=True, index=True)
+
+
+class DocumentTag(SQLModel, table=True):
+    __tablename__ = "document_tags"
+
+    document_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("documents.id", ondelete="CASCADE"),
+            primary_key=True,
+        )
+    )
+    tag_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("tags.id", ondelete="CASCADE"),
+            primary_key=True,
+        )
+    )

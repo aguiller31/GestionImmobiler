@@ -1,0 +1,14 @@
+<div class="key-info-list">
+  {% for key_info in key_infos %}
+    {% include "partials/key_info_row.html" %}
+  {% else %}
+    <p class="empty-key-info">Aucune information pratique.</p>
+  {% endfor %}
+</div>
+<form class="key-info-add" action="/properties/{{ property.id }}/key-info" method="post" hx-post="/properties/{{ property.id }}/key-info" hx-target="#key-info-list" hx-swap="innerHTML">
+  <label for="key-label">Libellé</label>
+  <input id="key-label" name="label" placeholder="Ex. Syndic" maxlength="100" required>
+  <label for="key-value">Valeur</label>
+  <input id="key-value" name="value" placeholder="Nom, numéro ou code" maxlength="500" required>
+  <button type="submit">Ajouter</button>
+</form>

@@ -1,0 +1,229 @@
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from math import isfinite
+
+from sqlmodel import Session, select
+
+from app.models import (
+    MemberRole,
+    Property,
+    PropertyKind,
+    PropertyMember,
+    User,
+)
+
+
+def get_property_for_member(
+    session: Session, property_id: int, user_id: int
+) -> Property:
+    property_ = session.exec(
+        select(Property)
+        .join(PropertyMember, PropertyMember.property_id == Property.id)
+        .where(Property.id == property_id, PropertyMember.user_id == user_id)
+    ).first()
+    if property_ is None:
+        raise LookupError("Bien introuvable")
+    return property_
+
+
+def list_user_properties(session: Session, user_id: int) -> list[Property]:
+    return list(
+        session.exec(
+            select(Property)
+            .join(PropertyMember, PropertyMember.property_id == Property.id)
+            .where(PropertyMember.user_id == user_id)
+            .order_by(Property.archived, Property.name)
+        ).all()
+    )
+
+
+def list_user_apartments(session: Session, user_id: int) -> list[Property]:
+    return list(
+        session.exec(
+            select(Property)
+            .join(PropertyMember, PropertyMember.property_id == Property.id)
+            .where(
+                PropertyMember.user_id == user_id,
+                Property.kind == PropertyKind.APARTMENT,
+            )
+            .order_by(Property.name)
+        ).all()
+    )
+
+
+def list_related_properties(
+    session: Session, property_: Property, user_id: int
+) -> list[Property]:
+    if property_.kind == PropertyKind.PARKING and property_.parent_id is not None:
+        parent = session.exec(
+            select(Property)
+            .join(PropertyMember, PropertyMember.property_id == Property.id)
+            .where(
+                Property.id == property_.parent_id,
+                PropertyMember.user_id == user_id,
+            )
+        ).first()
+        return [parent] if parent is not None else []
+    if property_.kind == PropertyKind.APARTMENT:
+        return list(
+            session.exec(
+                select(Property)
+                .join(PropertyMember, PropertyMember.property_id == Property.id)
+                .where(
+                    Property.parent_id == property_.id,
+                    Property.kind == PropertyKind.PARKING,
+                    PropertyMember.user_id == user_id,
+                )
+                .order_by(Property.name)
+            ).all()
+        )
+    return []
+
+
+def property_form_values(property_: Property | None = None) -> dict[str, str]:
+    if property_ is None:
+        return {
+            "kind": PropertyKind.APARTMENT.value,
+            "name": "",
+            "address": "",
+            "lot": "",
+            "surface_m2": "",
+            "floor": "",
+            "purchase_price": "",
+            "purchase_date": "",
+            "notes": "",
+            "parent_id": "",
+            "archived": "",
+        }
+    return {
+        "kind": property_.kind.value,
+        "name": property_.name,
+        "address": property_.address,
+        "lot": property_.lot or "",
+        "surface_m2": str(property_.surface_m2 or ""),
+        "floor": property_.floor or "",
+        "purchase_price": (
+            f"{Decimal(property_.purchase_price_cents) / 100:.2f}"
+            if property_.purchase_price_cents is not None
+            else ""
+        ),
+        "purchase_date": property_.purchase_date.isoformat()
+        if property_.purchase_date
+        else "",
+        "notes": property_.notes or "",
+        "parent_id": str(property_.parent_id or ""),
+        "archived": "on" if property_.archived else "",
+    }
+
+
+def parse_property_form(form, user: User, session: Session) -> dict[str, object]:
+    try:
+        kind = PropertyKind(str(form.get("kind", "")))
+    except ValueError as exc:
+        raise ValueError("Choisissez un type de bien valide.") from exc
+    name = str(form.get("name", "")).strip()
+    address = str(form.get("address", "")).strip()
+    if not name or not address:
+        raise ValueError("Le nom et l’adresse sont obligatoires.")
+    if len(name) > 150 or len(address) > 300:
+        raise ValueError("Le nom ou l’adresse dépasse la longueur maximale.")
+
+    surface_text = str(form.get("surface_m2", "")).strip()
+    try:
+        surface = float(surface_text) if surface_text else None
+    except ValueError as exc:
+        raise ValueError("La surface doit être un nombre.") from exc
+    if surface is not None and (not isfinite(surface) or surface < 0):
+        raise ValueError("La surface doit être un nombre positif.")
+
+    price_text = str(form.get("purchase_price", "")).strip()
+    try:
+        price_decimal = Decimal(price_text.replace(",", ".")) if price_text else None
+        if price_decimal is not None and (
+            not price_decimal.is_finite() or price_decimal < 0
+        ):
+            raise ValueError
+        price_cents = (
+            int((price_decimal * 100).quantize(Decimal("1")))
+            if price_decimal is not None
+            else None
+        )
+    except (InvalidOperation, ValueError) as exc:
+        raise ValueError("Le prix d’achat doit être un montant positif valide.") from exc
+
+    purchase_date_text = str(form.get("purchase_date", "")).strip()
+    try:
+        purchase_date = date.fromisoformat(purchase_date_text) if purchase_date_text else None
+    except ValueError as exc:
+        raise ValueError("La date d’achat est invalide.") from exc
+
+    parent_text = str(form.get("parent_id", "")).strip()
+    try:
+        parent_id = int(parent_text) if parent_text else None
+    except ValueError as exc:
+        raise ValueError("Le bien lié est invalide.") from exc
+    if parent_id is not None:
+        if kind != PropertyKind.PARKING:
+            raise ValueError("Seule une place de parking peut être liée à un appartement.")
+        parent = session.exec(
+            select(Property)
+            .join(PropertyMember, PropertyMember.property_id == Property.id)
+            .where(
+                Property.id == parent_id,
+                Property.kind == PropertyKind.APARTMENT,
+                PropertyMember.user_id == user.id,
+            )
+        ).first()
+        if parent is None:
+            raise ValueError("L’appartement lié doit vous être accessible.")
+
+    lot = str(form.get("lot", "")).strip() or None
+    floor = str(form.get("floor", "")).strip() or None
+    if lot is not None and len(lot) > 100:
+        raise ValueError("Le numéro de lot ne peut pas dépasser 100 caractères.")
+    if floor is not None and len(floor) > 50:
+        raise ValueError("L’étage ne peut pas dépasser 50 caractères.")
+    if price_cents is not None and price_cents > 9_223_372_036_854_775_807:
+        raise ValueError("Le prix d’achat est trop élevé.")
+
+    return {
+        "kind": kind,
+        "name": name,
+        "address": address,
+        "lot": lot,
+        "surface_m2": surface,
+        "floor": floor,
+        "purchase_price_cents": price_cents,
+        "purchase_date": purchase_date,
+        "notes": str(form.get("notes", "")).strip() or None,
+        "parent_id": parent_id,
+        "archived": form.get("archived") == "on",
+    }
+
+
+def create_property(
+    session: Session, user_id: int, values: dict[str, object]
+) -> Property:
+    property_ = Property(**values)
+    session.add(property_)
+    session.flush()
+    session.add(
+        PropertyMember(
+            user_id=user_id,
+            property_id=property_.id,
+            role=MemberRole.OWNER,
+        )
+    )
+    session.commit()
+    session.refresh(property_)
+    return property_
+
+
+def update_property(
+    session: Session, property_: Property, values: dict[str, object]
+) -> Property:
+    for field, value in values.items():
+        setattr(property_, field, value)
+    session.add(property_)
+    session.commit()
+    return property_

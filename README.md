@@ -1,0 +1,46 @@
+# Gestion immobilière
+
+Application web personnelle de gestion immobilière : utilisateurs sans mot de passe, biens, informations pratiques et base SQLite locale.
+
+## Run in dev (Windows / PowerShell)
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+$env:APP_DATA_DIR = ".\data"
+$env:APP_HOST = "127.0.0.1"
+$env:APP_PORT = "8000"
+uvicorn app.main:app --host $env:APP_HOST --port $env:APP_PORT --reload
+```
+
+Open <http://127.0.0.1:8000>. The first time, create a user from **Utilisateurs**.
+The SQLite database and managed files are stored in `APP_DATA_DIR`; the application creates
+the directory along with its `files` and `thumbs` subdirectories at startup.
+
+Run the tests with:
+
+```powershell
+python -m pytest
+```
+
+## Run on Linux
+
+```bash
+python3.11 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+export APP_DATA_DIR=./data
+export APP_HOST=127.0.0.1
+export APP_PORT=8000
+uvicorn app.main:app --host "$APP_HOST" --port "$APP_PORT"
+```
+
+Open <http://127.0.0.1:8000>. For a server reachable from other machines, set `APP_HOST=0.0.0.0`
+and place the application behind an HTTPS reverse proxy. Back up the SQLite database and
+the `files` directory together.
+
+## Tests
+
+The pytest suite exercises user and property creation, per-user visibility, property access
+control, and create/edit/delete/reorder operations for practical information.

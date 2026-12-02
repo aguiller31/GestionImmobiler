@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Utilisateurs — Gestion immobilière{% endblock %}
+{% block content %}
+  <h1>Utilisateurs</h1>
+  <p>Chaque utilisateur dispose de sa propre liste de biens. Il n’y a pas de mot de passe sur cette installation.</p>
+  {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+
+  <article>
+    <h2>Créer un utilisateur</h2>
+    <form action="/users" method="post">
+      <label for="new-user-name">Nom</label>
+      <input id="new-user-name" name="name" maxlength="100" required>
+      <button type="submit">Créer et sélectionner</button>
+    </form>
+  </article>
+
+  <h2>Utilisateurs existants</h2>
+  {% if users %}
+    <div class="user-list">
+      {% for user in users %}
+        <article class="user-item">
+          <form action="/users/{{ user.id }}/rename" method="post" class="user-rename">
+            <label for="user-name-{{ user.id }}">Nom</label>
+            <input id="user-name-{{ user.id }}" name="name" value="{{ user.name }}" maxlength="100" required>
+            <button type="submit" class="secondary">Renommer</button>
+          </form>
+          <form action="/users/{{ user.id }}/delete" method="post" onsubmit="return confirm('Supprimer cet utilisateur ?')">
+            <button type="submit" class="outline contrast">Supprimer</button>
+          </form>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p>Aucun utilisateur pour le moment.</p>
+  {% endif %}
+{% endblock %}

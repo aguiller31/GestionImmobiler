@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Gestion immobilière{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='vendor/pico.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">
+    <script defer src="{{ url_for('static', path='vendor/htmx.min.js') }}"></script>
+  </head>
+  <body>
+    <header class="container site-header">
+      <a class="brand" href="/">Gestion immobilière</a>
+      <nav aria-label="Navigation principale">
+        <a href="/">Mes biens</a>
+        <a href="/users">Utilisateurs</a>
+        {% if users %}
+          <form action="/users/select" method="post" class="user-selector">
+            <label for="user_id">Utilisateur</label>
+            <select id="user_id" name="user_id" onchange="this.form.submit()">
+              {% if not current_user %}<option value="" selected disabled>Choisir…</option>{% endif %}
+              {% for user in users %}
+                <option value="{{ user.id }}" {% if user.id == current_user.id %}selected{% endif %}>{{ user.name }}</option>
+              {% endfor %}
+            </select>
+          </form>
+        {% endif %}
+      </nav>
+    </header>
+    <main class="container">
+      {% block content %}{% endblock %}
+    </main>
+    <footer class="container site-footer">
+      <small>Gestion immobilière personnelle</small>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}{% if property %}Modifier{% else %}Nouveau bien{% endif %} — Gestion immobilière{% endblock %}
+{% block content %}
+  <p><a href="/">← Retour aux biens</a></p>
+  <h1>{% if property %}Modifier {{ property.name }}{% else %}Ajouter un bien{% endif %}</h1>
+  {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="{% if property %}/properties/{{ property.id }}/edit{% else %}/properties/new{% endif %}">
+    <div class="form-grid">
+      <label for="kind">Type
+        <select id="kind" name="kind" required>
+          {% for kind, label in [('apartment', 'Appartement'), ('parking', 'Parking'), ('cellar', 'Cave'), ('other', 'Autre')] %}
+            <option value="{{ kind }}" {% if values.kind == kind %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label for="name">Nom
+        <input id="name" name="name" value="{{ values.name }}" maxlength="150" required>
+      </label>
+      <label for="address" class="wide">Adresse
+        <input id="address" name="address" value="{{ values.address }}" maxlength="300" required>
+      </label>
+      <label for="lot">Lot
+        <input id="lot" name="lot" value="{{ values.lot }}" maxlength="100">
+      </label>
+      <label for="surface_m2">Surface (m²)
+        <input id="surface_m2" name="surface_m2" type="number" step="0.01" min="0" value="{{ values.surface_m2 }}">
+      </label>
+      <label for="floor">Étage
+        <input id="floor" name="floor" value="{{ values.floor }}" maxlength="50">
+      </label>
+      <label for="purchase_price">Prix d’achat (€)
+        <input id="purchase_price" name="purchase_price" inputmode="decimal" value="{{ values.purchase_price }}">
+      </label>
+      <label for="purchase_date">Date d’achat
+        <input id="purchase_date" name="purchase_date" type="date" value="{{ values.purchase_date }}">
+      </label>
+      <label for="parent_id" class="wide">Appartement associé (pour les parkings uniquement)
+        <select id="parent_id" name="parent_id">
+          <option value="">Aucun</option>
+          {% for apartment in apartments %}
+            <option value="{{ apartment.id }}" {% if values.parent_id == apartment.id|string %}selected{% endif %}>{{ apartment.name }} — {{ apartment.address }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label for="notes" class="wide">Notes
+        <textarea id="notes" name="notes" rows="4">{{ values.notes }}</textarea>
+      </label>
+    </div>
+    <label class="inline-label">
+      <input type="checkbox" name="archived" {% if values.archived %}checked{% endif %}>
+      Archiver ce bien
+    </label>
+    <div class="form-actions">
+      <button type="submit">Enregistrer</button>
+      <a role="button" class="secondary" href="{% if property %}/properties/{{ property.id }}{% else %}/{% endif %}">Annuler</a>
+    </div>
+  </form>
+{% endblock %}

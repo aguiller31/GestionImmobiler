@@ -1,0 +1,18 @@
+<article class="key-info-row" id="key-info-{{ key_info.id }}">
+  <div class="key-info-content">
+    <strong>{{ key_info.label }}</strong>
+    <span>{{ key_info.value }}</span>
+  </div>
+  <div class="key-info-actions">
+    <form action="/properties/{{ property.id }}/key-info/{{ key_info.id }}/move/up" method="post" hx-post="/properties/{{ property.id }}/key-info/{{ key_info.id }}/move/up" hx-target="#key-info-list" hx-swap="innerHTML">
+      <button class="outline secondary compact" type="submit" aria-label="Monter {{ key_info.label }}">↑</button>
+    </form>
+    <form action="/properties/{{ property.id }}/key-info/{{ key_info.id }}/move/down" method="post" hx-post="/properties/{{ property.id }}/key-info/{{ key_info.id }}/move/down" hx-target="#key-info-list" hx-swap="innerHTML">
+      <button class="outline secondary compact" type="submit" aria-label="Descendre {{ key_info.label }}">↓</button>
+    </form>
+    <button class="outline secondary compact" type="button" hx-get="/properties/{{ property.id }}/key-info/{{ key_info.id }}/edit" hx-target="#key-info-{{ key_info.id }}" hx-swap="outerHTML">Modifier</button>
+    <form action="/properties/{{ property.id }}/key-info/{{ key_info.id }}/delete" method="post" hx-post="/properties/{{ property.id }}/key-info/{{ key_info.id }}/delete" hx-target="#key-info-{{ key_info.id }}" hx-swap="outerHTML" hx-confirm="Supprimer cette information ?">
+      <button class="outline contrast compact" type="submit">Supprimer</button>
+    </form>
+  </div>
+</article>

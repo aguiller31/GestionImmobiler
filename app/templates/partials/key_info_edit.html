@@ -1,0 +1,8 @@
+<form class="key-info-row key-info-edit" id="key-info-{{ key_info.id }}" action="/properties/{{ property.id }}/key-info/{{ key_info.id }}/edit" method="post" hx-post="/properties/{{ property.id }}/key-info/{{ key_info.id }}/edit" hx-target="#key-info-{{ key_info.id }}" hx-swap="outerHTML">
+  <label for="key-label-{{ key_info.id }}">Libellé</label>
+  <input id="key-label-{{ key_info.id }}" name="label" value="{{ key_info.label }}" maxlength="100" required>
+  <label for="key-value-{{ key_info.id }}">Valeur</label>
+  <input id="key-value-{{ key_info.id }}" name="value" value="{{ key_info.value }}" maxlength="500" required>
+  <button type="submit">Enregistrer</button>
+  <button type="button" class="secondary" hx-get="/properties/{{ property.id }}" hx-target="#key-info-{{ key_info.id }}" hx-select="#key-info-{{ key_info.id }}" hx-swap="outerHTML">Annuler</button>
+</form>

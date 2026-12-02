@@ -1,0 +1,342 @@
+:root {
+  --pico-font-size: 100%;
+}
+
+body {
+  min-height: 100vh;
+}
+
+.site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding-block: 1rem;
+  border-bottom: 1px solid var(--pico-muted-border-color);
+}
+
+.brand {
+  color: var(--pico-color);
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.site-header nav {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.user-selector {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.user-selector label {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.user-selector select {
+  width: auto;
+  min-width: 9rem;
+  margin: 0;
+}
+
+.page-heading,
+.card-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.page-heading {
+  margin-block: 1.5rem;
+}
+
+.page-heading h1,
+.card-title-row h2 {
+  margin-bottom: 0.25rem;
+}
+
+.page-heading p {
+  margin-bottom: 0;
+}
+
+.property-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem;
+}
+
+.property-card {
+  margin: 0;
+}
+
+.property-card h2 {
+  font-size: 1.25rem;
+}
+
+.property-card p:last-child {
+  margin-bottom: 0;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: 1rem;
+  color: var(--pico-muted-color);
+  font-size: 0.8rem;
+}
+
+.muted,
+.eyebrow {
+  color: var(--pico-muted-color);
+}
+
+.eyebrow {
+  margin-bottom: 0.2rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 0.8rem;
+}
+
+.details-grid,
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1.5rem;
+}
+
+.details-grid > div {
+  padding-block: 0.6rem;
+  border-bottom: 1px solid var(--pico-muted-border-color);
+}
+
+.details-grid dt {
+  color: var(--pico-muted-color);
+  font-size: 0.9rem;
+}
+
+.details-grid dd {
+  margin: 0.2rem 0 0;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+.preserve-lines {
+  white-space: pre-wrap;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.form-actions > * {
+  width: auto;
+}
+
+.inline-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.inline-label input {
+  margin: 0;
+}
+
+.user-item {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.user-item form {
+  margin: 0;
+}
+
+.user-rename {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) auto;
+  align-items: end;
+  gap: 0.5rem;
+  flex: 1;
+}
+
+.user-rename label {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.user-rename input,
+.user-rename button,
+.user-item > form button {
+  margin: 0;
+}
+
+.notice.error {
+  color: var(--pico-del-color);
+}
+
+.key-info-section {
+  margin-top: 2rem;
+}
+
+.key-info-list {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.key-info-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0;
+  padding: 0.75rem;
+}
+
+.key-info-content {
+  display: grid;
+  min-width: 0;
+  gap: 0.2rem;
+}
+
+.key-info-content span {
+  overflow-wrap: anywhere;
+}
+
+.key-info-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.key-info-actions form {
+  margin: 0;
+}
+
+.compact {
+  width: auto;
+  margin: 0;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.85rem;
+}
+
+.key-info-add {
+  display: grid;
+  grid-template-columns: 1fr 2fr auto;
+  align-items: end;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.key-info-add label {
+  display: none;
+}
+
+.key-info-add input,
+.key-info-add button {
+  margin: 0;
+}
+
+.key-info-edit {
+  display: grid;
+  grid-template-columns: auto minmax(8rem, 1fr) auto minmax(8rem, 2fr) auto auto;
+  align-items: end;
+}
+
+.key-info-edit label {
+  margin: 0;
+}
+
+.key-info-edit input,
+.key-info-edit button {
+  margin: 0;
+}
+
+.empty-key-info {
+  color: var(--pico-muted-color);
+}
+
+.site-footer {
+  padding-block: 2rem;
+  color: var(--pico-muted-color);
+}
+
+@media (max-width: 700px) {
+  .site-header,
+  .site-header nav {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .site-header nav {
+    gap: 0.5rem;
+  }
+
+  .user-selector {
+    justify-content: space-between;
+  }
+
+  .user-selector select {
+    flex: 1;
+  }
+
+  .page-heading,
+  .user-item {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .page-heading > a {
+    width: 100%;
+  }
+
+  .details-grid,
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .wide {
+    grid-column: auto;
+  }
+
+  .key-info-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .key-info-actions {
+    justify-content: flex-start;
+  }
+
+  .key-info-add,
+  .key-info-edit {
+    grid-template-columns: 1fr;
+  }
+
+  .key-info-add label {
+    display: block;
+    margin-bottom: -0.5rem;
+  }
+
+  .key-info-edit label {
+    margin-top: 0.25rem;
+  }
+}

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ property.name }} — Gestion immobilière{% endblock %}
+{% block content %}
+  <p><a href="/">← Retour aux biens</a></p>
+  <div class="page-heading">
+    <div>
+      <p class="eyebrow">{{ {'apartment': 'Appartement', 'parking': 'Parking', 'cellar': 'Cave', 'other': 'Autre'}[property.kind.value] }}</p>
+      <h1>{{ property.name }}</h1>
+      {% if property.archived %}<span class="badge">Archivé</span>{% endif %}
+    </div>
+    <a role="button" class="secondary" href="/properties/{{ property.id }}/edit">Modifier</a>
+  </div>
+
+  <section aria-labelledby="general-title">
+    <h2 id="general-title">Informations générales</h2>
+    <dl class="details-grid">
+      <div><dt>Adresse</dt><dd>{{ property.address }}</dd></div>
+      {% if property.lot %}<div><dt>Lot</dt><dd>{{ property.lot }}</dd></div>{% endif %}
+      {% if property.surface_m2 is not none %}<div><dt>Surface</dt><dd>{{ property.surface_m2 }} m²</dd></div>{% endif %}
+      {% if property.floor %}<div><dt>Étage</dt><dd>{{ property.floor }}</dd></div>{% endif %}
+      {% if property.purchase_price_cents is not none %}<div><dt>Prix d’achat</dt><dd>{{ '%.2f'|format(property.purchase_price_cents / 100) }} €</dd></div>{% endif %}
+      {% if property.purchase_date %}<div><dt>Date d’achat</dt><dd>{{ property.purchase_date.strftime('%d/%m/%Y') }}</dd></div>{% endif %}
+      {% if property.notes %}<div class="wide"><dt>Notes</dt><dd class="preserve-lines">{{ property.notes }}</dd></div>{% endif %}
+    </dl>
+  </section>
+
+  {% if related_properties %}
+    <section aria-labelledby="related-title">
+      <h2 id="related-title">{% if property.kind.value == 'parking' %}Appartement associé{% else %}Parkings associés{% endif %}</h2>
+      <ul>
+        {% for related in related_properties %}
+          <li><a href="/properties/{{ related.id }}">{{ related.name }}</a> — {{ related.address }}</li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  <section aria-labelledby="key-info-title" class="key-info-section">
+    <h2 id="key-info-title">Informations pratiques</h2>
+    <p class="muted">Syndic, numéro de compteur, code de portail…</p>
+    <div id="key-info-list">
+      {% include "partials/key_info_list.html" %}
+    </div>
+  </section>
+{% endblock %}
