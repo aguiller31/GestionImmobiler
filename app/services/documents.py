@@ -13,6 +13,7 @@ from sqlalchemy import func
 from sqlmodel import Session, select
 
 from app.models import Document, DocumentCategory, DocumentTag, Folder, Photo, Tag
+from app.services.text_index import clear_document_index
 
 
 CHUNK_SIZE = 1024 * 1024
@@ -383,6 +384,7 @@ def update_document(
 
 def delete_document(session: Session, document: Document, data_dir: Path) -> None:
     sha256 = document.sha256
+    clear_document_index(session, document.id)
     session.delete(document)
     session.commit()
     still_referenced = session.exec(

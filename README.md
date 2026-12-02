@@ -9,8 +9,7 @@ HTMX. La fiche d’urgence est accessible depuis le bien et dispose d’une mise
 
 Les documents sont classés dans une arborescence virtuelle propre à chaque bien, sans copie des
 fichiers : chaque contenu reste stocké une seule fois sous son empreinte SHA-256. Les documents
-sensibles sont signalés explicitement ; les futures fonctions d’indexation textuelle (étape 8) et
-de manifeste IA (étape 10) devront respecter ce drapeau et exclure ces documents par défaut.
+sensibles sont signalés explicitement et exclus par défaut de l’indexation textuelle des PDF.
 
 ## Run in dev (Windows / PowerShell)
 
@@ -22,6 +21,7 @@ $env:APP_DATA_DIR = ".\data"
 $env:APP_HOST = "127.0.0.1"
 $env:APP_PORT = "8000"
 $env:APP_MAX_UPLOAD_SIZE_MB = "100"
+$env:APP_SQL_ECHO = "0"
 uvicorn app.main:app --host $env:APP_HOST --port $env:APP_PORT --reload
 ```
 
@@ -58,21 +58,15 @@ Run the tests with:
 python -m pytest
 ```
 
-## Run on Linux
+For local query inspection, set `$env:APP_SQL_ECHO = "1"` before starting the app. Bound parameter
+values are hidden from SQLAlchemy logs; leave this disabled in Pi deployments.
 
-```bash
-python3.11 -m venv .venv
-. .venv/bin/activate
-python -m pip install -r requirements.txt
-export APP_DATA_DIR=./data
-export APP_HOST=127.0.0.1
-export APP_PORT=8000
-export APP_MAX_UPLOAD_SIZE_MB=100
-uvicorn app.main:app --host "$APP_HOST" --port "$APP_PORT"
-```
+## Run on Raspberry Pi
 
-Open <http://127.0.0.1:8000>. For a server reachable from other machines, set `APP_HOST=0.0.0.0`
-and place the application behind an HTTPS reverse proxy. Back up the SQLite database and both the `files` and `thumbs` directories together.
+See [deploy/README-pi.md](deploy/README-pi.md) for installation, service management, backup and
+restore. The application listens on port 8080 there and provides `/health` plus a French `/status`
+page. Text search is optional (`FTS_ENABLED=0` disables it); sensitive documents are not indexed
+unless explicitly enabled with `FTS_INDEX_SENSITIVE=1`.
 
 ## Tests
 

@@ -9,6 +9,12 @@ class Settings:
     host: str
     port: int
     max_upload_size_bytes: int
+    version: str = "dev"
+    fts_enabled: bool = True
+    fts_index_sensitive: bool = False
+    fts_max_pages: int = 30
+    fts_max_chars: int = 100_000
+    sql_echo: bool = False
 
     @property
     def database_path(self) -> Path:
@@ -32,6 +38,23 @@ def load_settings() -> Settings:
         raise ValueError("APP_MAX_UPLOAD_SIZE_MB must be an integer") from exc
     if max_upload_size_mb < 1:
         raise ValueError("APP_MAX_UPLOAD_SIZE_MB must be at least 1")
+    try:
+        fts_max_pages = int(os.getenv("FTS_MAX_PAGES", "30"))
+        fts_max_chars = int(os.getenv("FTS_MAX_CHARS", "100000"))
+    except ValueError as exc:
+        raise ValueError("FTS_MAX_PAGES and FTS_MAX_CHARS must be integers") from exc
+    if fts_max_pages < 1 or fts_max_chars < 1:
+        raise ValueError("FTS_MAX_PAGES and FTS_MAX_CHARS must be at least 1")
+
+    def env_bool(name: str, default: bool) -> bool:
+        value = os.getenv(name)
+        if value is None:
+            return default
+        if value.strip().casefold() in {"1", "true", "yes", "on"}:
+            return True
+        if value.strip().casefold() in {"0", "false", "no", "off"}:
+            return False
+        raise ValueError(f"{name} must be a boolean value")
 
     for directory in (data_dir, data_dir / "files", data_dir / "thumbs"):
         directory.mkdir(parents=True, exist_ok=True)
@@ -41,6 +64,12 @@ def load_settings() -> Settings:
         host=host,
         port=port,
         max_upload_size_bytes=max_upload_size_mb * 1024 * 1024,
+        version=os.getenv("APP_VERSION", "dev").strip() or "dev",
+        fts_enabled=env_bool("FTS_ENABLED", True),
+        fts_index_sensitive=env_bool("FTS_INDEX_SENSITIVE", False),
+        fts_max_pages=fts_max_pages,
+        fts_max_chars=fts_max_chars,
+        sql_echo=env_bool("APP_SQL_ECHO", False),
     )
 
 

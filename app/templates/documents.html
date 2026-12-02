@@ -117,6 +117,32 @@
         </details>
       </aside>
       <div class="document-content">
+        <section aria-labelledby="text-search-title">
+          <h2 id="text-search-title">Recherche dans le texte des PDF</h2>
+          {% if text_index_status.enabled %}
+            <form action="/properties/{{ property.id }}/documents" method="get" role="search">
+              <label>Texte à rechercher
+                <input type="search" name="text_query" value="{{ text_query }}" maxlength="200">
+              </label>
+              <button type="submit">Rechercher dans les PDF</button>
+            </form>
+            {% if text_query %}
+              <h3>{{ text_results|length }} résultat(s)</h3>
+              <ul>
+                {% for result in text_results %}
+                  <li>
+                    <a href="/properties/{{ property.id }}/documents/{{ result.document_id }}/preview">{{ result.display_name }}</a>
+                    <p class="muted">{{ result.snippet }}</p>
+                  </li>
+                {% else %}
+                  <li class="muted">Aucun résultat dans les documents indexés.</li>
+                {% endfor %}
+              </ul>
+            {% endif %}
+          {% else %}
+            <p class="muted">La recherche dans le texte est désactivée sur ce serveur.</p>
+          {% endif %}
+        </section>
         <section aria-labelledby="filter-title">
           <h2 id="filter-title">Rechercher et filtrer</h2>
           <form method="get" class="document-filters">

@@ -4,4 +4,5 @@ sqlmodel==0.0.24
 Jinja2==3.1.6
 python-multipart==0.0.20
 Pillow==11.0.0
+pypdf==5.4.0
 pytest==8.3.5

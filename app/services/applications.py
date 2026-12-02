@@ -179,6 +179,53 @@ def checklist_progress(session: Session, application: LoanApplication | int) -> 
     }
 
 
+def checklist_progress_by_application(
+    session: Session, applications: list[LoanApplication]
+) -> dict[int, dict[str, int]]:
+    application_ids = [application.id for application in applications]
+    if not application_ids:
+        return {}
+    items_by_application: dict[int, list[ChecklistItem]] = {
+        application_id: [] for application_id in application_ids
+    }
+    for item in session.exec(
+        select(ChecklistItem)
+        .where(ChecklistItem.application_id.in_(application_ids))
+        .order_by(ChecklistItem.sort_order)
+    ).all():
+        items_by_application[item.application_id].append(item)
+    linked_ids_by_application: dict[int, set[int]] = {
+        application_id: set() for application_id in application_ids
+    }
+    for application_id, item_id in session.exec(
+        select(ApplicationDocument.application_id, ApplicationDocument.checklist_item_id)
+        .where(
+            ApplicationDocument.application_id.in_(application_ids),
+            ApplicationDocument.checklist_item_id.is_not(None),
+        )
+        .distinct()
+    ).all():
+        linked_ids_by_application[application_id].add(item_id)
+
+    progress_by_application = {}
+    for application_id, items in items_by_application.items():
+        linked_ids = linked_ids_by_application[application_id]
+        required_items = [item for item in items if item.required]
+        progress_by_application[application_id] = {
+            "done": sum(item.waived or item.id in linked_ids for item in items),
+            "total": len(items),
+            "missing": sum(
+                item.required and not item.waived and item.id not in linked_ids
+                for item in items
+            ),
+            "required_done": sum(
+                item.waived or item.id in linked_ids for item in required_items
+            ),
+            "required_total": len(required_items),
+        }
+    return progress_by_application
+
+
 def approximate_total_cost(application: LoanApplication) -> int | None:
     if application.monthly_payment_cents is None or application.duration_months is None:
         return None

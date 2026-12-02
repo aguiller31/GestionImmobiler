@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}État du service — Gestion immobilière{% endblock %}
+{% block content %}
+  <h1>État du service</h1>
+  <article>
+    <dl>
+      <dt>Version</dt><dd>{{ health.version }}</dd>
+      <dt>Taille de la base de données (avec WAL)</dt><dd>{{ health.database_size_bytes }} octets</dd>
+      <dt>Documents</dt><dd>{{ health.document_count }}</dd>
+      <dt>Indexation textuelle</dt>
+      <dd>
+        {% if health.index_status.enabled %}
+          Activée · {{ health.index_status.indexed }} PDF avec texte ·
+          {{ health.index_status.no_text }} sans texte · {{ health.index_status.skipped }} ignoré(s) ·
+          {{ health.index_status.pending }} en attente · {{ health.index_status.errors }} erreur(s)
+        {% else %}
+          Désactivée ou non disponible (SQLite FTS5 absent)
+        {% endif %}
+      </dd>
+    </dl>
+  </article>
+  <p><a href="/health">Réponse technique JSON</a></p>
+{% endblock %}

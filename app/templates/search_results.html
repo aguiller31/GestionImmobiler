@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Recherche dans les documents — Gestion immobilière{% endblock %}
+{% block content %}
+  <h1>Recherche dans les documents</h1>
+  <form action="/search" method="get" role="search">
+    <label>Texte à rechercher
+      <input type="search" name="query" value="{{ query }}" maxlength="200">
+    </label>
+    <button type="submit">Rechercher</button>
+  </form>
+  {% if not index_status.enabled %}
+    <p class="notice">La recherche dans le texte est désactivée sur ce serveur.</p>
+  {% elif query %}
+    <h2>{{ results|length }} résultat(s)</h2>
+    <ul>
+      {% for result in results %}
+        <li>
+          <a href="/properties/{{ result.property_id }}/documents/{{ result.document_id }}/preview">
+            {{ result.display_name }} — {{ result.property_name }}
+          </a>
+          <p class="muted">{{ result.snippet }}</p>
+        </li>
+      {% else %}
+        <li class="muted">Aucun résultat dans les documents indexés.</li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+{% endblock %}

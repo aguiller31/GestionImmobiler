@@ -1,0 +1,19 @@
+[Unit]
+Description=Gestion immobilière
+After=network.target
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+WorkingDirectory=/opt/gestion-locative
+EnvironmentFile=/opt/gestion-locative/.env
+ExecStart=/opt/gestion-locative/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8080 --workers 1
+Restart=on-failure
+RestartSec=5
+MemoryMax=300M
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

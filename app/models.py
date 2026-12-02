@@ -2,6 +2,7 @@ from datetime import date, datetime
 from enum import Enum
 
 from sqlalchemy import (
+    CheckConstraint,
     Column,
     DateTime,
     Enum as SAEnum,
@@ -278,6 +279,23 @@ class Document(SQLModel, table=True):
     )
     notes: str | None = Field(default=None)
     is_sensitive: bool = Field(default=False)
+
+
+class DocumentText(SQLModel, table=True):
+    __tablename__ = "document_text"
+    __table_args__ = (
+        CheckConstraint("status IN ('ok', 'no_text', 'skipped', 'error')"),
+    )
+
+    document_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("documents.id", ondelete="CASCADE"),
+            primary_key=True,
+        )
+    )
+    indexed_at: datetime = Field(sa_column=Column(DateTime, nullable=False))
+    status: str = Field(max_length=10)
 
 
 class LoanApplication(SQLModel, table=True):

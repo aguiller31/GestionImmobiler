@@ -6,13 +6,13 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import func
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from sqlmodel import Session, select
 from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.templating import Jinja2Templates
 
 from app.config import settings
-from app.db import get_session
+from app.db import engine, get_session
 from app.models import (
     Document,
     DocumentCategory,
@@ -59,6 +59,7 @@ from app.services.applications import (
     approximate_total_cost,
     attach_document,
     checklist_progress,
+    checklist_progress_by_application,
     compare,
     create_application,
     create_application_zip,
@@ -112,6 +113,12 @@ from app.services.users import (
     rename_user as rename_user_service,
 )
 from app.services.text import normalize
+from app.services.text_index import (
+    clear_document_index,
+    search_document_text,
+    set_document_sensitive,
+    text_index_status,
+)
 
 
 APP_DIR = Path(__file__).parent.parent
@@ -595,6 +602,64 @@ def dashboard(request: Request, session: Session = Depends(get_session)):
     )
 
 
+def _health_data(session: Session) -> dict:
+    db_size = settings.database_path.stat().st_size
+    wal_path = settings.database_path.with_name(settings.database_path.name + "-wal")
+    if wal_path.exists():
+        db_size += wal_path.stat().st_size
+    document_count = session.exec(select(func.count(Document.id))).one()
+    return {
+        "version": settings.version,
+        "database_size_bytes": db_size,
+        "document_count": document_count,
+        "index_status": text_index_status(engine, settings.fts_enabled),
+    }
+
+
+@router.get("/health")
+def health(session: Session = Depends(get_session)):
+    return JSONResponse(_health_data(session))
+
+
+@router.get("/status", response_class=HTMLResponse)
+def status_page(request: Request, session: Session = Depends(get_session)):
+    return _render(
+        request,
+        "status.html",
+        session,
+        health=_health_data(session),
+    )
+
+
+@router.get("/search", response_class=HTMLResponse)
+def global_search(
+    request: Request,
+    query: str = "",
+    session: Session = Depends(get_session),
+):
+    user = _current_user(request, session)
+    if len(query) > 200:
+        raise HTTPException(status_code=400, detail="La recherche est trop longue.")
+    results = (
+        search_document_text(
+            session,
+            user.id,
+            query,
+            index_sensitive=settings.fts_index_sensitive,
+        )
+        if user is not None
+        else []
+    )
+    return _render(
+        request,
+        "search_results.html",
+        session,
+        query=query,
+        results=results,
+        index_status=text_index_status(engine, settings.fts_enabled),
+    )
+
+
 @router.get("/users", response_class=HTMLResponse)
 def users_page(request: Request, session: Session = Depends(get_session)):
     return _render_users(request, session)
@@ -793,7 +858,7 @@ def property_page(
     doc_counts = dict(session.exec(select(ApplicationDocument.application_id, func.count(ApplicationDocument.id)).where(
         ApplicationDocument.application_id.in_(application_ids)
     ).group_by(ApplicationDocument.application_id)).all()) if application_ids else {}
-    progress_by_application = {item.id: checklist_progress(session, item) for item in applications}
+    progress_by_application = checklist_progress_by_application(session, applications)
     for item in applications:
         application_cards.append({"application": item, "progress": progress_by_application[item.id], "document_count": doc_counts.get(item.id, 0)})
     return _render(
@@ -1146,6 +1211,7 @@ def documents_page(
     search: str = "",
     sort: str = "date_desc",
     page: int = 1,
+    text_query: str = "",
     folder: str = "",
     include_subfolders: bool = True,
     tags: list[str] | None = None,
@@ -1177,6 +1243,17 @@ def documents_page(
         session,
         **context,
         invoices_by_year={},
+        text_query=text_query,
+        text_results=search_document_text(
+            session,
+            user.id,
+            text_query,
+            property_id=property_.id,
+            index_sensitive=settings.fts_index_sensitive,
+        )
+        if text_query
+        else [],
+        text_index_status=text_index_status(engine, settings.fts_enabled),
     )
 
 
@@ -1407,9 +1484,7 @@ async def set_document_sensitive(
     value = str(form.get("is_sensitive", ""))
     if value not in {"true", "false"}:
         raise HTTPException(status_code=400, detail="Valeur de sensibilité invalide.")
-    document.is_sensitive = value == "true"
-    session.add(document)
-    session.commit()
+    set_document_sensitive(session, document, value == "true")
     return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
 
 
@@ -1443,6 +1518,10 @@ async def bulk_documents(
         elif action in {"sensitive", "not_sensitive"}:
             for document in documents:
                 document.is_sensitive = action == "sensitive"
+                if document.is_sensitive:
+                    clear_document_index(session, document.id, status="skipped")
+                else:
+                    clear_document_index(session, document.id)
             session.add_all(documents)
             session.commit()
         elif action == "application":

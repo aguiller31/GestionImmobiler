@@ -7,10 +7,12 @@ from app.config import settings
 from app import models  # noqa: F401
 
 
-def create_db_engine(database_path: str) -> Engine:
+def create_db_engine(database_path: str, *, echo: bool = False) -> Engine:
     engine = create_engine(
         f"sqlite:///{database_path}",
         connect_args={"check_same_thread": False, "timeout": 30},
+        echo=echo,
+        hide_parameters=echo,
     )
 
     @event.listens_for(engine, "connect")
@@ -24,7 +26,7 @@ def create_db_engine(database_path: str) -> Engine:
     return engine
 
 
-engine = create_db_engine(str(settings.database_path))
+engine = create_db_engine(str(settings.database_path), echo=settings.sql_echo)
 
 
 def _migration_add_folder_columns(connection) -> None:
@@ -57,6 +59,10 @@ def initialize_database(target_engine: Engine = engine) -> None:
                 connection.exec_driver_sql(
                     f"PRAGMA user_version = {migration_version}"
                 )
+        connection.exec_driver_sql(
+            "CREATE INDEX IF NOT EXISTS ix_document_text_status "
+            "ON document_text (status)"
+        )
 
 
 def get_session() -> Generator[Session, None, None]:

@@ -13,6 +13,11 @@
       <a class="brand" href="/">Gestion immobilière</a>
       <nav aria-label="Navigation principale">
         <a href="/">Mes biens</a>
+        <a href="/status">État du service</a>
+        <form action="/search" method="get" role="search">
+          <label for="global-search">Recherche texte</label>
+          <input id="global-search" type="search" name="query" maxlength="200" placeholder="Dans les PDF">
+        </form>
         <a href="/users">Utilisateurs</a>
         {% if users %}
           <form action="/users/select" method="post" class="user-selector">

@@ -5,6 +5,7 @@ from sqlmodel import Session, select
 from sqlalchemy import func
 
 from app.models import Document, DocumentCategory, Folder, Property
+from app.services.text_index import clear_document_index
 from app.services.text import normalize
 
 
@@ -169,6 +170,7 @@ def delete(session: Session, folder: Folder, move_contents: bool = False) -> Non
         document.folder_id = folder.parent_id
         if sensitive_default:
             document.is_sensitive = True
+            clear_document_index(session, document.id, status="skipped")
         if folder.parent_id is not None:
             _apply_folder_defaults(session, document, session.get(Folder, folder.parent_id))
         session.add(document)
@@ -198,6 +200,7 @@ def _apply_folder_defaults(session: Session, document: Document, folder: Folder)
         document.category = category
     if sensitive:
         document.is_sensitive = True
+        clear_document_index(session, document.id, status="skipped")
 
 
 def move_documents(

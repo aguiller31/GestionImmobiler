@@ -4,8 +4,10 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app.db import initialize_database
+from app.config import settings
+from app.db import engine, initialize_database
 from app.routes.web import router
+from app.services.text_index import start_text_indexer, stop_text_indexer
 
 
 APP_DIR = Path(__file__).parent
@@ -14,7 +16,11 @@ APP_DIR = Path(__file__).parent
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     initialize_database()
-    yield
+    start_text_indexer(engine=engine, config=settings)
+    try:
+        yield
+    finally:
+        stop_text_indexer()
 
 
 app = FastAPI(title="Gestion immobilière", lifespan=lifespan)
