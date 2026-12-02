@@ -2,6 +2,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import func
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response, StreamingResponse
 from sqlmodel import Session, select
 from starlette.datastructures import UploadFile as StarletteUploadFile
@@ -12,12 +13,15 @@ from app.db import get_session
 from app.models import (
     Document,
     DocumentCategory,
+    DocumentTag,
     Event,
     EventKind,
+    Folder,
     KeyInfo,
     Photo,
     Property,
     Tenant,
+    Tag,
     User,
 )
 from app.services.documents import (
@@ -31,6 +35,17 @@ from app.services.documents import (
     list_property_tags,
     upload_document,
     update_document as update_document_service,
+)
+from app.services.folders import (
+    apply_template as apply_folder_template,
+    create as create_folder,
+    delete as delete_folder,
+    get_tree as get_folder_tree,
+    move as move_folder,
+    move_documents,
+    rename as rename_folder,
+    reorder as reorder_folder,
+    set_folder_defaults,
 )
 from app.services.key_info import (
     add_key_info as add_key_info_service,
@@ -78,6 +93,7 @@ from app.services.users import (
     list_users,
     rename_user as rename_user_service,
 )
+from app.services.text import normalize
 
 
 APP_DIR = Path(__file__).parent.parent
@@ -222,6 +238,13 @@ def _member_document(
     return document
 
 
+def _member_folder(session: Session, property_id: int, folder_id: int) -> Folder:
+    folder = session.get(Folder, folder_id)
+    if folder is None or folder.property_id != property_id:
+        raise HTTPException(status_code=404, detail="Dossier introuvable")
+    return folder
+
+
 def _member_photo(session: Session, property_id: int, photo_id: int) -> Photo:
     photo = session.get(Photo, photo_id)
     if photo is None or photo.property_id != property_id:
@@ -364,7 +387,26 @@ def _document_list_context(
     sort: str = "date_desc",
     page: int = 1,
     invoices_only: bool = False,
+    folder: str = "",
+    include_subfolders: bool = True,
+    tags: list[str] | None = None,
+    sensitive: bool = False,
 ) -> dict:
+    tree = get_folder_tree(session, property_.id) if not invoices_only else []
+    folder_map = _flatten_folder_tree(tree)
+    selected_folder = None
+    folder_ids = None
+    if folder and folder != "unclassified":
+        selected_folder = next(
+            (item for item in folder_map if str(item.id) == folder), None
+        )
+        if selected_folder is None:
+            raise ValueError("Dossier introuvable.")
+        folder_ids = [selected_folder.id]
+        if include_subfolders:
+            folder_ids.extend(_descendant_folder_ids(tree, selected_folder.id))
+    elif folder == "unclassified":
+        folder_ids = []
     documents, total = list_documents(
         session,
         property_.id,
@@ -375,14 +417,36 @@ def _document_list_context(
         sort=sort,
         page=page,
         invoices_only=invoices_only,
+        tags=tags,
+        folder_ids=folder_ids,
+        sensitive_only=sensitive,
     )
+    document_tags = {document.id: [] for document in documents}
+    if document_tags:
+        rows = session.exec(
+            select(DocumentTag.document_id, Tag.name)
+            .join(Tag, Tag.id == DocumentTag.tag_id)
+            .where(DocumentTag.document_id.in_(document_tags))
+            .order_by(Tag.name.collate("NOCASE"))
+        ).all()
+        for document_id, tag_name in rows:
+            document_tags[document_id].append(tag_name)
+    unclassified_count = session.exec(
+        select(func.count(Document.id)).where(
+            Document.property_id == property_.id, Document.folder_id.is_(None)
+        )
+    ).one() if not invoices_only else 0
+    open_folder_ids = set()
+    if selected_folder is not None:
+        parent_id = selected_folder.parent_id
+        by_id = {item.id: item for item in folder_map}
+        while parent_id is not None and parent_id in by_id:
+            open_folder_ids.add(parent_id)
+            parent_id = by_id[parent_id].parent_id
     return {
         "property": property_,
         "documents": documents,
-        "document_tags": {
-            document.id: list_document_tags(session, document.id)
-            for document in documents
-        },
+        "document_tags": document_tags,
         "categories": list(DocumentCategory),
         "tags": list_property_tags(session, property_.id),
         "category_filter": category,
@@ -399,7 +463,57 @@ def _document_list_context(
             if invoices_only
             else f"/properties/{property_.id}/documents"
         ),
+        "folder_tree": tree,
+        "folders": folder_map,
+        "selected_folder": selected_folder,
+        "open_folder_ids": open_folder_ids,
+        "folder_paths": _folder_paths(folder_map),
+        "folder_filter": folder,
+        "include_subfolders": include_subfolders,
+        "unclassified_count": unclassified_count,
+        "tag_filters": tags or ([tag] if tag else []),
+        "sensitive_filter": sensitive,
     }
+
+
+def _flatten_folder_tree(tree: list[dict]) -> list[Folder]:
+    result: list[Folder] = []
+    stack = list(reversed(tree))
+    while stack:
+        node = stack.pop()
+        result.append(node["folder"])
+        stack.extend(reversed(node["children"]))
+    return result
+
+
+def _folder_paths(folders: list[Folder]) -> dict[int, str]:
+    by_id = {item.id: item for item in folders}
+    paths = {}
+    for folder in folders:
+        names = [folder.name]
+        parent_id = folder.parent_id
+        while parent_id is not None and parent_id in by_id:
+            parent = by_id[parent_id]
+            names.append(parent.name)
+            parent_id = parent.parent_id
+        paths[folder.id] = " / ".join(reversed(names))
+    return paths
+
+
+def _descendant_folder_ids(tree: list[dict], folder_id: int) -> list[int]:
+    result = []
+    stack = list(tree)
+    while stack:
+        node = stack.pop()
+        if node["folder"].id == folder_id:
+            pending = list(node["children"])
+            while pending:
+                child = pending.pop()
+                result.append(child["folder"].id)
+                pending.extend(child["children"])
+            break
+        stack.extend(node["children"])
+    return result
 
 
 def _render_document_list(
@@ -1002,6 +1116,10 @@ def documents_page(
     search: str = "",
     sort: str = "date_desc",
     page: int = 1,
+    folder: str = "",
+    include_subfolders: bool = True,
+    tags: list[str] | None = None,
+    sensitive: bool = False,
     session: Session = Depends(get_session),
 ):
     user = _require_user(request, session)
@@ -1016,6 +1134,10 @@ def documents_page(
             search=search,
             sort=sort,
             page=page,
+            folder=folder,
+            include_subfolders=include_subfolders,
+            tags=tags,
+            sensitive=sensitive,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -1077,9 +1199,15 @@ async def upload_documents(
     property_ = _member_property(session, property_id, user.id)
     form = await request.form()
     files = form.getlist("files")
+    raw_folder_id = str(form.get("folder_id", "")).strip()
+    try:
+        folder_id = int(raw_folder_id) if raw_folder_id else None
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Dossier invalide.") from exc
     if not files:
         return _render_document_list(
-            request, session, property_, error="Choisissez au moins un fichier."
+            request, session, property_, error="Choisissez au moins un fichier.",
+            folder=str(folder_id or ""),
         )
     messages = []
     errors = []
@@ -1100,6 +1228,7 @@ async def upload_documents(
                 uploaded.file,
                 settings.data_dir,
                 settings.max_upload_size_bytes,
+                folder_id=folder_id,
             )
             messages.append(message)
         except ValueError as exc:
@@ -1112,7 +1241,217 @@ async def upload_documents(
         property_,
         messages=messages,
         error=" ".join(errors) or None,
+        folder=str(folder_id or ""),
     )
+
+
+@router.post("/properties/{property_id}/folders/apply-template")
+def apply_property_folder_template(
+    property_id: int, request: Request, session: Session = Depends(get_session)
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    apply_folder_template(session, property_)
+    return RedirectResponse(f"/properties/{property_id}", status_code=303)
+
+
+@router.post("/properties/{property_id}/folders/create")
+async def create_property_folder(
+    property_id: int, request: Request, session: Session = Depends(get_session)
+):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    form = await request.form()
+    try:
+        parent_id = int(str(form.get("parent_id", ""))) if form.get("parent_id") else None
+        create_folder(
+            session,
+            property_id,
+            str(form.get("name", "")),
+            parent_id,
+            str(form.get("default_category", "")) or None,
+            form.get("sensitive_default") == "on",
+        )
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+
+
+@router.post("/properties/{property_id}/folders/{folder_id}/rename")
+async def rename_property_folder(
+    property_id: int, folder_id: int, request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    folder = _member_folder(session, property_id, folder_id)
+    form = await request.form()
+    try:
+        rename_folder(session, folder, str(form.get("name", "")))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+
+
+@router.post("/properties/{property_id}/folders/{folder_id}/defaults")
+async def update_property_folder_defaults(
+    property_id: int, folder_id: int, request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    folder = _member_folder(session, property_id, folder_id)
+    form = await request.form()
+    try:
+        set_folder_defaults(
+            session,
+            folder,
+            str(form.get("default_category", "")) or None,
+            form.get("sensitive_default") == "on",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+
+
+@router.post("/properties/{property_id}/folders/{folder_id}/reorder/{direction}")
+def reorder_property_folder(
+    property_id: int, folder_id: int, direction: str, request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    folder = _member_folder(session, property_id, folder_id)
+    try:
+        reorder_folder(session, folder, direction)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+
+
+@router.post("/properties/{property_id}/folders/{folder_id}/delete")
+async def delete_property_folder(
+    property_id: int, folder_id: int, request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    folder = _member_folder(session, property_id, folder_id)
+    form = await request.form()
+    try:
+        delete_folder(session, folder, form.get("move_contents") == "on")
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+
+
+@router.post("/properties/{property_id}/documents/{document_id}/move")
+async def move_document_route(
+    property_id: int, document_id: int, request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    _member_document(session, property_id, document_id)
+    form = await request.form()
+    raw_folder_id = str(form.get("folder_id", "")).strip()
+    try:
+        folder_id = int(raw_folder_id) if raw_folder_id else None
+        move_documents(session, [document_id], folder_id)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if request.headers.get("HX-Request"):
+        return Response(status_code=204, headers={"HX-Refresh": "true"})
+    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+
+
+@router.post("/properties/{property_id}/documents/{document_id}/sensitive")
+async def set_document_sensitive(
+    property_id: int, document_id: int, request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    document = _member_document(session, property_id, document_id)
+    form = await request.form()
+    value = str(form.get("is_sensitive", ""))
+    if value not in {"true", "false"}:
+        raise HTTPException(status_code=400, detail="Valeur de sensibilité invalide.")
+    document.is_sensitive = value == "true"
+    session.add(document)
+    session.commit()
+    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+
+
+@router.post("/properties/{property_id}/documents/bulk")
+async def bulk_documents(
+    property_id: int, request: Request, session: Session = Depends(get_session)
+):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    form = await request.form()
+    try:
+        document_ids = [int(value) for value in form.getlist("document_ids")]
+        action = str(form.get("action", ""))
+        if len(set(document_ids)) != len(document_ids):
+            raise ValueError("La sélection contient des documents en double.")
+        documents = list(session.exec(
+            select(Document).where(
+                Document.property_id == property_id,
+                Document.id.in_(document_ids),
+            )
+        ).all())
+        if not document_ids or len(documents) != len(set(document_ids)):
+            raise ValueError("Sélection de documents invalide.")
+        if action == "move":
+            raw_folder_id = str(form.get("folder_id", "")).strip()
+            move_documents(
+                session,
+                document_ids,
+                int(raw_folder_id) if raw_folder_id else None,
+            )
+        elif action in {"sensitive", "not_sensitive"}:
+            for document in documents:
+                document.is_sensitive = action == "sensitive"
+            session.add_all(documents)
+            session.commit()
+        elif action == "tag":
+            name = str(form.get("tag_name", "")).strip()
+            if not name or len(name) > 100:
+                raise ValueError("Le tag doit contenir entre 1 et 100 caractères.")
+            existing_tags = list(session.exec(select(Tag)).all())
+            tag = next((item for item in existing_tags if normalize(item.name) == normalize(name)), None)
+            if tag is None:
+                tag = Tag(name=name)
+                session.add(tag)
+                session.flush()
+            for document in documents:
+                if session.get(DocumentTag, (document.id, tag.id)) is None:
+                    session.add(DocumentTag(document_id=document.id, tag_id=tag.id))
+            session.commit()
+        elif action == "delete":
+            for document in documents:
+                delete_document_service(session, document, settings.data_dir)
+        elif action == "zip":
+            zip_path = create_zip(session, property_id, document_ids, settings.data_dir)
+            def content():
+                try:
+                    with zip_path.open("rb") as source:
+                        while chunk := source.read(CHUNK_SIZE):
+                            yield chunk
+                finally:
+                    zip_path.unlink(missing_ok=True)
+            return StreamingResponse(
+                content(),
+                media_type="application/zip",
+                headers={"Content-Length": str(zip_path.stat().st_size),
+                         "Content-Disposition": "attachment; filename=documents.zip"},
+            )
+        else:
+            raise ValueError("Action groupée invalide.")
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
 
 
 @router.get(

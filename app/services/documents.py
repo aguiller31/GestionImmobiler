@@ -12,7 +12,7 @@ from PIL import Image
 from sqlalchemy import func
 from sqlmodel import Session, select
 
-from app.models import Document, DocumentCategory, DocumentTag, Photo, Tag
+from app.models import Document, DocumentCategory, DocumentTag, Folder, Photo, Tag
 
 
 CHUNK_SIZE = 1024 * 1024
@@ -156,9 +156,13 @@ def upload_document(
     source: BinaryIO,
     data_dir: Path,
     max_size_bytes: int,
+    folder_id: int | None = None,
 ) -> tuple[Document | None, str]:
     display_name = safe_display_name(filename)
     mime = content_type_for(display_name)
+    folder = session.get(Folder, folder_id) if folder_id is not None else None
+    if folder_id is not None and (folder is None or folder.property_id != property_id):
+        raise ValueError("Dossier de classement introuvable.")
     sha256, size, stored_path, created = store_stream(
         source, data_dir, max_size_bytes, expected_mime=mime
     )
@@ -174,15 +178,24 @@ def upload_document(
     elsewhere = session.exec(
         select(Document.id).where(Document.sha256 == sha256)
     ).first()
+    category = DocumentCategory.OTHER
+    sensitive = False
+    if folder is not None:
+        from app.services.folders import effective_defaults
+
+        default_category, sensitive = effective_defaults(session, folder)
+        category = default_category or category
     document = Document(
         property_id=property_id,
+        folder_id=folder_id,
         display_name=display_name,
         original_name=display_name,
         sha256=sha256,
         mime=mime,
         size_bytes=size,
-        category=DocumentCategory.OTHER,
+        category=category,
         uploaded_by=uploaded_by,
+        is_sensitive=sensitive,
     )
     session.add(document)
     session.commit()
@@ -214,6 +227,9 @@ def list_documents(
     sort: str = "date_desc",
     page: int = 1,
     invoices_only: bool = False,
+    tags: list[str] | None = None,
+    folder_ids: list[int] | None = None,
+    sensitive_only: bool = False,
 ) -> tuple[list[Document], int]:
     query = select(Document).where(Document.property_id == property_id)
     if invoices_only:
@@ -223,7 +239,16 @@ def list_documents(
             query = query.where(Document.category == DocumentCategory(category))
         except ValueError as exc:
             raise ValueError("Catégorie invalide.") from exc
-    if tag:
+    if tags:
+        matching_ids = (
+            select(DocumentTag.document_id)
+            .join(Tag, Tag.id == DocumentTag.tag_id)
+            .where(Tag.name.in_(tags))
+            .group_by(DocumentTag.document_id)
+            .having(func.count(func.distinct(Tag.name)) == len(set(tags)))
+        )
+        query = query.where(Document.id.in_(matching_ids))
+    elif tag:
         query = (
             query.join(DocumentTag, DocumentTag.document_id == Document.id)
             .join(Tag, Tag.id == DocumentTag.tag_id)
@@ -236,6 +261,10 @@ def list_documents(
         query = query.where(func.strftime("%Y", Document.doc_date) == year)
     if search:
         query = query.where(Document.display_name.ilike(f"%{search[:100]}%"))
+    if folder_ids is not None:
+        query = query.where(Document.folder_id.in_(folder_ids)) if folder_ids else query.where(False)
+    if sensitive_only:
+        query = query.where(Document.is_sensitive.is_(True))
 
     sort_columns = {
         "date_desc": (Document.doc_date.desc(), Document.id.desc()),
@@ -246,7 +275,9 @@ def list_documents(
     }
     if sort not in sort_columns:
         raise ValueError("Tri invalide.")
-    total = len(session.exec(query).all())
+    total = session.exec(
+        select(func.count()).select_from(query.order_by(None).subquery())
+    ).one()
     page = max(1, page)
     documents = list(
         session.exec(
@@ -265,8 +296,8 @@ def list_property_tags(session: Session, property_id: int) -> list[str]:
             .join(DocumentTag, DocumentTag.tag_id == Tag.id)
             .join(Document, Document.id == DocumentTag.document_id)
             .where(Document.property_id == property_id)
-            .distinct()
-            .order_by(Tag.name.collate("NOCASE"))
+            .group_by(Tag.name)
+            .order_by(func.count(DocumentTag.document_id).desc(), Tag.name.collate("NOCASE"))
         ).all()
     )
 

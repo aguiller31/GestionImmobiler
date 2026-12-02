@@ -7,6 +7,11 @@ le statut loué/vacant, les événements, les derniers documents et factures. Le
 principales, locataires, événements et informations pratiques se modifient depuis la fiche avec
 HTMX. La fiche d’urgence est accessible depuis le bien et dispose d’une mise en page imprimable.
 
+Les documents sont classés dans une arborescence virtuelle propre à chaque bien, sans copie des
+fichiers : chaque contenu reste stocké une seule fois sous son empreinte SHA-256. Les documents
+sensibles sont signalés explicitement ; les futures fonctions d’indexation textuelle (étape 8) et
+de manifeste IA (étape 10) devront respecter ce drapeau et exclure ces documents par défaut.
+
 ## Run in dev (Windows / PowerShell)
 
 ```powershell
@@ -21,6 +26,8 @@ uvicorn app.main:app --host $env:APP_HOST --port $env:APP_PORT --reload
 ```
 
 Open <http://127.0.0.1:8000>. The first time, create a user from **Utilisateurs**.
+On a property page, use **Documents** to browse the virtual folder tree, apply its suggested
+folder template, upload into the selected folder, and manage sensitive-document flags.
 The SQLite database and managed files are stored in `APP_DATA_DIR`; the application creates
 the directory along with its `files` and `thumbs` subdirectories at startup. From a property,
 open **Photos** to drop or select multiple images, group them by room/context, edit captions,

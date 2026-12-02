@@ -16,6 +16,9 @@
       <a role="button" class="secondary" href="/properties/{{ property.id }}/edit">Modifier</a>
     </nav>
   </div>
+  <form method="post" action="/properties/{{ property.id }}/folders/apply-template">
+    <button class="secondary compact" type="submit">Appliquer le modèle de dossiers</button>
+  </form>
 
   <div class="property-overview">
     {% include "partials/property_info.html" %}

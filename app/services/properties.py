@@ -214,6 +214,9 @@ def create_property(
             role=MemberRole.OWNER,
         )
     )
+    from app.services.folders import apply_template
+
+    apply_template(session, property_)
     session.commit()
     session.refresh(property_)
     return property_

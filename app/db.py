@@ -27,8 +27,36 @@ def create_db_engine(database_path: str) -> Engine:
 engine = create_db_engine(str(settings.database_path))
 
 
+def _migration_add_folder_columns(connection) -> None:
+    columns = {
+        row[1] for row in connection.exec_driver_sql("PRAGMA table_info(documents)")
+    }
+    if "folder_id" not in columns:
+        connection.exec_driver_sql(
+            "ALTER TABLE documents ADD COLUMN folder_id INTEGER REFERENCES folders(id) ON DELETE SET NULL"
+        )
+    if "is_sensitive" not in columns:
+        connection.exec_driver_sql(
+            "ALTER TABLE documents ADD COLUMN is_sensitive BOOLEAN NOT NULL DEFAULT 0"
+        )
+    connection.exec_driver_sql(
+        "CREATE INDEX IF NOT EXISTS ix_documents_folder_id ON documents (folder_id)"
+    )
+
+
+MIGRATIONS = [(1, _migration_add_folder_columns)]
+
+
 def initialize_database(target_engine: Engine = engine) -> None:
     SQLModel.metadata.create_all(target_engine)
+    with target_engine.begin() as connection:
+        version = connection.exec_driver_sql("PRAGMA user_version").scalar_one()
+        for migration_version, migrate in MIGRATIONS:
+            if version < migration_version:
+                migrate(connection)
+                connection.exec_driver_sql(
+                    f"PRAGMA user_version = {migration_version}"
+                )
 
 
 def get_session() -> Generator[Session, None, None]:

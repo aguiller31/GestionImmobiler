@@ -1,7 +1,17 @@
 from datetime import date, datetime
 from enum import Enum
 
-from sqlalchemy import Column, DateTime, Enum as SAEnum, ForeignKey, Integer, String
+from sqlalchemy import (
+    Column,
+    DateTime,
+    Enum as SAEnum,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+    text,
+)
 from sqlmodel import Field, SQLModel
 
 
@@ -217,6 +227,15 @@ class Document(SQLModel, table=True):
             index=True,
         )
     )
+    folder_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("folders.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
     display_name: str = Field(max_length=200)
     original_name: str = Field(max_length=255)
     sha256: str = Field(max_length=64, index=True)
@@ -248,6 +267,55 @@ class Document(SQLModel, table=True):
         sa_column=Column(DateTime, nullable=False),
     )
     notes: str | None = Field(default=None)
+    is_sensitive: bool = Field(default=False)
+
+
+class Folder(SQLModel, table=True):
+    __tablename__ = "folders"
+    __table_args__ = (
+        UniqueConstraint("property_id", "parent_id", "name_norm", name="uq_folder_sibling_name"),
+        Index(
+            "uq_folder_root_name_norm",
+            "property_id",
+            "name_norm",
+            unique=True,
+            sqlite_where=text("parent_id IS NULL"),
+        ),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("properties.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    parent_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("folders.id", ondelete="CASCADE"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    name: str = Field(max_length=100)
+    name_norm: str = Field(max_length=100)
+    sort_order: int = Field(default=0)
+    default_category: DocumentCategory | None = Field(
+        default=None,
+        sa_column=Column(
+            SAEnum(
+                DocumentCategory,
+                values_callable=lambda enum: [item.value for item in enum],
+                name="folder_default_category",
+            ),
+            nullable=True,
+        ),
+    )
+    sensitive_default: bool = Field(default=False)
 
 
 class Tag(SQLModel, table=True):

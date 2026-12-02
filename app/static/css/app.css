@@ -539,6 +539,123 @@ body {
   min-width: 48rem;
 }
 
+.document-workspace {
+  display: grid;
+  grid-template-columns: minmax(14rem, 19rem) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.folder-pane,
+.document-content {
+  min-width: 0;
+}
+
+.folder-tree {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: 0.5rem;
+}
+
+.folder-tree a {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.3rem;
+  text-decoration: none;
+}
+
+.folder-tree details {
+  margin-left: 0.65rem;
+}
+
+.folder-tree summary {
+  cursor: pointer;
+}
+
+.folder-tree .selected {
+  color: var(--pico-primary);
+  font-weight: 700;
+}
+
+.folder-manager,
+.folder-settings {
+  margin-top: 0.75rem;
+  padding: 0.65rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: 0.4rem;
+}
+
+.folder-manager form,
+.folder-settings form {
+  margin-top: 0.5rem;
+}
+
+.folder-reorder,
+.bulk-bar,
+.row-move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.folder-reorder form,
+.row-move {
+  margin: 0.4rem 0;
+}
+
+.bulk-bar {
+  margin-block: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: 0.5rem;
+}
+
+.bulk-bar label,
+.row-move label {
+  margin: 0;
+}
+
+.sensitive {
+  border-color: #9a5d00;
+  color: #774600;
+}
+
+.tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  border: 0;
+  padding: 0;
+}
+
+.tag-chips legend {
+  float: left;
+  width: 100%;
+}
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0.15rem 0.55rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: 1rem;
+  font-size: 0.85rem;
+}
+
+.tag-chip input {
+  margin: 0;
+}
+
+.row-move select {
+  margin-bottom: 0;
+}
+
 .document-name {
   display: flex;
   align-items: center;
@@ -823,6 +940,16 @@ body {
 
   .page-heading > a {
     width: 100%;
+  }
+
+  .document-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .folder-mobile {
+    padding: 0.65rem;
+    border: 1px solid var(--pico-muted-border-color);
+    border-radius: 0.5rem;
   }
 
   .details-grid,
