@@ -41,6 +41,17 @@ From the dashboard, open a property to add key information, tenants and events; 
 rented/vacant status and monthly rent total, then open **Fiche d’urgence** and use **Imprimer**
 to check the print layout.
 
+Import the existing document archive in dry-run mode first. The default mapping is
+`scripts/import_mapping.toml`; a CSV report is optional and is never written inside the source:
+
+```powershell
+python scripts/import_folder.py "C:\Users\antoi\Nextcloud\Documents\Immobilier\17 av Jean Rieux" --report reports/import.csv
+```
+
+Review the report, then add `--apply` to create the properties, folders, documents and loan
+application links in the configured `APP_DATA_DIR`. The importer copies files into managed storage
+and never changes the source. It refuses to apply an import from inside `data/`.
+
 Run the tests with:
 
 ```powershell
@@ -69,4 +80,5 @@ The pytest suite exercises user and property creation, per-user visibility, prop
 control, practical information, tenant date/status calculations, property and emergency-sheet
 rendering, document and photo upload/deduplication/deletion, photo EXIF/orientation and cover
 selection, document ZIP export, virtual folders, and loan applications (templates, checklist,
-attachments, integer comparison and application ZIP export).
+attachments, integer comparison and application ZIP export), plus folder import mapping,
+streamed hashing, cleanup, deduplication and apply idempotency.

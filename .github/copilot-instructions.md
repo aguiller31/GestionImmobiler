@@ -75,6 +75,9 @@ To do, in this order (each step has its own prompt file; do ONLY the step reques
 - 08 pi-deployment: systemd unit, backup/restore scripts, health page, optional PDF text index (FTS5).
 - 09 contacts: people/organizations linked to properties, applications and documents.
 - 10 json-import: JSON import/export for data entered manually, designed for external AI extraction.
+- 11 inventory: per-property inventory (rooms, items, quantities, condition, photos, purchase document).
+- 12 inspections: entry/exit inspections (états des lieux) built from the inventory, comparison, issues, printable report.
+- 13 listings: saved rental listings (Leboncoin) to re-publish later, with publication history.
 
 Later ideas (do not build unless asked): due-date alerts (lease end, IRL revision, diagnostics validity),
 rent tracking and receipts, loan amortization, copropriété charges, profitability and tax export.
@@ -96,6 +99,12 @@ say so and propose the smallest adaptation before continuing.
 - Contact: a person or organization (notary, seller, tenant, syndic, bank, agency...).
 - is_sensitive: ID papers, bank statements, payslips, tax notices, etc. Never sent to an external AI
   and never full-text indexed unless explicitly enabled.
+- InventoryItem ("objet de l'inventaire"): something present in a property (room, label, quantity,
+  condition, optional photos and purchase document). Distinct from Photo and Document.
+- Inspection ("état des lieux"): entry or exit snapshot of the inventory for a tenant, with meters,
+  keys, issues and photos. An exit inspection is created from its entry inspection.
+- Listing ("annonce"): saved text/price/photo selection for a rental ad, re-publishable. The app never
+  posts anywhere; the user publishes manually.
 
 ## Technical rules for upcoming steps
 - Schema changes after step 1 use a tiny migration mechanism based on `PRAGMA user_version`
@@ -119,11 +128,11 @@ gestion-locative/
   .github/ copilot-instructions.md, prompts/
   app/
     main.py, config.py, db.py, models.py
-    services/   storage, folders, applications, contacts, json_import, text, search ...
+    services/   storage, folders, applications, contacts, json_import, text, search, inventory, inspections, listings ...
     schemas/    import_v1.py
-    routes/     folders, applications, contacts, imports ...
+    routes/     folders, applications, contacts, imports, inventory, inspections, listings ...
     templates/, static/
-    data/       folder_templates.toml, loan_templates.toml
+    data/       folder_templates.toml, loan_templates.toml, inventory_templates.toml ,listing_platforms.toml
   scripts/      import_folder.py, import_mapping.toml, backup.py, restore.py, seed_contacts.py
   tests/
   data/         (git-ignored: app.db, files/, thumbs/)

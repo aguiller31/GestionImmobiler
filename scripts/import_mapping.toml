@@ -1,0 +1,267 @@
+near_duplicate_filler_tokens = ["et", "ticket", "facture", "compressed", "compressedaverage", "copie"]
+
+[[properties]]
+key = "apartment"
+kind = "apartment"
+name = "17 av Jean Rieux - Appartement"
+address = "17 av Jean Rieux"
+
+[[properties]]
+key = "parking"
+kind = "parking"
+name = "17 av Jean Rieux - Parking"
+address = "17 av Jean Rieux"
+parent = "apartment"
+
+[[applications]]
+key = "boursorama"
+property = "apartment"
+bank_name = "Boursorama"
+status = "refused"
+
+[[applications]]
+key = "caisse_epargne"
+property = "apartment"
+bank_name = "Caisse d'Epargne"
+status = "submitted"
+
+[[applications]]
+key = "casden"
+property = "apartment"
+bank_name = "Casden"
+status = "accepted"
+
+[[applications]]
+key = "credit_mutuel"
+property = "apartment"
+bank_name = "Crédit Mutuel"
+status = "submitted"
+
+[[applications]]
+key = "lcl"
+property = "apartment"
+bank_name = "LCL"
+status = "submitted"
+
+[[rules]]
+prefix = "Achat"
+property = "apartment"
+priority = 10
+
+[[rules]]
+prefix = "Appartement"
+property = "apartment"
+priority = 10
+
+[[rules]]
+prefix = "Demandes de prêts"
+property = "apartment"
+priority = 10
+
+[[rules]]
+prefix = "Parking"
+property = "parking"
+category = "Parking"
+priority = 10
+
+[[rules]]
+prefix = "Achat/Notaire"
+folder = "Achat/Notaire"
+category = "Acquisition"
+
+[[rules]]
+prefix = "Achat/Orpi"
+folder = "Achat/Agence"
+category = "Acquisition"
+tags = ["Orpi"]
+
+[[rules]]
+prefix = "Appartement/Assurance Habitation"
+folder = "Assurance"
+category = "Assurance"
+
+[[rules]]
+prefix = "Appartement/Avant Achat"
+tags = ["Avant achat"]
+priority = 50
+
+[[rules]]
+prefix = "Parking/Avant Achat"
+tags = ["Avant achat"]
+priority = 50
+
+[[rules]]
+prefix = "Appartement/Avant Achat/Copro"
+folder = "Copropriété"
+category = "Copropriété"
+
+[[rules]]
+prefix = "Appartement/Avant Achat/Copro/Charges Copro"
+folder = "Copropriété/Appels de fonds et charges"
+category = "Copropriété"
+
+[[rules]]
+prefix = "Appartement/Avant Achat/PV AG"
+folder = "Copropriété/PV d'AG"
+category = "Copropriété"
+
+[[rules]]
+prefix = "Appartement/Avant Achat/Diagnostics"
+folder = "Diagnostics"
+category = "Diagnostics"
+
+[[rules]]
+prefix = "Appartement/Avant Achat/Locataires"
+folder = "Locataires et baux"
+category = "Bail & locataires"
+
+[[rules]]
+prefix = "Appartement/Avant Achat/Travaux"
+folder = "Travaux et factures/Travaux"
+category = "Factures & travaux"
+
+[[rules]]
+prefix = "Appartement/Factures Et Tickets De Caisse"
+folder = "Travaux et factures/Équipement et tickets"
+category = "Factures & travaux"
+
+[[rules]]
+prefix = "Demandes de prêts/Boursorama"
+application = "boursorama"
+category = "Financement"
+section = "@next_folder"
+
+[[rules]]
+prefix = "Demandes de prêts/Casden"
+application = "casden"
+category = "Financement"
+section = "@next_folder"
+
+[[rules]]
+prefix = "Demandes de prêts/Credit Mutel"
+application = "credit_mutuel"
+category = "Financement"
+section = "@next_folder"
+
+[[rules]]
+prefix = "Demandes de prêts/Caisse d'epargne.pdf"
+application = "caisse_epargne"
+category = "Financement"
+
+[[rules]]
+prefix = "Demandes de prêts/lclProposition.Pdf"
+application = "lcl"
+category = "Financement"
+
+[[rules]]
+prefix = "Demandes de prêts/Casden/Justificatifs bancaires"
+folder = "Financement/Justificatifs personnels"
+sensitive = true
+
+[[rules]]
+prefix = "Demandes de prêts/Casden/Justificatifs des revenus salariés"
+folder = "Financement/Justificatifs personnels"
+sensitive = true
+
+[[rules]]
+prefix = "Demandes de prêts/Casden/Justificatif d'apport personnel"
+folder = "Financement/Justificatifs personnels"
+sensitive = true
+
+[[rules]]
+prefix = "Demandes de prêts/Casden/Prêt avec cession de Points"
+section = "Prêt avec cession de Points"
+
+[[rules]]
+prefix = "Demandes de prêts/Casden/Prêt avec cession de Points/JM.png"
+sensitive = true
+
+[[rules]]
+prefix = "Demandes de prêts/Relevés de Comptes"
+folder = "Financement/Relevés de comptes"
+sensitive = true
+tag_from = "@next_folder"
+
+[[rules]]
+prefix = "Demandes de prêts/Assurance VIe Bourso.pdf"
+folder = "Financement/Justificatifs personnels"
+sensitive = true
+
+[[keywords]]
+folder = "Financement/Offres et accords"
+terms = ["offre de pret", "accord de principe", "octroi", "fiche standardisee", "fiche personnalisee", "proposition", "etude de financement", "explications adequates", "dip notice", "formulaire preparation projet", "liste documents"]
+
+[[keywords]]
+folder = "Financement/Assurance emprunteur"
+terms = ["notice d information", "bulletin d adhesion", "convention de preuve", "fiche d assurance"]
+
+[[keywords]]
+folder = "Financement/Justificatifs personnels"
+sensitive = true
+terms = ["carte identite", "passeport", "livret de famille", "iban", "justificatif domicile", "avis d impot", "bulletin de paie", "transfert de points", "transfer de points", "assurance vie"]
+
+[[keywords]]
+folder = "Financement/Relevés de comptes"
+sensitive = true
+priority = 120
+substring = true
+terms = ["releve"]
+
+[[keywords]]
+folder = "Diagnostics"
+terms = ["dpe", "amiante", "electricite", "termites", "erp", "diagnostics"]
+
+[[keywords]]
+folder = "Plans et surfaces"
+terms = ["carrez", "plan appartement"]
+
+[[keywords]]
+category = "Impôts"
+terms = ["taxe fonciere"]
+
+[[keywords]]
+folder = "Copropriété/PV d'AG"
+terms = ["pv ag"]
+
+[[keywords]]
+folder = "Copropriété/Appels de fonds et charges"
+terms = ["adf", "decompte de charges"]
+
+[[keywords]]
+folder = "Copropriété"
+terms = ["fiche synthetique", "carnet entretein", "carnet entretien", "reglement de copropriete"]
+
+[[keywords]]
+folder = "Locataires et baux"
+terms = ["bail", "edle", "etat des lieux", "preavis"]
+
+[[keywords]]
+folder = "Achat/Agence"
+category = "Acquisition"
+terms = ["compromis", "promesse", "annexes", "transmission de l offre"]
+
+[[keywords]]
+folder = "Achat/Notaire"
+category = "Acquisition"
+terms = ["pre etat date", "attestation achat", "attestations versements"]
+
+[[keywords]]
+folder = "Comptes rendus de gestion"
+category = "Parking"
+terms = ["crg"]
+
+[[keywords]]
+folder = "Bail et gestion"
+category = "Parking"
+priority = 60
+terms = ["bail parking"]
+
+[[keywords]]
+folder = "Travaux et factures/Équipement et tickets"
+category = "Factures & travaux"
+terms = ["ticket", "facture"]
+
+[[keywords]]
+folder = "Assurance"
+category = "Assurance"
+terms = ["assurance habitation"]
