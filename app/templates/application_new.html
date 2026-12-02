@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Nouvelle demande — Gestion immobilière{% endblock %}
+{% block content %}
+<p><a href="/properties/{{ property.id }}">← {{ property.name }}</a></p>
+<h1>Nouvelle demande de prêt</h1>
+<form method="post" action="/properties/{{ property.id }}/applications/new">
+  <label>Banque <input name="bank_name" maxlength="150" required></label>
+  <label class="inline-label"><input type="checkbox" name="template" checked> Créer les sections et la checklist par défaut</label>
+  <button type="submit">Créer</button>
+</form>
+{% endblock %}

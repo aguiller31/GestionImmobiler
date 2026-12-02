@@ -12,6 +12,7 @@
       <a role="button" href="/properties/{{ property.id }}/emergency">Fiche d’urgence</a>
       <a role="button" href="/properties/{{ property.id }}/documents">Documents</a>
       <a role="button" href="/properties/{{ property.id }}/photos">Photos</a>
+      <a role="button" class="secondary" href="/properties/{{ property.id }}/applications/compare">Comparer les prêts</a>
       <a role="button" class="secondary" href="/properties/{{ property.id }}/invoices">Factures</a>
       <a role="button" class="secondary" href="/properties/{{ property.id }}/edit">Modifier</a>
     </nav>
@@ -51,6 +52,31 @@
     <div id="event-list">
       {% include "partials/event_list.html" %}
     </div>
+  </section>
+
+  <section aria-labelledby="loan-applications-title">
+    <div class="card-title-row">
+      <h2 id="loan-applications-title">Demandes de prêt</h2>
+      <a role="button" class="compact" href="/properties/{{ property.id }}/applications/new">Ajouter une demande</a>
+    </div>
+    {% if loan_application_cards %}
+      <div class="application-cards">
+        {% for card in loan_application_cards %}
+          {% set application = card.application %}
+          <article>
+            <h3><a href="/properties/{{ property.id }}/applications/{{ application.id }}">{{ application.bank_name }}</a></h3>
+            {% set status_labels = {'draft':'Brouillon','submitted':'Envoyée','agreement':'Accord de principe','offer':'Offre reçue','accepted':'Acceptée','refused':'Refusée','withdrawn':'Retirée'} %}
+            <span class="badge">{{ status_labels[application.status.value] }}</span>
+            <p>{% if application.amount_cents is not none %}{{ '%.2f'|format(application.amount_cents / 100) }} €{% else %}Montant à renseigner{% endif %}
+              {% if application.rate_bp is not none %} · {{ '%.2f'|format(application.rate_bp / 100) }} %{% endif %}
+              {% if application.duration_months %} · {{ application.duration_months }} mois{% endif %}</p>
+            <p>{{ card.progress.done }}/{{ card.progress.total }} points complétés · {{ card.document_count }} document{{ 's' if card.document_count != 1 else '' }}</p>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="muted">Aucune demande de prêt.</p>
+    {% endif %}
   </section>
 
   <div class="property-columns recent-content">

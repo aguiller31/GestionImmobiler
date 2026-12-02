@@ -1,0 +1,27 @@
+[[sections]]
+name = "Identité et domicile"
+items = ["Pièce d'identité", "Justificatif de domicile", "RIB / IBAN"]
+
+[[sections]]
+name = "Revenus"
+items = ["3 derniers bulletins de salaire", "Dernier avis d'impôt"]
+
+[[sections]]
+name = "Justificatifs bancaires"
+items = ["3 derniers relevés bancaires"]
+
+[[sections]]
+name = "Apport personnel"
+items = ["Justificatifs d'épargne", "Justificatifs d'assurance-vie", "Autres justificatifs d'apport"]
+
+[[sections]]
+name = "Achat du bien"
+items = ["Promesse ou compromis de vente", "Diagnostics", "Dernier PV d'AG", "Informations de copropriété"]
+
+[[sections]]
+name = "Assurance emprunteur"
+items = ["Justificatifs d'assurance"]
+
+[[sections]]
+name = "Formulaires de la banque"
+items = ["Fiche d'information standard signée", "Formulaire de projet"]

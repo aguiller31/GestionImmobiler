@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Demande {{ application.bank_name }} — Gestion immobilière{% endblock %}
+{% block content %}
+<p><a href="/properties/{{ property.id }}">← {{ property.name }}</a></p>
+<h1>{{ application.bank_name }}</h1>
+{% set status_labels = {'draft':'Brouillon','submitted':'Envoyée','agreement':'Accord de principe','offer':'Offre reçue','accepted':'Acceptée','refused':'Refusée','withdrawn':'Retirée'} %}
+<form method="post" action="/properties/{{ property.id }}/applications/{{ application.id }}/edit" class="loan-header">
+  <label>Statut <select name="status">{% for value,label in status_labels.items() %}<option value="{{ value }}" {% if application.status.value == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label>Montant (€) <input name="amount" type="number" min="0" step="0.01" value="{{ '%.2f'|format(application.amount_cents / 100) if application.amount_cents is not none else '' }}"></label>
+  <label>Taux (%) <input name="rate" type="number" min="0" step="0.01" value="{{ '%.2f'|format(application.rate_bp / 100) if application.rate_bp is not none else '' }}"></label>
+  <label>Durée (mois) <input name="duration_months" type="number" min="1" value="{{ application.duration_months or '' }}"></label>
+  <label>Mensualité hors assurance (€) <input name="monthly_payment" type="number" min="0" step="0.01" value="{{ '%.2f'|format(application.monthly_payment_cents / 100) if application.monthly_payment_cents is not none else '' }}"></label>
+  <label>Assurance mensuelle (€) <input name="insurance_monthly" type="number" min="0" step="0.01" value="{{ '%.2f'|format(application.insurance_monthly_cents / 100) if application.insurance_monthly_cents is not none else '' }}"></label>
+  <label>Date de demande <input name="applied_on" type="date" value="{{ application.applied_on.isoformat() if application.applied_on else '' }}"></label>
+  <label>Date de décision <input name="decided_on" type="date" value="{{ application.decided_on.isoformat() if application.decided_on else '' }}"></label>
+  <label>Notes <textarea name="notes">{{ application.notes or '' }}</textarea></label>
+  <label class="inline-label"><input type="checkbox" name="archived" {% if application.archived %}checked{% endif %}> Archivée</label>
+  <button type="submit">Enregistrer</button>
+</form>
+
+<div class="application-workspace">
+  <section>
+    <h2>Sections et documents</h2>
+    <form method="post" action="/properties/{{ property.id }}/applications/{{ application.id }}/sections/create">
+      <label>Ajouter une section <input name="name" maxlength="150" required></label><button class="compact" type="submit">Ajouter</button>
+    </form>
+    {% for section in sections %}
+      <details open>
+        <summary>{{ section.name }}</summary>
+        <ul>{% for link in section_links.get(section.id, []) %}<li><a href="/properties/{{ property.id }}/documents/{{ link.document.id }}/preview">{{ link.document.display_name }}</a>
+          <form method="post" action="/properties/{{ property.id }}/applications/{{ application.id }}/documents/{{ link.document.id }}/detach"><button class="compact secondary" type="submit">Détacher</button></form>
+          <form method="post" action="/properties/{{ property.id }}/applications/{{ application.id }}/documents/{{ link.document.id }}/move">
+            <select name="section_id">{% for other in sections %}<option value="{{ other.id }}" {% if other.id == section.id %}selected{% endif %}>{{ other.name }}</option>{% endfor %}</select><button class="compact" type="submit">Déplacer</button>
+          </form>
+        </li>{% else %}<li class="muted">Aucun document.</li>{% endfor %}</ul>
+        <form method="post" action="/properties/{{ property.id }}/applications/{{ application.id }}/sections/{{ section.id }}/upload" enctype="multipart/form-data">
+          <input type="hidden" name="section_id" value="{{ section.id }}"><input type="file" name="files" multiple required><button class="compact" type="submit">Téléverser directement</button>
+        </form>
+      </details>
+    {% endfor %}
+  </section>
+
+  <aside>
+    <h2>Checklist · {{ progress.done }}/{{ progress.total }}</h2>
+    <ul>{% for item in checklist %}<li>
+      {% if item.waived %}<span>Exemption</span>{% elif item.id in done_item_ids %}<span>✓</span>{% else %}<strong>Manquant</strong>{% endif %}
+      {{ item.label }}
+      {% if not item.waived %}<form method="post" action="/properties/{{ property.id }}/applications/{{ application.id }}/checklist/{{ item.id }}/waive"><button class="compact secondary" type="submit">Dispense</button></form>{% endif %}
+    </li>{% endfor %}</ul>
+  </aside>
+</div>
+
+<section>
+  <h2>Ajouter des documents du bien</h2>
+  <form method="get"><label>Recherche <input type="search" name="search" value="{{ search }}"></label><button type="submit">Filtrer</button></form>
+  <form method="post" action="/properties/{{ property.id }}/applications/{{ application.id }}/documents/attach">
+    <label>Section <select name="section_id"><option value="">Sans section</option>{% for section in sections %}<option value="{{ section.id }}">{{ section.name }}</option>{% endfor %}</select></label>
+    {% for document in documents %}<label class="inline-label"><input type="checkbox" name="document_ids" value="{{ document.id }}"> {{ document.display_name }}</label>{% endfor %}
+    <button type="submit">Ajouter la sélection</button>
+  </form>
+</section>
+
+<form method="post" action="/properties/{{ property.id }}/applications/{{ application.id }}/export">
+  <label class="inline-label"><input type="checkbox" name="include_sensitive" checked> Inclure les documents sensibles</label>
+  <p class="notice">L'archive peut inclure les fichiers sensibles cochés. {{ sensitive_count }} document(s) sensible(s) sont liés à cette demande.</p>
+  <button type="submit">Télécharger le ZIP</button>
+</form>
+{% endblock %}

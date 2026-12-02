@@ -162,6 +162,7 @@
               <label>Action
                 <select name="action" required>
                   <option value="">Sélectionner…</option><option value="move">Déplacer</option>
+                  <option value="application">Ajouter à une demande</option>
                   <option value="sensitive">Marquer sensibles</option><option value="not_sensitive">Marquer non sensibles</option>
                   <option value="tag">Ajouter un tag</option><option value="zip">Télécharger (.zip)</option><option value="delete">Supprimer</option>
                 </select>
@@ -172,6 +173,7 @@
                 </select>
               </label>
               <label>Tag <input name="tag_name" maxlength="100"></label>
+              <label>Identifiant de demande <input name="application_id" type="number" min="1"></label>
               <button class="compact" type="submit">Appliquer</button>
             </div>
           </form>

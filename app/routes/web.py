@@ -1,4 +1,7 @@
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
+import re
 from urllib.parse import parse_qs, quote, urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -17,6 +20,11 @@ from app.models import (
     Event,
     EventKind,
     Folder,
+    ApplicationDocument,
+    ApplicationSection,
+    ChecklistItem,
+    LoanApplication,
+    LoanStatus,
     KeyInfo,
     Photo,
     Property,
@@ -46,6 +54,16 @@ from app.services.folders import (
     rename as rename_folder,
     reorder as reorder_folder,
     set_folder_defaults,
+)
+from app.services.applications import (
+    approximate_total_cost,
+    attach_document,
+    checklist_progress,
+    compare,
+    create_application,
+    create_application_zip,
+    detach_document,
+    get_or_create_section,
 )
 from app.services.key_info import (
     add_key_info as add_key_info_service,
@@ -767,6 +785,17 @@ def property_page(
             .limit(5)
         ).all()
     )
+    applications = list(session.exec(select(LoanApplication).where(
+        LoanApplication.property_id == property_id
+    ).order_by(LoanApplication.bank_name)).all())
+    application_cards = []
+    application_ids = [item.id for item in applications]
+    doc_counts = dict(session.exec(select(ApplicationDocument.application_id, func.count(ApplicationDocument.id)).where(
+        ApplicationDocument.application_id.in_(application_ids)
+    ).group_by(ApplicationDocument.application_id)).all()) if application_ids else {}
+    progress_by_application = {item.id: checklist_progress(session, item) for item in applications}
+    for item in applications:
+        application_cards.append({"application": item, "progress": progress_by_application[item.id], "document_count": doc_counts.get(item.id, 0)})
     return _render(
         request,
         "property_detail.html",
@@ -780,6 +809,7 @@ def property_page(
         events=list_events(session, property_id),
         recent_documents=documents,
         recent_invoices=invoices,
+        loan_application_cards=application_cards,
         cover_photo=next(
             iter(
                 session.exec(
@@ -1415,6 +1445,17 @@ async def bulk_documents(
                 document.is_sensitive = action == "sensitive"
             session.add_all(documents)
             session.commit()
+        elif action == "application":
+            application_id = int(str(form.get("application_id", "")))
+            application = session.get(LoanApplication, application_id)
+            if application is None or application.property_id != property_id:
+                raise ValueError("Demande de prêt invalide.")
+            section_id = str(form.get("application_section_id", "")).strip()
+            section = session.get(ApplicationSection, int(section_id)) if section_id else None
+            if section is not None and section.application_id != application.id:
+                raise ValueError("Section invalide.")
+            for document in documents:
+                attach_document(session, application, document, section)
         elif action == "tag":
             name = str(form.get("tag_name", "")).strip()
             if not name or len(name) > 100:
@@ -1908,3 +1949,212 @@ def document_thumbnail(
     from fastapi.responses import FileResponse
 
     return FileResponse(path, media_type="image/jpeg")
+
+
+@router.get("/properties/{property_id}/applications/new", response_class=HTMLResponse)
+def new_application_page(property_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    return _render(request, "application_new.html", session, property=property_)
+
+
+@router.post("/properties/{property_id}/applications/new")
+async def create_application_route(property_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    form = await request.form()
+    try:
+        application = create_application(session, property_id, str(form.get("bank_name", "")), form.get("template") == "on")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return RedirectResponse(f"/properties/{property_id}/applications/{application.id}", status_code=303)
+
+
+def _member_application(session: Session, property_id: int, application_id: int) -> LoanApplication:
+    application = session.get(LoanApplication, application_id)
+    if application is None or application.property_id != property_id:
+        raise HTTPException(status_code=404, detail="Demande de prêt introuvable")
+    return application
+
+
+@router.get("/properties/{property_id}/applications/compare", response_class=HTMLResponse)
+def compare_applications_static(property_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    labels = {'draft':'Brouillon','submitted':'Envoyée','agreement':'Accord de principe','offer':'Offre reçue','accepted':'Acceptée','refused':'Refusée','withdrawn':'Retirée'}
+    return _render(request, "application_comparison.html", session, property=property_, rows=compare(session, property_id), status_labels=labels)
+
+
+@router.get("/properties/{property_id}/applications/{application_id}", response_class=HTMLResponse)
+def application_page(property_id: int, application_id: int, request: Request, search: str = "", session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    application = _member_application(session, property_id, application_id)
+    sections = list(session.exec(select(ApplicationSection).where(ApplicationSection.application_id == application.id).order_by(ApplicationSection.sort_order)).all())
+    checklist = list(session.exec(select(ChecklistItem).where(ChecklistItem.application_id == application.id).order_by(ChecklistItem.sort_order)).all())
+    links = list(session.exec(select(ApplicationDocument).where(ApplicationDocument.application_id == application.id).order_by(ApplicationDocument.sort_order)).all())
+    document_ids = [link.document_id for link in links]
+    documents_by_id = {document.id: document for document in session.exec(select(Document).where(Document.id.in_(document_ids))).all()} if document_ids else {}
+    section_links = {section.id: [] for section in sections}
+    done_item_ids = {link.checklist_item_id for link in links if link.checklist_item_id is not None}
+    for link in links:
+        document = documents_by_id.get(link.document_id)
+        if document is not None:
+            section_links.setdefault(link.section_id, []).append({"document": document, "link": link})
+    query = select(Document).where(Document.property_id == property_id)
+    if search.strip():
+        query = query.where(Document.display_name.ilike(f"%{search.strip()}%"))
+    picker_documents = list(session.exec(query.order_by(Document.display_name).limit(100)).all())
+    sensitive_count = sum(1 for document in documents_by_id.values() if document.is_sensitive)
+    return _render(request, "application_detail.html", session, property=property_, application=application,
+                   sections=sections, checklist=checklist, section_links=section_links,
+                   progress=checklist_progress(session, application), done_item_ids=done_item_ids,
+                   documents=picker_documents, search=search, sensitive_count=sensitive_count)
+
+
+@router.post("/properties/{property_id}/applications/{application_id}/edit")
+async def edit_application(property_id: int, application_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    application = _member_application(session, property_id, application_id)
+    form = await request.form()
+
+    def euro_cents(name: str) -> int | None:
+        raw = str(form.get(name, "")).strip()
+        return int(Decimal(raw) * 100) if raw else None
+
+    try:
+        application.status = LoanStatus(str(form.get("status", application.status.value)))
+        application.notes = str(form.get("notes", "") or "") or None
+        application.archived = form.get("archived") == "on"
+        application.amount_cents = euro_cents("amount")
+        application.monthly_payment_cents = euro_cents("monthly_payment")
+        application.insurance_monthly_cents = euro_cents("insurance_monthly")
+        raw_rate = str(form.get("rate", "")).strip()
+        application.rate_bp = int(Decimal(raw_rate) * 100) if raw_rate else None
+        raw_duration = str(form.get("duration_months", "")).strip()
+        application.duration_months = int(raw_duration) if raw_duration else None
+        raw_applied = str(form.get("applied_on", "")).strip()
+        raw_decided = str(form.get("decided_on", "")).strip()
+        application.applied_on = date.fromisoformat(raw_applied) if raw_applied else None
+        application.decided_on = date.fromisoformat(raw_decided) if raw_decided else None
+        session.add(application)
+        session.commit()
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return RedirectResponse(f"/properties/{property_id}/applications/{application_id}", status_code=303)
+
+
+@router.post("/properties/{property_id}/applications/{application_id}/sections/create")
+async def create_application_section(property_id: int, application_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    application = _member_application(session, property_id, application_id)
+    form = await request.form()
+    try:
+        get_or_create_section(session, application, str(form.get("name", "")))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return RedirectResponse(f"/properties/{property_id}/applications/{application_id}", status_code=303)
+
+
+@router.post("/properties/{property_id}/applications/{application_id}/documents/attach")
+async def attach_application_documents(property_id: int, application_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    application = _member_application(session, property_id, application_id)
+    form = await request.form()
+    section = None
+    raw_section = str(form.get("section_id", "")).strip()
+    if raw_section:
+        section = session.get(ApplicationSection, int(raw_section))
+        if section is None or section.application_id != application.id:
+            raise HTTPException(status_code=400, detail="Section invalide")
+    for raw_id in form.getlist("document_ids"):
+        document = _member_document(session, property_id, int(raw_id))
+        attach_document(session, application, document, section)
+    return RedirectResponse(f"/properties/{property_id}/applications/{application_id}", status_code=303)
+
+
+@router.post("/properties/{property_id}/applications/{application_id}/documents/{document_id}/detach")
+def detach_application_document(property_id: int, application_id: int, document_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    application = _member_application(session, property_id, application_id)
+    document = _member_document(session, property_id, document_id)
+    detach_document(session, application, document)
+    return RedirectResponse(f"/properties/{property_id}/applications/{application_id}", status_code=303)
+
+
+@router.post("/properties/{property_id}/applications/{application_id}/documents/{document_id}/move")
+async def move_application_document(property_id: int, application_id: int, document_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    application = _member_application(session, property_id, application_id)
+    document = _member_document(session, property_id, document_id)
+    form = await request.form()
+    section = session.get(ApplicationSection, int(str(form.get("section_id", ""))))
+    if section is None or section.application_id != application.id:
+        raise HTTPException(status_code=400, detail="Section invalide")
+    attach_document(session, application, document, section)
+    return RedirectResponse(f"/properties/{property_id}/applications/{application_id}", status_code=303)
+
+
+@router.post("/properties/{property_id}/applications/{application_id}/sections/{section_id}/upload")
+async def upload_application_section(property_id: int, application_id: int, section_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    application = _member_application(session, property_id, application_id)
+    section = session.get(ApplicationSection, section_id)
+    if section is None or section.application_id != application.id:
+        raise HTTPException(status_code=404, detail="Section introuvable")
+    form = await request.form()
+    for uploaded in form.getlist("files"):
+        if not isinstance(uploaded, StarletteUploadFile) or not uploaded.filename:
+            continue
+        document, _ = upload_document(session, property_id, user.id, uploaded.filename, uploaded.file,
+                                      settings.data_dir, settings.max_upload_size_bytes)
+        attach_document(session, application, document, section)
+        await uploaded.close()
+    return RedirectResponse(f"/properties/{property_id}/applications/{application_id}", status_code=303)
+
+
+@router.post("/properties/{property_id}/applications/{application_id}/checklist/{item_id}/waive")
+def waive_checklist_item(property_id: int, application_id: int, item_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    application = _member_application(session, property_id, application_id)
+    item = session.get(ChecklistItem, item_id)
+    if item is None or item.application_id != application.id:
+        raise HTTPException(status_code=404, detail="Point introuvable")
+    item.waived = True
+    session.add(item)
+    session.commit()
+    return RedirectResponse(f"/properties/{property_id}/applications/{application_id}", status_code=303)
+
+
+@router.post("/properties/{property_id}/applications/{application_id}/export")
+async def export_application(property_id: int, application_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    application = _member_application(session, property_id, application_id)
+    form = await request.form()
+    zip_path, _ = create_application_zip(session, application, settings.data_dir, form.get("include_sensitive") == "on")
+
+    def content():
+        try:
+            with zip_path.open("rb") as source:
+                while chunk := source.read(CHUNK_SIZE):
+                    yield chunk
+        finally:
+            zip_path.unlink(missing_ok=True)
+    safe_name = re.sub(r"[^A-Za-z0-9._-]+", "-", application.bank_name).strip("-") or "demande"
+    return StreamingResponse(content(), media_type="application/zip", headers={"Content-Length": str(zip_path.stat().st_size), "Content-Disposition": f"attachment; filename={safe_name}.zip"})
+
+
+@router.get("/properties/{property_id}/applications/compare", response_class=HTMLResponse)
+def compare_applications(property_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    labels = {'draft':'Brouillon','submitted':'Envoyée','agreement':'Accord de principe','offer':'Offre reçue','accepted':'Acceptée','refused':'Refusée','withdrawn':'Retirée'}
+    return _render(request, "application_comparison.html", session, property=property_, rows=compare(session, property_id), status_labels=labels)

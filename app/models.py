@@ -48,6 +48,16 @@ class EventKind(str, Enum):
     OTHER = "other"
 
 
+class LoanStatus(str, Enum):
+    DRAFT = "draft"
+    SUBMITTED = "submitted"
+    AGREEMENT = "agreement"
+    OFFER = "offer"
+    ACCEPTED = "accepted"
+    REFUSED = "refused"
+    WITHDRAWN = "withdrawn"
+
+
 class User(SQLModel, table=True):
     __tablename__ = "users"
 
@@ -268,6 +278,59 @@ class Document(SQLModel, table=True):
     )
     notes: str | None = Field(default=None)
     is_sensitive: bool = Field(default=False)
+
+
+class LoanApplication(SQLModel, table=True):
+    __tablename__ = "loan_applications"
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(sa_column=Column(Integer, ForeignKey("properties.id", ondelete="CASCADE"), nullable=False, index=True))
+    bank_name: str = Field(max_length=150)
+    status: LoanStatus = Field(sa_column=Column(SAEnum(LoanStatus, values_callable=lambda enum: [item.value for item in enum], name="loan_status"), nullable=False, default=LoanStatus.DRAFT))
+    amount_cents: int | None = Field(default=None)
+    rate_bp: int | None = Field(default=None)
+    duration_months: int | None = Field(default=None)
+    monthly_payment_cents: int | None = Field(default=None)
+    insurance_monthly_cents: int | None = Field(default=None)
+    applied_on: date | None = Field(default=None)
+    decided_on: date | None = Field(default=None)
+    notes: str | None = Field(default=None, max_length=10000)
+    archived: bool = Field(default=False)
+
+
+class ApplicationSection(SQLModel, table=True):
+    __tablename__ = "application_sections"
+    __table_args__ = (UniqueConstraint("application_id", "name_norm", name="uq_application_section_name"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    application_id: int = Field(sa_column=Column(Integer, ForeignKey("loan_applications.id", ondelete="CASCADE"), nullable=False, index=True))
+    name: str = Field(max_length=150)
+    name_norm: str = Field(max_length=150, default="")
+    sort_order: int = Field(default=0)
+
+
+class ChecklistItem(SQLModel, table=True):
+    __tablename__ = "checklist_items"
+
+    id: int | None = Field(default=None, primary_key=True)
+    application_id: int = Field(sa_column=Column(Integer, ForeignKey("loan_applications.id", ondelete="CASCADE"), nullable=False, index=True))
+    section_id: int | None = Field(default=None, sa_column=Column(Integer, ForeignKey("application_sections.id", ondelete="SET NULL"), nullable=True, index=True))
+    label: str = Field(max_length=300)
+    required: bool = Field(default=True)
+    waived: bool = Field(default=False)
+    sort_order: int = Field(default=0)
+
+
+class ApplicationDocument(SQLModel, table=True):
+    __tablename__ = "application_documents"
+    __table_args__ = (UniqueConstraint("application_id", "document_id", name="uq_application_document"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    application_id: int = Field(sa_column=Column(Integer, ForeignKey("loan_applications.id", ondelete="CASCADE"), nullable=False, index=True))
+    document_id: int = Field(sa_column=Column(Integer, ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True))
+    section_id: int | None = Field(default=None, sa_column=Column(Integer, ForeignKey("application_sections.id", ondelete="SET NULL"), nullable=True, index=True))
+    checklist_item_id: int | None = Field(default=None, sa_column=Column(Integer, ForeignKey("checklist_items.id", ondelete="SET NULL"), nullable=True, index=True))
+    sort_order: int = Field(default=0)
 
 
 class Folder(SQLModel, table=True):

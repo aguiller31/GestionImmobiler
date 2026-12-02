@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Comparaison des prêts — {{ property.name }}{% endblock %}
+{% block content %}
+<p><a href="/properties/{{ property.id }}">← {{ property.name }}</a></p>
+<h1>Comparaison des demandes de prêt</h1>
+<p class="muted">Coût indicatif</p>
+<table><thead><tr><th>Banque</th><th>Statut</th><th>Montant</th><th>Taux</th><th>Durée</th><th>Mensualité</th><th>Assurance</th><th>Coût indicatif</th></tr></thead><tbody>
+{% for row in rows %}{% set app=row.application %}<tr {% if app.status.value in ['refused','withdrawn'] %}class="muted"{% endif %}><td>{{ row.bank }}</td><td>{{ status_labels[row.status.value] }}</td><td>{{ ('%.2f'|format(row.amount_cents / 100)) if row.amount_cents is not none else '—' }}{% if row.amount_cents is not none %} €{% endif %}</td><td>{{ ('%.2f'|format(row.rate_bp / 100)) if row.rate_bp is not none else '—' }}{% if row.rate_bp is not none %} %{% endif %}</td><td>{{ (row.duration_months|string + ' mois') if row.duration_months else '—' }}</td><td>{{ ('%.2f €'|format(row.monthly_payment_cents / 100)) if row.monthly_payment_cents is not none else '—' }}</td><td>{{ ('%.2f €'|format(row.insurance_monthly_cents / 100)) if row.insurance_monthly_cents is not none else '—' }}</td><td>{{ ('%.2f €'|format(row.total_cost_cents / 100)) if row.total_cost_cents is not none else '—' }}</td></tr>{% endfor %}
+</tbody></table>
+{% endblock %}

@@ -1,0 +1,33 @@
+[apartment]
+folders = [
+  { path = "Achat/Notaire", category = "Acquisition" },
+  { path = "Achat/Agence", category = "Acquisition" },
+  { path = "Copropriété/Appels de fonds et charges", category = "Copropriété" },
+  { path = "Copropriété/PV d'AG", category = "Copropriété" },
+  { path = "Diagnostics", category = "Diagnostics" },
+  { path = "Locataires et baux", category = "Bail & locataires" },
+  { path = "Travaux et factures/Travaux", category = "Factures & travaux" },
+  { path = "Travaux et factures/Équipement et tickets", category = "Factures & travaux" },
+  { path = "Assurance", category = "Assurance" },
+  { path = "Impôts", category = "Impôts" },
+  { path = "Plans et surfaces", category = "Autre" },
+  { path = "Financement/Offres et accords", category = "Financement" },
+  { path = "Financement/Assurance emprunteur", category = "Financement" },
+  { path = "Financement/Justificatifs personnels", category = "Financement", sensitive = true },
+  { path = "Financement/Relevés de comptes", category = "Financement", sensitive = true }
+]
+
+[parking]
+folders = [
+  { path = "Bail et gestion", category = "Parking" },
+  { path = "Comptes rendus de gestion", category = "Parking" },
+  { path = "Assurance", category = "Parking" },
+  { path = "Impôts", category = "Parking" },
+  { path = "Divers", category = "Parking" }
+]
+
+[cellar]
+folders = []
+
+[other]
+folders = []

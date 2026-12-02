@@ -68,4 +68,5 @@ and place the application behind an HTTPS reverse proxy. Back up the SQLite data
 The pytest suite exercises user and property creation, per-user visibility, property access
 control, practical information, tenant date/status calculations, property and emergency-sheet
 rendering, document and photo upload/deduplication/deletion, photo EXIF/orientation and cover
-selection, plus document ZIP export.
+selection, document ZIP export, virtual folders, and loan applications (templates, checklist,
+attachments, integer comparison and application ZIP export).
