@@ -46,6 +46,16 @@
         <textarea id="notes" name="notes" rows="4">{{ values.notes }}</textarea>
       </label>
     </div>
+    <details class="field-suggestions">
+      <summary>Informations pratiques suggérées pour ce type de bien</summary>
+      {% if values.kind == 'apartment' %}
+        <p>Après création, complétez dans la fiche : syndic et contacts, assurance habitation, taxe foncière, numéros des compteurs d’eau / électricité / gaz, DPE, surface Carrez et codes d’accès.</p>
+      {% elif values.kind == 'parking' %}
+        <p>Après création, complétez dans la fiche : numéro de lot, gestionnaire, code de portail et consignes d’accès.</p>
+      {% else %}
+        <p>Après création, ajoutez les contacts, contrats, consignes d’accès et numéros utiles propres à ce bien.</p>
+      {% endif %}
+    </details>
     <label class="inline-label">
       <input type="checkbox" name="archived" {% if values.archived %}checked{% endif %}>
       Archiver ce bien

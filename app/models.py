@@ -30,6 +30,14 @@ class DocumentCategory(str, Enum):
     OTHER = "Autre"
 
 
+class EventKind(str, Enum):
+    WORKS = "works"
+    NOTICE = "notice"
+    ASSEMBLY = "assembly"
+    INSPECTION = "inspection"
+    OTHER = "other"
+
+
 class User(SQLModel, table=True):
     __tablename__ = "users"
 
@@ -114,6 +122,57 @@ class KeyInfo(SQLModel, table=True):
     label: str = Field(max_length=100)
     value: str = Field(max_length=500)
     sort_order: int = Field(default=0)
+
+
+class Tenant(SQLModel, table=True):
+    __tablename__ = "tenants"
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("properties.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    name: str = Field(max_length=150)
+    phone: str | None = Field(default=None, max_length=50)
+    email: str | None = Field(default=None, max_length=254)
+    rent_cents: int
+    charges_cents: int
+    deposit_cents: int
+    lease_start: date
+    lease_end: date | None = Field(default=None)
+    notice_date: date | None = Field(default=None)
+    notes: str | None = Field(default=None)
+
+
+class Event(SQLModel, table=True):
+    __tablename__ = "events"
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("properties.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    kind: EventKind = Field(
+        sa_column=Column(
+            SAEnum(
+                EventKind,
+                values_callable=lambda enum: [item.value for item in enum],
+                name="event_kind",
+            ),
+            nullable=False,
+        )
+    )
+    date: date
+    title: str = Field(max_length=150)
+    description: str | None = Field(default=None, max_length=5000)
 
 
 class Document(SQLModel, table=True):

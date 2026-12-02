@@ -1,0 +1,33 @@
+{% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+<details class="inline-add">
+  <summary>Ajouter un événement</summary>
+  <form class="event-add form-grid" action="/properties/{{ property.id }}/events" method="post"
+        hx-post="/properties/{{ property.id }}/events" hx-target="#event-list" hx-swap="innerHTML">
+  <label>Type
+    <select name="kind">
+      {% for kind in event_kinds %}<option value="{{ kind.value }}">{{ event_labels[kind.value] }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Date <input name="date" type="date" required></label>
+  <label class="wide">Titre <input name="title" maxlength="150" required></label>
+  <label class="wide">Description <textarea name="description" rows="2" maxlength="5000"></textarea></label>
+    <button class="wide" type="submit">Ajouter un événement</button>
+  </form>
+</details>
+<div class="event-list">
+  {% for event in events[:5] %}
+    {% include "partials/event_row.html" %}
+  {% else %}
+    <p class="muted">Aucun événement enregistré.</p>
+  {% endfor %}
+</div>
+{% if events|length > 5 %}
+  <details class="older-events">
+    <summary>Afficher les {{ events|length - 5 }} événements précédents</summary>
+    <div class="event-list">
+      {% for event in events[5:] %}
+        {% include "partials/event_row.html" %}
+      {% endfor %}
+    </div>
+  </details>
+{% endif %}

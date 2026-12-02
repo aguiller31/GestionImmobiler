@@ -2,6 +2,11 @@
 
 Application web personnelle de gestion immobilière : utilisateurs sans mot de passe, biens, informations pratiques et base SQLite locale.
 
+La fiche de chaque bien regroupe les informations pratiques, les locataires et leur historique,
+le statut loué/vacant, les événements, les derniers documents et factures. Les informations
+principales, locataires, événements et informations pratiques se modifient depuis la fiche avec
+HTMX. La fiche d’urgence est accessible depuis le bien et dispose d’une mise en page imprimable.
+
 ## Run in dev (Windows / PowerShell)
 
 ```powershell
@@ -20,6 +25,9 @@ The SQLite database and managed files are stored in `APP_DATA_DIR`; the applicat
 the directory along with its `files` and `thumbs` subdirectories at startup.
 Uploads are limited to 100 MiB per file by default; change `APP_MAX_UPLOAD_SIZE_MB` to
 configure the limit. Document data is stored by SHA-256, independently of display names.
+From the dashboard, open a property to add key information, tenants and events; verify the
+rented/vacant status and monthly rent total, then open **Fiche d’urgence** and use **Imprimer**
+to check the print layout.
 
 Run the tests with:
 
@@ -47,4 +55,5 @@ the `files` directory together.
 ## Tests
 
 The pytest suite exercises user and property creation, per-user visibility, property access
-control, practical information, document upload/deduplication/deletion/rename, and ZIP export.
+control, practical information, tenant date/status calculations, property and emergency-sheet
+rendering, document upload/deduplication/deletion/rename, and ZIP export.

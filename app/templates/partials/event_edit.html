@@ -1,0 +1,16 @@
+<form class="event-edit form-grid" id="event-{{ event.id }}" action="/properties/{{ property.id }}/events/{{ event.id }}/edit" method="post"
+      hx-post="/properties/{{ property.id }}/events/{{ event.id }}/edit" hx-target="#event-list" hx-swap="innerHTML">
+  {% if error %}<p class="notice error wide" role="alert">{{ error }}</p>{% endif %}
+  <label>Type
+    <select name="kind">
+      {% for kind in event_kinds %}<option value="{{ kind.value }}" {% if event.kind == kind %}selected{% endif %}>{{ event_labels[kind.value] }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Date <input name="date" type="date" value="{{ event.date.isoformat() }}" required></label>
+  <label class="wide">Titre <input name="title" maxlength="150" value="{{ event.title }}" required></label>
+  <label class="wide">Description <textarea name="description" rows="2" maxlength="5000">{{ event.description or '' }}</textarea></label>
+  <div class="wide row-actions">
+    <button type="submit">Enregistrer</button>
+    <button class="secondary" type="button" hx-get="/properties/{{ property.id }}" hx-target="#event-list" hx-select="#event-list" hx-swap="outerHTML">Annuler</button>
+  </div>
+</form>

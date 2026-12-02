@@ -1,0 +1,23 @@
+<section id="property-info" aria-labelledby="general-title">
+  <div class="card-title-row">
+    <h2 id="general-title">Informations générales</h2>
+    <button class="secondary compact" type="button" hx-get="/properties/{{ property.id }}/edit?partial=true" hx-target="#property-info" hx-swap="outerHTML">Modifier</button>
+  </div>
+  <dl class="details-grid">
+    <div><dt>Adresse</dt><dd>{{ property.address }}</dd></div>
+    {% if property.lot %}<div><dt>Lot</dt><dd>{{ property.lot }}</dd></div>{% endif %}
+    {% if property.surface_m2 is not none %}<div><dt>Surface</dt><dd>{{ property.surface_m2 }} m²</dd></div>{% endif %}
+    {% if property.floor %}<div><dt>Étage</dt><dd>{{ property.floor }}</dd></div>{% endif %}
+    {% if property.purchase_price_cents is not none %}<div><dt>Prix d’achat</dt><dd>{{ '%.2f'|format(property.purchase_price_cents / 100) }} €</dd></div>{% endif %}
+    {% if property.purchase_date %}<div><dt>Date d’achat</dt><dd>{{ property.purchase_date.strftime('%d/%m/%Y') }}</dd></div>{% endif %}
+    {% if property.notes %}<div class="wide"><dt>Notes</dt><dd class="preserve-lines">{{ property.notes }}</dd></div>{% endif %}
+  </dl>
+  {% if related_properties %}
+    <h3>{% if property.kind.value == 'parking' %}Appartement associé{% else %}Parkings associés{% endif %}</h3>
+    <ul class="related-list">
+      {% for related in related_properties %}
+        <li><a href="/properties/{{ related.id }}">{{ related.name }}</a> — {{ related.address }}</li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+</section>

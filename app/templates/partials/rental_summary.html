@@ -1,0 +1,17 @@
+<section id="rental-summary" aria-labelledby="rental-title"{% if oob %} hx-swap-oob="outerHTML"{% endif %}>
+  <h2 id="rental-title">Location</h2>
+  {% if current_tenant %}
+    <p><span class="badge rented">Loué</span> · {{ current_tenant.name }}</p>
+    <dl class="details-grid">
+      <div><dt>Loyer mensuel</dt><dd>{{ '%.2f'|format(current_tenant.rent_cents / 100) }} €</dd></div>
+      <div><dt>Charges</dt><dd>{{ '%.2f'|format(current_tenant.charges_cents / 100) }} €</dd></div>
+      <div><dt>Dépôt de garantie</dt><dd>{{ '%.2f'|format(current_tenant.deposit_cents / 100) }} €</dd></div>
+      <div><dt>Fin du bail</dt><dd>{{ current_tenant.lease_end.strftime('%d/%m/%Y') if current_tenant.lease_end else 'Non renseignée' }}</dd></div>
+    </dl>
+  {% else %}
+    <p><span class="badge vacant">Vacant</span> · Aucun bail en cours</p>
+  {% endif %}
+  {% if current_tenant and (current_tenant.phone or current_tenant.email) %}
+    <p>{% if current_tenant.phone %}{{ current_tenant.phone }}{% endif %}{% if current_tenant.email %} · <a href="mailto:{{ current_tenant.email }}">{{ current_tenant.email }}</a>{% endif %}</p>
+  {% endif %}
+</section>

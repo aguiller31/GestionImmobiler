@@ -3,13 +3,22 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
-from sqlmodel import Session
+from sqlmodel import Session, select
 from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.templating import Jinja2Templates
 
 from app.config import settings
 from app.db import get_session
-from app.models import Document, DocumentCategory, KeyInfo, Property, User
+from app.models import (
+    Document,
+    DocumentCategory,
+    Event,
+    EventKind,
+    KeyInfo,
+    Property,
+    Tenant,
+    User,
+)
 from app.services.documents import (
     CHUNK_SIZE,
     create_zip,
@@ -40,6 +49,19 @@ from app.services.properties import (
     property_form_values,
     update_property as update_property_service,
 )
+from app.services.tenancy import (
+    current_tenant,
+    delete_event as delete_event_service,
+    delete_tenant as delete_tenant_service,
+    is_tenant_current,
+    list_current_tenants,
+    list_events,
+    list_tenants,
+    parse_event_form,
+    parse_tenant_form,
+    save_event,
+    save_tenant,
+)
 from app.services.users import (
     create_user as create_user_service,
     delete_user as delete_user_service,
@@ -50,7 +72,103 @@ from app.services.users import (
 
 APP_DIR = Path(__file__).parent.parent
 templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
+templates.env.globals["is_tenant_current"] = is_tenant_current
 router = APIRouter()
+
+EVENT_LABELS = {
+    EventKind.WORKS.value: "Travaux",
+    EventKind.NOTICE.value: "Préavis",
+    EventKind.ASSEMBLY.value: "Assemblée générale",
+    EventKind.INSPECTION.value: "Visite / inspection",
+    EventKind.OTHER.value: "Autre",
+}
+
+
+def _key_info_group(label: str) -> str:
+    normalized = label.casefold()
+    if any(word in normalized for word in ("syndic", "gestionnaire", "contact", "urgence")):
+        return "Gestion et contacts"
+    if any(word in normalized for word in ("assurance", "contrat", "taxe", "impôt")):
+        return "Contrats et assurances"
+    if any(word in normalized for word in ("eau", "électricité", "electricite", "gaz", "compteur", "vanne")):
+        return "Compteurs et coupures"
+    if any(word in normalized for word in ("code", "accès", "acces", "portail", "clé", "cle")):
+        return "Accès"
+    if any(word in normalized for word in ("dpe", "carrez", "surface")):
+        return "Diagnostics et surfaces"
+    return "Autres informations"
+
+
+def _group_key_infos(key_infos: list[KeyInfo]) -> list[tuple[str, list[KeyInfo]]]:
+    groups: dict[str, list[KeyInfo]] = {}
+    for key_info in key_infos:
+        groups.setdefault(_key_info_group(key_info.label), []).append(key_info)
+    preferred_order = (
+        "Gestion et contacts",
+        "Contrats et assurances",
+        "Compteurs et coupures",
+        "Accès",
+        "Diagnostics et surfaces",
+        "Autres informations",
+    )
+    return [(name, groups[name]) for name in preferred_order if name in groups]
+
+
+def _event_context() -> dict:
+    return {"event_kinds": list(EventKind), "event_labels": EVENT_LABELS}
+
+
+def _tenant_context(
+    property_: Property, session: Session, error: str | None = None
+) -> dict:
+    tenants = list_tenants(session, property_.id)
+    return {
+        "property": property_,
+        "tenants": tenants,
+        "current_tenant": current_tenant(tenants),
+        "error": error,
+    }
+
+
+def _render_tenant_list(
+    request: Request,
+    property_: Property,
+    session: Session,
+    error: str | None = None,
+):
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/tenant_list.html",
+        context=_tenant_context(property_, session, error),
+    )
+
+
+def _render_tenant_list_update(
+    request: Request, property_: Property, session: Session
+):
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/tenant_list_update.html",
+        context={**_tenant_context(property_, session), "oob": True},
+    )
+
+
+def _render_event_list(
+    request: Request,
+    property_: Property,
+    session: Session,
+    error: str | None = None,
+):
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/event_list.html",
+        context={
+            "property": property_,
+            "events": list_events(session, property_.id),
+            "error": error,
+            **_event_context(),
+        },
+    )
 
 
 def _current_user(request: Request, session: Session) -> User | None:
@@ -150,6 +268,42 @@ def _render_property_form(
     )
 
 
+def _render_property_info(
+    request: Request,
+    session: Session,
+    user: User,
+    property_: Property,
+    *,
+    editing: bool = False,
+    values: dict[str, str] | None = None,
+    error: str | None = None,
+    status_code: int = 200,
+) -> HTMLResponse:
+    if editing:
+        return templates.TemplateResponse(
+            request=request,
+            name="partials/property_info_edit.html",
+            context={
+                "property": property_,
+                "values": values or property_form_values(property_),
+                "apartments": list_user_apartments(session, user.id),
+                "error": error,
+            },
+            status_code=status_code,
+        )
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/property_info.html",
+        context={
+            "property": property_,
+            "related_properties": list_related_properties(
+                session, property_, user.id
+            ),
+        },
+        status_code=status_code,
+    )
+
+
 def _form_values(form) -> dict[str, str]:
     fields = (
         "kind",
@@ -170,12 +324,14 @@ def _form_values(form) -> dict[str, str]:
 def _render_key_info_list(
     request: Request, property_: Property, session: Session
 ) -> HTMLResponse:
+    key_infos = list_key_infos(session, property_.id)
     return templates.TemplateResponse(
         request=request,
         name="partials/key_info_list.html",
         context={
             "property": property_,
-            "key_infos": list_key_infos(session, property_.id),
+            "key_infos": key_infos,
+            "key_info_groups": _group_key_infos(key_infos),
         },
     )
 
@@ -253,11 +409,28 @@ def _render_document_list(
 def dashboard(request: Request, session: Session = Depends(get_session)):
     user = _current_user(request, session)
     property_cards = list_user_properties(session, user.id) if user is not None else []
+    current_by_property = {}
+    if user is not None:
+        tenants_by_property: dict[int, list[Tenant]] = {}
+        for tenant in list_current_tenants(
+            session, [property_.id for property_ in property_cards]
+        ):
+            tenants_by_property.setdefault(tenant.property_id, []).append(tenant)
+        current_by_property = {
+            property_.id: current_tenant(tenants_by_property.get(property_.id, []))
+            for property_ in property_cards
+        }
     return _render(
         request,
         "dashboard.html",
         session,
         properties=property_cards,
+        current_tenants=current_by_property,
+        monthly_rent_cents=sum(
+            tenant.rent_cents
+            for tenant in current_by_property.values()
+            if tenant is not None
+        ),
     )
 
 
@@ -365,10 +538,17 @@ async def create_property(request: Request, session: Session = Depends(get_sessi
 
 @router.get("/properties/{property_id}/edit", response_class=HTMLResponse)
 def edit_property_page(
-    property_id: int, request: Request, session: Session = Depends(get_session)
+    property_id: int,
+    request: Request,
+    partial: bool = False,
+    session: Session = Depends(get_session),
 ):
     user = _require_user(request, session)
     property_ = _member_property(session, property_id, user.id)
+    if partial:
+        return _render_property_info(
+            request, session, user, property_, editing=True
+        )
     return _render_property_form(request, session, user, property_)
 
 
@@ -382,6 +562,16 @@ async def edit_property(
     try:
         values = parse_property_form(form, user, session)
     except ValueError as exc:
+        if request.headers.get("HX-Request"):
+            return _render_property_info(
+                request,
+                session,
+                user,
+                property_,
+                editing=True,
+                values=_form_values(form),
+                error=str(exc),
+            )
         return _render_property_form(
             request,
             session,
@@ -392,6 +582,17 @@ async def edit_property(
             400,
         )
     update_property_service(session, property_, values)
+    if request.headers.get("HX-Request"):
+        return templates.TemplateResponse(
+            request=request,
+            name="partials/property_info_update.html",
+            context={
+                "property": property_,
+                "related_properties": list_related_properties(
+                    session, property_, user.id
+                ),
+            },
+        )
     return RedirectResponse(f"/properties/{property_id}", status_code=303)
 
 
@@ -402,14 +603,241 @@ def property_page(
     user = _require_user(request, session)
     property_ = _member_property(session, property_id, user.id)
     related = list_related_properties(session, property_, user.id)
+    key_infos = list_key_infos(session, property_id)
+    tenants = list_tenants(session, property_id)
+    invoices = list(
+        session.exec(
+            select(Document)
+            .where(
+                Document.property_id == property_id,
+                Document.category == DocumentCategory.INVOICES_WORKS,
+            )
+            .order_by(Document.doc_date.desc().nullslast(), Document.id.desc())
+            .limit(5)
+        ).all()
+    )
+    documents = list(
+        session.exec(
+            select(Document)
+            .where(Document.property_id == property_id)
+            .order_by(Document.doc_date.desc().nullslast(), Document.id.desc())
+            .limit(5)
+        ).all()
+    )
     return _render(
         request,
         "property_detail.html",
         session,
         property=property_,
         related_properties=related,
-        key_infos=list_key_infos(session, property_id),
+        key_infos=key_infos,
+        key_info_groups=_group_key_infos(key_infos),
+        tenants=tenants,
+        current_tenant=current_tenant(tenants),
+        events=list_events(session, property_id),
+        recent_documents=documents,
+        recent_invoices=invoices,
+        **_event_context(),
     )
+
+
+@router.get(
+    "/properties/{property_id}/emergency",
+    response_class=HTMLResponse,
+)
+def emergency_sheet(
+    property_id: int, request: Request, session: Session = Depends(get_session)
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    key_infos = list_key_infos(session, property_id)
+    return _render(
+        request,
+        "emergency_sheet.html",
+        session,
+        property=property_,
+        key_info_groups=_group_key_infos(key_infos),
+    )
+
+
+def _member_tenant(
+    session: Session, property_id: int, tenant_id: int
+) -> Tenant:
+    tenant = session.get(Tenant, tenant_id)
+    if tenant is None or tenant.property_id != property_id:
+        raise HTTPException(status_code=404, detail="Locataire introuvable")
+    return tenant
+
+
+def _member_event(session: Session, property_id: int, event_id: int) -> Event:
+    event = session.get(Event, event_id)
+    if event is None or event.property_id != property_id:
+        raise HTTPException(status_code=404, detail="Événement introuvable")
+    return event
+
+
+@router.post(
+    "/properties/{property_id}/tenants",
+    response_class=HTMLResponse,
+)
+async def add_tenant(
+    property_id: int, request: Request, session: Session = Depends(get_session)
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    form = await request.form()
+    try:
+        save_tenant(session, property_id, parse_tenant_form(form))
+    except ValueError as exc:
+        if request.headers.get("HX-Request"):
+            return _render_tenant_list(request, property_, session, str(exc))
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return _render_tenant_list_update(request, property_, session)
+
+
+@router.get(
+    "/properties/{property_id}/tenants/{tenant_id}/edit",
+    response_class=HTMLResponse,
+)
+def edit_tenant_form(
+    property_id: int,
+    tenant_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/tenant_edit.html",
+        context={"property": property_, "tenant": tenant},
+    )
+
+
+@router.post(
+    "/properties/{property_id}/tenants/{tenant_id}/edit",
+    response_class=HTMLResponse,
+)
+async def edit_tenant(
+    property_id: int,
+    tenant_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    form = await request.form()
+    try:
+        save_tenant(session, property_id, parse_tenant_form(form), tenant)
+    except ValueError as exc:
+        if request.headers.get("HX-Request"):
+            return _render_tenant_list(request, property_, session, str(exc))
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return _render_tenant_list_update(request, property_, session)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/delete")
+def delete_tenant(
+    property_id: int,
+    tenant_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    delete_tenant_service(session, tenant)
+    if request.headers.get("HX-Request"):
+        return templates.TemplateResponse(
+            request=request,
+            name="partials/tenant_delete_update.html",
+            context={
+                "property": property_,
+                "current_tenant": current_tenant(list_tenants(session, property_id)),
+                "oob": True,
+            },
+        )
+    return RedirectResponse(f"/properties/{property_.id}", status_code=303)
+
+
+@router.post(
+    "/properties/{property_id}/events",
+    response_class=HTMLResponse,
+)
+async def add_event(
+    property_id: int, request: Request, session: Session = Depends(get_session)
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    form = await request.form()
+    try:
+        save_event(session, property_id, parse_event_form(form))
+    except ValueError as exc:
+        if request.headers.get("HX-Request"):
+            return _render_event_list(request, property_, session, str(exc))
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return _render_event_list(request, property_, session)
+
+
+@router.get(
+    "/properties/{property_id}/events/{event_id}/edit",
+    response_class=HTMLResponse,
+)
+def edit_event_form(
+    property_id: int,
+    event_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    event = _member_event(session, property_id, event_id)
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/event_edit.html",
+        context={"property": property_, "event": event, **_event_context()},
+    )
+
+
+@router.post(
+    "/properties/{property_id}/events/{event_id}/edit",
+    response_class=HTMLResponse,
+)
+async def edit_event(
+    property_id: int,
+    event_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    event = _member_event(session, property_id, event_id)
+    form = await request.form()
+    try:
+        save_event(session, property_id, parse_event_form(form), event)
+    except ValueError as exc:
+        if request.headers.get("HX-Request"):
+            return _render_event_list(request, property_, session, str(exc))
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return _render_event_list(request, property_, session)
+
+
+@router.post("/properties/{property_id}/events/{event_id}/delete")
+def delete_event(
+    property_id: int,
+    event_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    event = _member_event(session, property_id, event_id)
+    delete_event_service(session, event)
+    if request.headers.get("HX-Request"):
+        return Response(status_code=204)
+    return RedirectResponse(f"/properties/{property_.id}", status_code=303)
 
 
 @router.post("/properties/{property_id}/key-info")

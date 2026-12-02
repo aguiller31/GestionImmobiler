@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Fiche d’urgence — {{ property.name }}{% endblock %}
+{% block content %}
+  <div class="page-heading no-print">
+    <div>
+      <p><a href="/properties/{{ property.id }}">← Retour à {{ property.name }}</a></p>
+      <h1>Fiche d’urgence</h1>
+    </div>
+    <button type="button" onclick="window.print()">Imprimer</button>
+  </div>
+  <article class="emergency-sheet">
+    <h1>{{ property.name }} — Fiche d’urgence</h1>
+    <p class="emergency-address">{{ property.address }}</p>
+    {% if key_info_groups %}
+      {% for group, items in key_info_groups %}
+        <section>
+          <h2>{{ group }}</h2>
+          <dl class="details-grid">
+            {% for item in items %}
+              <div><dt>{{ item.label }}</dt><dd class="preserve-lines">{{ item.value }}</dd></div>
+            {% endfor %}
+          </dl>
+        </section>
+      {% endfor %}
+    {% else %}
+      <p>Aucune information pratique n’a été renseignée pour ce bien.</p>
+    {% endif %}
+  </article>
+{% endblock %}

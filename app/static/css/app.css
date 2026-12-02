@@ -86,6 +86,19 @@ body {
   margin-bottom: 0;
 }
 
+.rent-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.rent-total span {
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
 .badge {
   display: inline-block;
   padding: 0.15rem 0.55rem;
@@ -93,6 +106,16 @@ body {
   border-radius: 1rem;
   color: var(--pico-muted-color);
   font-size: 0.8rem;
+}
+
+.badge.rented {
+  border-color: #3a8b5a;
+  color: #23683c;
+}
+
+.badge.vacant {
+  border-color: #b17a2e;
+  color: #805313;
 }
 
 .muted,
@@ -198,6 +221,11 @@ body {
 .key-info-list {
   display: grid;
   gap: 0.5rem;
+}
+
+.key-info-group h3 {
+  margin: 0.75rem 0 0.4rem;
+  font-size: 1rem;
 }
 
 .key-info-row {
@@ -421,6 +449,174 @@ body {
   color: var(--pico-muted-color);
 }
 
+.property-overview,
+.property-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.property-overview > section,
+.property-columns > section,
+.event-section {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: 0.5rem;
+}
+
+.property-overview h2,
+.property-columns h2,
+.event-section h2 {
+  font-size: 1.2rem;
+}
+
+.rental-summary p:last-child,
+.related-list:last-child {
+  margin-bottom: 0;
+}
+
+.tenant-section,
+.event-section,
+.recent-content {
+  margin-top: 1.25rem;
+}
+
+.tenant-add,
+.tenant-edit,
+.event-add,
+.event-edit {
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.inline-add {
+  margin-bottom: 0.75rem;
+}
+
+.inline-add summary {
+  color: var(--pico-primary);
+}
+
+.tenant-add label,
+.tenant-edit label,
+.event-add label,
+.event-edit label {
+  margin: 0;
+}
+
+.tenant-add input,
+.tenant-edit input,
+.event-add input,
+.event-edit input,
+.event-add select,
+.event-edit select,
+.tenant-add textarea,
+.tenant-edit textarea,
+.event-add textarea,
+.event-edit textarea {
+  margin-bottom: 0;
+}
+
+.tenant-list,
+.event-list {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.tenant-row,
+.event-row {
+  margin: 0;
+  padding: 0.75rem;
+}
+
+.tenant-row p,
+.event-row p {
+  margin-block: 0.4rem;
+}
+
+.tenant-meta {
+  color: var(--pico-muted-color);
+}
+
+.tenant-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin: 0.5rem 0;
+}
+
+.tenant-details > div {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.tenant-details dt {
+  color: var(--pico-muted-color);
+}
+
+.tenant-details dd {
+  margin: 0;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.row-actions button {
+  width: auto;
+  margin: 0;
+}
+
+.recent-list {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0;
+  list-style: none;
+}
+
+.recent-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--pico-muted-border-color);
+}
+
+.recent-list small {
+  color: var(--pico-muted-color);
+  text-align: right;
+}
+
+.field-suggestions {
+  margin-block: 1rem;
+}
+
+.field-suggestions p {
+  margin-bottom: 0;
+}
+
+.emergency-sheet {
+  max-width: 55rem;
+  margin-inline: auto;
+}
+
+.emergency-sheet > h1 {
+  margin-bottom: 0.25rem;
+}
+
+.emergency-address {
+  margin-bottom: 2rem;
+  font-size: 1.1rem;
+}
+
+.emergency-sheet section {
+  break-inside: avoid;
+}
+
 @media (max-width: 700px) {
   .site-header,
   .site-header nav {
@@ -451,7 +647,9 @@ body {
   }
 
   .details-grid,
-  .form-grid {
+  .form-grid,
+  .property-overview,
+  .property-columns {
     grid-template-columns: 1fr;
   }
 
@@ -484,5 +682,58 @@ body {
 
   .key-info-edit label {
     margin-top: 0.25rem;
+  }
+
+  .recent-list li {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  .recent-list small {
+    text-align: left;
+  }
+}
+
+@media print {
+  @page {
+    margin: 1.5cm;
+  }
+
+  body {
+    min-height: 0;
+    background: white;
+    color: black;
+    font-size: 11pt;
+  }
+
+  .site-header,
+  .site-footer,
+  .no-print,
+  button {
+    display: none !important;
+  }
+
+  main.container {
+    width: 100%;
+    max-width: none;
+    padding: 0;
+  }
+
+  .emergency-sheet {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .emergency-sheet section {
+    break-inside: avoid;
+  }
+
+  .emergency-sheet h1,
+  .emergency-sheet h2 {
+    color: black;
   }
 }

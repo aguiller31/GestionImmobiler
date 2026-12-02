@@ -6,6 +6,12 @@
       <h1>Mes biens</h1>
       {% if current_user %}<p>Connecté·e en tant que {{ current_user.name }}.</p>{% endif %}
     </div>
+    {% if current_user %}
+      <article class="rent-total">
+        <strong>Loyers mensuels en cours</strong>
+        <span>{{ '%.2f'|format(monthly_rent_cents / 100) }} €</span>
+      </article>
+    {% endif %}
     {% if current_user %}<a role="button" href="/properties/new">Ajouter un bien</a>{% endif %}
   </div>
 
@@ -30,6 +36,12 @@
           </div>
           <p>{{ property.address }}</p>
           <p class="muted">{{ {'apartment': 'Appartement', 'parking': 'Parking', 'cellar': 'Cave', 'other': 'Autre'}[property.kind.value] }}{% if property.surface_m2 %} · {{ property.surface_m2 }} m²{% endif %}</p>
+          {% if current_tenants.get(property.id) %}
+            <p><span class="badge rented">Loué</span> · {{ current_tenants.get(property.id).name }}</p>
+            <p class="muted">{{ '%.2f'|format(current_tenants.get(property.id).rent_cents / 100) }} € / mois</p>
+          {% else %}
+            <p><span class="badge vacant">Vacant</span></p>
+          {% endif %}
         </article>
       {% endfor %}
     </div>

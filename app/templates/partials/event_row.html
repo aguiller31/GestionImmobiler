@@ -1,0 +1,11 @@
+<article class="event-row" id="event-{{ event.id }}">
+  <div class="card-title-row">
+    <strong>{{ event.title }}</strong>
+    <span class="badge">{{ event_labels[event.kind.value] }} · {{ event.date.strftime('%d/%m/%Y') }}</span>
+  </div>
+  {% if event.description %}<p class="preserve-lines">{{ event.description }}</p>{% endif %}
+  <div class="row-actions">
+    <button class="secondary compact" type="button" hx-get="/properties/{{ property.id }}/events/{{ event.id }}/edit" hx-target="#event-{{ event.id }}" hx-swap="outerHTML">Modifier</button>
+    <button class="secondary compact" type="button" hx-post="/properties/{{ property.id }}/events/{{ event.id }}/delete" hx-target="#event-{{ event.id }}" hx-swap="outerHTML" hx-confirm="Supprimer cet événement ?">Supprimer</button>
+  </div>
+</article>

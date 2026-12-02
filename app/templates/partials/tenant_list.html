@@ -1,0 +1,25 @@
+{% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+<details class="inline-add">
+  <summary>Ajouter un locataire</summary>
+  <form class="tenant-add form-grid" action="/properties/{{ property.id }}/tenants" method="post"
+        hx-post="/properties/{{ property.id }}/tenants" hx-target="#tenant-list" hx-swap="innerHTML">
+  <label>Nom <input name="name" maxlength="150" required></label>
+  <label>Téléphone <input name="phone" maxlength="50"></label>
+  <label>E-mail <input name="email" type="email" maxlength="254"></label>
+  <label>Loyer mensuel (€) <input name="rent" inputmode="decimal" required></label>
+  <label>Charges mensuelles (€) <input name="charges" inputmode="decimal" value="0" required></label>
+  <label>Dépôt de garantie (€) <input name="deposit" inputmode="decimal" value="0" required></label>
+  <label>Début du bail <input name="lease_start" type="date" required></label>
+  <label>Fin du bail <input name="lease_end" type="date"></label>
+  <label>Date de préavis <input name="notice_date" type="date"></label>
+  <label class="wide">Notes <textarea name="notes" rows="2"></textarea></label>
+  <button class="wide" type="submit">Ajouter</button>
+  </form>
+</details>
+<div class="tenant-list">
+  {% for tenant in tenants %}
+    {% include "partials/tenant_row.html" %}
+  {% else %}
+    <p class="muted">Aucun locataire enregistré.</p>
+  {% endfor %}
+</div>

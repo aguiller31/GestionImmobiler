@@ -1,0 +1,4 @@
+{% include "partials/property_info.html" %}
+<h1 id="property-name" hx-swap-oob="innerHTML">{{ property.name }}</h1>
+<p id="property-kind" class="eyebrow" hx-swap-oob="innerHTML">{{ {'apartment': 'Appartement', 'parking': 'Parking', 'cellar': 'Cave', 'other': 'Autre'}[property.kind.value] }}</p>
+<span id="property-archived" class="badge"{% if not property.archived %} hidden{% endif %} hx-swap-oob="outerHTML">Archivé</span>

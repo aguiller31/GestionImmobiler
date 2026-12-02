@@ -1,0 +1,18 @@
+<form class="tenant-edit form-grid" id="tenant-{{ tenant.id }}" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/edit" method="post"
+      hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/edit" hx-target="#tenant-list" hx-swap="innerHTML">
+  {% if error %}<p class="notice error wide" role="alert">{{ error }}</p>{% endif %}
+  <label>Nom <input name="name" maxlength="150" value="{{ tenant.name }}" required></label>
+  <label>Téléphone <input name="phone" maxlength="50" value="{{ tenant.phone or '' }}"></label>
+  <label>E-mail <input name="email" type="email" maxlength="254" value="{{ tenant.email or '' }}"></label>
+  <label>Loyer mensuel (€) <input name="rent" inputmode="decimal" value="{{ '%.2f'|format(tenant.rent_cents / 100) }}" required></label>
+  <label>Charges mensuelles (€) <input name="charges" inputmode="decimal" value="{{ '%.2f'|format(tenant.charges_cents / 100) }}" required></label>
+  <label>Dépôt de garantie (€) <input name="deposit" inputmode="decimal" value="{{ '%.2f'|format(tenant.deposit_cents / 100) }}" required></label>
+  <label>Début du bail <input name="lease_start" type="date" value="{{ tenant.lease_start.isoformat() }}" required></label>
+  <label>Fin du bail <input name="lease_end" type="date" value="{{ tenant.lease_end.isoformat() if tenant.lease_end else '' }}"></label>
+  <label>Date de préavis <input name="notice_date" type="date" value="{{ tenant.notice_date.isoformat() if tenant.notice_date else '' }}"></label>
+  <label class="wide">Notes <textarea name="notes" rows="2">{{ tenant.notes or '' }}</textarea></label>
+  <div class="wide row-actions">
+    <button type="submit">Enregistrer</button>
+    <button class="secondary" type="button" hx-get="/properties/{{ property.id }}" hx-target="#tenant-list" hx-select="#tenant-list" hx-swap="outerHTML">Annuler</button>
+  </div>
+</form>

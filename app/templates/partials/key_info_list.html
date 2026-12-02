@@ -1,13 +1,27 @@
 <div class="key-info-list">
-  {% for key_info in key_infos %}
-    {% include "partials/key_info_row.html" %}
+  {% for group, items in key_info_groups %}
+    <section class="key-info-group" aria-label="{{ group }}">
+      <h3>{{ group }}</h3>
+      {% for key_info in items %}
+        {% include "partials/key_info_row.html" %}
+      {% endfor %}
+    </section>
   {% else %}
     <p class="empty-key-info">Aucune information pratique.</p>
   {% endfor %}
 </div>
 <form class="key-info-add" action="/properties/{{ property.id }}/key-info" method="post" hx-post="/properties/{{ property.id }}/key-info" hx-target="#key-info-list" hx-swap="innerHTML">
   <label for="key-label">Libellé</label>
-  <input id="key-label" name="label" placeholder="Ex. Syndic" maxlength="100" required>
+  <input id="key-label" name="label" list="key-info-suggestions" placeholder="Ex. Syndic" maxlength="100" required>
+  <datalist id="key-info-suggestions">
+    {% if property.kind.value == 'apartment' %}
+      {% for suggestion in ['Syndic', 'Assurance habitation', 'Taxe foncière', 'Compteur eau', 'Compteur électricité', 'Compteur gaz', 'DPE', 'Surface Carrez', 'Code d’accès'] %}<option value="{{ suggestion }}">{% endfor %}
+    {% elif property.kind.value == 'parking' %}
+      {% for suggestion in ['Numéro de lot', 'Gestionnaire', 'Code portail', 'Accès'] %}<option value="{{ suggestion }}">{% endfor %}
+    {% else %}
+      {% for suggestion in ['Contact gestionnaire', 'Code d’accès', 'Contrat assurance'] %}<option value="{{ suggestion }}">{% endfor %}
+    {% endif %}
+  </datalist>
   <label for="key-value">Valeur</label>
   <input id="key-value" name="value" placeholder="Nom, numéro ou code" maxlength="500" required>
   <button type="submit">Ajouter</button>
