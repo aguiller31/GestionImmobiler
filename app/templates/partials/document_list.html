@@ -1,0 +1,35 @@
+{% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+{% for message in messages %}
+  <p class="notice" role="status">{{ message }}</p>
+{% endfor %}
+{% if documents %}
+  <div class="table-wrap">
+    <table class="document-table">
+      <thead>
+        <tr>
+          {% if not invoices_only %}<th scope="col">Sélection</th>{% endif %}
+          <th scope="col">Document</th>
+          <th scope="col">Catégorie</th>
+          <th scope="col">Date</th>
+          {% if invoices_only %}<th scope="col">Fournisseur</th><th scope="col">Montant</th>{% endif %}
+          <th scope="col">Tags</th>
+          <th scope="col">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for document in documents %}
+          {% with tags=document_tags.get(document.id, []) %}
+            {% include "partials/document_row.html" %}
+          {% endwith %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <nav class="pagination" aria-label="Pagination">
+    <span>Page {{ page }} / {{ page_count }}</span>
+    {% if page > 1 %}<a href="{{ list_path }}?page={{ page - 1 }}&amp;category={{ category_filter|urlencode }}&amp;tag={{ tag_filter|urlencode }}&amp;year={{ year_filter|urlencode }}&amp;search={{ search|urlencode }}&amp;sort={{ sort|urlencode }}">Précédent</a>{% endif %}
+    {% if page < page_count %}<a href="{{ list_path }}?page={{ page + 1 }}&amp;category={{ category_filter|urlencode }}&amp;tag={{ tag_filter|urlencode }}&amp;year={{ year_filter|urlencode }}&amp;search={{ search|urlencode }}&amp;sort={{ sort|urlencode }}">Suivant</a>{% endif %}
+  </nav>
+{% else %}
+  <p class="muted">Aucun document ne correspond à ces critères.</p>
+{% endif %}

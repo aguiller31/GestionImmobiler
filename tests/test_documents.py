@@ -1,0 +1,357 @@
+import io
+import zipfile
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from fastapi.staticfiles import StaticFiles
+from PIL import Image
+from sqlmodel import select
+
+from app.config import Settings
+from app.db import get_session
+from app.models import Document, DocumentCategory
+from app.routes import web
+from app.services.documents import (
+    create_zip,
+    delete_document,
+    invoices_by_year,
+    list_document_tags,
+    list_documents,
+    safe_display_name,
+    store_stream,
+    update_document,
+    upload_document,
+)
+from app.services.properties import create_property, parse_property_form
+from app.services.users import create_user
+
+
+def create_property_for(session, user, name):
+    values = parse_property_form(
+        {
+            "kind": "apartment",
+            "name": name,
+            "address": f"{name}, Toulouse",
+        },
+        user,
+        session,
+    )
+    return create_property(session, user.id, values)
+
+
+def upload(session, property_, user, data_dir, filename, content=b"%PDF-1.7\nsample"):
+    return upload_document(
+        session,
+        property_.id,
+        user.id,
+        filename,
+        io.BytesIO(content),
+        data_dir,
+        100 * 1024 * 1024,
+    )
+
+
+def test_streamed_upload_hashes_and_never_uses_user_filename_as_path(session, tmp_path):
+    user = create_user(session, "Alice")
+    property_ = create_property_for(session, user, "Bien")
+    data_dir = tmp_path / "data"
+    original = "école d'été .pdf.pdf"
+    document, message = upload(
+        session,
+        property_,
+        user,
+        data_dir=data_dir,
+        filename=f"..\\dossier\\{original}",
+    )
+
+    assert document.display_name == original
+    assert message == f"{original} ajouté"
+    stored_path = data_dir / "files" / document.sha256[:2] / document.sha256
+    assert stored_path.name == document.sha256
+    assert original not in str(stored_path)
+    assert stored_path.read_bytes() == b"%PDF-1.7\nsample"
+    assert safe_display_name("C:\\fakepath\\école d'été .pdf.pdf") == original
+
+
+def test_duplicate_is_suppressed_per_property_but_shared_between_properties(
+    session, tmp_path
+):
+    user = create_user(session, "Alice")
+    first_property = create_property_for(session, user, "Bien 1")
+    second_property = create_property_for(session, user, "Bien 2")
+    data_dir = tmp_path / "data"
+    content = b"%PDF-1.7\nsame file"
+
+    first, _ = upload(session, first_property, user, data_dir, "contrat.pdf", content)
+    duplicate, duplicate_message = upload(
+        session, first_property, user, data_dir, "autre nom.pdf", content
+    )
+    shared, shared_message = upload(
+        session, second_property, user, data_dir, "copie.pdf", content
+    )
+
+    assert duplicate is None
+    assert duplicate_message == "already present: autre nom.pdf"
+    assert shared.sha256 == first.sha256
+    assert "autre bien" in shared_message
+    assert (data_dir / "files" / first.sha256[:2] / first.sha256).is_file()
+
+
+def test_deletion_keeps_shared_file_until_last_document_is_removed(session, tmp_path):
+    user = create_user(session, "Alice")
+    first_property = create_property_for(session, user, "Bien 1")
+    second_property = create_property_for(session, user, "Bien 2")
+    data_dir = tmp_path / "data"
+    first, _ = upload(session, first_property, user, data_dir, "one.pdf")
+    second, _ = upload(session, second_property, user, data_dir, "two.pdf")
+    physical_file = data_dir / "files" / first.sha256[:2] / first.sha256
+
+    delete_document(session, first, data_dir)
+    assert physical_file.is_file()
+    delete_document(session, second, data_dir)
+    assert not physical_file.exists()
+
+
+def test_rename_metadata_and_tags(session, tmp_path):
+    user = create_user(session, "Alice")
+    property_ = create_property_for(session, user, "Bien")
+    document, _ = upload(
+        session, property_, user, tmp_path / "data", "facture.pdf"
+    )
+
+    update_document(
+        session,
+        document,
+        "Facture électricité 'été.pdf.pdf",
+        DocumentCategory.INVOICES_WORKS.value,
+        "2025-03-17",
+        "125,50",
+        "Fournisseur",
+        "Réparation du tableau",
+        "électricité, annuel",
+    )
+
+    assert document.display_name == "Facture électricité 'été.pdf.pdf"
+    assert document.category == DocumentCategory.INVOICES_WORKS
+    assert document.amount_cents == 12_550
+    assert document.doc_date.isoformat() == "2025-03-17"
+    assert list_document_tags(session, document.id) == ["annuel", "électricité"]
+
+
+def test_document_filters_and_invoice_totals(session, tmp_path):
+    user = create_user(session, "Alice")
+    property_ = create_property_for(session, user, "Bien")
+    data_dir = tmp_path / "data"
+    invoice, _ = upload(
+        session, property_, user, data_dir, "Chauffage facture.pdf"
+    )
+    diagnostic, _ = upload(
+        session, property_, user, data_dir, "Diagnostic.pdf", b"%PDF-1.7\ndiagnostic"
+    )
+    update_document(
+        session,
+        invoice,
+        invoice.display_name,
+        DocumentCategory.INVOICES_WORKS.value,
+        "2025-02-14",
+        "12.50",
+        "Chauffagiste",
+        "",
+        "travaux, chauffage",
+    )
+    update_document(
+        session,
+        diagnostic,
+        diagnostic.display_name,
+        DocumentCategory.DIAGNOSTICS.value,
+        "2025-02-15",
+        "",
+        "",
+        "",
+        "",
+    )
+
+    documents, total = list_documents(
+        session,
+        property_.id,
+        category=DocumentCategory.INVOICES_WORKS.value,
+        tag="travaux",
+        year="2025",
+        search="Chauffage",
+        sort="name",
+    )
+
+    assert total == 1
+    assert documents[0].id == invoice.id
+    assert invoices_by_year(session, property_.id) == {2025: 1_250}
+
+
+def test_zip_contains_selected_files_without_compression(session, tmp_path):
+    user = create_user(session, "Alice")
+    property_ = create_property_for(session, user, "Bien")
+    data_dir = tmp_path / "data"
+    first_content = b"%PDF-1.7\nfirst"
+    second_content = b"%PDF-1.7\nsecond"
+    first, _ = upload(
+        session, property_, user, data_dir, "été.pdf.pdf", first_content
+    )
+    second, _ = upload(
+        session, property_, user, data_dir, "other.pdf", second_content
+    )
+
+    archive_path = create_zip(
+        session, property_.id, [first.id, second.id], data_dir
+    )
+    try:
+        with zipfile.ZipFile(archive_path) as archive:
+            assert archive.namelist() == ["été.pdf.pdf", "other.pdf"]
+            assert archive.read("été.pdf.pdf") == first_content
+            assert archive.read("other.pdf") == second_content
+            assert all(item.compress_type == zipfile.ZIP_STORED for item in archive.infolist())
+    finally:
+        archive_path.unlink()
+
+
+def test_stream_storage_enforces_size_limit_and_cleans_temp_files(tmp_path):
+    data_dir = tmp_path / "data"
+
+    try:
+        store_stream(io.BytesIO(b"too large"), data_dir, 4)
+    except ValueError as exc:
+        assert "taille maximale" in str(exc)
+    else:
+        raise AssertionError("Expected the configured size limit to be enforced")
+
+    assert list((data_dir / "files").iterdir()) == []
+
+
+def test_image_thumbnail_is_cached_at_320_pixels_and_wrong_pdf_is_rejected(
+    session, tmp_path
+):
+    user = create_user(session, "Alice")
+    property_ = create_property_for(session, user, "Bien")
+    data_dir = tmp_path / "data"
+    image_buffer = io.BytesIO()
+    Image.new("RGB", (640, 320), "blue").save(image_buffer, format="JPEG")
+
+    image_document, _ = upload(
+        session,
+        property_,
+        user,
+        data_dir,
+        "photo.jpg",
+        image_buffer.getvalue(),
+    )
+    thumbnail = data_dir / "thumbs" / f"{image_document.sha256}.jpg"
+    with Image.open(thumbnail) as image:
+        assert image.size == (320, 160)
+
+    try:
+        upload(session, property_, user, data_dir, "fake.pdf", b"not a PDF")
+    except ValueError as exc:
+        assert "contenu ne correspond pas" in str(exc)
+    else:
+        raise AssertionError("Expected mismatched MIME content to be rejected")
+
+
+def test_document_routes_upload_preview_range_rename_and_zip(
+    session, tmp_path, monkeypatch
+):
+    user = create_user(session, "Alice")
+    property_ = create_property_for(session, user, "Bien")
+    monkeypatch.setattr(
+        web,
+        "settings",
+        Settings(
+            data_dir=tmp_path / "data",
+            host="127.0.0.1",
+            port=8000,
+            max_upload_size_bytes=100 * 1024 * 1024,
+        ),
+    )
+    test_app = FastAPI()
+    test_app.include_router(web.router)
+    test_app.mount(
+        "/static",
+        StaticFiles(directory=str(web.APP_DIR / "static")),
+        name="static",
+    )
+
+    def override_session():
+        yield session
+
+    test_app.dependency_overrides[get_session] = override_session
+    with TestClient(test_app) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        page = client.get(f"/properties/{property_.id}/documents")
+        assert page.status_code == 200
+        assert "Ajouter des documents" in page.text
+
+        payload = b"%PDF-1.7\n0123456789"
+        upload_response = client.post(
+            f"/properties/{property_.id}/documents/upload",
+            headers={"HX-Request": "true"},
+            files=[("files", ("école d'été .pdf.pdf", payload, "application/pdf"))],
+        )
+        assert upload_response.status_code == 200
+        assert "école d&#39;été .pdf.pdf ajouté" in upload_response.text
+        assert "already present" not in upload_response.text
+
+        document = session.exec(select(Document)).one()
+        preview_page = client.get(
+            f"/properties/{property_.id}/documents/{document.id}/preview"
+        )
+        assert preview_page.status_code == 200
+        assert "<iframe" in preview_page.text
+        download = client.get(
+            f"/properties/{property_.id}/documents/{document.id}/download"
+        )
+        assert download.status_code == 200
+        assert download.content == payload
+        assert (
+            "filename*=UTF-8''%C3%A9cole%20d%27%C3%A9t%C3%A9%20.pdf.pdf"
+            in download.headers["content-disposition"]
+        )
+        preview = client.get(
+            f"/properties/{property_.id}/documents/{document.id}/preview/content",
+            headers={"Range": "bytes=0-4"},
+        )
+        assert preview.status_code == 206
+        assert preview.content == b"%PDF-"
+        assert preview.headers["content-range"] == f"bytes 0-4/{len(payload)}"
+
+        duplicate_response = client.post(
+            f"/properties/{property_.id}/documents/upload",
+            headers={"HX-Request": "true"},
+            files=[("files", ("autre.pdf", payload, "application/pdf"))],
+        )
+        assert "already present: autre.pdf" in duplicate_response.text
+        assert len(session.exec(select(Document)).all()) == 1
+
+        rename_response = client.post(
+            f"/properties/{property_.id}/documents/{document.id}/edit",
+            headers={
+                "HX-Request": "true",
+                "Referer": f"http://testserver/properties/{property_.id}/documents",
+            },
+            data={
+                "display_name": "Renommé é.pdf.pdf",
+                "category": DocumentCategory.INVOICES_WORKS.value,
+                "doc_date": "2026-01-03",
+                "amount": "30.25",
+                "supplier": "EDF",
+                "notes": "",
+                "tags": "",
+            },
+        )
+        assert rename_response.status_code == 200
+        assert "Renommé é.pdf.pdf" in rename_response.text
+
+        zip_response = client.post(
+            f"/properties/{property_.id}/documents/zip",
+            data={"document_ids": str(document.id)},
+        )
+        assert zip_response.status_code == 200
+        with zipfile.ZipFile(io.BytesIO(zip_response.content)) as archive:
+            assert archive.namelist() == ["Renommé é.pdf.pdf"]
+            assert archive.read(archive.namelist()[0]) == payload

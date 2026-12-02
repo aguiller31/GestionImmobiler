@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ document.display_name }} — Aperçu{% endblock %}
+{% block content %}
+  <p><a href="/properties/{{ property.id }}/documents">← Retour aux documents</a></p>
+  <h1>{{ document.display_name }}</h1>
+  {% if document.mime == 'application/pdf' %}
+    <iframe class="document-preview" src="{{ content_url }}" title="Aperçu de {{ document.display_name }}"></iframe>
+  {% else %}
+    <img class="document-preview-image" src="{{ content_url }}" alt="{{ document.display_name }}">
+  {% endif %}
+{% endblock %}

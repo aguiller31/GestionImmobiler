@@ -8,6 +8,10 @@
       <h1>{{ property.name }}</h1>
       {% if property.archived %}<span class="badge">Archivé</span>{% endif %}
     </div>
+    <nav aria-label="Documents du bien" class="document-nav">
+      <a role="button" href="/properties/{{ property.id }}/documents">Documents</a>
+      <a role="button" class="secondary" href="/properties/{{ property.id }}/invoices">Factures</a>
+    </nav>
     <a role="button" class="secondary" href="/properties/{{ property.id }}/edit">Modifier</a>
   </div>
 

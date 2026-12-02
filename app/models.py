@@ -17,6 +17,19 @@ class MemberRole(str, Enum):
     VIEWER = "viewer"
 
 
+class DocumentCategory(str, Enum):
+    ACQUISITION = "Acquisition"
+    DIAGNOSTICS = "Diagnostics"
+    COPROPRIETE = "Copropriété"
+    LEASE_TENANTS = "Bail & locataires"
+    INVOICES_WORKS = "Factures & travaux"
+    INSURANCE = "Assurance"
+    FINANCING = "Financement"
+    TAXES = "Impôts"
+    PARKING = "Parking"
+    OTHER = "Autre"
+
+
 class User(SQLModel, table=True):
     __tablename__ = "users"
 
@@ -120,7 +133,16 @@ class Document(SQLModel, table=True):
     sha256: str = Field(max_length=64, index=True)
     mime: str = Field(max_length=150)
     size_bytes: int
-    category: str = Field(max_length=100)
+    category: DocumentCategory = Field(
+        sa_column=Column(
+            SAEnum(
+                DocumentCategory,
+                values_callable=lambda enum: [item.value for item in enum],
+                name="document_category",
+            ),
+            nullable=False,
+        )
+    )
     doc_date: date | None = Field(default=None)
     amount_cents: int | None = Field(default=None)
     supplier: str | None = Field(default=None, max_length=200)

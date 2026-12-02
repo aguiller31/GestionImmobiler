@@ -274,6 +274,148 @@ body {
   color: var(--pico-muted-color);
 }
 
+.document-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+
+.drop-zone {
+  display: grid;
+  place-items: center;
+  min-height: 7rem;
+  padding: 1rem;
+  border: 2px dashed var(--pico-muted-border-color);
+  border-radius: 0.5rem;
+  text-align: center;
+  cursor: pointer;
+}
+
+.drop-zone input {
+  margin-top: 0.75rem;
+}
+
+.drop-zone.drag-over {
+  border-color: var(--pico-primary);
+  background: var(--pico-primary-background);
+}
+
+#upload-progress {
+  display: block;
+  width: 100%;
+}
+
+.document-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.document-filters label,
+.document-edit label {
+  margin-bottom: 0;
+}
+
+.document-filters button,
+.document-edit button {
+  width: auto;
+  margin-bottom: 0;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+.document-table {
+  min-width: 48rem;
+}
+
+.document-name {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 12rem;
+}
+
+.document-name a {
+  overflow-wrap: anywhere;
+}
+
+.document-thumbnail {
+  width: 3rem;
+  height: 3rem;
+  object-fit: cover;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: 0.25rem;
+}
+
+.document-preview {
+  display: block;
+  width: 100%;
+  height: min(80vh, 60rem);
+  border: 1px solid var(--pico-muted-border-color);
+}
+
+.document-preview-image {
+  display: block;
+  max-width: 100%;
+  max-height: 80vh;
+  margin-inline: auto;
+  object-fit: contain;
+}
+
+.pdf-icon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: 0.25rem;
+  color: var(--pico-muted-color);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.document-actions {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 12rem;
+}
+
+.document-actions details,
+.document-actions form {
+  margin: 0;
+}
+
+.document-edit {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 18rem;
+  padding-top: 0.75rem;
+}
+
+.document-edit input,
+.document-edit select,
+.document-edit textarea {
+  margin-bottom: 0;
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.invoice-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+}
+
 .site-footer {
   padding-block: 2rem;
   color: var(--pico-muted-color);
@@ -328,6 +470,10 @@ body {
 
   .key-info-add,
   .key-info-edit {
+    grid-template-columns: 1fr;
+  }
+
+  .document-filters {
     grid-template-columns: 1fr;
   }
 

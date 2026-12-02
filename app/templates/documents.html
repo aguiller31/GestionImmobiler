@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}{% if invoices_only %}Factures{% else %}Documents{% endif %} — {{ property.name }}{% endblock %}
+{% block content %}
+  <p><a href="/properties/{{ property.id }}">← {{ property.name }}</a></p>
+  <div class="page-heading">
+    <div>
+      <p class="eyebrow">{{ property.address }}</p>
+      <h1>{% if invoices_only %}Factures & travaux{% else %}Documents{% endif %}</h1>
+    </div>
+    {% if invoices_only %}
+      <a role="button" class="secondary" href="/properties/{{ property.id }}/documents">Tous les documents</a>
+    {% else %}
+      <a role="button" class="secondary" href="/properties/{{ property.id }}/invoices">Voir les factures</a>
+    {% endif %}
+  </div>
+
+  {% if invoices_only and invoices_by_year %}
+    <section aria-labelledby="year-totals">
+      <h2 id="year-totals">Total par année</h2>
+      <ul class="invoice-totals">
+        {% for year, amount in invoices_by_year.items() %}
+          <li><strong>{{ year }}</strong> — {{ '%.2f'|format(amount / 100) }} €</li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  {% if not invoices_only %}
+    <section aria-labelledby="upload-title">
+      <h2 id="upload-title">Ajouter des documents</h2>
+      <form
+        id="document-upload"
+        action="/properties/{{ property.id }}/documents/upload"
+        method="post"
+        enctype="multipart/form-data"
+        hx-post="/properties/{{ property.id }}/documents/upload"
+        hx-encoding="multipart/form-data"
+        hx-target="#document-list"
+        hx-swap="innerHTML"
+      >
+        <label id="drop-zone" class="drop-zone" for="upload-files">
+          Déposez plusieurs fichiers ici ou cliquez pour les choisir
+          <input id="upload-files" type="file" name="files" multiple
+                 accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.bmp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.txt,.csv">
+        </label>
+        <p id="upload-file-names" class="muted" aria-live="polite"></p>
+        <progress id="upload-progress" value="0" max="100" hidden></progress>
+        <button type="submit">Envoyer</button>
+      </form>
+    </section>
+  {% endif %}
+
+  <section aria-labelledby="filter-title">
+    <h2 id="filter-title">Rechercher et filtrer</h2>
+    <form method="get" class="document-filters">
+      <label>Nom
+        <input type="search" name="search" value="{{ search }}" maxlength="100">
+      </label>
+      {% if not invoices_only %}
+        <label>Catégorie
+          <select name="category">
+            <option value="">Toutes</option>
+            {% for item in categories %}
+              <option value="{{ item.value }}" {% if category_filter == item.value %}selected{% endif %}>{{ item.value }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Tag
+          <select name="tag">
+            <option value="">Tous</option>
+            {% for item in tags %}
+              <option value="{{ item }}" {% if tag_filter == item %}selected{% endif %}>{{ item }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      {% endif %}
+      <label>Année
+        <input type="number" name="year" min="1900" max="9999" value="{{ year_filter }}">
+      </label>
+      <label>Tri
+        <select name="sort">
+          {% for value, label in [('date_desc', 'Date récente'), ('date_asc', 'Date ancienne'), ('name', 'Nom'), ('amount_desc', 'Montant'), ('category', 'Catégorie')] %}
+            <option value="{{ value }}" {% if sort == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button type="submit">Filtrer</button>
+    </form>
+  </section>
+
+  <section aria-labelledby="list-title">
+    <div class="card-title-row">
+      <h2 id="list-title">{{ total }} document{% if total != 1 %}s{% endif %}</h2>
+    </div>
+    <form id="zip-selection" action="/properties/{{ property.id }}/documents/zip" method="post"></form>
+    {% if not invoices_only %}<button type="submit" form="zip-selection" class="secondary">Télécharger la sélection (.zip)</button>{% endif %}
+    <div id="document-list">
+      {% include "partials/document_list.html" %}
+    </div>
+  </section>
+  <script>
+    (() => {
+      const input = document.getElementById("upload-files");
+      if (!input) return;
+      const zone = document.getElementById("drop-zone");
+      const fileNames = document.getElementById("upload-file-names");
+      const progress = document.getElementById("upload-progress");
+      const updateFiles = (files) => {
+        const transfer = new DataTransfer();
+        Array.from(files).forEach((file) => transfer.items.add(file));
+        input.files = transfer.files;
+        fileNames.textContent = Array.from(files).map((file) => file.name).join(", ");
+      };
+      input.addEventListener("change", () => updateFiles(input.files));
+      zone.addEventListener("dragover", (event) => {
+        event.preventDefault();
+        zone.classList.add("drag-over");
+      });
+      zone.addEventListener("dragleave", () => zone.classList.remove("drag-over"));
+      zone.addEventListener("drop", (event) => {
+        event.preventDefault();
+        zone.classList.remove("drag-over");
+        updateFiles(event.dataTransfer.files);
+      });
+      document.body.addEventListener("htmx:xhr:progress", (event) => {
+        if (event.detail.elt.id !== "document-upload") return;
+        progress.hidden = false;
+        progress.value = event.detail.total
+          ? Math.round((event.detail.loaded / event.detail.total) * 100)
+          : 0;
+      });
+      document.body.addEventListener("htmx:afterRequest", (event) => {
+        if (event.detail.elt.id === "document-upload") progress.hidden = true;
+      });
+    })();
+  </script>
+{% endblock %}

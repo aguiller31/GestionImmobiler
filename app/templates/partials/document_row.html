@@ -1,0 +1,73 @@
+<tr id="document-{{ document.id }}">
+  {% if not invoices_only %}
+    <td><input type="checkbox" name="document_ids" value="{{ document.id }}" form="zip-selection" aria-label="Sélectionner {{ document.display_name }}"></td>
+  {% endif %}
+  <td>
+    <div class="document-name">
+      {% if document.mime.startswith('image/') %}
+        <img class="document-thumbnail" src="/properties/{{ property.id }}/documents/{{ document.id }}/thumbnail" alt="" loading="lazy">
+      {% elif document.mime == 'application/pdf' %}
+        <span class="pdf-icon" aria-hidden="true">PDF</span>
+      {% else %}
+        <span class="pdf-icon" aria-hidden="true">DOC</span>
+      {% endif %}
+      <a href="/properties/{{ property.id }}/documents/{{ document.id }}/download">{{ document.display_name }}</a>
+    </div>
+    {% if document.notes %}<small class="muted">{{ document.notes }}</small>{% endif %}
+  </td>
+  <td>{{ document.category.value }}</td>
+  <td>{% if document.doc_date %}{{ document.doc_date.strftime('%d/%m/%Y') }}{% else %}—{% endif %}</td>
+  {% if invoices_only %}
+    <td>{{ document.supplier or '—' }}</td>
+    <td>{% if document.amount_cents is not none %}{{ '%.2f'|format(document.amount_cents / 100) }} €{% else %}—{% endif %}</td>
+  {% endif %}
+  <td>{% for tag in tags if tags is defined %}<span class="badge">{{ tag }}</span>{% endfor %}</td>
+  <td>
+    <div class="document-actions">
+      {% if document.mime == 'application/pdf' or document.mime.startswith('image/') %}
+        <a class="compact" href="/properties/{{ property.id }}/documents/{{ document.id }}/preview" target="_blank" rel="noopener">Aperçu</a>
+      {% endif %}
+      <a class="compact" href="/properties/{{ property.id }}/documents/{{ document.id }}/download">Télécharger</a>
+      <details>
+        <summary>Modifier</summary>
+        <form class="document-edit" method="post"
+              action="/properties/{{ property.id }}/documents/{{ document.id }}/edit"
+              hx-post="/properties/{{ property.id }}/documents/{{ document.id }}/edit"
+              hx-target="closest tr" hx-swap="outerHTML">
+          <label>Nom affiché
+            <input name="display_name" maxlength="200" required value="{{ document.display_name }}">
+          </label>
+          <label>Catégorie
+            <select name="category">
+              {% for item in categories %}
+                <option value="{{ item.value }}" {% if document.category == item %}selected{% endif %}>{{ item.value }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>Date
+            <input type="date" name="doc_date" value="{{ document.doc_date.isoformat() if document.doc_date else '' }}">
+          </label>
+          <label>Montant (€)
+            <input type="number" name="amount" min="0" step="0.01" value="{{ '%.2f'|format(document.amount_cents / 100) if document.amount_cents is not none else '' }}">
+          </label>
+          <label>Fournisseur
+            <input name="supplier" maxlength="200" value="{{ document.supplier or '' }}">
+          </label>
+          <label>Tags (séparés par des virgules)
+            <input name="tags" maxlength="1000" value="{{ tags|join(', ') if tags is defined else '' }}">
+          </label>
+          <label>Notes
+            <textarea name="notes" maxlength="10000">{{ document.notes or '' }}</textarea>
+          </label>
+          <button type="submit" class="compact">Enregistrer</button>
+        </form>
+      </details>
+      <form method="post" action="/properties/{{ property.id }}/documents/{{ document.id }}/delete"
+            hx-post="/properties/{{ property.id }}/documents/{{ document.id }}/delete"
+            hx-target="closest tr" hx-swap="outerHTML"
+            onsubmit="return confirm('Supprimer ce document ?')">
+        <button type="submit" class="compact secondary">Supprimer</button>
+      </form>
+    </div>
+  </td>
+</tr>

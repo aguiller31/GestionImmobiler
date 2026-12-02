@@ -11,12 +11,15 @@ python -m pip install -r requirements.txt
 $env:APP_DATA_DIR = ".\data"
 $env:APP_HOST = "127.0.0.1"
 $env:APP_PORT = "8000"
+$env:APP_MAX_UPLOAD_SIZE_MB = "100"
 uvicorn app.main:app --host $env:APP_HOST --port $env:APP_PORT --reload
 ```
 
 Open <http://127.0.0.1:8000>. The first time, create a user from **Utilisateurs**.
 The SQLite database and managed files are stored in `APP_DATA_DIR`; the application creates
 the directory along with its `files` and `thumbs` subdirectories at startup.
+Uploads are limited to 100 MiB per file by default; change `APP_MAX_UPLOAD_SIZE_MB` to
+configure the limit. Document data is stored by SHA-256, independently of display names.
 
 Run the tests with:
 
@@ -33,6 +36,7 @@ python -m pip install -r requirements.txt
 export APP_DATA_DIR=./data
 export APP_HOST=127.0.0.1
 export APP_PORT=8000
+export APP_MAX_UPLOAD_SIZE_MB=100
 uvicorn app.main:app --host "$APP_HOST" --port "$APP_PORT"
 ```
 
@@ -43,4 +47,4 @@ the `files` directory together.
 ## Tests
 
 The pytest suite exercises user and property creation, per-user visibility, property access
-control, and create/edit/delete/reorder operations for practical information.
+control, practical information, document upload/deduplication/deletion/rename, and ZIP export.

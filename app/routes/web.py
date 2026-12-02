@@ -1,12 +1,27 @@
 from pathlib import Path
+from urllib.parse import parse_qs, quote, urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
 from sqlmodel import Session
+from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.templating import Jinja2Templates
 
+from app.config import settings
 from app.db import get_session
-from app.models import KeyInfo, Property, User
+from app.models import Document, DocumentCategory, KeyInfo, Property, User
+from app.services.documents import (
+    CHUNK_SIZE,
+    create_zip,
+    delete_document as delete_document_service,
+    document_path,
+    invoices_by_year,
+    list_document_tags,
+    list_documents,
+    list_property_tags,
+    upload_document,
+    update_document as update_document_service,
+)
 from app.services.key_info import (
     add_key_info as add_key_info_service,
     delete_key_info as delete_key_info_service,
@@ -68,6 +83,15 @@ def _member_key_info(
         return get_key_info(session, property_id, key_info_id)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+def _member_document(
+    session: Session, property_id: int, document_id: int
+) -> Document:
+    document = session.get(Document, document_id)
+    if document is None or document.property_id != property_id:
+        raise HTTPException(status_code=404, detail="Document introuvable")
+    return document
 
 
 def _render(
@@ -153,6 +177,75 @@ def _render_key_info_list(
             "property": property_,
             "key_infos": list_key_infos(session, property_.id),
         },
+    )
+
+
+def _document_list_context(
+    session: Session,
+    property_: Property,
+    *,
+    category: str = "",
+    tag: str = "",
+    year: str = "",
+    search: str = "",
+    sort: str = "date_desc",
+    page: int = 1,
+    invoices_only: bool = False,
+) -> dict:
+    documents, total = list_documents(
+        session,
+        property_.id,
+        category=category,
+        tag=tag,
+        year=year,
+        search=search,
+        sort=sort,
+        page=page,
+        invoices_only=invoices_only,
+    )
+    return {
+        "property": property_,
+        "documents": documents,
+        "document_tags": {
+            document.id: list_document_tags(session, document.id)
+            for document in documents
+        },
+        "categories": list(DocumentCategory),
+        "tags": list_property_tags(session, property_.id),
+        "category_filter": category,
+        "tag_filter": tag,
+        "year_filter": year,
+        "search": search,
+        "sort": sort,
+        "page": max(page, 1),
+        "page_count": max(1, (total + 19) // 20),
+        "total": total,
+        "invoices_only": invoices_only,
+        "list_path": (
+            f"/properties/{property_.id}/invoices"
+            if invoices_only
+            else f"/properties/{property_.id}/documents"
+        ),
+    }
+
+
+def _render_document_list(
+    request: Request,
+    session: Session,
+    property_: Property,
+    *,
+    messages: list[str] | None = None,
+    error: str | None = None,
+    status_code: int = 200,
+    **filters,
+) -> HTMLResponse:
+    context = _document_list_context(session, property_, **filters)
+    context.update(messages=messages or [], error=error)
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/document_list.html",
+        context=context,
+        status_code=status_code,
     )
 
 
@@ -424,3 +517,391 @@ def move_key_info(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return _render_key_info_list(request, property_, session)
+
+
+@router.get(
+    "/properties/{property_id}/documents",
+    response_class=HTMLResponse,
+)
+def documents_page(
+    property_id: int,
+    request: Request,
+    category: str = "",
+    tag: str = "",
+    year: str = "",
+    search: str = "",
+    sort: str = "date_desc",
+    page: int = 1,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    try:
+        context = _document_list_context(
+            session,
+            property_,
+            category=category,
+            tag=tag,
+            year=year,
+            search=search,
+            sort=sort,
+            page=page,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return _render(
+        request,
+        "documents.html",
+        session,
+        **context,
+        invoices_by_year={},
+    )
+
+
+@router.get(
+    "/properties/{property_id}/invoices",
+    response_class=HTMLResponse,
+)
+def invoices_page(
+    property_id: int,
+    request: Request,
+    year: str = "",
+    search: str = "",
+    sort: str = "date_desc",
+    page: int = 1,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    try:
+        context = _document_list_context(
+            session,
+            property_,
+            year=year,
+            search=search,
+            sort=sort,
+            page=page,
+            invoices_only=True,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return _render(
+        request,
+        "documents.html",
+        session,
+        **context,
+        invoices_by_year=invoices_by_year(session, property_id),
+    )
+
+
+@router.post(
+    "/properties/{property_id}/documents/upload",
+    response_class=HTMLResponse,
+)
+async def upload_documents(
+    property_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    form = await request.form()
+    files = form.getlist("files")
+    if not files:
+        return _render_document_list(
+            request, session, property_, error="Choisissez au moins un fichier."
+        )
+    messages = []
+    errors = []
+    for uploaded in files:
+        if not isinstance(uploaded, StarletteUploadFile) or not uploaded.filename:
+            continue
+        try:
+            if (
+                uploaded.size is not None
+                and uploaded.size > settings.max_upload_size_bytes
+            ):
+                raise ValueError("Le fichier dépasse la taille maximale autorisée.")
+            _document, message = upload_document(
+                session,
+                property_id,
+                user.id,
+                uploaded.filename,
+                uploaded.file,
+                settings.data_dir,
+                settings.max_upload_size_bytes,
+            )
+            messages.append(message)
+        except ValueError as exc:
+            errors.append(f"{uploaded.filename} : {exc}")
+        finally:
+            await uploaded.close()
+    return _render_document_list(
+        request,
+        session,
+        property_,
+        messages=messages,
+        error=" ".join(errors) or None,
+    )
+
+
+@router.get("/properties/{property_id}/documents/{document_id}/preview")
+def preview_document_page(
+    property_id: int,
+    document_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    document = _member_document(session, property_id, document_id)
+    if document.mime != "application/pdf" and not document.mime.startswith("image/"):
+        raise HTTPException(status_code=415, detail="Aperçu indisponible pour ce fichier.")
+    path = document_path(settings.data_dir, document.sha256)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Fichier introuvable")
+
+    return _render(
+        request,
+        "document_preview.html",
+        session,
+        property=property_,
+        document=document,
+        content_url=(
+            f"/properties/{property_id}/documents/{document_id}/preview/content"
+        ),
+    )
+
+
+@router.get(
+    "/properties/{property_id}/documents/{document_id}/preview/content"
+)
+def preview_document_content(
+    property_id: int,
+    document_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    document = _member_document(session, property_id, document_id)
+    if document.mime != "application/pdf" and not document.mime.startswith("image/"):
+        raise HTTPException(status_code=415, detail="Aperçu indisponible pour ce fichier.")
+    path = document_path(settings.data_dir, document.sha256)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Fichier introuvable")
+    size = path.stat().st_size
+    start, end = 0, size - 1
+    status_code = 200
+    range_header = request.headers.get("range")
+    if range_header:
+        if not range_header.startswith("bytes=") or "," in range_header:
+            return Response(
+                status_code=416,
+                headers={"Content-Range": f"bytes */{size}", "Accept-Ranges": "bytes"},
+            )
+        raw_start, separator, raw_end = range_header[6:].partition("-")
+        if not separator:
+            return Response(status_code=416, headers={"Content-Range": f"bytes */{size}"})
+        try:
+            if raw_start:
+                start = int(raw_start)
+                end = int(raw_end) if raw_end else size - 1
+            else:
+                suffix_size = int(raw_end)
+                start = max(0, size - suffix_size)
+                end = size - 1
+        except ValueError:
+            start = size
+        if start < 0 or start >= size or end < start:
+            return Response(
+                status_code=416,
+                headers={"Content-Range": f"bytes */{size}", "Accept-Ranges": "bytes"},
+            )
+        end = min(end, size - 1)
+        status_code = 206
+
+    content_length = max(0, end - start + 1)
+
+    def content():
+        with path.open("rb") as source:
+            source.seek(start)
+            remaining = content_length
+            while remaining:
+                chunk = source.read(min(CHUNK_SIZE, remaining))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
+                yield chunk
+
+    headers = {
+        "Accept-Ranges": "bytes",
+        "Content-Length": str(content_length),
+        "Content-Disposition": f"inline; filename*=UTF-8''{quote(document.display_name, safe='')}",
+        "X-Content-Type-Options": "nosniff",
+    }
+    if status_code == 206:
+        headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+    return StreamingResponse(
+        content(),
+        status_code=status_code,
+        media_type=document.mime,
+        headers=headers,
+    )
+
+
+@router.get("/properties/{property_id}/documents/{document_id}/download")
+def download_document(
+    property_id: int,
+    document_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    document = _member_document(session, property_id, document_id)
+    path = document_path(settings.data_dir, document.sha256)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Fichier introuvable")
+
+    def content():
+        with path.open("rb") as source:
+            while chunk := source.read(CHUNK_SIZE):
+                yield chunk
+
+    return StreamingResponse(
+        content(),
+        media_type="application/octet-stream",
+        headers={
+            "Content-Length": str(document.size_bytes),
+            "Content-Disposition": (
+                f"attachment; filename*=UTF-8''{quote(document.display_name, safe='')}"
+            ),
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.post(
+    "/properties/{property_id}/documents/zip",
+)
+async def zip_documents(
+    property_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    form = await request.form()
+    try:
+        document_ids = [int(value) for value in form.getlist("document_ids")]
+        zip_path = create_zip(session, property_id, document_ids, settings.data_dir)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    def content():
+        try:
+            with zip_path.open("rb") as source:
+                while chunk := source.read(CHUNK_SIZE):
+                    yield chunk
+        finally:
+            zip_path.unlink(missing_ok=True)
+
+    return StreamingResponse(
+        content(),
+        media_type="application/zip",
+        headers={
+            "Content-Length": str(zip_path.stat().st_size),
+            "Content-Disposition": "attachment; filename=documents.zip",
+        },
+    )
+
+
+@router.post(
+    "/properties/{property_id}/documents/{document_id}/edit",
+    response_class=HTMLResponse,
+)
+async def edit_document(
+    property_id: int,
+    document_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    document = _member_document(session, property_id, document_id)
+    form = await request.form()
+    try:
+        update_document_service(
+            session,
+            document,
+            str(form.get("display_name", "")),
+            str(form.get("category", "")),
+            str(form.get("doc_date", "")),
+            str(form.get("amount", "")),
+            str(form.get("supplier", "")),
+            str(form.get("notes", "")),
+            str(form.get("tags", "")),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not request.headers.get("HX-Request"):
+        return RedirectResponse(
+            f"/properties/{property_id}/documents", status_code=303
+        )
+    referring_url = urlparse(request.headers.get("referer", ""))
+    referring_filters = parse_qs(referring_url.query)
+    if "/invoices" in referring_url.path or any(
+        referring_filters.get(name)
+        for name in ("category", "tag", "year", "search")
+    ):
+        return Response(status_code=204, headers={"HX-Refresh": "true"})
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/document_row.html",
+        context={
+            "property": property_,
+            "document": document,
+            "categories": list(DocumentCategory),
+            "tags": list_document_tags(session, document.id),
+            "invoices_only": "/invoices" in request.headers.get("referer", ""),
+        },
+    )
+
+
+@router.post("/properties/{property_id}/documents/{document_id}/delete")
+def delete_document(
+    property_id: int,
+    document_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    document = _member_document(session, property_id, document_id)
+    delete_document_service(session, document, settings.data_dir)
+    if request.headers.get("HX-Request"):
+        return Response(status_code=204, headers={"HX-Refresh": "true"})
+    return RedirectResponse(
+        f"/properties/{property_id}/documents", status_code=303
+    )
+
+
+@router.get("/properties/{property_id}/documents/{document_id}/thumbnail")
+def document_thumbnail(
+    property_id: int,
+    document_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    document = _member_document(session, property_id, document_id)
+    if not document.mime.startswith("image/"):
+        raise HTTPException(status_code=404, detail="Miniature introuvable")
+    path = settings.data_dir / "thumbs" / f"{document.sha256}.jpg"
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Miniature introuvable")
+    from fastapi.responses import FileResponse
+
+    return FileResponse(path, media_type="image/jpeg")
