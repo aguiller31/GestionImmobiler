@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Import JSON — Gestion immobilière{% endblock %}
+{% block content %}
+  <h1>Import JSON</h1>
+  <p>Les données restent sur votre serveur. L’application n’appelle aucun service d’IA.</p>
+  <p class="warning">Les documents envoyés à une IA externe quittent votre serveur: évitez pièces d'identité et relevés bancaires.</p>
+  <form action="/imports/preview" method="post" enctype="multipart/form-data">
+    <label for="scope">Contenu à importer</label>
+    <select id="scope" name="scope">
+      <option value="bundle" {% if scope == 'bundle' %}selected{% endif %}>Lot complet</option>
+      {% for key, label in scopes.items() %}
+        <option value="{{ key }}" {% if scope == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <label for="property_id">Bien existant (facultatif pour un nouveau bien)</label>
+    <select id="property_id" name="property_id">
+      <option value="">Aucun</option>
+      {% for property in properties %}
+        <option value="{{ property.id }}" {% if property_id == property.id %}selected{% endif %}>{{ property.name }}</option>
+      {% endfor %}
+    </select>
+    <div class="grid">
+      <p><a id="template-link" role="button" class="secondary" href="/import/template?scope={{ scope }}{% if property_id %}&property_id={{ property_id }}&prefill=1{% endif %}">Télécharger le modèle JSON</a></p>
+      <p><a id="ai-prompt-link" role="button" class="secondary" href="/import/ai-prompt?scope={{ scope }}{% if property_id %}&property_id={{ property_id }}{% endif %}">Afficher le prompt IA</a></p>
+    </div>
+    <label for="policy">Gestion des conflits</label>
+    <select id="policy" name="policy">
+      <option value="fill_empty_only">Compléter uniquement les champs vides</option>
+      <option value="overwrite">Remplacer les valeurs existantes</option>
+      <option value="skip_existing">Ignorer les éléments existants</option>
+    </select>
+    <label><input type="checkbox" name="include_sensitive" value="1"> Inclure les documents sensibles dans le prompt (déconseillé)</label>
+    <label for="raw_json">Coller le JSON</label>
+    <textarea id="raw_json" name="raw_json" rows="12" maxlength="5242880" placeholder='{"schema":"gestion-locative/1"}'></textarea>
+    <label for="file">ou choisir un fichier .json (maximum {{ max_import_mb }} MiB)</label>
+    <input id="file" name="file" type="file" accept=".json,application/json">
+    <button type="submit">Étape 3 : vérifier l’aperçu</button>
+  </form>
+  <script>
+    const scopeSelect = document.getElementById("scope");
+    const propertySelect = document.getElementById("property_id");
+    const sensitivePromptToggle = document.querySelector('input[name="include_sensitive"]');
+    const templateLink = document.getElementById("template-link");
+    const promptLink = document.getElementById("ai-prompt-link");
+    function updateImportLinks() {
+      const propertyId = propertySelect.value;
+      const templateUrl = new URL(templateLink.href);
+      templateUrl.searchParams.set("scope", scopeSelect.value);
+      templateUrl.searchParams.delete("property_id");
+      templateUrl.searchParams.delete("prefill");
+      if (propertyId) {
+        templateUrl.searchParams.set("property_id", propertyId);
+        templateUrl.searchParams.set("prefill", "1");
+      }
+      templateLink.href = templateUrl.toString();
+      const url = new URL(promptLink.href);
+      url.searchParams.set("scope", scopeSelect.value);
+      url.searchParams.delete("property_id");
+      if (propertyId) url.searchParams.set("property_id", propertyId);
+      url.searchParams.set("include_sensitive", sensitivePromptToggle.checked ? "1" : "0");
+      promptLink.href = url.toString();
+    }
+    scopeSelect.addEventListener("change", updateImportLinks);
+    propertySelect.addEventListener("change", updateImportLinks);
+    sensitivePromptToggle.addEventListener("change", updateImportLinks);
+    updateImportLinks();
+  </script>
+
+  <section>
+    <h2>Historique et annulation</h2>
+    {% if batches %}
+      <table>
+        <thead><tr><th>Date</th><th>Bien</th><th>Contenu</th><th>Résumé</th><th></th></tr></thead>
+        <tbody>
+          {% for batch in batches %}
+            <tr>
+              <td>{{ batch.created_at.strftime('%d/%m/%Y %H:%M') }}</td>
+              <td>{{ batch.property_id or '—' }}</td>
+              <td>{{ batch.scope }}</td>
+              <td>{{ batch.summary }} · {{ batch.status }}</td>
+              <td>
+                {% if batch.status == 'applied' %}
+                  <form action="/imports/{{ batch.id }}/undo" method="post">
+                    <button class="secondary" type="submit">Annuler</button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="muted">Aucun import appliqué.</p>
+    {% endif %}
+  </section>
+{% endblock %}

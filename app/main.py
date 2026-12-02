@@ -8,6 +8,7 @@ from app.config import settings
 from app.db import engine, initialize_database
 from app.routes.web import router
 from app.routes.contacts import router as contacts_router
+from app.routes.imports import router as imports_router
 from app.services.text_index import start_text_indexer, stop_text_indexer
 
 
@@ -27,4 +28,5 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Gestion immobilière", lifespan=lifespan)
 app.include_router(router)
 app.include_router(contacts_router)
+app.include_router(imports_router)
 app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")

@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Aperçu de l’import — Gestion immobilière{% endblock %}
+{% block content %}
+  <h1>Aperçu de l’import</h1>
+  <p>Rien n’est enregistré avant l’action « Appliquer ».</p>
+  <p class="warning">Les documents envoyés à une IA externe quittent votre serveur: évitez pièces d'identité et relevés bancaires.</p>
+  {% if errors %}
+    <section aria-labelledby="import-errors">
+      <h2 id="import-errors">Éléments à vérifier</h2>
+      <ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
+      <p>Les entrées valides restent importables; les entrées invalides sont ignorées.</p>
+    </section>
+  {% endif %}
+  {% if warnings %}
+    <details><summary>{{ warnings|length }} avertissement(s)</summary><ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul></details>
+  {% endif %}
+  <form action="/imports/apply" method="post">
+    <textarea hidden name="raw_json">{{ raw_json }}</textarea>
+    <input type="hidden" name="property_id" value="{{ property_id or '' }}">
+    <input type="hidden" name="scope" value="{{ scope }}">
+    <input type="hidden" name="policy" value="{{ policy }}">
+    {% if preview %}
+      <table>
+        <thead><tr><th>Appliquer</th><th>Section / élément</th><th>Action</th><th>Confiance</th><th>Diff / source</th></tr></thead>
+        <tbody>
+          {% for row in preview %}
+            <tr>
+              <td><input type="checkbox" name="selected" value="{{ row.key }}" {% if row.checked %}checked{% endif %}{% if row.action == 'invalid' %} disabled{% endif %} aria-label="Inclure {{ row.label }}"></td>
+              <td>{{ scopes.get(row.section, row.section) }} — {{ row.label }}</td>
+              <td>
+                {{ row.action }}
+                {% if row.action == 'conflict' and row.section == 'contacts' and row.matches|length > 1 %}
+                  <label>Résoudre l’ambiguïté
+                    <select name="resolution_{{ row.key }}">
+                      <option value="skip">Ignorer</option>
+                      <option value="create">Créer un nouveau contact</option>
+                      {% for candidate in row.matches %}
+                        <option value="merge:{{ candidate.id }}">Fusionner dans {{ candidate.display_name }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                {% endif %}
+                {% if row.unknown_folder %}<br><strong>Créer le dossier :</strong> {{ row.unknown_folder }}{% endif %}
+                {% if row.sensitive %}<br><strong>Document sensible</strong>{% endif %}
+                {% if row.ambiguous_reference %}<br><strong>Document cité ambigu : le lien sera ignoré</strong>{% endif %}
+              </td>
+              <td><span class="badge">{{ row.confidence }}</span></td>
+              <td>
+                <details><summary>Champs</summary><pre>{{ row.fields|tojson(indent=2) }}</pre></details>
+                {% if row.differences %}
+                  <details>
+                    <summary>Différences</summary>
+                    <table>
+                      <thead><tr><th>Champ</th><th>Actuel</th><th>Proposé</th></tr></thead>
+                      <tbody>
+                        {% for difference in row.differences %}
+                          <tr>
+                            <th>{{ difference.field }}{% if difference.conflict %} · conflit{% endif %}</th>
+                            <td>{{ difference.before if difference.before is not none else '—' }}</td>
+                            <td>{{ difference.after if difference.after is not none else '—' }}</td>
+                          </tr>
+                        {% endfor %}
+                      </tbody>
+                    </table>
+                  </details>
+                {% elif row.current %}
+                  <small>Aucune différence détectée.</small>
+                {% else %}
+                  <small>Nouvel élément.</small>
+                {% endif %}
+                {% if row.source %}<small>Source : {{ row.source }}</small>{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p>Aucun élément valide à prévisualiser.</p>
+    {% endif %}
+    <button type="submit" {% if not preview %}disabled{% endif %}>Appliquer les éléments cochés</button>
+    <a role="button" class="secondary" href="/imports">Retour</a>
+  </form>
+{% endblock %}

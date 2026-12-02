@@ -7,6 +7,7 @@
       <h1>Photos — {{ property.name }}</h1>
       <p>Les originaux sont conservés sans modification.</p>
     </div>
+    <a role="button" class="secondary" href="/imports?property_id={{ property.id }}&amp;scope=photos">Import JSON des métadonnées</a>
   </div>
 
   {% if messages %}

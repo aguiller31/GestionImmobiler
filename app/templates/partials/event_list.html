@@ -1,4 +1,5 @@
 {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+<p><a role="button" class="secondary compact" href="/imports?property_id={{ property.id }}&amp;scope=events">Import JSON des événements</a></p>
 <details class="inline-add">
   <summary>Ajouter un événement</summary>
   <form class="event-add form-grid" action="/properties/{{ property.id }}/events" method="post"

@@ -9,6 +9,12 @@ la fiche avec HTMX. La fiche d’urgence est accessible depuis le bien et dispos
 page imprimable. Les contacts peuvent être associés à plusieurs biens, demandes de prêt et
 documents; leur fiche regroupe les documents accessibles et leurs éventuelles suggestions.
 
+L’import JSON versionné (`gestion-locative/1`) propose un modèle, un prompt à transmettre
+manuellement à une IA externe, une prévisualisation et une application transactionnelle. Le
+serveur n’appelle jamais une IA. Les exports et manifestes excluent les documents sensibles.
+Les imports sont limités à 5 MiB par défaut (`APP_JSON_IMPORT_MAX_SIZE_MB`, configurable de
+1 à 50 MiB); chaque import appliqué est historisé et peut être annulé depuis **Import JSON**.
+
 Les documents sont classés dans une arborescence virtuelle propre à chaque bien, sans copie des
 fichiers : chaque contenu reste stocké une seule fois sous son empreinte SHA-256. Les documents
 sensibles sont signalés explicitement et exclus par défaut de l’indexation textuelle des PDF.
@@ -42,6 +48,13 @@ configure the limit. Document data is stored by SHA-256, independently of displa
 From the dashboard, open a property to add key information, tenants and events; verify the
 rented/vacant status and monthly rent total, then open **Fiche d’urgence** and use **Imprimer**
 to check the print layout.
+
+Pour importer des données saisies manuellement, ouvrez **Import JSON** depuis la navigation ou
+depuis un bien. Téléchargez le modèle et le prompt, transmettez-les avec vos documents à votre
+outil d’IA externe si vous le souhaitez, puis collez ou téléversez son JSON. Vérifiez chaque
+ligne, désélectionnez les éléments à ignorer et appliquez. Les modifications ne sont enregistrées
+qu’après confirmation; **Historique et annulation** permet de restaurer un lot.
+Les documents sensibles sont exclus du manifeste et du prompt par défaut.
 
 Open **Contacts** to create people and organizations, add aliases and assign property roles.
 From a document preview, use **Personnes** to link an existing contact or create one; use a

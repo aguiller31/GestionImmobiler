@@ -15,6 +15,7 @@
       <a role="button" class="secondary" href="/properties/{{ property.id }}/applications/compare">Comparer les prêts</a>
       <a role="button" class="secondary" href="/properties/{{ property.id }}/invoices">Factures</a>
       <a role="button" class="secondary" href="/properties/{{ property.id }}/edit">Modifier</a>
+      <a role="button" class="secondary" href="/imports?property_id={{ property.id }}&scope=bundle">Import JSON</a>
     </nav>
   </div>
   <form method="post" action="/properties/{{ property.id }}/folders/apply-template">
@@ -78,6 +79,7 @@
   <section aria-labelledby="loan-applications-title">
     <div class="card-title-row">
       <h2 id="loan-applications-title">Demandes de prêt</h2>
+      <a role="button" class="secondary compact" href="/imports?property_id={{ property.id }}&amp;scope=loan_applications">Import JSON</a>
       <a role="button" class="compact" href="/properties/{{ property.id }}/applications/new">Ajouter une demande</a>
     </div>
     {% if loan_application_cards %}

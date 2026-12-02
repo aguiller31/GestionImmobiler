@@ -27,6 +27,7 @@
   </form>
 </details>
 <div class="tenant-list">
+  <p><a role="button" class="secondary compact" href="/imports?property_id={{ property.id }}&amp;scope=tenants">Import JSON des locataires</a></p>
   {% for tenant in tenants %}
     {% include "partials/tenant_row.html" %}
   {% else %}

@@ -3,6 +3,7 @@
 {% block content %}
 <p><a href="/properties/{{ property.id }}">← {{ property.name }}</a></p>
 <h1>Nouvelle demande de prêt</h1>
+<p><a role="button" class="secondary compact" href="/imports?property_id={{ property.id }}&amp;scope=loan_applications">Import JSON des demandes de prêt</a></p>
 <form method="post" action="/properties/{{ property.id }}/applications/new">
   <label>Banque <input name="bank_name" maxlength="150" required></label>
   <label>Contact bancaire

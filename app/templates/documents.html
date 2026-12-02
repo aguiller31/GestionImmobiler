@@ -7,6 +7,9 @@
       <p class="eyebrow">{{ property.address }}</p>
       <h1>{% if invoices_only %}Factures & travaux{% else %}Documents{% endif %}</h1>
     </div>
+    {% if not invoices_only %}
+      <a role="button" class="secondary" href="/imports?property_id={{ property.id }}&amp;scope=documents">Import JSON des métadonnées</a>
+    {% endif %}
     {% if invoices_only %}
       <a role="button" class="secondary" href="/properties/{{ property.id }}/documents">Tous les documents</a>
     {% else %}

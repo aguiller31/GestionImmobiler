@@ -10,6 +10,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     UniqueConstraint,
     text,
 )
@@ -644,3 +645,26 @@ class DocumentTag(SQLModel, table=True):
             primary_key=True,
         )
     )
+
+
+class ImportBatch(SQLModel, table=True):
+    __tablename__ = "import_batches"
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int | None = Field(
+        default=None,
+        sa_column=Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True),
+    )
+    property_id: int | None = Field(
+        default=None,
+        sa_column=Column(Integer, ForeignKey("properties.id", ondelete="SET NULL"), nullable=True, index=True),
+    )
+    scope: str = Field(max_length=40)
+    created_at: datetime = Field(
+        default_factory=datetime.utcnow,
+        sa_column=Column(DateTime, nullable=False, index=True),
+    )
+    status: str = Field(default="applied", max_length=20)
+    raw_json: str = Field(sa_column=Column(Text, nullable=False))
+    summary: str = Field(default="", max_length=2000)
+    changes: str = Field(default="[]", sa_column=Column(Text, nullable=False))

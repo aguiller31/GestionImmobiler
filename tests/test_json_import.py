@@ -1,0 +1,415 @@
+import json
+from decimal import Decimal
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlmodel import Session, select
+from starlette.staticfiles import StaticFiles
+
+from app.db import get_session
+from app.models import (
+    Contact,
+    ContactKind,
+    Document,
+    DocumentCategory,
+    DocumentContact,
+    DocumentContactSource,
+    Folder,
+    Event,
+    ImportBatch,
+    KeyInfo,
+    LoanApplication,
+    MemberRole,
+    Property,
+    PropertyMember,
+    Tenant,
+    User,
+)
+from app.routes.imports import router
+from app.services.json_import import euros_to_cents, parse_import, percent_to_basis_points
+
+
+def test_parser_accepts_bom_fences_and_french_dates_and_skips_invalid_items():
+    raw = (
+        "\ufeff```json\n"
+        '{"schema":"gestion-locative/1","tenants":['
+        '{"name":"Locataire","lease_start":"31/12/2024","rent_eur":1.23,"charges_eur":0,"deposit_eur":100},'
+        '{"name":"Invalide","lease_start":"31/02/2024"}]}'
+        "\n```"
+    )
+    parsed = parse_import(raw)
+
+    assert parsed.data["tenants"][0]["lease_start"].isoformat() == "2024-12-31"
+    assert parsed.data["tenants"][0]["rent_eur"] == Decimal("1.23")
+    assert parsed.errors == ["tenants[1].lease_start: invalid date"]
+
+
+def test_money_and_rate_conversion_are_decimal_exact():
+    assert euros_to_cents(Decimal("1.005")) == 101
+    assert percent_to_basis_points(Decimal("3.455")) == 346
+
+
+def test_template_schema_and_uploaded_fenced_json(session, database_engine):
+    user = User(name="Owner")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    client = _client(database_engine, session, user)
+
+    template = client.get("/import/template?scope=events")
+    schema = client.get("/import/schema")
+    preview = client.post(
+        "/imports/preview",
+        data={"scope": "events"},
+        files={"file": ("event.json", b'\xef\xbb\xbf```json\n{"schema":"gestion-locative/1","events":[{"kind":"works","date":"2025-01-01","title":"Test"}]}\n```', "application/json")},
+    )
+    assert template.status_code == 200
+    assert template.json()["events"][0]["kind"] == "works"
+    assert schema.status_code == 200
+    assert "schema" in schema.json()["properties"]
+    assert preview.status_code == 200
+    assert "Test" in preview.text
+
+
+def _client(database_engine, session, user):
+    app = FastAPI()
+    app.include_router(router)
+    app.mount(
+        "/static",
+        StaticFiles(directory=str(Path(__file__).parent.parent / "app" / "static")),
+        name="static",
+    )
+
+    def override_session():
+        with Session(database_engine) as request_session:
+            yield request_session
+
+    app.dependency_overrides[get_session] = override_session
+    client = TestClient(app, follow_redirects=False)
+    client.cookies.set("current_user_id", str(user.id))
+    return client
+
+
+def test_preview_apply_and_undo_are_atomic_and_round_money(session, database_engine):
+    user = User(name="Owner")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    client = _client(database_engine, session, user)
+    payload = {
+        "schema": "gestion-locative/1",
+        "property": {"name": "Bien test", "kind": "apartment", "address": "Toulouse"},
+        "key_infos": [{"label": "Syndic", "value": "Agence", "confidence": "high"}],
+        "tenants": [{
+            "name": "Alice", "rent_eur": 850.25, "charges_eur": 50,
+            "deposit_eur": 850.25, "lease_start": "01/01/2025",
+        }],
+        "events": [{"kind": "works", "date": "2025-02-01", "title": "Peinture"}],
+        "loan_applications": [{
+            "bank_name": "Banque", "status": "offer", "amount_eur": 123456.78,
+            "rate_percent": 3.45,
+        }],
+        "contacts": [{
+            "kind": "person", "display_name": "Alice", "aliases": ["A. Locataire"],
+            "roles": [{"role": "tenant", "start_date": "2025-01-01"}],
+        }],
+    }
+    raw = json.dumps(payload)
+    selected = [
+        "property:0", "key_infos:0", "tenants:0", "events:0",
+        "loan_applications:0", "contacts:0",
+    ]
+    response = client.post(
+        "/imports/apply",
+        data={
+            "raw_json": raw, "scope": "bundle", "policy": "fill_empty_only",
+            "selected": selected,
+        },
+    )
+    assert response.status_code == 303
+
+    property_ = session.exec(select(Property).where(Property.name == "Bien test")).one()
+    assert session.exec(select(KeyInfo).where(KeyInfo.property_id == property_.id)).one().value == "Agence"
+    assert session.exec(select(Tenant).where(Tenant.property_id == property_.id)).one().rent_cents == 85025
+    loan = session.exec(select(LoanApplication).where(LoanApplication.property_id == property_.id)).one()
+    assert loan.amount_cents == 12345678
+    assert loan.rate_bp == 345
+    assert session.exec(select(Event).where(Event.property_id == property_.id)).one().title == "Peinture"
+    assert session.exec(select(Contact).where(Contact.display_name == "Alice")).one()
+    membership = session.get(PropertyMember, (user.id, property_.id))
+    assert membership.role == MemberRole.OWNER
+
+    batch = session.exec(select(ImportBatch)).one()
+    undone = client.post(f"/imports/{batch.id}/undo", data={})
+    assert undone.status_code == 303
+    session.expire_all()
+    assert session.exec(select(Property).where(Property.name == "Bien test")).first() is None
+
+
+def test_viewer_cannot_preview_imports(session, database_engine):
+    owner = User(name="Owner")
+    viewer = User(name="Viewer")
+    session.add_all([owner, viewer])
+    session.commit()
+    session.refresh(owner)
+    session.refresh(viewer)
+    property_ = Property(kind="apartment", name="Private", address="Somewhere")
+    session.add(property_)
+    session.commit()
+    session.refresh(property_)
+    session.add(PropertyMember(user_id=owner.id, property_id=property_.id, role=MemberRole.OWNER))
+    session.add(PropertyMember(user_id=viewer.id, property_id=property_.id, role=MemberRole.VIEWER))
+    session.commit()
+
+    client = _client(database_engine, session, viewer)
+    response = client.post(
+        "/imports/preview",
+        data={
+            "scope": "bundle", "property_id": str(property_.id),
+            "raw_json": '{"schema":"gestion-locative/1"}',
+        },
+    )
+    assert response.status_code == 404
+
+
+def test_sensitive_documents_are_excluded_from_manifest_and_prompt(session, database_engine):
+    user = User(name="Owner")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    property_ = Property(kind="apartment", name="Bien", address="Toulouse")
+    session.add(property_)
+    session.commit()
+    session.refresh(property_)
+    session.add(PropertyMember(user_id=user.id, property_id=property_.id, role=MemberRole.OWNER))
+    folder = Folder(property_id=property_.id, name="Copropriété", name_norm="copropriete")
+    session.add(folder)
+    session.commit()
+    session.refresh(folder)
+    session.add_all([
+        Document(
+            property_id=property_.id, display_name="PV", original_name="pv.pdf",
+            sha256="1" * 64, mime="application/pdf", size_bytes=1,
+            category=DocumentCategory.COPROPRIETE, uploaded_by=user.id, folder_id=folder.id,
+        ),
+        Document(
+            property_id=property_.id, display_name="Relevé", original_name="releve-bancaire.pdf",
+            sha256="2" * 64, mime="application/pdf", size_bytes=1,
+            category=DocumentCategory.FINANCING, uploaded_by=user.id, is_sensitive=True,
+        ),
+    ])
+    session.commit()
+    client = _client(database_engine, session, user)
+
+    manifest = client.get(f"/properties/{property_.id}/manifest.json")
+    prompt = client.get(f"/import/ai-prompt?scope=bundle&property_id={property_.id}")
+    assert manifest.status_code == 200
+    assert "pv.pdf" in manifest.text
+    assert "releve-bancaire.pdf" not in manifest.text
+    assert "releve-bancaire.pdf" not in prompt.text
+    assert "Copropriété" in prompt.text
+    sensitive_doc = session.exec(select(Document).where(Document.is_sensitive.is_(True))).one()
+    metadata = {
+        "schema": "gestion-locative/1",
+        "documents": [{
+            "match": {"document_id": sensitive_doc.id, "file_name": sensitive_doc.original_name},
+            "sensitive": False, "folder": "Nouveau/Sous-dossier",
+        }],
+    }
+    preview = client.post(
+        "/imports/preview",
+        data={
+            "scope": "documents", "property_id": str(property_.id),
+            "raw_json": json.dumps(metadata),
+        },
+    )
+    assert "Document sensible" in preview.text
+    assert "Créer le dossier" in preview.text
+    applied = client.post(
+        "/imports/apply",
+        data={
+            "scope": "documents", "property_id": str(property_.id),
+            "policy": "fill_empty_only", "selected": "documents:0",
+            "raw_json": json.dumps(metadata),
+        },
+    )
+    assert applied.status_code == 303
+    session.expire_all()
+    assert session.get(Document, sensitive_doc.id).is_sensitive is True
+
+
+def test_conflict_policies_empty_values_and_item_exclusion(session, database_engine):
+    user = User(name="Owner")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    property_ = Property(kind="apartment", name="Bien", address="Toulouse")
+    session.add(property_)
+    session.commit()
+    session.refresh(property_)
+    session.add(PropertyMember(user_id=user.id, property_id=property_.id, role=MemberRole.OWNER))
+    key_info = KeyInfo(property_id=property_.id, label="Syndic", value="Initial")
+    session.add(key_info)
+    session.commit()
+    client = _client(database_engine, session, user)
+
+    def apply(value, policy, selected="key_infos:0"):
+        payload = {"schema": "gestion-locative/1", "key_infos": [{"label": "Syndic", "value": value}]}
+        return client.post(
+            "/imports/apply",
+            data={
+                "raw_json": json.dumps(payload), "scope": "key_infos",
+                "property_id": str(property_.id), "policy": policy, "selected": selected,
+            },
+        )
+
+    assert apply("Fill", "fill_empty_only").status_code == 303
+    session.expire_all()
+    assert session.get(KeyInfo, key_info.id).value == "Initial"
+    assert apply("", "overwrite").status_code == 303
+    session.expire_all()
+    assert session.get(KeyInfo, key_info.id).value == "Initial"
+    assert apply("Overwrite", "overwrite").status_code == 303
+    session.expire_all()
+    assert session.get(KeyInfo, key_info.id).value == "Overwrite"
+    assert apply("Skipped", "skip_existing").status_code == 303
+    session.expire_all()
+    assert session.get(KeyInfo, key_info.id).value == "Overwrite"
+    assert apply("Excluded", "overwrite", selected="").status_code == 303
+    session.expire_all()
+    assert session.get(KeyInfo, key_info.id).value == "Overwrite"
+
+
+def test_export_reimport_is_idempotent(session, database_engine):
+    user = User(name="Owner")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    client = _client(database_engine, session, user)
+    payload = {
+        "schema": "gestion-locative/1",
+        "property": {"name": "Round-trip", "kind": "apartment", "address": "Toulouse"},
+        "key_infos": [{"label": "Accès", "value": "Code 123"}],
+        "tenants": [{
+            "name": "Locataire", "rent_eur": 700, "charges_eur": 40,
+            "deposit_eur": 700, "lease_start": "2025-01-01",
+        }],
+        "events": [{"kind": "works", "date": "2025-01-02", "title": "Peinture"}],
+        "loan_applications": [{"bank_name": "Banque", "status": "offer", "rate_percent": 3.45}],
+        "contacts": [{"kind": "organization", "display_name": "Syndic", "roles": [{"role": "syndic"}]}],
+    }
+    selected = ["property:0", "key_infos:0", "tenants:0", "events:0", "loan_applications:0", "contacts:0"]
+    raw = json.dumps(payload)
+    response = client.post("/imports/apply", data={"raw_json": raw, "scope": "bundle", "selected": selected})
+    assert response.status_code == 303
+    property_ = session.exec(select(Property).where(Property.name == "Round-trip")).one()
+    exported = client.get(f"/properties/{property_.id}/export.json")
+    assert exported.status_code == 200
+    preview = client.post(
+        "/imports/preview",
+        data={
+            "raw_json": exported.text, "scope": "bundle",
+            "property_id": str(property_.id), "policy": "fill_empty_only",
+        },
+    )
+    assert preview.status_code == 200
+    assert preview.text.count("unchanged") >= 6
+    repeated = client.post(
+        "/imports/apply",
+        data={
+            "raw_json": exported.text, "scope": "bundle", "property_id": str(property_.id),
+            "selected": ["property:0", "key_infos:0", "tenants:0", "events:0", "loan_applications:0", "contacts:0"],
+        },
+    )
+    assert repeated.status_code == 303
+    session.expire_all()
+    assert len(session.exec(select(KeyInfo).where(KeyInfo.property_id == property_.id)).all()) == 1
+    assert len(session.exec(select(Tenant).where(Tenant.property_id == property_.id)).all()) == 1
+
+
+def test_ambiguous_documents_and_contacts_are_never_guessed(session, database_engine):
+    user = User(name="Owner")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    property_ = Property(kind="apartment", name="Bien", address="Toulouse")
+    session.add(property_)
+    session.commit()
+    session.refresh(property_)
+    session.add(PropertyMember(user_id=user.id, property_id=property_.id, role=MemberRole.OWNER))
+    for suffix in ("1", "2"):
+        session.add(Document(
+            property_id=property_.id, display_name=f"Document {suffix}", original_name="same.pdf",
+            sha256=suffix * 64, mime="application/pdf", size_bytes=1,
+            category=DocumentCategory.OTHER, uploaded_by=user.id,
+        ))
+        session.add(Contact(kind=ContactKind.PERSON, display_name=f"Person {suffix}", email="same@example.test", created_by=user.id))
+    session.commit()
+    client = _client(database_engine, session, user)
+    raw = json.dumps({
+        "schema": "gestion-locative/1",
+        "documents": [{"match": {"file_name": "same.pdf"}, "notes": "Ambiguous"}],
+        "contacts": [{"display_name": "No exact name", "email": "same@example.test"}],
+    })
+    preview = client.post(
+        "/imports/preview",
+        data={"scope": "bundle", "property_id": str(property_.id), "raw_json": raw},
+    )
+    assert preview.status_code == 200
+    assert "documents[0]: ambiguous match" in preview.text
+    assert "contacts[0]: ambiguous match" in preview.text
+    assert "Créer un nouveau contact" in preview.text
+    applied = client.post(
+        "/imports/apply",
+        data={
+            "scope": "bundle", "property_id": str(property_.id),
+            "policy": "fill_empty_only", "selected": "contacts:0",
+            "resolution_contacts:0": "create", "raw_json": raw,
+        },
+    )
+    assert applied.status_code == 303
+    assert session.exec(select(Contact).where(Contact.display_name == "No exact name")).one()
+
+
+def test_contact_import_links_property_role_and_document_source(session, database_engine):
+    user = User(name="Owner")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    property_ = Property(kind="apartment", name="Bien", address="Toulouse")
+    session.add(property_)
+    session.commit()
+    session.refresh(property_)
+    session.add(PropertyMember(user_id=user.id, property_id=property_.id, role=MemberRole.OWNER))
+    document = Document(
+        property_id=property_.id, display_name="Bail", original_name="bail.pdf",
+        sha256="3" * 64, mime="application/pdf", size_bytes=1,
+        category=DocumentCategory.LEASE_TENANTS, uploaded_by=user.id,
+    )
+    session.add(document)
+    session.commit()
+    session.refresh(document)
+    client = _client(database_engine, session, user)
+    raw = json.dumps({
+        "schema": "gestion-locative/1",
+        "contacts": [{
+            "kind": "person", "display_name": "Locataire",
+            "roles": [{"role": "tenant", "start_date": "2025-01-01"}],
+            "appears_in": [{
+                "file_name": "bail.pdf", "role": "tenant", "page": 1,
+                "note": "Signataire",
+            }],
+        }],
+    })
+    response = client.post(
+        "/imports/apply",
+        data={
+            "scope": "contacts", "property_id": str(property_.id),
+            "policy": "fill_empty_only", "selected": "contacts:0", "raw_json": raw,
+        },
+    )
+    assert response.status_code == 303
+    link = session.exec(select(DocumentContact)).one()
+    assert link.source == DocumentContactSource.AI_IMPORT
+    assert link.page_hint == 1

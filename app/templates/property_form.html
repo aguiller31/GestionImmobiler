@@ -3,6 +3,7 @@
 {% block content %}
   <p><a href="/">← Retour aux biens</a></p>
   <h1>{% if property %}Modifier {{ property.name }}{% else %}Ajouter un bien{% endif %}</h1>
+  <p><a role="button" class="secondary compact" href="/imports?scope=property{% if property %}&property_id={{ property.id }}{% endif %}">Import JSON du bien</a></p>
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
   <form method="post" action="{% if property %}/properties/{{ property.id }}/edit{% else %}/properties/new{% endif %}">
     <div class="form-grid">

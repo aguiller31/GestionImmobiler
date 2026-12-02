@@ -3,6 +3,7 @@
 {% block content %}
   <div class="page-heading">
     <div><p class="eyebrow">Personnes et organisations</p><h1>Contacts</h1></div>
+    <a role="button" class="secondary" href="/imports?scope=contacts{% if property_id %}&amp;property_id={{ property_id }}{% endif %}">Import JSON des contacts</a>
   </div>
   <form method="get" action="/contacts" role="search" hx-get="/contacts"
         hx-trigger="input changed delay:300ms, change" hx-target="#contacts-results"

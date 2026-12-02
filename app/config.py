@@ -9,6 +9,7 @@ class Settings:
     host: str
     port: int
     max_upload_size_bytes: int
+    max_json_import_size_bytes: int = 5 * 1024 * 1024
     version: str = "dev"
     fts_enabled: bool = True
     fts_index_sensitive: bool = False
@@ -39,6 +40,12 @@ def load_settings() -> Settings:
     if max_upload_size_mb < 1:
         raise ValueError("APP_MAX_UPLOAD_SIZE_MB must be at least 1")
     try:
+        max_json_import_size_mb = int(os.getenv("APP_JSON_IMPORT_MAX_SIZE_MB", "5"))
+    except ValueError as exc:
+        raise ValueError("APP_JSON_IMPORT_MAX_SIZE_MB must be an integer") from exc
+    if max_json_import_size_mb < 1 or max_json_import_size_mb > 50:
+        raise ValueError("APP_JSON_IMPORT_MAX_SIZE_MB must be between 1 and 50")
+    try:
         fts_max_pages = int(os.getenv("FTS_MAX_PAGES", "30"))
         fts_max_chars = int(os.getenv("FTS_MAX_CHARS", "100000"))
     except ValueError as exc:
@@ -64,6 +71,7 @@ def load_settings() -> Settings:
         host=host,
         port=port,
         max_upload_size_bytes=max_upload_size_mb * 1024 * 1024,
+        max_json_import_size_bytes=max_json_import_size_mb * 1024 * 1024,
         version=os.getenv("APP_VERSION", "dev").strip() or "dev",
         fts_enabled=env_bool("FTS_ENABLED", True),
         fts_index_sensitive=env_bool("FTS_INDEX_SENSITIVE", False),
