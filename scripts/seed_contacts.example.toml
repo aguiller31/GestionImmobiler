@@ -1,0 +1,87 @@
+# Replace every property_key with the exact property name or address from your database.
+# Tenant roles are corrected from matching lease records when the script is run.
+# Family entries are placeholders because no point-transfer forms are available here.
+
+[[contacts]]
+name = "Orpi"
+kind = "organization"
+role = "agency"
+property_key = "REPLACE_WITH_EXACT_PROPERTY_NAME_OR_ADDRESS"
+aliases = ["ORPI"]
+
+[[contacts]]
+name = "ETUDE_NOTARIALE_A_COMPLETER"
+kind = "organization"
+role = "notary"
+property_key = "REPLACE_WITH_EXACT_PROPERTY_NAME_OR_ADDRESS"
+aliases = []
+
+[[contacts]]
+name = "Casden"
+kind = "organization"
+role = "bank"
+property_key = "REPLACE_WITH_EXACT_PROPERTY_NAME_OR_ADDRESS"
+aliases = ["CASDEN Banque Populaire"]
+
+[[contacts]]
+name = "Caisse d'Epargne"
+kind = "organization"
+role = "bank"
+property_key = "REPLACE_WITH_EXACT_PROPERTY_NAME_OR_ADDRESS"
+aliases = ["Caisse d’Épargne"]
+
+[[contacts]]
+name = "BoursoBank"
+kind = "organization"
+role = "bank"
+property_key = "REPLACE_WITH_EXACT_PROPERTY_NAME_OR_ADDRESS"
+aliases = ["Boursorama", "Boursorama Banque", "Bourso Banque"]
+
+[[contacts]]
+name = "Crédit Mutuel"
+kind = "organization"
+role = "bank"
+property_key = "REPLACE_WITH_EXACT_PROPERTY_NAME_OR_ADDRESS"
+aliases = ["Credit Mutuel"]
+
+[[contacts]]
+name = "LCL"
+kind = "organization"
+role = "bank"
+property_key = "REPLACE_WITH_EXACT_PROPERTY_NAME_OR_ADDRESS"
+aliases = ["Crédit Lyonnais"]
+
+[[contacts]]
+name = "Rendier"
+kind = "person"
+role = "seller"
+property_key = "REPLACE_WITH_EXACT_PROPERTY_NAME_OR_ADDRESS"
+aliases = ["RENDIER", "M. Rendier"]
+
+[[contacts]]
+name = "Thibault Leroux"
+kind = "person"
+role = "tenant"
+property_key = "REPLACE_WITH_EXACT_PROPERTY_NAME_OR_ADDRESS"
+aliases = []
+
+[[contacts]]
+name = "Lucas Tisné"
+kind = "person"
+role = "tenant"
+property_key = "REPLACE_WITH_EXACT_PROPERTY_NAME_OR_ADDRESS"
+aliases = ["Lucas Tisne"]
+
+[[contacts]]
+name = "MEMBRE_FAMILLE_1_A_COMPLETER"
+kind = "person"
+role = "family"
+property_key = "REPLACE_WITH_EXACT_PROPERTY_NAME_OR_ADDRESS"
+aliases = []
+
+[[contacts]]
+name = "MEMBRE_FAMILLE_2_A_COMPLETER"
+kind = "person"
+role = "family"
+property_key = "REPLACE_WITH_EXACT_PROPERTY_NAME_OR_ADDRESS"
+aliases = []

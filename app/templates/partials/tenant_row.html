@@ -1,6 +1,6 @@
 <article class="tenant-row" id="tenant-{{ tenant.id }}">
   <div class="card-title-row">
-    <strong>{{ tenant.name }}</strong>
+    <strong>{% if tenant.contact_id %}<a href="/contacts/{{ tenant.contact_id }}">{{ tenant.name }}</a>{% else %}{{ tenant.name }}{% endif %}</strong>
     {% if is_tenant_current(tenant) %}<span class="badge rented">Loué actuellement</span>{% else %}<span class="badge">Ancien bail</span>{% endif %}
   </div>
   <p class="tenant-meta">

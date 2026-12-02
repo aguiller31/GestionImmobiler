@@ -23,6 +23,11 @@ from app.models import (
     ApplicationDocument,
     ApplicationSection,
     ChecklistItem,
+    ContactKind,
+    ContactRole,
+    DocumentContact,
+    DocumentContactSource,
+    DocumentContactStatus,
     LoanApplication,
     LoanStatus,
     KeyInfo,
@@ -106,6 +111,14 @@ from app.services.tenancy import (
     save_event,
     save_tenant,
 )
+from app.services.contacts import (
+    create_contact,
+    link_property as link_contact_property,
+    list_contacts_for_property,
+    list_property_contacts,
+    list_visible_document_contacts,
+    list_visible_contacts,
+)
 from app.services.users import (
     create_user as create_user_service,
     delete_user as delete_user_service,
@@ -132,6 +145,24 @@ EVENT_LABELS = {
     EventKind.ASSEMBLY.value: "Assemblée générale",
     EventKind.INSPECTION.value: "Visite / inspection",
     EventKind.OTHER.value: "Autre",
+}
+CONTACT_ROLE_LABELS = {
+    ContactRole.NOTARY: "Notaire",
+    ContactRole.SELLER: "Vendeur",
+    ContactRole.BUYER: "Acquéreur",
+    ContactRole.TENANT: "Locataire",
+    ContactRole.FORMER_TENANT: "Ancien locataire",
+    ContactRole.SYNDIC: "Syndic",
+    ContactRole.INSURER: "Assureur",
+    ContactRole.BANK: "Banque",
+    ContactRole.BROKER: "Courtier",
+    ContactRole.AGENCY: "Agence",
+    ContactRole.CONTRACTOR: "Artisan",
+    ContactRole.DIAGNOSTICIAN: "Diagnostiqueur",
+    ContactRole.PARKING_MANAGER: "Gestionnaire parking",
+    ContactRole.UTILITY: "Fournisseur d’énergie",
+    ContactRole.FAMILY: "Famille",
+    ContactRole.OTHER: "Autre",
 }
 
 
@@ -177,6 +208,7 @@ def _tenant_context(
         "property": property_,
         "tenants": tenants,
         "current_tenant": current_tenant(tenants),
+        "contacts": list_contacts_for_property(session, property_.id),
         "error": error,
     }
 
@@ -875,6 +907,8 @@ def property_page(
         recent_documents=documents,
         recent_invoices=invoices,
         loan_application_cards=application_cards,
+        property_contacts=list_property_contacts(session, property_id),
+        contact_role_labels=CONTACT_ROLE_LABELS,
         cover_photo=next(
             iter(
                 session.exec(
@@ -902,12 +936,26 @@ def emergency_sheet(
     user = _require_user(request, session)
     property_ = _member_property(session, property_id, user.id)
     key_infos = list_key_infos(session, property_id)
+    emergency_roles = {
+        ContactRole.SYNDIC,
+        ContactRole.INSURER,
+        ContactRole.PARKING_MANAGER,
+        ContactRole.UTILITY,
+        ContactRole.CONTRACTOR,
+    }
+    emergency_contacts = [
+        row
+        for row in list_property_contacts(session, property_id)
+        if row[0].role in emergency_roles
+    ]
     return _render(
         request,
         "emergency_sheet.html",
         session,
         property=property_,
         key_info_groups=_group_key_infos(key_infos),
+        emergency_contacts=emergency_contacts,
+        contact_role_labels=CONTACT_ROLE_LABELS,
     )
 
 
@@ -938,7 +986,41 @@ async def add_tenant(
     property_ = _member_property(session, property_id, user.id)
     form = await request.form()
     try:
-        save_tenant(session, property_id, parse_tenant_form(form))
+        values = parse_tenant_form(form)
+        created_contact = False
+        if form.get("create_contact") == "on":
+            if values["contact_id"] is not None:
+                raise ValueError("Choisissez un contact existant ou créez-en un.")
+            contact = create_contact(
+                session,
+                ContactKind.PERSON,
+                str(form.get("new_contact_name", "")).strip()
+                or str(values["name"]),
+                user.id,
+                email=str(values["email"] or ""),
+                phone=str(values["phone"] or ""),
+            )
+            values["contact_id"] = contact.id
+            created_contact = True
+        if not created_contact and values["contact_id"] is not None and values["contact_id"] not in {
+            contact.id for contact in list_contacts_for_property(session, property_id)
+        }:
+            raise ValueError("Le contact doit être lié à ce bien.")
+        tenant = save_tenant(session, property_id, values)
+        if tenant.contact_id is not None:
+            role = (
+                ContactRole.TENANT
+                if is_tenant_current(tenant)
+                else ContactRole.FORMER_TENANT
+            )
+            link_contact_property(
+                session,
+                tenant.contact_id,
+                property_id,
+                role,
+                start_date=tenant.lease_start,
+                end_date=tenant.lease_end,
+            )
     except ValueError as exc:
         if request.headers.get("HX-Request"):
             return _render_tenant_list(request, property_, session, str(exc))
@@ -962,7 +1044,11 @@ def edit_tenant_form(
     return templates.TemplateResponse(
         request=request,
         name="partials/tenant_edit.html",
-        context={"property": property_, "tenant": tenant},
+        context={
+            "property": property_,
+            "tenant": tenant,
+            "contacts": list_contacts_for_property(session, property_id),
+        },
     )
 
 
@@ -981,7 +1067,41 @@ async def edit_tenant(
     tenant = _member_tenant(session, property_id, tenant_id)
     form = await request.form()
     try:
-        save_tenant(session, property_id, parse_tenant_form(form), tenant)
+        values = parse_tenant_form(form)
+        created_contact = False
+        if form.get("create_contact") == "on":
+            if values["contact_id"] is not None:
+                raise ValueError("Choisissez un contact existant ou créez-en un.")
+            contact = create_contact(
+                session,
+                ContactKind.PERSON,
+                str(form.get("new_contact_name", "")).strip()
+                or str(values["name"]),
+                user.id,
+                email=str(values["email"] or ""),
+                phone=str(values["phone"] or ""),
+            )
+            values["contact_id"] = contact.id
+            created_contact = True
+        if not created_contact and values["contact_id"] is not None and values["contact_id"] not in {
+            contact.id for contact in list_contacts_for_property(session, property_id)
+        }:
+            raise ValueError("Le contact doit être lié à ce bien.")
+        tenant = save_tenant(session, property_id, values, tenant)
+        if tenant.contact_id is not None:
+            role = (
+                ContactRole.TENANT
+                if is_tenant_current(tenant)
+                else ContactRole.FORMER_TENANT
+            )
+            link_contact_property(
+                session,
+                tenant.contact_id,
+                property_id,
+                role,
+                start_date=tenant.lease_start,
+                end_date=tenant.lease_end,
+            )
     except ValueError as exc:
         if request.headers.get("HX-Request"):
             return _render_tenant_list(request, property_, session, str(exc))
@@ -1784,12 +1904,25 @@ def preview_document_page(
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Fichier introuvable")
 
+    document_contacts = list_visible_document_contacts(
+        session, document_id, user.id
+    )
     return _render(
         request,
         "document_preview.html",
         session,
         property=property_,
         document=document,
+        document_contacts=document_contacts,
+        contacts=list_visible_contacts(session, user.id),
+        contact_roles=list(ContactRole),
+        contact_role_labels=CONTACT_ROLE_LABELS,
+        contact_sources={
+            DocumentContactSource.MANUAL: "Manuel",
+            DocumentContactSource.AI_IMPORT: "IA",
+            DocumentContactSource.TEXT_MATCH: "Suggéré",
+        },
+        contact_statuses=DocumentContactStatus,
         content_url=(
             f"/properties/{property_id}/documents/{document_id}/preview/content"
         ),
@@ -2034,7 +2167,13 @@ def document_thumbnail(
 def new_application_page(property_id: int, request: Request, session: Session = Depends(get_session)):
     user = _require_user(request, session)
     property_ = _member_property(session, property_id, user.id)
-    return _render(request, "application_new.html", session, property=property_)
+    return _render(
+        request,
+        "application_new.html",
+        session,
+        property=property_,
+        contacts=list_contacts_for_property(session, property_id),
+    )
 
 
 @router.post("/properties/{property_id}/applications/new")
@@ -2042,10 +2181,54 @@ async def create_application_route(property_id: int, request: Request, session: 
     user = _require_user(request, session)
     _member_property(session, property_id, user.id)
     form = await request.form()
+    bank_name = str(form.get("bank_name", "")).strip()
+    if not bank_name or len(bank_name) > 150:
+        raise HTTPException(
+            status_code=400,
+            detail="Le nom de la banque doit contenir entre 1 et 150 caractères.",
+        )
+    contact_text = str(form.get("bank_contact_id", "")).strip()
     try:
-        application = create_application(session, property_id, str(form.get("bank_name", "")), form.get("template") == "on")
+        bank_contact_id = int(contact_text) if contact_text else None
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Contact bancaire invalide.") from exc
+    if bank_contact_id is not None and bank_contact_id not in {
+        contact.id for contact in list_contacts_for_property(session, property_id)
+    }:
+        raise HTTPException(status_code=400, detail="Le contact doit être lié à ce bien.")
+    if form.get("create_bank_contact") == "on":
+        if bank_contact_id is not None:
+            raise HTTPException(
+                status_code=400,
+                detail="Choisissez un contact bancaire existant ou créez-en un.",
+            )
+        try:
+            bank_contact = create_contact(
+                session,
+                ContactKind.ORGANIZATION,
+                str(form.get("new_bank_contact_name", "")).strip()
+                or str(form.get("bank_name", "")),
+                user.id,
+                email=str(form.get("bank_email", "")),
+                phone=str(form.get("bank_phone", "")),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        bank_contact_id = bank_contact.id
+    try:
+        application = create_application(
+            session,
+            property_id,
+            bank_name,
+            form.get("template") == "on",
+            bank_contact_id,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if bank_contact_id is not None:
+        link_contact_property(
+            session, bank_contact_id, property_id, ContactRole.BANK
+        )
     return RedirectResponse(f"/properties/{property_id}/applications/{application.id}", status_code=303)
 
 
@@ -2088,7 +2271,8 @@ def application_page(property_id: int, application_id: int, request: Request, se
     return _render(request, "application_detail.html", session, property=property_, application=application,
                    sections=sections, checklist=checklist, section_links=section_links,
                    progress=checklist_progress(session, application), done_item_ids=done_item_ids,
-                   documents=picker_documents, search=search, sensitive_count=sensitive_count)
+                   documents=picker_documents, search=search, sensitive_count=sensitive_count,
+                   contacts=list_contacts_for_property(session, property_id))
 
 
 @router.post("/properties/{property_id}/applications/{application_id}/edit")
@@ -2104,6 +2288,15 @@ async def edit_application(property_id: int, application_id: int, request: Reque
 
     try:
         application.status = LoanStatus(str(form.get("status", application.status.value)))
+        bank_contact_text = str(form.get("bank_contact_id", "")).strip()
+        bank_contact_id = int(bank_contact_text) if bank_contact_text else None
+        if bank_contact_id is not None and bank_contact_id not in {
+            contact.id for contact in list_contacts_for_property(session, property_id)
+        }:
+            raise ValueError("Le contact bancaire doit être lié à ce bien.")
+        create_bank_contact = form.get("create_bank_contact") == "on"
+        if create_bank_contact and bank_contact_id is not None:
+            raise ValueError("Choisissez un contact bancaire existant ou créez-en un.")
         application.notes = str(form.get("notes", "") or "") or None
         application.archived = form.get("archived") == "on"
         application.amount_cents = euro_cents("amount")
@@ -2117,10 +2310,30 @@ async def edit_application(property_id: int, application_id: int, request: Reque
         raw_decided = str(form.get("decided_on", "")).strip()
         application.applied_on = date.fromisoformat(raw_applied) if raw_applied else None
         application.decided_on = date.fromisoformat(raw_decided) if raw_decided else None
+        if create_bank_contact:
+            bank_contact = create_contact(
+                session,
+                ContactKind.ORGANIZATION,
+                str(form.get("new_bank_contact_name", "")).strip()
+                or application.bank_name,
+                user.id,
+                email=str(form.get("bank_email", "")),
+                phone=str(form.get("bank_phone", "")),
+            )
+            application.bank_contact_id = bank_contact.id
+        else:
+            application.bank_contact_id = bank_contact_id
         session.add(application)
         session.commit()
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if application.bank_contact_id is not None:
+        link_contact_property(
+            session,
+            application.bank_contact_id,
+            property_id,
+            ContactRole.BANK,
+        )
     return RedirectResponse(f"/properties/{property_id}/applications/{application_id}", status_code=303)
 
 

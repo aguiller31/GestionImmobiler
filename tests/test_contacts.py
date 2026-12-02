@@ -1,0 +1,493 @@
+from dataclasses import replace
+from datetime import date
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import event
+from sqlmodel import select
+from starlette.staticfiles import StaticFiles
+
+from app.db import get_session
+from app.models import (
+    ApplicationDocument,
+    Contact,
+    ContactAlias,
+    ContactKind,
+    ContactProperty,
+    ContactRole,
+    Document,
+    DocumentCategory,
+    DocumentContact,
+    DocumentContactSource,
+    DocumentContactStatus,
+    Folder,
+    LoanApplication,
+    MemberRole,
+    Property,
+    PropertyKind,
+    PropertyMember,
+    Tenant,
+    User,
+)
+from app.routes import contacts as contacts_routes
+from app.routes import web
+from app.services import contacts as contacts_service
+from app.services.applications import create_application
+from app.services.documents import document_path
+from app.services.contacts import (
+    add_alias,
+    contact_is_visible,
+    create_contact,
+    find_candidates,
+    link_application_documents,
+    link_document,
+    link_folder_documents,
+    link_property,
+    merge_contacts,
+    suggest_document_links,
+)
+from app.services.tenancy import parse_tenant_form, save_tenant
+
+
+def _property(session, user, name="Appartement"):
+    property_ = Property(
+        kind=PropertyKind.APARTMENT,
+        name=name,
+        address=f"{name}, Toulouse",
+    )
+    session.add(property_)
+    session.commit()
+    session.add(
+        PropertyMember(
+            user_id=user.id,
+            property_id=property_.id,
+            role=MemberRole.OWNER,
+        )
+    )
+    session.commit()
+    return property_
+
+
+def _document(session, property_, user, name="Document.pdf", folder_id=None):
+    document = Document(
+        property_id=property_.id,
+        folder_id=folder_id,
+        display_name=name,
+        original_name=name,
+        sha256=f"{name.encode().hex():0<64}"[:64],
+        mime="application/pdf",
+        size_bytes=10,
+        category=DocumentCategory.OTHER,
+        uploaded_by=user.id,
+    )
+    session.add(document)
+    session.commit()
+    return document
+
+
+def test_candidate_matching_prioritizes_email_phone_then_normalized_alias(session):
+    email_a = create_contact(
+        session, ContactKind.PERSON, "A Person", None, email="Shared-Email@Example.test"
+    )
+    email_b = create_contact(
+        session, ContactKind.PERSON, "Another Person", None, email="shared-email@example.test"
+    )
+    phone_match = create_contact(
+        session, ContactKind.PERSON, "Phone Owner", None, phone="+33 6 12 34 56 78"
+    )
+    seller = create_contact(session, "person", "Vendeur", None)
+    add_alias(session, seller.id, "M-Rendier")
+
+    assert find_candidates(
+        session, "unrelated", " shared-email@example.test ", "0612345678"
+    ) == [email_a, email_b]
+    assert find_candidates(session, "unrelated", "shared_email@example.test", None) == []
+    assert find_candidates(session, "unrelated", "missing@example.test", "+33 6 12 34 56 78") == [
+        phone_match
+    ]
+    assert find_candidates(session, "M Rendier", None, None) == [seller]
+    assert session.exec(
+        select(ContactAlias).where(ContactAlias.contact_id == seller.id)
+    ).one().alias_norm == "m rendier"
+
+
+def test_contact_visibility_is_creator_or_member_of_linked_property(session):
+    member = User(name="Member")
+    creator = User(name="Creator")
+    outsider = User(name="Outsider")
+    session.add_all([member, creator, outsider])
+    session.commit()
+    property_ = _property(session, member)
+    linked = create_contact(session, "organization", "Syndic", creator.id)
+    own = create_contact(session, "person", "Private draft", outsider.id)
+    link_property(session, linked.id, property_.id, ContactRole.SYNDIC)
+
+    assert contact_is_visible(session, linked.id, member.id)
+    assert not contact_is_visible(session, linked.id, outsider.id)
+    assert contact_is_visible(session, own.id, outsider.id)
+    assert not contact_is_visible(session, own.id, member.id)
+
+
+def test_merge_moves_references_and_deduplicates_nullable_document_roles(session):
+    user = User(name="Alice")
+    session.add(user)
+    session.commit()
+    property_ = _property(session, user)
+    keep = create_contact(session, "person", "Rendier", user.id)
+    drop = create_contact(session, "person", "M. Rendier", user.id)
+    add_alias(session, drop.id, "RENDIER")
+    link_property(
+        session,
+        keep.id,
+        property_.id,
+        ContactRole.SELLER,
+        start_date=date(2020, 1, 1),
+    )
+    link_property(
+        session,
+        drop.id,
+        property_.id,
+        ContactRole.SELLER,
+        start_date=date(2019, 1, 1),
+    )
+    document_a = _document(session, property_, user, "A.pdf")
+    document_b = _document(session, property_, user, "B.pdf")
+    keep_link = link_document(session, document_a.id, keep.id)
+    drop_duplicate = link_document(
+        session,
+        document_a.id,
+        drop.id,
+        source=DocumentContactSource.TEXT_MATCH,
+        status=DocumentContactStatus.SUGGESTED,
+    )
+    moved = link_document(
+        session,
+        document_b.id,
+        drop.id,
+        role=ContactRole.SELLER,
+    )
+    tenant = Tenant(
+        property_id=property_.id,
+        contact_id=drop.id,
+        name="M. Rendier",
+        rent_cents=0,
+        charges_cents=0,
+        deposit_cents=0,
+        lease_start=date(2020, 1, 1),
+    )
+    application = create_application(
+        session, property_.id, "Banque de test", template=False, bank_contact_id=drop.id
+    )
+    session.add(tenant)
+    session.commit()
+
+    merge_contacts(session, keep.id, drop.id)
+
+    links = session.exec(
+        select(DocumentContact).where(DocumentContact.contact_id == keep.id)
+    ).all()
+    assert len(links) == 2
+    merged_duplicate = next(link for link in links if link.document_id == document_a.id)
+    assert merged_duplicate.id == keep_link.id
+    assert merged_duplicate.status == DocumentContactStatus.CONFIRMED
+    assert session.get(DocumentContact, drop_duplicate.id) is None
+    assert session.get(DocumentContact, moved.id).contact_id == keep.id
+    assert session.get(Tenant, tenant.id).contact_id == keep.id
+    assert session.get(LoanApplication, application.id).bank_contact_id == keep.id
+    associations = session.exec(
+        select(ContactProperty).where(
+            ContactProperty.contact_id == keep.id,
+            ContactProperty.property_id == property_.id,
+            ContactProperty.role == ContactRole.SELLER,
+        )
+    ).all()
+    assert len(associations) == 1
+    assert associations[0].start_date == date(2019, 1, 1)
+    assert session.get(Contact, drop.id) is None
+    assert find_candidates(session, "M. Rendier", None, None) == [keep]
+
+
+def test_folder_bulk_link_and_application_and_tenant_contact_references(session):
+    user = User(name="Alice")
+    session.add(user)
+    session.commit()
+    property_ = _property(session, user)
+    contact = create_contact(session, "organization", "Banque", user.id)
+    folder = Folder(property_id=property_.id, name="Financement", name_norm="financement")
+    session.add(folder)
+    session.commit()
+    first = _document(session, property_, user, "Dossier.pdf", folder.id)
+    second = _document(session, property_, user, "Autre.pdf", folder.id)
+    assert link_folder_documents(session, contact.id, folder.id) == 2
+    assert link_folder_documents(session, contact.id, folder.id) == 2
+    folder_links = session.exec(
+        select(DocumentContact).where(
+            DocumentContact.contact_id == contact.id,
+            DocumentContact.source == DocumentContactSource.MANUAL,
+        )
+    ).all()
+    assert len(folder_links) == 2
+    assert all(link.status == DocumentContactStatus.CONFIRMED for link in folder_links)
+
+    application = create_application(
+        session, property_.id, "Banque", template=False, bank_contact_id=contact.id
+    )
+    application_document = _document(session, property_, user, "RIB.pdf")
+    session.add(
+        ApplicationDocument(
+            application_id=application.id, document_id=application_document.id
+        )
+    )
+    session.commit()
+    assert link_application_documents(session, contact.id, application.id) == 1
+
+    tenant_values = parse_tenant_form(
+        {
+            "name": "Locataire",
+            "phone": "",
+            "email": "",
+            "rent": "900",
+            "charges": "50",
+            "deposit": "900",
+            "lease_start": date.today().isoformat(),
+            "lease_end": "",
+            "notice_date": "",
+            "notes": "",
+            "contact_id": str(contact.id),
+        }
+    )
+    tenant = save_tenant(session, property_.id, tenant_values)
+    assert tenant.contact_id == contact.id
+    assert first.id != second.id
+
+
+def test_rejected_suggestion_stays_rejected_after_rescan(session, monkeypatch):
+    user = User(name="Alice")
+    session.add(user)
+    session.commit()
+    property_ = _property(session, user)
+    contact = create_contact(session, "person", "Alice Example", user.id)
+    document = _document(session, property_, user)
+    monkeypatch.setattr(
+        "app.services.text_index.text_index_available", lambda: True
+    )
+    calls = []
+
+    def fake_search(_session, _user_id, _query, **kwargs):
+        calls.append(kwargs)
+        return [{"document_id": document.id, "snippet": "Alice Example"}]
+
+    monkeypatch.setattr(contacts_service, "search_document_text", fake_search)
+    assert suggest_document_links(session, contact.id, user.id)["created"] == 1
+    suggested = session.exec(
+        select(DocumentContact).where(
+            DocumentContact.contact_id == contact.id,
+            DocumentContact.document_id == document.id,
+        )
+    ).one()
+    suggested.status = DocumentContactStatus.REJECTED
+    session.add(suggested)
+    session.commit()
+
+    assert suggest_document_links(session, contact.id, user.id)["created"] == 0
+    assert suggested.status == DocumentContactStatus.REJECTED
+    assert calls and all(call["index_sensitive"] is False for call in calls)
+
+
+def test_contacts_pages_show_member_contacts_and_emergency_numbers(session):
+    user = User(name="Alice")
+    session.add(user)
+    session.commit()
+    property_ = _property(session, user)
+    contact = create_contact(
+        session, "organization", "Syndic", user.id, phone="+33123456789"
+    )
+    link_property(session, contact.id, property_.id, ContactRole.SYNDIC)
+    test_app = FastAPI()
+    test_app.include_router(web.router)
+    test_app.include_router(contacts_routes.router)
+    test_app.mount(
+        "/static",
+        StaticFiles(directory=str(web.APP_DIR / "static")),
+        name="static",
+    )
+
+    def override_session():
+        yield session
+
+    test_app.dependency_overrides[get_session] = override_session
+    with TestClient(test_app) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        contact_list = client.get("/contacts")
+        contact_detail = client.get(f"/contacts/{contact.id}")
+        property_page = client.get(f"/properties/{property_.id}")
+        emergency = client.get(f"/properties/{property_.id}/emergency")
+        assert contact_list.status_code == contact_detail.status_code == 200
+        assert "Syndic" in contact_list.text
+        assert "Apparaît dans" in contact_detail.text
+        assert "Contacts" in property_page.text
+        assert "Fournisseur" not in emergency.text
+        assert "+33123456789" in emergency.text
+
+
+def test_document_person_panel_and_tenant_application_contact_pickers(
+    session, tmp_path, monkeypatch
+):
+    user = User(name="Alice")
+    session.add(user)
+    session.commit()
+    property_ = _property(session, user)
+    existing_contact = create_contact(
+        session, "person", "Thibault Leroux", user.id, email="thibault@example.test"
+    )
+    link_property(session, existing_contact.id, property_.id, ContactRole.TENANT)
+    document = _document(session, property_, user)
+    path = document_path(tmp_path, document.sha256)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"%PDF-1.4")
+    monkeypatch.setattr(
+        web, "settings", replace(web.settings, data_dir=tmp_path)
+    )
+    test_app = FastAPI()
+    test_app.include_router(web.router)
+    test_app.include_router(contacts_routes.router)
+    test_app.mount(
+        "/static",
+        StaticFiles(directory=str(web.APP_DIR / "static")),
+        name="static",
+    )
+
+    def override_session():
+        yield session
+
+    test_app.dependency_overrides[get_session] = override_session
+    with TestClient(test_app) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        preview = client.get(
+            f"/properties/{property_.id}/documents/{document.id}/preview"
+        )
+        assert preview.status_code == 200
+        assert "Personnes" in preview.text
+        linked = client.post(
+            f"/properties/{property_.id}/documents/{document.id}/contacts",
+            data={"contact_id": str(existing_contact.id), "role": "tenant"},
+            follow_redirects=True,
+        )
+        assert linked.status_code == 200
+        assert "Thibault Leroux" in linked.text
+
+        tenant_response = client.post(
+            f"/properties/{property_.id}/tenants",
+            data={
+                "name": "Thibault Leroux",
+                "phone": "",
+                "email": "",
+                "contact_id": str(existing_contact.id),
+                "rent": "900",
+                "charges": "50",
+                "deposit": "900",
+                "lease_start": date.today().isoformat(),
+                "lease_end": "",
+                "notice_date": "",
+                "notes": "",
+            },
+        )
+        assert tenant_response.status_code == 200
+        tenant = session.exec(
+            select(Tenant).where(Tenant.name == "Thibault Leroux")
+        ).one()
+        assert tenant.contact_id == existing_contact.id
+        created_tenant_response = client.post(
+            f"/properties/{property_.id}/tenants",
+            data={
+                "name": "Locataire créé",
+                "phone": "0600000000",
+                "email": "",
+                "contact_id": "",
+                "create_contact": "on",
+                "new_contact_name": "",
+                "rent": "800",
+                "charges": "40",
+                "deposit": "800",
+                "lease_start": date.today().isoformat(),
+                "lease_end": "",
+                "notice_date": "",
+                "notes": "",
+            },
+        )
+        assert created_tenant_response.status_code == 200
+        created_tenant = session.exec(
+            select(Tenant).where(Tenant.name == "Locataire créé")
+        ).one()
+        assert session.get(Contact, created_tenant.contact_id).display_name == "Locataire créé"
+
+        application_response = client.post(
+            f"/properties/{property_.id}/applications/new",
+            data={
+                "bank_name": "Casden",
+                "bank_contact_id": str(existing_contact.id),
+                "template": "",
+            },
+        )
+        assert application_response.status_code == 200
+        application = session.exec(
+            select(LoanApplication).where(LoanApplication.bank_name == "Casden")
+        ).one()
+        assert application.bank_contact_id == existing_contact.id
+        created_application_response = client.post(
+            f"/properties/{property_.id}/applications/new",
+            data={
+                "bank_name": "LCL",
+                "bank_contact_id": "",
+                "create_bank_contact": "on",
+                "new_bank_contact_name": "",
+                "template": "",
+            },
+        )
+        assert created_application_response.status_code == 200
+        created_application = session.exec(
+            select(LoanApplication).where(LoanApplication.bank_name == "LCL")
+        ).one()
+        assert session.get(Contact, created_application.bank_contact_id).display_name == "LCL"
+
+
+def test_contact_list_and_detail_query_counts_do_not_scale_with_documents(session):
+    user = User(name="Alice")
+    session.add(user)
+    session.commit()
+    property_ = _property(session, user)
+    contact = create_contact(session, "person", "Alice Example", user.id)
+    link_property(session, contact.id, property_.id, ContactRole.FAMILY)
+    for index in range(20):
+        document = _document(session, property_, user, f"Document-{index}.pdf")
+        link_document(session, document.id, contact.id)
+
+    test_app = FastAPI()
+    test_app.include_router(contacts_routes.router)
+    test_app.mount(
+        "/static",
+        StaticFiles(directory=str(web.APP_DIR / "static")),
+        name="static",
+    )
+
+    def override_session():
+        yield session
+
+    test_app.dependency_overrides[get_session] = override_session
+    query_counts = []
+    with TestClient(test_app) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        connection = session.connection()
+
+        def count_query(*_args):
+            query_counts.append(1)
+
+        event.listen(connection, "before_cursor_execute", count_query)
+        assert client.get("/contacts").status_code == 200
+        list_count = len(query_counts)
+        query_counts.clear()
+        assert client.get(f"/contacts/{contact.id}").status_code == 200
+        detail_count = len(query_counts)
+        event.remove(connection, "before_cursor_execute", count_query)
+    assert list_count <= 10
+    assert detail_count <= 15

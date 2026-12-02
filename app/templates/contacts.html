@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Contacts — Gestion immobilière{% endblock %}
+{% block content %}
+  <div class="page-heading">
+    <div><p class="eyebrow">Personnes et organisations</p><h1>Contacts</h1></div>
+  </div>
+  <form method="get" action="/contacts" role="search" hx-get="/contacts"
+        hx-trigger="input changed delay:300ms, change" hx-target="#contacts-results"
+        hx-select="#contacts-results" hx-swap="outerHTML">
+    <label>Rechercher un nom, alias, e-mail ou téléphone
+      <input type="search" name="query" value="{{ query }}" maxlength="200">
+    </label>
+    <div class="form-grid">
+      <label>Rôle
+        <select name="role"><option value="">Tous les rôles</option>
+          {% for item in roles %}<option value="{{ item.value }}" {% if selected_role == item %}selected{% endif %}>{{ role_labels[item] }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Bien
+        <select name="property_id"><option value="">Tous les biens</option>
+          {% for item in properties %}<option value="{{ item.id }}" {% if property_id == item.id %}selected{% endif %}>{{ item.name }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <button class="compact" type="submit">Filtrer</button>
+  </form>
+
+  <details class="inline-add">
+    <summary>Ajouter rapidement un contact</summary>
+    <form method="post" action="/contacts" class="form-grid"
+          hx-post="/contacts" hx-swap="none">
+      <label>Nom affiché <input name="display_name" maxlength="200" required></label>
+      <label>Type <select name="kind"><option value="person">Personne</option><option value="organization">Organisation</option></select></label>
+      <label>Prénom <input name="first_name" maxlength="100"></label>
+      <label>Nom de famille <input name="last_name" maxlength="100"></label>
+      <label>Organisation <input name="organization_name" maxlength="200"></label>
+      <label>E-mail <input name="email" type="email" maxlength="254"></label>
+      <label>Téléphone <input name="phone" maxlength="50"></label>
+      <label>Bien associé
+        <select name="property_id"><option value="">Aucun</option>
+          {% for item in properties %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Rôle sur le bien
+        <select name="role">{% for item in roles %}<option value="{{ item.value }}">{{ role_labels[item] }}</option>{% endfor %}</select>
+      </label>
+      <button class="wide" type="submit">Créer le contact</button>
+    </form>
+  </details>
+
+  <section id="contacts-results" class="contact-list" aria-label="Résultats">
+    {% for contact in contacts %}
+      <article>
+        <div class="card-title-row">
+          <h2><a href="/contacts/{{ contact.id }}">{{ contact.display_name }}</a></h2>
+          <span class="badge">{{ "Personne" if contact.kind.value == "person" else "Organisation" }}</span>
+        </div>
+        <p>
+          {% if contact.email %}<a href="mailto:{{ contact.email }}">{{ contact.email }}</a>{% endif %}
+          {% if contact.phone %}{% if contact.email %} · {% endif %}<a href="tel:{{ contact.phone }}">{{ contact.phone }}</a>{% endif %}
+        </p>
+        {% if roles_by_contact.get(contact.id) %}
+          <p>{% for association in roles_by_contact[contact.id] %}
+            <span class="badge">{{ role_labels[association.role] }}</span>
+          {% endfor %}</p>
+        {% endif %}
+        <small>{{ document_counts.get(contact.id, 0) }} document(s)</small>
+      </article>
+    {% else %}
+      <p class="muted">Aucun contact trouvé.</p>
+    {% endfor %}
+  </section>
+{% endblock %}

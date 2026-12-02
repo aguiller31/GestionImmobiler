@@ -1,0 +1,655 @@
+import re
+import time
+from datetime import date
+
+from sqlalchemy import and_, or_
+from sqlalchemy.orm import aliased
+from sqlmodel import Session, select
+
+from app.models import (
+    ApplicationDocument,
+    Contact,
+    ContactAlias,
+    ContactKind,
+    ContactProperty,
+    ContactRole,
+    Document,
+    DocumentContact,
+    DocumentContactSource,
+    DocumentContactStatus,
+    Folder,
+    LoanApplication,
+    PropertyMember,
+    Tenant,
+)
+from app.services.text import normalize
+from app.services.text_index import search_document_text
+
+
+def _digits(value: str | None) -> str:
+    return re.sub(r"\D", "", value or "")
+
+
+def _email_norm(value: str | None) -> str:
+    return (value or "").strip().casefold()
+
+
+def visible_contacts_query(session: Session, user_id: int):
+    document_member = aliased(PropertyMember)
+    return (
+        select(Contact)
+        .outerjoin(ContactProperty, ContactProperty.contact_id == Contact.id)
+        .outerjoin(
+            PropertyMember,
+            and_(
+                PropertyMember.property_id == ContactProperty.property_id,
+                PropertyMember.user_id == user_id,
+            ),
+        )
+        .outerjoin(
+            DocumentContact,
+            DocumentContact.contact_id == Contact.id,
+        )
+        .outerjoin(Document, Document.id == DocumentContact.document_id)
+        .outerjoin(
+            document_member,
+            and_(
+                document_member.property_id == Document.property_id,
+                document_member.user_id == user_id,
+            ),
+        )
+        .where(
+            or_(
+                Contact.created_by == user_id,
+                PropertyMember.user_id == user_id,
+                document_member.user_id == user_id,
+            )
+        )
+        .distinct()
+    )
+
+
+def contact_is_visible(session: Session, contact_id: int, user_id: int) -> bool:
+    return (
+        session.exec(
+            visible_contacts_query(session, user_id).where(Contact.id == contact_id)
+        ).first()
+        is not None
+    )
+
+
+def list_visible_document_contacts(
+    session: Session, document_id: int, user_id: int
+) -> list[tuple[DocumentContact, Contact]]:
+    document_member = aliased(PropertyMember)
+    return list(
+        session.exec(
+            select(DocumentContact, Contact)
+            .join(Contact, Contact.id == DocumentContact.contact_id)
+            .join(Document, Document.id == DocumentContact.document_id)
+            .outerjoin(ContactProperty, ContactProperty.contact_id == Contact.id)
+            .outerjoin(
+                PropertyMember,
+                and_(
+                    PropertyMember.property_id == ContactProperty.property_id,
+                    PropertyMember.user_id == user_id,
+                ),
+            )
+            .outerjoin(
+                document_member,
+                and_(
+                    document_member.property_id == Document.property_id,
+                    document_member.user_id == user_id,
+                ),
+            )
+            .where(
+                DocumentContact.document_id == document_id,
+                DocumentContact.status != DocumentContactStatus.REJECTED,
+                or_(
+                    Contact.created_by == user_id,
+                    PropertyMember.user_id == user_id,
+                    document_member.user_id == user_id,
+                ),
+            )
+            .distinct()
+            .order_by(Contact.display_name.collate("NOCASE"))
+        ).all()
+    )
+
+
+def find_candidates(
+    session: Session,
+    name: str | None,
+    email: str | None,
+    phone: str | None,
+    *,
+    user_id: int | None = None,
+) -> list[Contact]:
+    """Return all matches at the strongest available matching level."""
+    base = select(Contact).distinct()
+    if user_id is not None:
+        base = visible_contacts_query(session, user_id)
+    contacts = list(session.exec(base).all())
+    if email and _email_norm(email):
+        email_norm = _email_norm(email)
+        matches = [
+            contact
+            for contact in contacts
+            if contact.email and _email_norm(contact.email) == email_norm
+        ]
+        if matches:
+            return matches
+    phone_norm = _digits(phone)
+    if phone_norm:
+        matches = [
+            contact
+            for contact in contacts
+            if _digits(contact.phone) == phone_norm
+        ]
+        if matches:
+            return matches
+    name_norm = normalize(name or "")
+    if not name_norm:
+        return []
+    aliases = session.exec(
+        select(ContactAlias).where(
+            ContactAlias.contact_id.in_([contact.id for contact in contacts])
+        )
+    ).all() if contacts else []
+    aliases_by_contact: dict[int, set[str]] = {}
+    for alias in aliases:
+        aliases_by_contact.setdefault(alias.contact_id, set()).add(alias.alias_norm)
+    return [
+        contact
+        for contact in contacts
+        if name_norm
+        in {
+            normalize(contact.display_name),
+            normalize(" ".join(filter(None, (contact.first_name, contact.last_name)))),
+            normalize(contact.organization_name or ""),
+        }
+        or name_norm in aliases_by_contact.get(contact.id, set())
+    ]
+
+
+def suggest_document_links(
+    session: Session,
+    contact_id: int,
+    user_id: int,
+    *,
+    limit: int = 200,
+) -> dict[str, int | float]:
+    from app.services.text_index import text_index_available
+
+    if not text_index_available():
+        return {"created": 0, "matches": 0, "duration_ms": 0}
+    contact = session.get(Contact, contact_id)
+    if contact is None or not contact_is_visible(session, contact_id, user_id):
+        raise LookupError("Contact introuvable.")
+    limit = min(max(limit, 1), 200)
+    terms = list(
+        dict.fromkeys(
+            value.strip()
+            for value in [contact.display_name]
+            + list(
+                session.exec(
+                    select(ContactAlias.alias).where(
+                        ContactAlias.contact_id == contact_id
+                    )
+                ).all()
+            )
+            if value and value.strip()
+        )
+    )
+    started = time.perf_counter()
+    found: dict[int, dict] = {}
+    for term in terms:
+        results = search_document_text(
+            session,
+            user_id,
+            term,
+            index_sensitive=False,
+            limit=limit,
+        )
+        for result in results:
+            found.setdefault(result["document_id"], result)
+            if len(found) >= limit:
+                break
+        if len(found) >= limit:
+            break
+    existing = session.exec(
+        select(DocumentContact.document_id, DocumentContact.status).where(
+            DocumentContact.contact_id == contact_id,
+            DocumentContact.document_id.in_(list(found)),
+        )
+    ).all() if found else []
+    existing_by_document = {document_id: status for document_id, status in existing}
+    suggestions = [
+        result
+        for document_id, result in found.items()
+        if document_id not in existing_by_document
+    ]
+    for result in suggestions:
+        link_document(
+            session,
+            result["document_id"],
+            contact_id,
+            source=DocumentContactSource.TEXT_MATCH,
+            status=DocumentContactStatus.SUGGESTED,
+            note=result.get("snippet"),
+            commit=False,
+        )
+    session.commit()
+    return {
+        "created": len(suggestions),
+        "matches": len(found),
+        "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+    }
+
+
+def create_contact(
+    session: Session,
+    kind: ContactKind | str,
+    display_name: str,
+    created_by: int | None,
+    *,
+    first_name: str | None = None,
+    last_name: str | None = None,
+    organization_name: str | None = None,
+    email: str | None = None,
+    phone: str | None = None,
+    address: str | None = None,
+    notes: str | None = None,
+) -> Contact:
+    try:
+        kind = ContactKind(kind)
+    except ValueError as exc:
+        raise ValueError("Le type de contact est invalide.") from exc
+    display_name = display_name.strip()
+    if not display_name or len(display_name) > 200:
+        raise ValueError("Le nom du contact est obligatoire (200 caractères maximum).")
+    email = email.strip() if email else None
+    phone = phone.strip() if phone else None
+    address = address.strip() if address else None
+    notes = notes.strip() if notes else None
+    if email and (len(email) > 254 or "@" not in email):
+        raise ValueError("L’adresse e-mail est invalide.")
+    if phone and len(phone) > 50:
+        raise ValueError("Le téléphone ne peut pas dépasser 50 caractères.")
+    if address and len(address) > 500:
+        raise ValueError("L’adresse ne peut pas dépasser 500 caractères.")
+    if notes and len(notes) > 10000:
+        raise ValueError("Les notes ne peuvent pas dépasser 10 000 caractères.")
+    first_name = (first_name or "").strip() or None
+    last_name = (last_name or "").strip() or None
+    organization_name = (organization_name or "").strip() or None
+    if first_name and len(first_name) > 100:
+        raise ValueError("Le prénom ne peut pas dépasser 100 caractères.")
+    if last_name and len(last_name) > 100:
+        raise ValueError("Le nom ne peut pas dépasser 100 caractères.")
+    if organization_name and len(organization_name) > 200:
+        raise ValueError("Le nom de l’organisation ne peut pas dépasser 200 caractères.")
+    contact = Contact(
+        kind=kind,
+        display_name=display_name,
+        first_name=first_name,
+        last_name=last_name,
+        organization_name=organization_name,
+        email=email or None,
+        phone=phone or None,
+        address=address or None,
+        notes=notes or None,
+        created_by=created_by,
+    )
+    session.add(contact)
+    session.commit()
+    session.refresh(contact)
+    return contact
+
+
+def add_alias(
+    session: Session, contact_id: int, alias: str, *, commit: bool = True
+) -> ContactAlias:
+    alias = alias.strip()
+    alias_norm = normalize(alias)
+    if not alias_norm or len(alias) > 200:
+        raise ValueError("L’alias est obligatoire (200 caractères maximum).")
+    if session.get(Contact, contact_id) is None:
+        raise LookupError("Contact introuvable.")
+    existing = session.exec(
+        select(ContactAlias).where(
+            ContactAlias.contact_id == contact_id,
+            ContactAlias.alias_norm == alias_norm,
+        )
+    ).first()
+    if existing is not None:
+        return existing
+    result = ContactAlias(contact_id=contact_id, alias=alias, alias_norm=alias_norm)
+    session.add(result)
+    if commit:
+        session.commit()
+        session.refresh(result)
+    return result
+
+
+def link_property(
+    session: Session,
+    contact_id: int,
+    property_id: int,
+    role: ContactRole | str,
+    *,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    notes: str | None = None,
+) -> ContactProperty:
+    try:
+        role = ContactRole(role)
+    except ValueError as exc:
+        raise ValueError("Le rôle du contact est invalide.") from exc
+    if start_date and end_date and end_date < start_date:
+        raise ValueError("La fin de la période ne peut pas précéder son début.")
+    if notes and len(notes) > 2000:
+        raise ValueError("Les notes du rôle ne peuvent pas dépasser 2 000 caractères.")
+    if session.get(Contact, contact_id) is None:
+        raise LookupError("Contact introuvable.")
+    existing = session.exec(
+        select(ContactProperty).where(
+            ContactProperty.contact_id == contact_id,
+            ContactProperty.property_id == property_id,
+            ContactProperty.role == role,
+        )
+    ).first()
+    if existing is not None:
+        existing.start_date = start_date or existing.start_date
+        existing.end_date = end_date or existing.end_date
+        existing.notes = notes.strip() if notes else existing.notes
+        session.add(existing)
+        session.commit()
+        session.refresh(existing)
+        return existing
+    result = ContactProperty(
+        contact_id=contact_id,
+        property_id=property_id,
+        role=role,
+        start_date=start_date,
+        end_date=end_date,
+        notes=notes.strip() if notes else None,
+    )
+    session.add(result)
+    session.commit()
+    session.refresh(result)
+    return result
+
+
+def link_document(
+    session: Session,
+    document_id: int,
+    contact_id: int,
+    *,
+    role: ContactRole | str | None = None,
+    source: DocumentContactSource | str = DocumentContactSource.MANUAL,
+    status: DocumentContactStatus | str = DocumentContactStatus.CONFIRMED,
+    page_hint: int | None = None,
+    note: str | None = None,
+    commit: bool = True,
+) -> DocumentContact:
+    document = session.get(Document, document_id)
+    contact = session.get(Contact, contact_id)
+    if document is None:
+        raise LookupError("Document introuvable.")
+    if contact is None:
+        raise LookupError("Contact introuvable.")
+    try:
+        role = ContactRole(role) if role else None
+        source = DocumentContactSource(source)
+        status = DocumentContactStatus(status)
+    except ValueError as exc:
+        raise ValueError("Le rôle, la source ou le statut du lien est invalide.") from exc
+    if page_hint is not None and page_hint < 1:
+        raise ValueError("La page doit être supérieure ou égale à 1.")
+    if note and len(note) > 2000:
+        raise ValueError("La note ne peut pas dépasser 2 000 caractères.")
+    result = session.exec(
+        select(DocumentContact).where(
+            DocumentContact.document_id == document_id,
+            DocumentContact.contact_id == contact_id,
+            DocumentContact.role == role,
+        )
+    ).first()
+    if result is None:
+        result = DocumentContact(
+            document_id=document_id,
+            contact_id=contact_id,
+            role=role,
+            source=source,
+            status=status,
+            page_hint=page_hint,
+            note=note.strip() if note else None,
+        )
+    else:
+        result.source = source
+        result.status = status
+        result.page_hint = page_hint or result.page_hint
+        result.note = note.strip() if note else result.note
+    session.add(result)
+    if commit:
+        session.commit()
+        session.refresh(result)
+    else:
+        session.flush()
+    return result
+
+
+def merge_contacts(session: Session, keep_id: int, drop_id: int) -> Contact:
+    if keep_id == drop_id:
+        raise ValueError("Choisissez deux contacts différents.")
+    keep = session.get(Contact, keep_id)
+    drop = session.get(Contact, drop_id)
+    if keep is None or drop is None:
+        raise LookupError("Contact introuvable.")
+
+    for association in list(
+        session.exec(
+            select(ContactProperty).where(ContactProperty.contact_id == drop_id)
+        ).all()
+    ):
+        existing = session.exec(
+            select(ContactProperty).where(
+                ContactProperty.contact_id == keep_id,
+                ContactProperty.property_id == association.property_id,
+                ContactProperty.role == association.role,
+            )
+        ).first()
+        if existing is None:
+            association.contact_id = keep_id
+            session.add(association)
+        else:
+            if association.start_date and (
+                existing.start_date is None or association.start_date < existing.start_date
+            ):
+                existing.start_date = association.start_date
+            if association.end_date is None:
+                existing.end_date = None
+            elif existing.end_date is not None:
+                existing.end_date = max(existing.end_date, association.end_date)
+            existing.notes = _combine_notes(existing.notes, association.notes)
+            session.delete(association)
+
+    for link in list(
+        session.exec(select(DocumentContact).where(DocumentContact.contact_id == drop_id)).all()
+    ):
+        existing = session.exec(
+            select(DocumentContact).where(
+                DocumentContact.document_id == link.document_id,
+                DocumentContact.contact_id == keep_id,
+                DocumentContact.role == link.role,
+            )
+        ).first()
+        if existing is None:
+            link.contact_id = keep_id
+            session.add(link)
+        else:
+            existing.status = _merged_status(existing.status, link.status)
+            if link.source == DocumentContactSource.MANUAL:
+                existing.source = link.source
+            existing.page_hint = existing.page_hint or link.page_hint
+            existing.note = _combine_notes(existing.note, link.note)
+            session.delete(link)
+
+    for tenant in session.exec(select(Tenant).where(Tenant.contact_id == drop_id)).all():
+        tenant.contact_id = keep_id
+        session.add(tenant)
+    for application in session.exec(
+        select(LoanApplication).where(LoanApplication.bank_contact_id == drop_id)
+    ).all():
+        application.bank_contact_id = keep_id
+        session.add(application)
+
+    for field in (
+        "first_name",
+        "last_name",
+        "organization_name",
+        "email",
+        "phone",
+        "address",
+    ):
+        if not getattr(keep, field):
+            setattr(keep, field, getattr(drop, field))
+    keep.notes = _combine_notes(keep.notes, drop.notes)
+    session.add(keep)
+
+    for alias in list(
+        session.exec(select(ContactAlias).where(ContactAlias.contact_id == drop_id)).all()
+    ):
+        exists = session.exec(
+            select(ContactAlias.id).where(
+                ContactAlias.contact_id == keep_id,
+                ContactAlias.alias_norm == alias.alias_norm,
+            )
+        ).first()
+        if exists is None:
+            alias.contact_id = keep_id
+            session.add(alias)
+        else:
+            session.delete(alias)
+    if normalize(keep.display_name) != normalize(drop.display_name):
+        add_alias(session, keep_id, drop.display_name, commit=False)
+    session.delete(drop)
+    session.commit()
+    session.refresh(keep)
+    return keep
+
+
+def _merged_status(
+    first: DocumentContactStatus, second: DocumentContactStatus
+) -> DocumentContactStatus:
+    if (
+        first == DocumentContactStatus.CONFIRMED
+        or second == DocumentContactStatus.CONFIRMED
+    ):
+        return DocumentContactStatus.CONFIRMED
+    if (
+        first == DocumentContactStatus.REJECTED
+        or second == DocumentContactStatus.REJECTED
+    ):
+        return DocumentContactStatus.REJECTED
+    return DocumentContactStatus.SUGGESTED
+
+
+def _combine_notes(first: str | None, second: str | None) -> str | None:
+    notes = list(dict.fromkeys(value.strip() for value in (first, second) if value and value.strip()))
+    return "\n".join(notes) or None
+
+
+def link_folder_documents(
+    session: Session,
+    contact_id: int,
+    folder_id: int,
+    *,
+    role: ContactRole | str | None = None,
+) -> int:
+    folder = session.get(Folder, folder_id)
+    if folder is None:
+        raise LookupError("Dossier introuvable.")
+    documents = session.exec(
+        select(Document.id).where(
+            Document.property_id == folder.property_id,
+            Document.folder_id == folder_id,
+        )
+    ).all()
+    for document_id in documents:
+        link_document(
+            session,
+            document_id,
+            contact_id,
+            role=role,
+            source=DocumentContactSource.MANUAL,
+            status=DocumentContactStatus.CONFIRMED,
+            commit=False,
+        )
+    session.commit()
+    return len(documents)
+
+
+def link_application_documents(
+    session: Session,
+    contact_id: int,
+    application_id: int,
+    *,
+    role: ContactRole | str | None = None,
+) -> int:
+    application = session.get(LoanApplication, application_id)
+    if application is None:
+        raise LookupError("Demande de prêt introuvable.")
+    document_ids = session.exec(
+        select(ApplicationDocument.document_id).where(
+            ApplicationDocument.application_id == application_id
+        )
+    ).all()
+    for document_id in document_ids:
+        link_document(
+            session,
+            document_id,
+            contact_id,
+            role=role,
+            source=DocumentContactSource.MANUAL,
+            status=DocumentContactStatus.CONFIRMED,
+            commit=False,
+        )
+    session.commit()
+    return len(document_ids)
+
+
+def list_property_contacts(
+    session: Session, property_id: int
+) -> list[tuple[ContactProperty, Contact]]:
+    return list(
+        session.exec(
+            select(ContactProperty, Contact)
+            .join(Contact, Contact.id == ContactProperty.contact_id)
+            .where(ContactProperty.property_id == property_id)
+            .order_by(ContactProperty.role, Contact.display_name.collate("NOCASE"))
+        ).all()
+    )
+
+
+def list_contacts_for_property(session: Session, property_id: int) -> list[Contact]:
+    return list(
+        session.exec(
+            select(Contact)
+            .join(ContactProperty, ContactProperty.contact_id == Contact.id)
+            .where(ContactProperty.property_id == property_id)
+            .distinct()
+            .order_by(Contact.display_name.collate("NOCASE"))
+        ).all()
+    )
+
+
+def list_visible_contacts(session: Session, user_id: int) -> list[Contact]:
+    return list(
+        session.exec(
+            visible_contacts_query(session, user_id).order_by(
+                Contact.display_name.collate("NOCASE")
+            )
+        ).all()
+    )

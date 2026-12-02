@@ -4,6 +4,16 @@
   <label>Nom <input name="name" maxlength="150" value="{{ tenant.name }}" required></label>
   <label>Téléphone <input name="phone" maxlength="50" value="{{ tenant.phone or '' }}"></label>
   <label>E-mail <input name="email" type="email" maxlength="254" value="{{ tenant.email or '' }}"></label>
+  <label>Contact associé
+    <select name="contact_id"><option value="">Aucun</option>
+      {% for contact in contacts %}<option value="{{ contact.id }}" {% if tenant.contact_id == contact.id %}selected{% endif %}>{{ contact.display_name }}</option>{% endfor %}
+    </select>
+  </label>
+  <details class="wide">
+    <summary>Ou créer le contact du locataire</summary>
+    <label class="inline-label"><input type="checkbox" name="create_contact"> Créer et associer un contact</label>
+    <label>Nom du contact <input name="new_contact_name" maxlength="200" placeholder="Par défaut : nom du locataire"></label>
+  </details>
   <label>Loyer mensuel (€) <input name="rent" inputmode="decimal" value="{{ '%.2f'|format(tenant.rent_cents / 100) }}" required></label>
   <label>Charges mensuelles (€) <input name="charges" inputmode="decimal" value="{{ '%.2f'|format(tenant.charges_cents / 100) }}" required></label>
   <label>Dépôt de garantie (€) <input name="deposit" inputmode="decimal" value="{{ '%.2f'|format(tenant.deposit_cents / 100) }}" required></label>

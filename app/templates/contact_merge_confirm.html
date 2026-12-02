@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Confirmer la fusion — Contacts{% endblock %}
+{% block content %}
+  <h1>Confirmer la fusion</h1>
+  <p>Les liens, alias, baux et demandes de prêt de <strong>{{ drop.display_name }}</strong> seront transférés vers <strong>{{ keep.display_name }}</strong>. Le nom supprimé sera conservé comme alias.</p>
+  <form method="post" action="/contacts/{{ drop.id }}/merge">
+    <input type="hidden" name="keep_id" value="{{ keep.id }}">
+    <label class="inline-label"><input type="checkbox" name="confirmed" required> Je confirme cette fusion</label>
+    <button type="submit">Fusionner</button>
+    <a role="button" class="secondary" href="/contacts/{{ drop.id }}">Annuler</a>
+  </form>
+{% endblock %}

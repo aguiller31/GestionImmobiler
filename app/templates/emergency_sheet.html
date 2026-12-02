@@ -25,5 +25,22 @@
     {% else %}
       <p>Aucune information pratique n’a été renseignée pour ce bien.</p>
     {% endif %}
+    {% if emergency_contacts %}
+      <section>
+        <h2>Contacts utiles</h2>
+        <dl class="details-grid">
+          {% for association, contact in emergency_contacts %}
+            <div>
+              <dt>{{ contact_role_labels[association.role] }}</dt>
+              <dd>
+                <a href="/contacts/{{ contact.id }}">{{ contact.display_name }}</a>
+                {% if contact.phone %} · <a href="tel:{{ contact.phone }}">{{ contact.phone }}</a>{% endif %}
+                {% if contact.email %} · <a href="mailto:{{ contact.email }}">{{ contact.email }}</a>{% endif %}
+              </dd>
+            </div>
+          {% endfor %}
+        </dl>
+      </section>
+    {% endif %}
   </article>
 {% endblock %}

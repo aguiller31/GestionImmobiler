@@ -3,9 +3,11 @@
 Application web personnelle de gestion immobilière : utilisateurs sans mot de passe, biens, informations pratiques et base SQLite locale.
 
 La fiche de chaque bien regroupe les informations pratiques, les locataires et leur historique,
-le statut loué/vacant, les événements, les derniers documents et factures. Les informations
-principales, locataires, événements et informations pratiques se modifient depuis la fiche avec
-HTMX. La fiche d’urgence est accessible depuis le bien et dispose d’une mise en page imprimable.
+le statut loué/vacant, les événements, les contacts, les derniers documents et factures. Les
+informations principales, locataires, événements et informations pratiques se modifient depuis
+la fiche avec HTMX. La fiche d’urgence est accessible depuis le bien et dispose d’une mise en
+page imprimable. Les contacts peuvent être associés à plusieurs biens, demandes de prêt et
+documents; leur fiche regroupe les documents accessibles et leurs éventuelles suggestions.
 
 Les documents sont classés dans une arborescence virtuelle propre à chaque bien, sans copie des
 fichiers : chaque contenu reste stocké une seule fois sous son empreinte SHA-256. Les documents
@@ -41,6 +43,21 @@ From the dashboard, open a property to add key information, tenants and events; 
 rented/vacant status and monthly rent total, then open **Fiche d’urgence** and use **Imprimer**
 to check the print layout.
 
+Open **Contacts** to create people and organizations, add aliases and assign property roles.
+From a document preview, use **Personnes** to link an existing contact or create one; use a
+contact’s **Apparaît dans** section to open or unlink its documents. Full-text contact suggestions
+are only searched when **Chercher dans les documents** is clicked and the optional text index is
+available. To seed a reviewed TOML list, copy and edit `scripts/seed_contacts.example.toml`, then
+run:
+
+```powershell
+python scripts/seed_contacts.py --input scripts/seed_contacts.toml
+```
+
+The seed script links bank contacts to matching loan applications and uses matching lease dates
+to choose current/former tenant roles. It never infers contacts from document filenames; replace
+all example property keys and family/notary placeholders before running it.
+
 Import the existing document archive in dry-run mode first. The default mapping is
 `scripts/import_mapping.toml`; a CSV report is optional and is never written inside the source:
 
@@ -71,8 +88,9 @@ unless explicitly enabled with `FTS_INDEX_SENSITIVE=1`.
 ## Tests
 
 The pytest suite exercises user and property creation, per-user visibility, property access
-control, practical information, tenant date/status calculations, property and emergency-sheet
-rendering, document and photo upload/deduplication/deletion, photo EXIF/orientation and cover
+control, practical information, tenant date/status calculations, contact matching, visibility,
+merge and linked-document workflows, property and emergency-sheet rendering, document and photo
+upload/deduplication/deletion, photo EXIF/orientation and cover
 selection, document ZIP export, virtual folders, and loan applications (templates, checklist,
 attachments, integer comparison and application ZIP export), plus folder import mapping,
 streamed hashing, cleanup, deduplication and apply idempotency.

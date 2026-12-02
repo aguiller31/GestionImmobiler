@@ -46,7 +46,39 @@ def _migration_add_folder_columns(connection) -> None:
     )
 
 
-MIGRATIONS = [(1, _migration_add_folder_columns)]
+def _migration_add_contact_references(connection) -> None:
+    tenant_columns = {
+        row[1] for row in connection.exec_driver_sql("PRAGMA table_info(tenants)")
+    }
+    if "contact_id" not in tenant_columns:
+        connection.exec_driver_sql(
+            "ALTER TABLE tenants ADD COLUMN contact_id INTEGER "
+            "REFERENCES contacts(id) ON DELETE SET NULL"
+        )
+    application_columns = {
+        row[1]
+        for row in connection.exec_driver_sql(
+            "PRAGMA table_info(loan_applications)"
+        )
+    }
+    if "bank_contact_id" not in application_columns:
+        connection.exec_driver_sql(
+            "ALTER TABLE loan_applications ADD COLUMN bank_contact_id INTEGER "
+            "REFERENCES contacts(id) ON DELETE SET NULL"
+        )
+    connection.exec_driver_sql(
+        "CREATE INDEX IF NOT EXISTS ix_tenants_contact_id ON tenants (contact_id)"
+    )
+    connection.exec_driver_sql(
+        "CREATE INDEX IF NOT EXISTS ix_loan_applications_bank_contact_id "
+        "ON loan_applications (bank_contact_id)"
+    )
+
+
+MIGRATIONS = [
+    (1, _migration_add_folder_columns),
+    (2, _migration_add_contact_references),
+]
 
 
 def initialize_database(target_engine: Engine = engine) -> None:

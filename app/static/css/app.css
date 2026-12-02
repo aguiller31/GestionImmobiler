@@ -159,6 +159,31 @@ body {
   white-space: pre-wrap;
 }
 
+.contact-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+}
+
+.contact-list article,
+.contact-list h2 {
+  margin-bottom: 0;
+}
+
+.contact-document-list li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.7rem;
+  padding-block: 0.6rem;
+  border-bottom: 1px solid var(--pico-muted-border-color);
+}
+
+.contact-document-list form,
+.contact-document-list p {
+  margin: 0;
+}
+
 .form-actions {
   display: flex;
   flex-wrap: wrap;

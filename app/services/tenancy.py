@@ -66,6 +66,11 @@ def parse_tenant_form(form) -> dict[str, object]:
     phone = str(form.get("phone", "")).strip() or None
     email = str(form.get("email", "")).strip() or None
     notes = str(form.get("notes", "")).strip() or None
+    contact_text = str(form.get("contact_id", "")).strip()
+    try:
+        contact_id = int(contact_text) if contact_text else None
+    except ValueError as exc:
+        raise ValueError("Le contact sélectionné est invalide.") from exc
     if not name or len(name) > 150:
         raise ValueError("Le nom du locataire est obligatoire (150 caractères maximum).")
     if phone and len(phone) > 50:
@@ -95,6 +100,7 @@ def parse_tenant_form(form) -> dict[str, object]:
         "lease_end": lease_end,
         "notice_date": notice_date,
         "notes": notes,
+        "contact_id": contact_id,
     }
 
 

@@ -59,11 +59,222 @@ class LoanStatus(str, Enum):
     WITHDRAWN = "withdrawn"
 
 
+class ContactKind(str, Enum):
+    PERSON = "person"
+    ORGANIZATION = "organization"
+
+
+class ContactRole(str, Enum):
+    NOTARY = "notary"
+    SELLER = "seller"
+    BUYER = "buyer"
+    TENANT = "tenant"
+    FORMER_TENANT = "former_tenant"
+    SYNDIC = "syndic"
+    INSURER = "insurer"
+    BANK = "bank"
+    BROKER = "broker"
+    AGENCY = "agency"
+    CONTRACTOR = "contractor"
+    DIAGNOSTICIAN = "diagnostician"
+    PARKING_MANAGER = "parking_manager"
+    UTILITY = "utility"
+    FAMILY = "family"
+    OTHER = "other"
+
+
+class DocumentContactStatus(str, Enum):
+    CONFIRMED = "confirmed"
+    SUGGESTED = "suggested"
+    REJECTED = "rejected"
+
+
+class DocumentContactSource(str, Enum):
+    MANUAL = "manual"
+    AI_IMPORT = "ai_import"
+    TEXT_MATCH = "text_match"
+
+
 class User(SQLModel, table=True):
     __tablename__ = "users"
 
     id: int | None = Field(default=None, primary_key=True)
     name: str = Field(min_length=1, max_length=100)
+
+
+class Contact(SQLModel, table=True):
+    __tablename__ = "contacts"
+
+    id: int | None = Field(default=None, primary_key=True)
+    kind: ContactKind = Field(
+        sa_column=Column(
+            SAEnum(
+                ContactKind,
+                values_callable=lambda enum: [item.value for item in enum],
+                name="contact_kind",
+            ),
+            nullable=False,
+        )
+    )
+    display_name: str = Field(max_length=200, index=True)
+    first_name: str | None = Field(default=None, max_length=100)
+    last_name: str | None = Field(default=None, max_length=100)
+    organization_name: str | None = Field(default=None, max_length=200)
+    email: str | None = Field(default=None, max_length=254, index=True)
+    phone: str | None = Field(default=None, max_length=50)
+    address: str | None = Field(default=None, max_length=500)
+    notes: str | None = Field(default=None, max_length=10000)
+    created_by: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    created_at: datetime = Field(
+        default_factory=datetime.utcnow,
+        sa_column=Column(DateTime, nullable=False),
+    )
+
+
+class ContactAlias(SQLModel, table=True):
+    __tablename__ = "contact_aliases"
+    __table_args__ = (
+        UniqueConstraint("contact_id", "alias_norm", name="uq_contact_alias_norm"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    contact_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("contacts.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    alias: str = Field(max_length=200)
+    alias_norm: str = Field(max_length=200, index=True)
+
+
+class ContactProperty(SQLModel, table=True):
+    __tablename__ = "contact_properties"
+    __table_args__ = (
+        UniqueConstraint(
+            "contact_id", "property_id", "role", name="uq_contact_property_role"
+        ),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    contact_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("contacts.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    property_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("properties.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    role: ContactRole = Field(
+        sa_column=Column(
+            SAEnum(
+                ContactRole,
+                values_callable=lambda enum: [item.value for item in enum],
+                name="contact_role",
+            ),
+            nullable=False,
+        )
+    )
+    start_date: date | None = Field(default=None)
+    end_date: date | None = Field(default=None)
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class DocumentContact(SQLModel, table=True):
+    __tablename__ = "document_contacts"
+    __table_args__ = (
+        UniqueConstraint(
+            "document_id", "contact_id", "role", name="uq_document_contact_role"
+        ),
+        Index(
+            "uq_document_contact_without_role",
+            "document_id",
+            "contact_id",
+            unique=True,
+            sqlite_where=text("role IS NULL"),
+        ),
+        CheckConstraint(
+            "status IN ('confirmed', 'suggested', 'rejected')",
+            name="ck_document_contact_status",
+        ),
+        CheckConstraint(
+            "source IN ('manual', 'ai_import', 'text_match')",
+            name="ck_document_contact_source",
+        ),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    document_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("documents.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    contact_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("contacts.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    role: ContactRole | None = Field(
+        default=None,
+        sa_column=Column(
+            SAEnum(
+                ContactRole,
+                values_callable=lambda enum: [item.value for item in enum],
+                name="document_contact_role",
+            ),
+            nullable=True,
+        ),
+    )
+    status: DocumentContactStatus = Field(
+        default=DocumentContactStatus.CONFIRMED,
+        sa_column=Column(
+            SAEnum(
+                DocumentContactStatus,
+                values_callable=lambda enum: [item.value for item in enum],
+                name="document_contact_status",
+            ),
+            nullable=False,
+            default=DocumentContactStatus.CONFIRMED,
+        ),
+    )
+    source: DocumentContactSource = Field(
+        default=DocumentContactSource.MANUAL,
+        sa_column=Column(
+            SAEnum(
+                DocumentContactSource,
+                values_callable=lambda enum: [item.value for item in enum],
+                name="document_contact_source",
+            ),
+            nullable=False,
+            default=DocumentContactSource.MANUAL,
+        ),
+    )
+    page_hint: int | None = Field(default=None, ge=1)
+    note: str | None = Field(default=None, max_length=2000)
 
 
 class Property(SQLModel, table=True):
@@ -187,6 +398,15 @@ class Tenant(SQLModel, table=True):
             index=True,
         )
     )
+    contact_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("contacts.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
     name: str = Field(max_length=150)
     phone: str | None = Field(default=None, max_length=50)
     email: str | None = Field(default=None, max_length=254)
@@ -303,6 +523,7 @@ class LoanApplication(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     property_id: int = Field(sa_column=Column(Integer, ForeignKey("properties.id", ondelete="CASCADE"), nullable=False, index=True))
+    bank_contact_id: int | None = Field(default=None, sa_column=Column(Integer, ForeignKey("contacts.id", ondelete="SET NULL"), nullable=True, index=True))
     bank_name: str = Field(max_length=150)
     status: LoanStatus = Field(sa_column=Column(SAEnum(LoanStatus, values_callable=lambda enum: [item.value for item in enum], name="loan_status"), nullable=False, default=LoanStatus.DRAFT))
     amount_cents: int | None = Field(default=None)

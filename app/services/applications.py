@@ -20,11 +20,22 @@ from app.services.text import normalize
 TEMPLATE_PATH = Path(__file__).parent.parent / "data" / "loan_templates.toml"
 
 
-def create_application(session: Session, property_id: int, bank_name: str, template: bool = True) -> LoanApplication:
+def create_application(
+    session: Session,
+    property_id: int,
+    bank_name: str,
+    template: bool = True,
+    bank_contact_id: int | None = None,
+) -> LoanApplication:
     bank_name = bank_name.strip()
     if not bank_name or len(bank_name) > 150:
         raise ValueError("Le nom de la banque doit contenir entre 1 et 150 caractères.")
-    application = LoanApplication(property_id=property_id, bank_name=bank_name, status=LoanStatus.DRAFT)
+    application = LoanApplication(
+        property_id=property_id,
+        bank_name=bank_name,
+        status=LoanStatus.DRAFT,
+        bank_contact_id=bank_contact_id,
+    )
     session.add(application)
     session.flush()
     if template:

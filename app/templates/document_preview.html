@@ -9,4 +9,57 @@
   {% else %}
     <img class="document-preview-image" src="{{ content_url }}" alt="{{ document.display_name }}">
   {% endif %}
+  <section aria-labelledby="document-contacts-title">
+    <h2 id="document-contacts-title">Personnes</h2>
+    <ul>
+      {% for link, contact in document_contacts %}
+        <li><a href="/contacts/{{ contact.id }}">{{ contact.display_name }}</a>
+          {% if link.role %}<span class="badge">{{ contact_role_labels[link.role] }}</span>{% endif %}
+          <span class="badge">{{ contact_sources[link.source] }}</span>
+          {% if link.status.value == 'suggested' %}
+            <form method="post" action="/properties/{{ property.id }}/documents/{{ document.id }}/contacts/{{ link.id }}/status">
+              <input type="hidden" name="status" value="confirmed"><button class="compact" type="submit">Confirmer</button>
+            </form>
+            <form method="post" action="/properties/{{ property.id }}/documents/{{ document.id }}/contacts/{{ link.id }}/status">
+              <input type="hidden" name="status" value="rejected"><button class="compact secondary" type="submit">Rejeter</button>
+            </form>
+          {% endif %}
+          <form method="post" action="/properties/{{ property.id }}/documents/{{ document.id }}/contacts/{{ link.id }}/delete">
+            <button class="compact secondary" type="submit">Délier</button>
+          </form>
+        </li>
+      {% else %}<li class="muted">Aucun contact associé.</li>{% endfor %}
+    </ul>
+    <details>
+      <summary>Lier un contact existant</summary>
+      <form method="post" action="/properties/{{ property.id }}/documents/{{ document.id }}/contacts" class="form-grid">
+        <label>Contact <input list="available-contacts" data-contact-autocomplete="available-contacts" autocomplete="off" required></label>
+        <input type="hidden" name="contact_id" data-contact-id-field required>
+        <datalist id="available-contacts">
+          {% for item in contacts %}<option value="{{ item.display_name }} · #{{ item.id }}" data-contact-id="{{ item.id }}"></option>{% endfor %}
+        </datalist>
+        <label>Rôle dans le document <select name="role"><option value="">Aucun</option>
+          {% for role in contact_roles %}<option value="{{ role.value }}">{{ contact_role_labels[role] }}</option>{% endfor %}
+        </select></label>
+        <button class="compact" type="submit">Lier</button>
+      </form>
+    </details>
+    <details>
+      <summary>Créer et lier un contact</summary>
+      <form method="post" action="/properties/{{ property.id }}/documents/{{ document.id }}/contacts" class="form-grid">
+        <label>Nom affiché <input name="display_name" maxlength="200" required></label>
+        <label>Type <select name="kind"><option value="person">Personne</option><option value="organization">Organisation</option></select></label>
+        <label>Prénom <input name="first_name" maxlength="100"></label>
+        <label>Nom de famille <input name="last_name" maxlength="100"></label>
+        <label>Organisation <input name="organization_name" maxlength="200"></label>
+        <label>E-mail <input name="email" type="email" maxlength="254"></label>
+        <label>Téléphone <input name="phone" maxlength="50"></label>
+        <label>Rôle dans le document <select name="role"><option value="">Aucun</option>
+          {% for role in contact_roles %}<option value="{{ role.value }}">{{ contact_role_labels[role] }}</option>{% endfor %}
+        </select></label>
+        <button class="wide" type="submit">Créer et lier</button>
+      </form>
+    </details>
+  </section>
+  <script defer src="{{ url_for('static', path='js/contacts.js') }}"></script>
 {% endblock %}

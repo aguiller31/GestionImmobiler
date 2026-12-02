@@ -292,17 +292,32 @@ def test_bulk_move_and_documents_page_query_count_is_constant(session, tmp_path)
     )
 
 
-def test_user_version_migration_adds_folder_columns(tmp_path):
+def test_user_version_migration_adds_folder_and_contact_columns(tmp_path):
     engine = create_db_engine(str(tmp_path / "legacy.sqlite3"))
     with engine.begin() as connection:
         connection.exec_driver_sql("CREATE TABLE documents (id INTEGER PRIMARY KEY)")
+        connection.exec_driver_sql("CREATE TABLE tenants (id INTEGER PRIMARY KEY)")
+        connection.exec_driver_sql(
+            "CREATE TABLE loan_applications (id INTEGER PRIMARY KEY)"
+        )
     initialize_database(engine)
     initialize_database(engine)
     with engine.connect() as connection:
         columns = {
             row[1] for row in connection.exec_driver_sql("PRAGMA table_info(documents)")
         }
+        tenant_columns = {
+            row[1] for row in connection.exec_driver_sql("PRAGMA table_info(tenants)")
+        }
+        application_columns = {
+            row[1]
+            for row in connection.exec_driver_sql(
+                "PRAGMA table_info(loan_applications)"
+            )
+        }
         version = connection.exec_driver_sql("PRAGMA user_version").scalar_one()
     engine.dispose()
     assert {"folder_id", "is_sensitive"}.issubset(columns)
-    assert version == 1
+    assert "contact_id" in tenant_columns
+    assert "bank_contact_id" in application_columns
+    assert version == 2

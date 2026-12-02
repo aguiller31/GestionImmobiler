@@ -41,6 +41,10 @@ def initialize_text_index(engine: Engine, enabled: bool) -> bool:
     return True
 
 
+def text_index_available() -> bool:
+    return _fts_available
+
+
 def text_index_status(engine: Engine, enabled: bool) -> dict[str, int | bool]:
     if not enabled or not _fts_available:
         return {

@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block title %}{{ contact.display_name }} — Contacts{% endblock %}
+{% block content %}
+  <p><a href="/contacts">← Contacts</a></p>
+  <h1>{{ contact.display_name }}</h1>
+
+  <details open>
+    <summary>Identité</summary>
+    <form method="post" action="/contacts/{{ contact.id }}/edit" class="form-grid">
+      <label>Nom affiché <input name="display_name" maxlength="200" value="{{ contact.display_name }}" required></label>
+      <label>Type <select name="kind">
+        <option value="person" {% if contact.kind.value == "person" %}selected{% endif %}>Personne</option>
+        <option value="organization" {% if contact.kind.value == "organization" %}selected{% endif %}>Organisation</option>
+      </select></label>
+      <label>Prénom <input name="first_name" maxlength="100" value="{{ contact.first_name or '' }}"></label>
+      <label>Nom de famille <input name="last_name" maxlength="100" value="{{ contact.last_name or '' }}"></label>
+      <label>Organisation <input name="organization_name" maxlength="200" value="{{ contact.organization_name or '' }}"></label>
+      <label>E-mail <input name="email" type="email" maxlength="254" value="{{ contact.email or '' }}"></label>
+      <label>Téléphone <input name="phone" maxlength="50" value="{{ contact.phone or '' }}"></label>
+      <label class="wide">Adresse <input name="address" maxlength="500" value="{{ contact.address or '' }}"></label>
+      <label class="wide">Notes <textarea name="notes" rows="3">{{ contact.notes or '' }}</textarea></label>
+      <button class="wide" type="submit">Enregistrer</button>
+    </form>
+  </details>
+
+  <section>
+    <h2>Alias</h2>
+    <ul>{% for alias in aliases %}
+      <li>{{ alias.alias }}
+        <form method="post" action="/contacts/{{ contact.id }}/aliases/{{ alias.id }}/delete">
+          <button type="submit" class="compact secondary">Retirer</button>
+        </form>
+      </li>
+    {% else %}<li class="muted">Aucun alias.</li>{% endfor %}</ul>
+    <form method="post" action="/contacts/{{ contact.id }}/aliases" class="form-grid">
+      <label>Ajouter un alias <input name="alias" maxlength="200" required></label>
+      <button class="compact" type="submit">Ajouter</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>Rôles par bien</h2>
+    <ul>{% for association, property in property_roles %}
+      <li>
+        <strong><a href="/properties/{{ property.id }}">{{ property.name }}</a></strong>
+        — {{ role_labels[association.role] }}
+        {% if association.start_date %} · depuis le {{ association.start_date.strftime('%d/%m/%Y') }}{% endif %}
+        {% if association.end_date %} · jusqu’au {{ association.end_date.strftime('%d/%m/%Y') }}{% endif %}
+        {% if association.notes %}<p>{{ association.notes }}</p>{% endif %}
+        <form method="post" action="/contacts/{{ contact.id }}/properties/{{ association.id }}/delete">
+          <button type="submit" class="compact secondary">Retirer ce rôle</button>
+        </form>
+      </li>
+    {% else %}<li class="muted">Aucun rôle attribué.</li>{% endfor %}</ul>
+    <details>
+      <summary>Associer à un bien</summary>
+      <form method="post" action="/contacts/{{ contact.id }}/properties" class="form-grid">
+        <label>Bien <select name="property_id" required>
+          {% for item in properties %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}
+        </select></label>
+        <label>Rôle <select name="role" required>
+          {% for item in roles %}<option value="{{ item.value }}">{{ role_labels[item] }}</option>{% endfor %}
+        </select></label>
+        <label>Début <input name="start_date" type="date"></label>
+        <label>Fin <input name="end_date" type="date"></label>
+        <label class="wide">Notes <textarea name="notes" rows="2"></textarea></label>
+        <button class="wide" type="submit">Associer</button>
+      </form>
+    </details>
+  </section>
+
+  <section aria-labelledby="appears-in">
+    <h2 id="appears-in">Apparaît dans</h2>
+    {% if linked is not none %}<p class="notice">{{ linked }} document(s) lié(s).</p>{% endif %}
+    {% if text_search_enabled %}
+      <form method="post" action="/contacts/{{ contact.id }}/search-documents">
+        <button type="submit">Chercher dans les documents</button>
+      </form>
+      {% if scan_duration_ms is not none %}<p class="muted">{{ suggested }} suggestion(s) ajoutée(s) · recherche terminée en {{ scan_duration_ms }} ms.</p>{% endif %}
+    {% endif %}
+    {% for group in document_groups %}
+      <h3>{{ group.property.name }}</h3>
+      {% for folder in group.folders %}
+        <details open>
+          <summary>{{ folder.label }}</summary>
+          <ul class="contact-document-list">
+            {% for row in folder.documents %}
+              {% set doc = row.document %}
+              <li>
+                {% if doc.mime == 'application/pdf' or doc.mime.startswith('image/') %}
+                  <a href="/properties/{{ row.property.id }}/documents/{{ doc.id }}/preview">{{ doc.display_name }}</a>
+                {% else %}
+                  <a href="/properties/{{ row.property.id }}/documents/{{ doc.id }}/download">{{ doc.display_name }}</a>
+                {% endif %}
+                <span class="badge">{{ doc.category.value }}</span>
+                <small>{{ doc.doc_date.strftime('%d/%m/%Y') if doc.doc_date else 'Date non renseignée' }}</small>
+                {% if row.link.role %}<span class="badge">{{ role_labels[row.link.role] }}</span>{% endif %}
+                <span class="badge">{{ source_labels[row.link.source] }}</span>
+                {% if doc.is_sensitive %}<span class="badge sensitive">🔒 Sensible</span>{% endif %}
+                {% for application_id, bank_name in row.applications %}
+                  <a class="badge" href="/properties/{{ row.property.id }}/applications/{{ application_id }}">{{ bank_name }}</a>
+                {% endfor %}
+                <form method="post" action="/contacts/{{ contact.id }}/documents/{{ row.link.id }}/delete">
+                  <button class="compact secondary" type="submit">Délier</button>
+                </form>
+                {% if row.link.status.value == 'suggested' %}
+                  <form method="post" action="/properties/{{ row.property.id }}/documents/{{ doc.id }}/contacts/{{ row.link.id }}/status">
+                    <input type="hidden" name="status" value="confirmed"><button class="compact" type="submit">Confirmer</button>
+                  </form>
+                  <form method="post" action="/properties/{{ row.property.id }}/documents/{{ doc.id }}/contacts/{{ row.link.id }}/status">
+                    <input type="hidden" name="status" value="rejected"><button class="compact secondary" type="submit">Rejeter</button>
+                  </form>
+                {% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+        </details>
+      {% endfor %}
+    {% else %}
+      <p class="muted">Aucun document associé.</p>
+    {% endfor %}
+  </section>
+
+  <section>
+    <h2>Lier aux documents du dossier…</h2>
+    <form method="post" action="/contacts/{{ contact.id }}/link-folder" class="form-grid">
+      <label>Dossier <select name="folder_id" required>
+        {% for folder in folders %}<option value="{{ folder.id }}">{{ folder.name }}</option>{% endfor %}
+      </select></label>
+      <label>Rôle dans le document <select name="role"><option value="">Aucun</option>
+        {% for item in roles %}<option value="{{ item.value }}">{{ role_labels[item] }}</option>{% endfor %}
+      </select></label>
+      <button class="compact" type="submit">Lier les documents du dossier</button>
+    </form>
+    <form method="post" action="/contacts/{{ contact.id }}/link-application" class="form-grid">
+      <label>Demande de prêt <select name="application_id" required>
+        {% for application in applications %}<option value="{{ application.id }}">{{ application.bank_name }}</option>{% endfor %}
+      </select></label>
+      <label>Rôle dans le document <select name="role"><option value="">Aucun</option>
+        {% for item in roles %}<option value="{{ item.value }}">{{ role_labels[item] }}</option>{% endfor %}
+      </select></label>
+      <button class="compact" type="submit">Lier les documents de la demande</button>
+    </form>
+  </section>
+
+  <details>
+    <summary>Fusionner un doublon avec ce contact</summary>
+    <form method="post" action="/contacts/{{ contact.id }}/merge/confirm">
+      <label>Contact à conserver <select name="keep_id" required>
+        {% for item in visible_contacts if item.id != contact.id %}<option value="{{ item.id }}">{{ item.display_name }}</option>{% endfor %}
+      </select></label>
+      <button class="secondary" type="submit">Examiner et confirmer</button>
+    </form>
+  </details>
+{% endblock %}

@@ -6,6 +6,16 @@
 {% set status_labels = {'draft':'Brouillon','submitted':'Envoyée','agreement':'Accord de principe','offer':'Offre reçue','accepted':'Acceptée','refused':'Refusée','withdrawn':'Retirée'} %}
 <form method="post" action="/properties/{{ property.id }}/applications/{{ application.id }}/edit" class="loan-header">
   <label>Statut <select name="status">{% for value,label in status_labels.items() %}<option value="{{ value }}" {% if application.status.value == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label>Contact bancaire <select name="bank_contact_id"><option value="">Aucun</option>
+    {% for contact in contacts %}<option value="{{ contact.id }}" {% if application.bank_contact_id == contact.id %}selected{% endif %}>{{ contact.display_name }}</option>{% endfor %}
+  </select></label>
+  <details>
+    <summary>Ou créer le contact bancaire</summary>
+    <label class="inline-label"><input type="checkbox" name="create_bank_contact"> Créer un contact bancaire lié</label>
+    <label>Nom du contact <input name="new_bank_contact_name" maxlength="200" placeholder="Par défaut : {{ application.bank_name }}"></label>
+    <label>E-mail <input name="bank_email" type="email" maxlength="254"></label>
+    <label>Téléphone <input name="bank_phone" maxlength="50"></label>
+  </details>
   <label>Montant (€) <input name="amount" type="number" min="0" step="0.01" value="{{ '%.2f'|format(application.amount_cents / 100) if application.amount_cents is not none else '' }}"></label>
   <label>Taux (%) <input name="rate" type="number" min="0" step="0.01" value="{{ '%.2f'|format(application.rate_bp / 100) if application.rate_bp is not none else '' }}"></label>
   <label>Durée (mois) <input name="duration_months" type="number" min="1" value="{{ application.duration_months or '' }}"></label>

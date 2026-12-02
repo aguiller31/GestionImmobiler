@@ -5,6 +5,18 @@
 <h1>Nouvelle demande de prêt</h1>
 <form method="post" action="/properties/{{ property.id }}/applications/new">
   <label>Banque <input name="bank_name" maxlength="150" required></label>
+  <label>Contact bancaire
+    <select name="bank_contact_id"><option value="">Aucun</option>
+      {% for contact in contacts %}<option value="{{ contact.id }}">{{ contact.display_name }}</option>{% endfor %}
+    </select>
+  </label>
+  <details>
+    <summary>Ou créer le contact bancaire</summary>
+    <label class="inline-label"><input type="checkbox" name="create_bank_contact"> Créer un contact bancaire lié</label>
+    <label>Nom du contact <input name="new_bank_contact_name" maxlength="200" placeholder="Par défaut : banque de la demande"></label>
+    <label>E-mail <input name="bank_email" type="email" maxlength="254"></label>
+    <label>Téléphone <input name="bank_phone" maxlength="50"></label>
+  </details>
   <label class="inline-label"><input type="checkbox" name="template" checked> Créer les sections et la checklist par défaut</label>
   <button type="submit">Créer</button>
 </form>
