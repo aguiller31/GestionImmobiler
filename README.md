@@ -70,6 +70,14 @@ ligne, désélectionnez les éléments à ignorer et appliquez. Les modification
 qu’après confirmation; **Historique et annulation** permet de restaurer un lot.
 Les documents sensibles sont exclus du manifeste et du prompt par défaut.
 
+Pour préparer une annonce, ouvrez **Annonces** depuis un bien. Les champs sont préremplis depuis
+le bien, le locataire courant, les informations DPE/GES et les photos ; modifiez-les puis ouvrez
+le **Mode publication** pour copier les champs, cocher votre progression et télécharger les
+photos ordonnées en ZIP. « Dupliquer » crée un nouveau brouillon sans historique de publication.
+L’application ne publie pas l’annonce et ne contacte aucun service externe. Les limites
+Leboncoin initiales et la liste de critères sont dans `app/data/listing_platforms.toml` et restent
+à vérifier sur la plateforme.
+
 Open **Contacts** to create people and organizations, add aliases and assign property roles.
 From a document preview, use **Personnes** to link an existing contact or create one; use a
 contact’s **Apparaît dans** section to open or unlink its documents. Full-text contact suggestions
@@ -128,3 +136,7 @@ coverage includes inventory snapshots, linked exits and comparison statuses, fin
 reopening, inventory-apply preview/idempotency, legacy PDFs, issue/deposit cent arithmetic,
 photo link cascades, signed-scan document tagging, member visibility, and 100-item fill and
 comparison query-count assertions (16 and 22 statements respectively).
+Listing tests cover property and tenant prefill, DPE/GES matching, editable-template placeholder
+substitution, TOML limits, inventory text, draft duplication, readiness, ordered ZIP names,
+integer-cent publication snapshots, constant listing-card query counts, and editor/publication
+page rendering.

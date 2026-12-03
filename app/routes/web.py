@@ -137,6 +137,7 @@ from app.services.text_index import (
     set_document_sensitive,
     text_index_status,
 )
+from app.services.listings import property_listing_cards
 
 
 APP_DIR = Path(__file__).parent.parent
@@ -942,6 +943,7 @@ def property_page(
         recent_documents=documents,
         recent_invoices=invoices,
         loan_application_cards=application_cards,
+        listing_cards=property_listing_cards(session, property_id),
         property_contacts=list_property_contacts(session, property_id),
         contact_role_labels=CONTACT_ROLE_LABELS,
         cover_photo=next(

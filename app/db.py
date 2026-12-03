@@ -85,10 +85,18 @@ def _migration_add_property_furnished(connection) -> None:
         )
 
 
+def _migration_add_listings(connection) -> None:
+    connection.exec_driver_sql(
+        "CREATE INDEX IF NOT EXISTS ix_listing_publications_listing_id "
+        "ON listing_publications (listing_id)"
+    )
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
     (3, _migration_add_property_furnished),
+    (4, _migration_add_listings),
 ]
 
 

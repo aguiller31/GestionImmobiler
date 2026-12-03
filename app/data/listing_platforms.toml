@@ -1,0 +1,18 @@
+[template]
+description = """À louer : {title}
+
+{surface_m2} m² · {rooms_count} pièce(s) · {bedrooms_count} chambre(s)
+{public_location}
+Loyer : {rent} €{charges_line}
+Dépôt de garantie : {deposit} €
+
+{furniture_list}
+Disponible le {available_from}."""
+
+[platforms.leboncoin]
+verification = "À vérifier sur la plateforme"
+title_max_length = 70
+description_max_length = 4000
+max_photos = 10
+minimum_photos = 1
+attributes = ["balcony", "elevator", "parking", "heating", "energy_class", "ges_class"]

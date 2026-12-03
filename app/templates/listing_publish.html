@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Mode publication — {{ listing.name }}{% endblock %}
+{% block content %}
+<p><a href="/properties/{{ property.id }}/listings/{{ listing.id }}/edit">← Modifier l’annonce</a></p>
+<div class="page-heading"><div><p class="eyebrow">Mode publication · publication manuelle</p><h1>{{ listing.name }}</h1></div></div>
+<p class="muted">Aucune publication n’est effectuée depuis cette application. Copiez les champs sur {{ listing.platform }} et téléversez les photos manuellement.</p>
+<section class="listing-copy-all">
+  <h2>Copier / archiver l’annonce</h2>
+  <textarea id="listing-all-text" rows="8" readonly>{% for label, value in [("Titre", listing.title), ("Description", listing.description), ("Loyer", listing.rent_cents), ("Charges", listing.charges_cents), ("Charges comprises", "Oui" if listing.charges_included else "Non"), ("Dépôt", listing.deposit_cents), ("Honoraires", listing.agency_fees_cents), ("Meublé", "Oui" if listing.furnished else "Non"), ("Surface", listing.surface_m2), ("Pièces", listing.rooms_count), ("Chambres", listing.bedrooms_count), ("Étage", listing.floor), ("DPE", listing.energy_class), ("GES", listing.ges_class), ("Disponible", listing.available_from), ("Localisation", listing.public_location)] if value is not none and value != "" %}{{ label }}
+{% if label in ["Loyer", "Charges", "Dépôt", "Honoraires"] %}{{ '%.2f'|format(value / 100) }} €{% else %}{{ value }}{% endif %}
+
+{% endfor %}{% for attribute in attribute_names if attributes.get(attribute) %}{{ attribute|replace('_', ' ')|capitalize }}
+{{ attributes[attribute] }}
+
+{% endfor %}</textarea>
+  <button type="button" data-copy-target="listing-all-text">Copier tout le texte</button>
+  <a role="button" class="secondary" href="/properties/{{ property.id }}/listings/{{ listing.id }}/export.txt">Télécharger le texte brut</a>
+</section>
+<section aria-labelledby="publication-fields-title">
+  <h2 id="publication-fields-title">Champs à reporter</h2>
+  {% for key, label, value in [
+    ("title", "Titre", listing.title),
+    ("description", "Description", listing.description),
+    ("rent", "Loyer mensuel", listing.rent_cents),
+    ("charges", "Charges", listing.charges_cents),
+    ("charges-included", "Charges comprises", "Oui" if listing.charges_included else "Non"),
+    ("deposit", "Dépôt de garantie", listing.deposit_cents),
+    ("agency-fees", "Honoraires", listing.agency_fees_cents),
+    ("furnished", "Meublé", "Oui" if listing.furnished else "Non"),
+    ("surface", "Surface", listing.surface_m2),
+    ("rooms", "Pièces", listing.rooms_count),
+    ("bedrooms", "Chambres", listing.bedrooms_count),
+    ("floor", "Étage", listing.floor),
+    ("energy", "Classe énergie", listing.energy_class),
+    ("ges", "GES", listing.ges_class),
+    ("available", "Disponible à partir du", listing.available_from),
+    ("location", "Localisation publique", listing.public_location)
+  ] %}
+    {% if value is not none and value != "" %}
+      <article class="listing-publish-field">
+        <label class="listing-inline"><input type="checkbox"> {{ label }} copié</label>
+        <h3>{{ label }}</h3>
+        <pre id="field-{{ key }}">        {% if key in ["rent", "charges", "deposit", "agency-fees"] %}{{ '%.2f'|format(value / 100) }} €{% else %}{{ value }}{% endif %}</pre>
+        <button type="button" class="secondary" data-copy-target="field-{{ key }}">Copier</button>
+      </article>
+    {% endif %}
+  {% endfor %}
+  {% for attribute in attribute_names if attributes.get(attribute) %}
+    <article class="listing-publish-field">
+      <label class="listing-inline"><input type="checkbox"> {{ attribute|replace('_', ' ')|capitalize }} copié</label>
+      <h3>{{ attribute|replace('_', ' ')|capitalize }}</h3>
+      <pre id="field-attribute-{{ attribute }}">{{ attributes[attribute] }}</pre>
+      <button type="button" class="secondary" data-copy-target="field-attribute-{{ attribute }}">Copier</button>
+    </article>
+  {% endfor %}
+</section>
+
+<section aria-labelledby="publish-photos-title">
+  <div class="card-title-row"><h2 id="publish-photos-title">Photos dans l’ordre choisi</h2>
+    {% if photos %}<a role="button" href="/properties/{{ property.id }}/listings/{{ listing.id }}/photos.zip">Télécharger le ZIP des photos (versions 1600 px)</a>{% endif %}
+  </div>
+  <ol class="listing-publish-photos">
+    {% for photo in photos %}
+      <li><label class="listing-inline"><input type="checkbox"> Photo {{ loop.index }} transférée</label>
+        <img src="/properties/{{ property.id }}/photos/{{ photo.id }}/thumbnail" alt="">
+        <a href="/properties/{{ property.id }}/listings/{{ listing.id }}/photos/{{ photo.id }}">Télécharger {{ "%02d"|format(loop.index) }}.jpg</a>
+        <a href="/properties/{{ property.id }}/listings/{{ listing.id }}/photos/{{ photo.id }}?originals=true">Original</a>
+      </li>
+    {% else %}<li>Aucune photo sélectionnée.</li>{% endfor %}
+  </ol>
+  {% if photos %}<a href="/properties/{{ property.id }}/listings/{{ listing.id }}/photos.zip?originals=true">ZIP des originaux</a>{% endif %}
+</section>
+
+<section aria-labelledby="listing-history-title">
+  <h2 id="listing-history-title">Historique des publications</h2>
+  {% if listing.status.value != "online" %}
+    <form method="post" action="/properties/{{ property.id }}/listings/{{ listing.id }}/online" class="listing-inline-form">
+      <label>Publication du <input type="date" name="published_on" required value="{{ today }}"></label>
+      <label>URL de l’annonce <input type="url" name="external_url" maxlength="1000"></label>
+      <button type="submit">Marquer comme en ligne</button>
+    </form>
+  {% endif %}
+  {% if listing.status.value == "online" %}
+    <form method="post" action="/properties/{{ property.id }}/listings/{{ listing.id }}/close" class="listing-inline-form">
+      <label>Fin de publication <input type="date" name="ended_on" required value="{{ today }}"></label>
+      <label>Résultat <select name="outcome"><option value="rented">Loué</option><option value="withdrawn">Retiré</option><option value="expired">Expiré</option><option value="none">Sans résultat</option></select></label>
+      <label>Nombre de contacts <input type="number" name="contacts_count" min="0"></label>
+      <label>Notes <input name="notes" maxlength="10000"></label>
+      <button type="submit" class="secondary">Clôturer</button>
+    </form>
+  {% endif %}
+  {% if publications %}
+    <div class="table-wrap"><table><thead><tr><th>Publié</th><th>Terminé</th><th>Loyer au moment de la publication</th><th>Résultat</th><th>Contacts</th><th>URL</th><th>Notes</th></tr></thead><tbody>
+      {% for publication in publications %}
+        <tr><td>{{ publication.published_on.strftime("%d/%m/%Y") }}</td>
+          <td>{{ publication.ended_on.strftime("%d/%m/%Y") if publication.ended_on else "En cours" }}</td>
+          <td>{{ '%.2f'|format(publication.rent_cents_at_publication / 100) }} €</td>
+          <td>{{ {"none":"—","rented":"Loué","withdrawn":"Retiré","expired":"Expiré"}[publication.outcome.value] }}</td>
+          <td>{{ publication.contacts_count if publication.contacts_count is not none else "—" }}</td>
+          <td>{% if publication.external_url %}<a href="{{ publication.external_url }}" rel="noreferrer">Ouvrir</a>{% endif %}</td><td>{{ publication.notes or "" }}</td>
+        </tr>
+      {% endfor %}
+    </tbody></table></div>
+    <h3>Comparaison des loyers publiés</h3>
+    <ul>{% for publication in publications %}<li>{{ publication.published_on.strftime("%d/%m/%Y") }} : {{ '%.2f'|format(publication.rent_cents_at_publication / 100) }} € / mois</li>{% endfor %}</ul>
+  {% else %}<p class="muted">Aucune publication historisée.</p>{% endif %}
+</section>
+<script src="/static/js/listings.js" defer></script>
+{% endblock %}

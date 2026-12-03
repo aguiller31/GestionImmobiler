@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Modifier l’annonce — {{ property.name }}{% endblock %}
+{% block content %}
+<p><a href="/properties/{{ property.id }}">← {{ property.name }}</a></p>
+<div class="page-heading">
+  <div><p class="eyebrow">Annonce · {{ listing.platform }}</p><h1>{{ listing.name }}</h1></div>
+  <nav class="document-nav">
+    <a role="button" class="secondary" href="/properties/{{ property.id }}/listings/{{ listing.id }}/publish">Mode publication</a>
+    <a role="button" class="secondary" href="/properties/{{ property.id }}/listings/{{ listing.id }}/export.txt">Exporter le texte</a>
+  </nav>
+</div>
+<section class="listing-readiness">
+  <h2>Vérifications avant publication</h2>
+  <ul>{% for label, valid in readiness.checks %}<li>{{ "✓" if valid else "○" }} {{ label }}</li>{% endfor %}</ul>
+  {% for warning in readiness.warnings %}<p class="muted">{{ warning }}</p>{% endfor %}
+  <small>{{ limits.verification }} · titre {{ limits.title_max_length }} caractères · description {{ limits.description_max_length }} · {{ limits.max_photos }} photos maximum.</small>
+</section>
+
+<form method="post" action="/properties/{{ property.id }}/listings/{{ listing.id }}/edit" id="listing-editor">
+  <fieldset><legend>Informations générales</legend>
+    <label>Nom interne <input name="name" maxlength="150" required value="{{ listing.name }}"></label>
+    <label>Plateforme
+      <select name="platform">{% for platform_name, platform in config.platforms.items() %}<option value="{{ platform_name }}" {% if platform_name == listing.platform %}selected{% endif %}>{{ platform_name }}</option>{% endfor %}</select>
+    </label>
+    <label>Titre <input name="title" maxlength="300" data-counter="{{ limits.title_max_length }}" value="{{ listing.title }}"></label>
+    <small class="character-counter" data-for="title"></small>
+    <label>Description <textarea name="description" rows="12" maxlength="20000" data-counter="{{ limits.description_max_length }}">{{ listing.description }}</textarea></label>
+    <small class="character-counter" data-for="description"></small>
+  </fieldset>
+
+  <fieldset><legend>Loyer et critères</legend>
+    <div class="listing-field-grid">
+      <label>Loyer mensuel (€) <input name="rent" inputmode="decimal" value="{{ '%.2f'|format(listing.rent_cents / 100) if listing.rent_cents is not none else '' }}"></label>
+      <label>Charges (€) <input name="charges" inputmode="decimal" value="{{ '%.2f'|format(listing.charges_cents / 100) if listing.charges_cents is not none else '' }}"></label>
+      <label class="listing-inline"><input type="checkbox" name="charges_included" {% if listing.charges_included %}checked{% endif %}> Charges comprises</label>
+      <label>Dépôt de garantie (€) <input name="deposit" inputmode="decimal" value="{{ '%.2f'|format(listing.deposit_cents / 100) if listing.deposit_cents is not none else '' }}"></label>
+      <label>Honoraires (€) <input name="agency_fees" inputmode="decimal" value="{{ '%.2f'|format(listing.agency_fees_cents / 100) if listing.agency_fees_cents is not none else '' }}"></label>
+      <label>Surface (m²) <input name="surface_m2" inputmode="decimal" value="{{ listing.surface_m2 if listing.surface_m2 is not none else '' }}"></label>
+      <label>Pièces <input name="rooms_count" type="number" min="0" value="{{ listing.rooms_count if listing.rooms_count is not none else '' }}"></label>
+      <label>Chambres <input name="bedrooms_count" type="number" min="0" value="{{ listing.bedrooms_count if listing.bedrooms_count is not none else '' }}"></label>
+      <label>Étage <input name="floor" maxlength="50" value="{{ listing.floor or '' }}"></label>
+      <label>Classe énergie (DPE) <input name="energy_class" maxlength="10" value="{{ listing.energy_class or '' }}"></label>
+      <label>GES <input name="ges_class" maxlength="10" value="{{ listing.ges_class or '' }}"></label>
+      <label>Disponible à partir du <input name="available_from" type="date" value="{{ listing.available_from.isoformat() if listing.available_from else '' }}"></label>
+      <label>Localisation affichée <input name="public_location" maxlength="200" value="{{ listing.public_location }}"></label>
+      <label class="listing-inline"><input type="checkbox" name="furnished" {% if listing.furnished %}checked{% endif %}> Meublé</label>
+    </div>
+    <h3>Critères propres à {{ listing.platform }}</h3>
+    {% for attribute in limits.attributes %}
+      <label>{{ attribute|replace('_', ' ')|capitalize }} <input name="attribute_{{ attribute }}" maxlength="500" value="{{ attributes.get(attribute, '') }}"></label>
+    {% endfor %}
+    <label>Notes privées <textarea name="notes" rows="3" maxlength="10000">{{ listing.notes or '' }}</textarea></label>
+  </fieldset>
+
+  <fieldset><legend>Photos ({{ selected_ids|length }} sélectionnée(s))</legend>
+    <p class="muted">La première photo sélectionnée sera la couverture. Les liens ne créent aucune copie.</p>
+    <div id="selected-listing-photos" class="listing-photo-list" data-property-id="{{ property.id }}">
+      {% for photo in photos if photo.id in selected_ids %}
+        <div class="listing-photo-row" data-photo-id="{{ photo.id }}">
+          <input type="hidden" name="photo_ids" value="{{ photo.id }}">
+          <img src="/properties/{{ property.id }}/photos/{{ photo.id }}/thumbnail" alt="">
+          <span>{{ photo.room }}{% if photo.caption %} — {{ photo.caption }}{% endif %}</span>
+          <button type="button" class="secondary compact" data-photo-up aria-label="Monter">↑</button>
+          <button type="button" class="secondary compact" data-photo-down aria-label="Descendre">↓</button>
+          <button type="button" class="secondary compact" data-photo-remove>Retirer</button>
+        </div>
+      {% endfor %}
+    </div>
+    <label>Ajouter une photo
+      <select id="listing-photo-picker">
+        <option value="">Choisir une photo…</option>
+        {% for photo in photos %}
+          <option value="{{ photo.id }}" {% if photo.id in selected_ids %}disabled{% endif %}>{{ photo.room }}{% if photo.caption %} — {{ photo.caption }}{% endif %} (#{{ photo.id }})</option>
+        {% endfor %}
+      </select>
+    </label>
+    <p id="listing-photo-limit-warning" class="muted" data-limit="{{ limits.max_photos }}" {% if selected_ids|length <= limits.max_photos %}hidden{% endif %}>La limite de photos configurée est dépassée.</p>
+  </fieldset>
+  <button type="submit">Enregistrer l’annonce</button>
+</form>
+{% if listing.furnished %}
+  <form method="post" action="/properties/{{ property.id }}/listings/{{ listing.id }}/inventory">
+    <button class="secondary" type="submit">Insérer la liste de mobilier de l’inventaire</button>
+  </form>
+{% endif %}
+<script src="/static/js/listings.js" defer></script>
+{% endblock %}

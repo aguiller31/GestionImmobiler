@@ -1037,6 +1037,87 @@ class LoanApplication(SQLModel, table=True):
     archived: bool = Field(default=False)
 
 
+class ListingStatus(str, Enum):
+    DRAFT = "draft"
+    ONLINE = "online"
+    CLOSED = "closed"
+
+
+class ListingOutcome(str, Enum):
+    NONE = "none"
+    RENTED = "rented"
+    WITHDRAWN = "withdrawn"
+    EXPIRED = "expired"
+
+
+class Listing(SQLModel, table=True):
+    __tablename__ = "listings"
+    __table_args__ = (
+        CheckConstraint("status IN ('draft', 'online', 'closed')", name="ck_listing_status"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(sa_column=Column(Integer, ForeignKey("properties.id", ondelete="CASCADE"), nullable=False, index=True))
+    platform: str = Field(default="leboncoin", max_length=50)
+    name: str = Field(max_length=150)
+    title: str = Field(default="", max_length=300)
+    description: str = Field(default="", sa_column=Column(Text, nullable=False))
+    rent_cents: int | None = Field(default=None, ge=0)
+    charges_cents: int | None = Field(default=None, ge=0)
+    charges_included: bool = Field(default=False)
+    deposit_cents: int | None = Field(default=None, ge=0)
+    agency_fees_cents: int | None = Field(default=None, ge=0)
+    furnished: bool = Field(default=False)
+    surface_m2: float | None = Field(default=None, ge=0)
+    rooms_count: int | None = Field(default=None, ge=0)
+    bedrooms_count: int | None = Field(default=None, ge=0)
+    floor: str | None = Field(default=None, max_length=50)
+    energy_class: str | None = Field(default=None, max_length=10)
+    ges_class: str | None = Field(default=None, max_length=10)
+    available_from: date | None = Field(default=None)
+    public_location: str = Field(default="", max_length=200)
+    attributes: str = Field(default="{}", sa_column=Column(Text, nullable=False))
+    status: ListingStatus = Field(
+        default=ListingStatus.DRAFT,
+        sa_column=Column(SAEnum(ListingStatus, values_callable=lambda enum: [item.value for item in enum], name="listing_status"), nullable=False, default=ListingStatus.DRAFT),
+    )
+    based_on_id: int | None = Field(default=None, sa_column=Column(Integer, ForeignKey("listings.id", ondelete="SET NULL"), nullable=True, index=True))
+    notes: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    created_by: int | None = Field(default=None, sa_column=Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True))
+    created_at: datetime = Field(default_factory=datetime.utcnow, sa_column=Column(DateTime, nullable=False))
+    updated_at: datetime = Field(default_factory=datetime.utcnow, sa_column=Column(DateTime, nullable=False, onupdate=datetime.utcnow))
+
+
+class ListingPhoto(SQLModel, table=True):
+    __tablename__ = "listing_photos"
+    __table_args__ = (
+        UniqueConstraint("listing_id", "photo_id", name="uq_listing_photo"),
+        UniqueConstraint("listing_id", "sort_order", name="uq_listing_photo_order"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    listing_id: int = Field(sa_column=Column(Integer, ForeignKey("listings.id", ondelete="CASCADE"), nullable=False, index=True))
+    photo_id: int = Field(sa_column=Column(Integer, ForeignKey("photos.id", ondelete="CASCADE"), nullable=False, index=True))
+    sort_order: int = Field(default=0, ge=0)
+
+
+class ListingPublication(SQLModel, table=True):
+    __tablename__ = "listing_publications"
+
+    id: int | None = Field(default=None, primary_key=True)
+    listing_id: int = Field(sa_column=Column(Integer, ForeignKey("listings.id", ondelete="CASCADE"), nullable=False, index=True))
+    published_on: date
+    ended_on: date | None = Field(default=None)
+    external_url: str | None = Field(default=None, max_length=1000)
+    rent_cents_at_publication: int = Field(ge=0)
+    outcome: ListingOutcome = Field(
+        default=ListingOutcome.NONE,
+        sa_column=Column(SAEnum(ListingOutcome, values_callable=lambda enum: [item.value for item in enum], name="listing_outcome"), nullable=False, default=ListingOutcome.NONE),
+    )
+    contacts_count: int | None = Field(default=None, ge=0)
+    notes: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+
+
 class ApplicationSection(SQLModel, table=True):
     __tablename__ = "application_sections"
     __table_args__ = (UniqueConstraint("application_id", "name_norm", name="uq_application_section_name"),)

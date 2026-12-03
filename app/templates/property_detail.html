@@ -121,6 +121,34 @@
     {% endif %}
   </section>
 
+  <section aria-labelledby="listings-title">
+    <div class="card-title-row">
+      <h2 id="listings-title">Annonces</h2>
+      <form method="post" action="/properties/{{ property.id }}/listings/new">
+        <button type="submit" class="compact">Nouvelle annonce</button>
+      </form>
+    </div>
+    {% if listing_cards %}
+      <div class="property-grid">
+        {% for card in listing_cards %}
+          {% set listing = card.listing %}
+          <article>
+            <h3><a href="/properties/{{ property.id }}/listings/{{ listing.id }}/edit">{{ listing.name }}</a></h3>
+            {% set listing_status_labels = {'draft':'Brouillon','online':'En ligne','closed':'Terminée'} %}
+            <span class="badge">{{ listing_status_labels[listing.status.value] }}</span>
+            <p>{{ listing.platform }} · {% if listing.rent_cents is not none %}{{ '%.2f'|format(listing.rent_cents / 100) }} €/mois{% else %}Loyer à renseigner{% endif %}</p>
+            <p>{{ card.photo_count }} photo{{ 's' if card.photo_count != 1 else '' }}{% if card.days_online is not none %} · {{ card.days_online }} jour{{ 's' if card.days_online != 1 else '' }} en ligne{% endif %}</p>
+            <form method="post" action="/properties/{{ property.id }}/listings/{{ listing.id }}/duplicate">
+              <button type="submit" class="secondary compact">Dupliquer</button>
+            </form>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="muted">Aucune annonce enregistrée.</p>
+    {% endif %}
+  </section>
+
   <div class="property-columns recent-content">
     <section aria-labelledby="documents-title">
       <div class="card-title-row">

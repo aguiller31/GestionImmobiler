@@ -325,4 +325,12 @@ def test_user_version_migration_adds_folder_contact_and_inventory_columns(tmp_pa
     assert "contact_id" in tenant_columns
     assert "bank_contact_id" in application_columns
     assert "is_furnished" in property_columns
-    assert version == 3
+    assert version == 4
+    with engine.connect() as connection:
+        tables = {
+            row[0]
+            for row in connection.exec_driver_sql(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+    assert {"listings", "listing_photos", "listing_publications"}.issubset(tables)
