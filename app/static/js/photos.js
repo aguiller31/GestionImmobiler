@@ -35,7 +35,7 @@
 
   const dialog = document.querySelector("#photo-viewer");
   if (!dialog) return;
-  const photos = Array.from(document.querySelectorAll(".photo-open"));
+  let photos = Array.from(document.querySelectorAll(".photo-open"));
   const image = dialog.querySelector(".photo-viewer-image");
   const room = dialog.querySelector("#viewer-room");
   const caption = dialog.querySelector("#viewer-caption");
@@ -50,27 +50,31 @@
     const photo = photos[currentIndex];
     image.src = photo.dataset.display;
     image.alt = photo.dataset.caption || "Photo du bien";
-    if (![...room.options].some((option) => option.value === photo.dataset.room)) {
-      const option = document.createElement("option");
-      option.value = photo.dataset.room;
-      option.textContent = photo.dataset.room;
-      room.append(option);
+    if (room && caption) {
+      if (![...room.options].some((option) => option.value === photo.dataset.room)) {
+        const option = document.createElement("option");
+        option.value = photo.dataset.room;
+        option.textContent = photo.dataset.room;
+        room.append(option);
+      }
+      room.value = photo.dataset.room;
+      caption.value = photo.dataset.caption;
     }
-    room.value = photo.dataset.room;
-    caption.value = photo.dataset.caption;
-    date.textContent = photo.dataset.taken
+    if (date) date.textContent = photo.dataset.taken
       ? `Prise le ${photo.dataset.taken}`
       : "Date de prise de vue non renseignée";
-    editForm.action = `${location.pathname}/${photo.dataset.photoId}/edit`;
-    deleteForm.action = `${location.pathname}/${photo.dataset.photoId}/delete`;
-    download.href = photo.dataset.download;
+    if (editForm) editForm.action = photo.dataset.editUrl || `${location.pathname}/${photo.dataset.photoId}/edit`;
+    if (deleteForm) deleteForm.action = photo.dataset.deleteUrl || `${location.pathname}/${photo.dataset.photoId}/delete`;
+    if (download) download.href = photo.dataset.download;
   };
 
-  photos.forEach((photo, index) => {
-    photo.addEventListener("click", () => {
-      showPhoto(index);
-      dialog.showModal();
-    });
+  document.addEventListener("click", (event) => {
+    const photo = event.target.closest(".photo-open");
+    if (!photo) return;
+    photos = Array.from(document.querySelectorAll(".photo-open"));
+    currentIndex = photos.indexOf(photo);
+    showPhoto(currentIndex);
+    dialog.showModal();
   });
   dialog.querySelector(".photo-viewer-close").addEventListener("click", () => dialog.close());
   dialog.querySelector(".photo-previous").addEventListener("click", () => showPhoto(currentIndex - 1));
@@ -79,7 +83,9 @@
     if (event.key === "ArrowLeft") showPhoto(currentIndex - 1);
     if (event.key === "ArrowRight") showPhoto(currentIndex + 1);
   });
-  deleteForm.addEventListener("submit", (event) => {
-    if (!confirm("Supprimer cette photo ?")) event.preventDefault();
-  });
+  if (deleteForm) {
+    deleteForm.addEventListener("submit", (event) => {
+      if (!confirm("Supprimer cette photo ?")) event.preventDefault();
+    });
+  }
 })();

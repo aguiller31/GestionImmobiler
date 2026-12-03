@@ -1,0 +1,17 @@
+<div class="inspection-meter" id="meter-{{ meter.id }}">
+  <strong>{{ meter_labels[meter.kind.value] }}</strong> · {{ meter.label }}: {{ meter.reading }} {{ meter.unit }}
+  <form method="post" action="/properties/{{ property.id }}/inspections/{{ inspection.id }}/meters/{{ meter.id }}/delete"
+        hx-post="/properties/{{ property.id }}/inspections/{{ inspection.id }}/meters/{{ meter.id }}/delete"
+        hx-target="#meter-{{ meter.id }}" hx-swap="outerHTML">
+    <button class="secondary compact" type="submit" aria-label="Supprimer le relevé">Supprimer</button>
+  </form>
+  <div id="meter-photos-{{ meter.id }}" class="inspection-thumbnails">
+    {% for link in photos_by_meter.get(meter.id, []) %}{% set photo = photos.get(link.photo_id) %}{% if photo %}{% set caption = link.caption %}{% include "partials/inspection_photo.html" %}{% endif %}{% endfor %}
+  </div>
+  <form class="inspection-photo-upload" method="post" enctype="multipart/form-data" action="/properties/{{ property.id }}/inspections/{{ inspection.id }}/photos"
+        hx-post="/properties/{{ property.id }}/inspections/{{ inspection.id }}/photos" hx-encoding="multipart/form-data" hx-target="#meter-photos-{{ meter.id }}" hx-swap="beforeend">
+    <input type="hidden" name="meter_id" value="{{ meter.id }}">
+    <label class="inspection-camera">📷 Photo du compteur <input type="file" name="photo" accept="image/*" capture="environment" required></label>
+    <button class="secondary compact" type="submit">Ajouter</button>
+  </form>
+</div>

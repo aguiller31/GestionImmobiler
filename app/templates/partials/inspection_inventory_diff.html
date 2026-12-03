@@ -1,0 +1,14 @@
+<section class="card">
+  <h2>Aperçu de la mise à jour de l’inventaire</h2>
+  {% if changes %}
+    <ul>{% for change in changes %}<li>
+      {% if change.action == 'create_room' %}Créer la pièce « {{ change.room }} »
+      {% elif change.action == 'create_item' %}Ajouter « {{ change.label }} » dans {{ change.room }} (quantité {{ change.quantity_after }})
+      {% else %}Modifier « {{ change.label }} » dans {{ change.room }} : quantité {{ change.quantity_before }} → {{ change.quantity_after }}, état {{ change.condition_before }} → {{ change.condition_after or 'inchangé' }}
+      {% endif %}
+    </li>{% endfor %}</ul>
+    <form method="post" action="/properties/{{ property.id }}/inspections/{{ inspection.id }}/apply-inventory">
+      <input type="hidden" name="apply" value="yes"><button type="submit">Appliquer ces changements à l’inventaire</button>
+    </form>
+  {% else %}<p>Aucun changement à appliquer.</p>{% endif %}
+</section>

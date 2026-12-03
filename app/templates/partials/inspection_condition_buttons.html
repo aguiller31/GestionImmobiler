@@ -1,0 +1,8 @@
+<fieldset id="item-condition-{{ item.id }}" class="condition-segments"{% if oob %} hx-swap-oob="outerHTML"{% endif %}>
+  <legend>État</legend>
+  {% for condition in conditions %}
+    <button class="condition-button {% if item.condition == condition %}selected{% endif %}" type="submit" name="condition" value="{{ condition.value }}" aria-pressed="{{ 'true' if item.condition == condition else 'false' }}">
+      <span aria-hidden="true">{{ condition_icons[condition] }}</span><span>{{ condition_labels[condition] }}</span>
+    </button>
+  {% endfor %}
+</fieldset>

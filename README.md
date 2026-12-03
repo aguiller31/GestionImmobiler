@@ -55,6 +55,14 @@ The inventory summary is indicative; photos are processed sequentially through t
 photo storage and thumbnail pipeline. Use the print option to include or omit thumbnails and
 export a UTF-8 semicolon-delimited CSV.
 
+Open **États des lieux** from a property to snapshot its active inventory for an entry
+inspection, then create the exit inspection from that entry record. The phone-friendly fill
+page autosaves edits, supports room/item photos and meter readings, and tracks checked items
+before finalization. Compare exits with entries, manage issues and indicative deposit amounts,
+print the report with an optional photo appendix, and attach the signed PDF in **Locataires et
+baux**. Existing archive PDFs can also be linked as legacy inspections without detail. Issue
+totals use integer cents and do not apply wear rules or legal calculations.
+
 Pour importer des données saisies manuellement, ouvrez **Import JSON** depuis la navigation ou
 depuis un bien. Téléchargez le modèle et le prompt, transmettez-les avec vos documents à votre
 outil d’IA externe si vous le souhaitez, puis collez ou téléversez son JSON. Vérifiez chaque
@@ -115,4 +123,8 @@ attachments, integer comparison and application ZIP export), plus folder import 
 streamed hashing, cleanup, deduplication and apply idempotency. Inventory coverage includes
 room-template idempotency and normalized uniqueness, nonnegative quantities, move/duplicate,
 photo and document link safety, integer-cent totals, CSV output, and a 200-item query-count
-assertion (3 inventory queries; 7 total for the rendered inventory request).
+assertion (3 inventory queries; 7 total for the rendered inventory request). Inspection
+coverage includes inventory snapshots, linked exits and comparison statuses, finalization and
+reopening, inventory-apply preview/idempotency, legacy PDFs, issue/deposit cent arithmetic,
+photo link cascades, signed-scan document tagging, member visibility, and 100-item fill and
+comparison query-count assertions (16 and 22 statements respectively).

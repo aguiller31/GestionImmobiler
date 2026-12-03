@@ -1,0 +1,9 @@
+<button type="button" class="photo-open inspection-thumb" aria-label="Afficher {{ caption or 'la photo de l’état des lieux' }}"
+        data-photo-id="{{ photo.id }}"
+        data-display="/properties/{{ property.id }}/photos/{{ photo.id }}/display"
+        data-caption="{{ caption }}"
+        data-room="{{ photo.room }}"
+        data-taken="{{ photo.taken_at.strftime('%d/%m/%Y %H:%M') if photo.taken_at else '' }}"
+        data-download="/properties/{{ property.id }}/photos/{{ photo.id }}/download">
+  <img src="/properties/{{ property.id }}/photos/{{ photo.id }}/thumbnail" alt="{{ caption or 'Photo de l’état des lieux' }}" loading="lazy">
+</button>

@@ -52,6 +52,44 @@ class EventKind(str, Enum):
     OTHER = "other"
 
 
+class InspectionKind(str, Enum):
+    ENTRY = "entry"
+    EXIT = "exit"
+
+
+class InspectionStatus(str, Enum):
+    DRAFT = "draft"
+    FINALIZED = "finalized"
+
+
+class InspectionMeterKind(str, Enum):
+    ELECTRICITY = "electricity"
+    WATER_COLD = "water_cold"
+    WATER_HOT = "water_hot"
+    GAS = "gas"
+    OTHER = "other"
+
+
+class InspectionIssueSeverity(str, Enum):
+    MINOR = "minor"
+    MODERATE = "moderate"
+    MAJOR = "major"
+
+
+class InspectionIssueResponsibility(str, Enum):
+    TENANT = "tenant"
+    OWNER = "owner"
+    WEAR = "wear"
+    UNKNOWN = "unknown"
+
+
+class InspectionIssueStatus(str, Enum):
+    OPEN = "open"
+    RESOLVED = "resolved"
+    DEDUCTED = "deducted"
+    DISMISSED = "dismissed"
+
+
 class LoanStatus(str, Enum):
     DRAFT = "draft"
     SUBMITTED = "submitted"
@@ -421,6 +459,355 @@ class InventoryItemPhoto(SQLModel, table=True):
         )
     )
     sort_order: int = Field(default=0)
+
+
+class Inspection(SQLModel, table=True):
+    __tablename__ = "inspections"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('entry', 'exit')", name="ck_inspection_kind"
+        ),
+        CheckConstraint(
+            "status IN ('draft', 'finalized')", name="ck_inspection_status"
+        ),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("properties.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    tenant_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("tenants.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    kind: InspectionKind = Field(
+        sa_column=Column(
+            SAEnum(
+                InspectionKind,
+                values_callable=lambda enum: [item.value for item in enum],
+                name="inspection_kind",
+            ),
+            nullable=False,
+        )
+    )
+    inspection_date: date
+    status: InspectionStatus = Field(
+        default=InspectionStatus.DRAFT,
+        sa_column=Column(
+            SAEnum(
+                InspectionStatus,
+                values_callable=lambda enum: [item.value for item in enum],
+                name="inspection_status",
+            ),
+            nullable=False,
+            default=InspectionStatus.DRAFT,
+        ),
+    )
+    is_furnished: bool = Field(default=False)
+    linked_entry_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("inspections.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    present_people: str | None = Field(
+        default=None, sa_column=Column(Text, nullable=True)
+    )
+    keys_count: int | None = Field(default=None, ge=0)
+    keys_notes: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    general_notes: str | None = Field(
+        default=None, sa_column=Column(Text, nullable=True)
+    )
+    finalized_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime, nullable=True)
+    )
+    source_document_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("documents.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    created_by: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    created_at: datetime = Field(
+        default_factory=datetime.utcnow,
+        sa_column=Column(DateTime, nullable=False),
+    )
+
+
+class InspectionMeter(SQLModel, table=True):
+    __tablename__ = "inspection_meters"
+
+    id: int | None = Field(default=None, primary_key=True)
+    inspection_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("inspections.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    kind: InspectionMeterKind = Field(
+        sa_column=Column(
+            SAEnum(
+                InspectionMeterKind,
+                values_callable=lambda enum: [item.value for item in enum],
+                name="inspection_meter_kind",
+            ),
+            nullable=False,
+        )
+    )
+    label: str = Field(max_length=100)
+    reading: str = Field(sa_column=Column(Text, nullable=False))
+    unit: str = Field(default="", max_length=30)
+
+
+class InspectionRoom(SQLModel, table=True):
+    __tablename__ = "inspection_rooms"
+    __table_args__ = (
+        UniqueConstraint("inspection_id", "name_norm", name="uq_inspection_room_name"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    inspection_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("inspections.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    name: str = Field(max_length=100)
+    name_norm: str = Field(max_length=100)
+    sort_order: int = Field(default=0)
+    general_condition: InventoryCondition | None = Field(
+        default=None,
+        sa_column=Column(
+            SAEnum(
+                InventoryCondition,
+                values_callable=lambda enum: [item.value for item in enum],
+                name="inspection_room_condition",
+            ),
+            nullable=True,
+        ),
+    )
+    notes: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+
+
+class InspectionItem(SQLModel, table=True):
+    __tablename__ = "inspection_items"
+    __table_args__ = (
+        CheckConstraint("quantity >= 0", name="ck_inspection_item_quantity"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    inspection_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("inspections.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    room_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("inspection_rooms.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    inventory_item_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("inventory_items.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    reference_item_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("inspection_items.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    label: str = Field(max_length=200)
+    category: InventoryCategory = Field(
+        sa_column=Column(
+            SAEnum(
+                InventoryCategory,
+                values_callable=lambda enum: [item.value for item in enum],
+                name="inspection_item_category",
+            ),
+            nullable=False,
+        )
+    )
+    quantity: int = Field(default=1, ge=0)
+    condition: InventoryCondition | None = Field(
+        default=None,
+        sa_column=Column(
+            SAEnum(
+                InventoryCondition,
+                values_callable=lambda enum: [item.value for item in enum],
+                name="inspection_item_condition",
+            ),
+            nullable=True,
+        ),
+    )
+    checked: bool = Field(default=False)
+    comment: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    sort_order: int = Field(default=0)
+
+
+class InspectionIssue(SQLModel, table=True):
+    __tablename__ = "inspection_issues"
+
+    id: int | None = Field(default=None, primary_key=True)
+    inspection_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("inspections.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    room_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("inspection_rooms.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    item_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("inspection_items.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    description: str = Field(sa_column=Column(Text, nullable=False))
+    severity: InspectionIssueSeverity = Field(
+        default=InspectionIssueSeverity.MINOR,
+        sa_column=Column(
+            SAEnum(
+                InspectionIssueSeverity,
+                values_callable=lambda enum: [item.value for item in enum],
+                name="inspection_issue_severity",
+            ),
+            nullable=False,
+        ),
+    )
+    responsibility: InspectionIssueResponsibility = Field(
+        default=InspectionIssueResponsibility.UNKNOWN,
+        sa_column=Column(
+            SAEnum(
+                InspectionIssueResponsibility,
+                values_callable=lambda enum: [item.value for item in enum],
+                name="inspection_issue_responsibility",
+            ),
+            nullable=False,
+        ),
+    )
+    estimated_cost_cents: int | None = Field(default=None, ge=0)
+    status: InspectionIssueStatus = Field(
+        default=InspectionIssueStatus.OPEN,
+        sa_column=Column(
+            SAEnum(
+                InspectionIssueStatus,
+                values_callable=lambda enum: [item.value for item in enum],
+                name="inspection_issue_status",
+            ),
+            nullable=False,
+        ),
+    )
+    note: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+
+
+class InspectionPhoto(SQLModel, table=True):
+    __tablename__ = "inspection_photos"
+    __table_args__ = (
+        UniqueConstraint(
+            "inspection_id", "room_id", "item_id", "issue_id", "photo_id",
+            name="uq_inspection_photo_link",
+        ),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    inspection_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("inspections.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    room_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("inspection_rooms.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    item_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("inspection_items.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    issue_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("inspection_issues.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    photo_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("photos.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    caption: str = Field(default="", max_length=500)
 
 
 class Photo(SQLModel, table=True):

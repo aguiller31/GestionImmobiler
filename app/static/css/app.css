@@ -950,6 +950,390 @@ body {
     flex-direction: column;
   }
 
+  .inspection-create-grid,
+  .inspection-list,
+  .inspection-thumbnails,
+  .inspection-latest,
+  .signature-blocks {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: 1rem;
+  }
+
+  .inspection-create-grid > *,
+  .inspection-list > *,
+  .inspection-room,
+  .inspection-item,
+  .inspection-finish,
+  .inspection-property-summary {
+    margin: 0;
+  }
+
+  .inspection-progress {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 0.75rem;
+    background: var(--pico-background-color);
+    border-bottom: 1px solid var(--pico-muted-border-color);
+  }
+
+  .inspection-progress label {
+    display: block;
+    margin-bottom: 0.2rem;
+    font-weight: 700;
+  }
+
+  .inspection-progress progress {
+    width: 100%;
+    height: 1rem;
+    margin: 0;
+  }
+
+  .inspection-room-tabs {
+    display: flex;
+    gap: 0.5rem;
+    overflow-x: auto;
+    padding-block: 0.75rem;
+  }
+
+  .inspection-room-tabs a {
+    flex: 0 0 auto;
+    padding: 0.65rem 1rem;
+    border: 1px solid var(--pico-muted-border-color);
+    border-radius: 2rem;
+  }
+
+  .inspection-room {
+    margin-block: 1rem;
+    scroll-margin-top: 5rem;
+  }
+
+  .inspection-room-fields,
+  .inspection-item-fields,
+  .inspection-meter-list,
+  .inspection-actions,
+  .inspection-meter,
+  .inspection-photo-upload,
+  .quantity-stepper,
+  .condition-segments,
+  .inspection-checked {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .inspection-room-fields > label {
+    flex: 1 1 16rem;
+  }
+
+  .inspection-items {
+    display: grid;
+    gap: 0.75rem;
+    margin-block: 1rem;
+  }
+
+  .inspection-item {
+    padding: 1rem;
+    border: 1px solid var(--pico-muted-border-color);
+    border-radius: var(--pico-border-radius);
+  }
+
+  .inspection-item h3 {
+    margin-bottom: 0.5rem;
+  }
+
+  .inspection-item-fields > * {
+    margin: 0;
+  }
+
+  .condition-segments {
+    width: 100%;
+    padding: 0;
+    border: 0;
+  }
+
+  .condition-segments legend {
+    width: 100%;
+    margin-bottom: 0.35rem;
+  }
+
+  .condition-button {
+    display: flex;
+    min-height: 3.2rem;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
+    padding: 0.4rem 0.65rem;
+    font-size: 0.85rem;
+  }
+
+  .condition-button.selected {
+    outline: 3px solid var(--pico-primary);
+  }
+
+  .condition-button span:first-child {
+    font-size: 1.15rem;
+    font-weight: 700;
+  }
+
+  .quantity-stepper {
+    align-items: end;
+  }
+
+  .quantity-stepper label {
+    width: min(9rem, 45vw);
+    margin: 0;
+  }
+
+  .quantity-stepper input {
+    margin: 0;
+  }
+
+  .quantity-stepper button {
+    min-width: 3rem;
+    min-height: 3rem;
+    padding: 0;
+    font-size: 1.4rem;
+  }
+
+  .inspection-comment {
+    flex: 1 1 100%;
+  }
+
+  .inspection-comment label {
+    margin: 0;
+  }
+
+  .inspection-comment textarea {
+    margin-bottom: 0;
+  }
+
+  .inspection-checked label,
+  .inspection-camera {
+    display: flex;
+    min-height: 3rem;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.4rem 0.75rem;
+    border: 1px solid var(--pico-muted-border-color);
+    border-radius: var(--pico-border-radius);
+  }
+
+  .inspection-camera input {
+    width: min(12rem, 50vw);
+    margin: 0;
+  }
+
+  .inspection-photo-upload button {
+    min-height: 3rem;
+    margin: 0;
+  }
+
+  .inspection-thumb img,
+  .inspection-thumbnails img {
+    width: 5rem;
+    height: 5rem;
+    object-fit: cover;
+    border-radius: 0.35rem;
+  }
+
+  .inspection-add-item,
+  .inspection-add-issue {
+    margin-top: 1rem;
+  }
+
+  .inspection-meter {
+    justify-content: space-between;
+    width: 100%;
+    padding-block: 0.45rem;
+    border-bottom: 1px solid var(--pico-muted-border-color);
+  }
+
+  .inspection-actions {
+    align-items: center;
+  }
+
+  .inspection-actions form,
+  .inspection-actions button {
+    margin: 0;
+  }
+
+  .inspection-issues {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .inspection-issues article {
+    margin: 0;
+  }
+
+  .inspection-issues h2 {
+    font-size: 1.15rem;
+  }
+
+  .comparison-table-wrap {
+    overflow-x: auto;
+  }
+
+  .comparison-table {
+    min-width: 60rem;
+  }
+
+  .comparison-table td,
+  .comparison-table th {
+    vertical-align: top;
+  }
+
+  .comparison-degraded,
+  .comparison-missing {
+    background: #fff1ed;
+  }
+
+  .comparison-improved {
+    background: #eef9ef;
+  }
+
+  .inspection-report table {
+    width: 100%;
+  }
+
+  .inspection-report th,
+  .inspection-report td {
+    padding: 0.4rem;
+  }
+
+  .report-header,
+  .report-room,
+  .inspection-report > section {
+    margin-block: 1.5rem;
+  }
+
+  .report-photo-appendix figure {
+    display: inline-block;
+    width: min(12rem, 45%);
+    margin: 0.5rem;
+    vertical-align: top;
+  }
+
+  .report-photo-appendix img {
+    max-width: 100%;
+  }
+
+  .signature-blocks {
+    margin-top: 3rem;
+  }
+
+  .signature-blocks section > div {
+    height: 7rem;
+    border-bottom: 1px solid #222;
+  }
+
+  .report-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .report-toolbar form,
+  .report-toolbar button {
+    margin: 0;
+  }
+
+  @media (max-width: 700px) {
+    .inspection-heading,
+    .report-toolbar {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    .inspection-item-fields {
+      align-items: stretch;
+    }
+
+    .inspection-room-fields {
+      display: block;
+    }
+
+    .inspection-room-fields > label {
+      display: block;
+    }
+
+    .condition-segments {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .condition-segments form,
+    .condition-button {
+      width: 100%;
+    }
+
+    .condition-button {
+      min-height: 4rem;
+      padding-inline: 0.2rem;
+      font-size: 0.72rem;
+    }
+
+    .inspection-photo-upload {
+      align-items: stretch;
+    }
+
+    .inspection-camera {
+      flex: 1 1 100%;
+      justify-content: space-between;
+    }
+  }
+
+  @media print {
+    .site-header,
+    .site-footer,
+    .skip-link,
+    .no-print,
+    .report-toolbar,
+    button,
+    form,
+    nav {
+      display: none !important;
+    }
+
+    body,
+    main.container {
+      width: 100%;
+      max-width: none;
+      margin: 0;
+      padding: 0;
+      color: #000;
+      background: #fff;
+    }
+
+    .inspection-report {
+      font-size: 10pt;
+    }
+
+    .inspection-report section,
+    .report-header {
+      break-inside: avoid;
+    }
+
+    .inspection-report table {
+      border-collapse: collapse;
+    }
+
+    .inspection-report th,
+    .inspection-report td {
+      border: 1px solid #777;
+    }
+
+    .report-photo-appendix figure {
+      break-inside: avoid;
+    }
+  }
+
   .site-header nav {
     gap: 0.5rem;
   }

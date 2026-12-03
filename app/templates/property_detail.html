@@ -13,12 +13,30 @@
       <a role="button" href="/properties/{{ property.id }}/documents">Documents</a>
       <a role="button" class="secondary" href="/properties/{{ property.id }}/photos">Photos</a>
       <a role="button" class="secondary" href="/properties/{{ property.id }}/inventory">Inventaire</a>
+      <a role="button" class="secondary" href="/properties/{{ property.id }}/inspections">États des lieux</a>
       <a role="button" class="secondary" href="/properties/{{ property.id }}/applications/compare">Comparer les prêts</a>
       <a role="button" class="secondary" href="/properties/{{ property.id }}/invoices">Factures</a>
       <a role="button" class="secondary" href="/properties/{{ property.id }}/edit">Modifier</a>
       <a role="button" class="secondary" href="/imports?property_id={{ property.id }}&scope=bundle">Import JSON</a>
     </nav>
   </div>
+  <section class="inspection-property-summary" aria-labelledby="inspections-summary-title">
+    <div class="card-title-row">
+      <h2 id="inspections-summary-title">États des lieux</h2>
+      <a href="/properties/{{ property.id }}/inspections">Tout voir</a>
+    </div>
+    <p>{{ open_inspection_issue_count }} problème{{ 's' if open_inspection_issue_count != 1 else '' }} ouvert{{ 's' if open_inspection_issue_count != 1 else '' }}</p>
+    <div class="inspection-latest">
+      <p>Entrée :
+        {% if latest_entry_inspection %}<a href="/properties/{{ property.id }}/inspections/{{ latest_entry_inspection.id }}">{{ latest_entry_inspection.inspection_date.strftime('%d/%m/%Y') }} — État des lieux d’entrée</a>
+        {% else %}<span class="muted">Aucun état d’entrée</span>{% endif %}
+      </p>
+      <p>Sortie :
+        {% if latest_exit_inspection %}<a href="/properties/{{ property.id }}/inspections/{{ latest_exit_inspection.id }}">{{ latest_exit_inspection.inspection_date.strftime('%d/%m/%Y') }}</a>
+        {% else %}<span class="muted">Aucun état de sortie</span>{% endif %}
+      </p>
+    </div>
+  </section>
   <form method="post" action="/properties/{{ property.id }}/folders/apply-template" class="template-action">
     <button class="secondary compact" type="submit">Appliquer le modèle de dossiers</button>
   </form>

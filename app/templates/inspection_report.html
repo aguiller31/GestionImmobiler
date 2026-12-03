@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Rapport imprimable — {{ property.name }}{% endblock %}
+{% block content %}
+  <div class="report-toolbar no-print">
+    <a href="/properties/{{ property.id }}/inspections/{{ inspection.id }}">← Retour</a>
+    <button type="button" onclick="window.print()">Imprimer</button>
+    <form method="get"><label class="inline-label"><input type="checkbox" name="include_photos" value="true" {% if include_photos %}checked{% endif %}> Ajouter une annexe photo</label><button class="secondary" type="submit">Actualiser le rapport</button></form>
+  </div>
+  <article class="inspection-report">
+    <header class="report-header">
+      <p class="eyebrow">{{ kind_labels[inspection.kind] }}</p>
+      <h1>État des lieux {{ 'd’entrée' if inspection.kind.value == 'entry' else 'de sortie' }}</h1>
+      <dl class="details-grid">
+        <div><dt>Bien</dt><dd>{{ property.name }} — {{ property.address }}</dd></div>
+        <div><dt>Locataire</dt><dd>{{ tenant.name if tenant else 'Non renseigné' }}</dd></div>
+        <div><dt>Date</dt><dd>{{ inspection.inspection_date.strftime('%d/%m/%Y') }}</dd></div>
+        <div><dt>Logement</dt><dd>{{ 'Meublé' if inspection.is_furnished else 'Non meublé' }}</dd></div>
+        <div><dt>Personnes présentes</dt><dd>{{ inspection.present_people or '—' }}</dd></div>
+        <div><dt>Clés remises</dt><dd>{{ inspection.keys_count if inspection.keys_count is not none else '—' }} · {{ inspection.keys_notes or '' }}</dd></div>
+      </dl>
+      {% if inspection.general_notes %}<p class="preserve-lines"><strong>Notes générales :</strong> {{ inspection.general_notes }}</p>{% endif %}
+      {% if inspection.source_document_id %}<p>Scan associé : document n°{{ inspection.source_document_id }}</p>{% endif %}
+    </header>
+    <section><h2>Relevés des compteurs</h2><table><thead><tr><th>Type</th><th>Libellé</th><th>Relevé</th><th>Unité</th></tr></thead><tbody>
+      {% for meter in meters %}<tr><td>{{ meter_labels[meter.kind.value] }}</td><td>{{ meter.label }}</td><td>{{ meter.reading }}</td><td>{{ meter.unit }}</td></tr>{% else %}<tr><td colspan="4">Aucun relevé.</td></tr>{% endfor %}
+    </tbody></table></section>
+    {% for room in rooms %}
+      <section class="report-room"><h2>{{ room.name }}</h2>
+        {% if room.general_condition %}<p>État général : {{ condition_labels[room.general_condition] }}</p>{% endif %}
+        {% if room.notes %}<p class="preserve-lines">{{ room.notes }}</p>{% endif %}
+        <table><thead><tr><th>Élément</th><th>Catégorie</th><th>Quantité</th><th>État</th><th>Vérifié</th><th>Commentaire</th></tr></thead><tbody>
+          {% for item in items_by_room.get(room.id, []) %}<tr><td>{{ item.label }}</td><td>{{ category_labels[item.category] }}</td><td>{{ item.quantity }}</td><td>{{ condition_labels[item.condition] if item.condition else '—' }}</td><td>{{ 'Oui' if item.checked else 'Non' }}</td><td>{{ item.comment or '' }}</td></tr>{% else %}<tr><td colspan="6">Aucun élément.</td></tr>{% endfor %}
+        </tbody></table>
+      </section>
+    {% endfor %}
+    <section><h2>Problèmes signalés</h2>
+      <table><thead><tr><th>Description</th><th>Gravité</th><th>Responsabilité</th><th>Coût estimé</th><th>Statut</th><th>Note</th></tr></thead><tbody>
+        {% for issue in issues %}<tr><td>{{ issue.description }}</td><td>{{ severity_labels[issue.severity.value] }}</td><td>{{ responsibility_labels[issue.responsibility.value] }}</td><td>{{ cost_cents_to_euros(issue.estimated_cost_cents) if issue.estimated_cost_cents is not none else '—' }} €</td><td>{{ issue_status_labels[issue.status.value] }}</td><td>{{ issue.note or '' }}</td></tr>{% else %}<tr><td colspan="6">Aucun problème.</td></tr>{% endfor %}
+      </tbody></table>
+      {% if inspection.kind.value == 'exit' %}<p><strong>Retenues proposées (indicatif) :</strong> {{ cost_cents_to_euros(deposit_summary.proposed_cents) }} €{% if deposit_summary.deposit_cents is not none %} sur {{ cost_cents_to_euros(deposit_summary.deposit_cents) }} € de dépôt{% endif %}</p><p>Montants indicatifs à valider; la vétusté et les règles légales applicables ne sont pas calculées par l’outil.</p>{% endif %}
+    </section>
+    {% if include_photos %}<section class="report-photo-appendix"><h2>Annexe photos</h2>
+      {% for room in rooms %}
+        {% set room_links = photos_by_room.get(room.id, []) %}
+        {% if room_links %}<h3>{{ room.name }}</h3>{% for link in room_links %}{% set photo = photos.get(link.photo_id) %}{% if photo %}<figure><img src="/properties/{{ property.id }}/photos/{{ photo.id }}/display" alt="{{ link.caption or room.name }}"><figcaption>{{ link.caption or room.name }}</figcaption></figure>{% endif %}{% endfor %}{% endif %}
+        {% for item in items_by_room.get(room.id, []) %}{% set item_links = photos_by_item.get(item.id, []) %}{% if item_links %}<h3>{{ item.label }}</h3>{% for link in item_links %}{% set photo = photos.get(link.photo_id) %}{% if photo %}<figure><img src="/properties/{{ property.id }}/photos/{{ photo.id }}/display" alt="{{ link.caption or item.label }}"><figcaption>{{ link.caption or item.label }}</figcaption></figure>{% endif %}{% endfor %}{% endif %}{% endfor %}
+      {% endfor %}
+      {% for meter in meters %}{% for link in photos_by_meter.get(meter.id, []) %}{% set photo = photos.get(link.photo_id) %}{% if photo %}<figure><img src="/properties/{{ property.id }}/photos/{{ photo.id }}/display" alt="Photo du compteur {{ meter.label }}"><figcaption>Compteur : {{ meter.label }}</figcaption></figure>{% endif %}{% endfor %}{% endfor %}
+    </section>{% endif %}
+    <footer class="signature-blocks"><section><h2>Propriétaire</h2><p>Fait à _____________________, le ____ / ____ / ______</p><p>Signature précédée de la mention « lu et approuvé »</p><div></div></section><section><h2>Locataire</h2><p>Fait à _____________________, le ____ / ____ / ______</p><p>Signature précédée de la mention « lu et approuvé »</p><div></div></section></footer>
+  </article>
+{% endblock %}

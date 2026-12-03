@@ -1,0 +1,4 @@
+<article class="card" id="issue-{{ issue.id }}">
+  <h3><a href="/properties/{{ property.id }}/inspections/{{ inspection.id }}/issues#issue-{{ issue.id }}">{{ issue.description }}</a></h3>
+  <p>{{ severity_labels[issue.severity.value] }} · {{ responsibility_labels[issue.responsibility.value] }} · {{ issue_status_labels[issue.status.value] }}{% if issue.estimated_cost_cents is not none %} · {{ cost_cents_to_euros(issue.estimated_cost_cents) }} €{% endif %}</p>
+</article>

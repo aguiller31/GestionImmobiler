@@ -21,6 +21,10 @@ from app.models import (
     EventKind,
     Folder,
     InventoryItem,
+    Inspection,
+    InspectionIssue,
+    InspectionIssueStatus,
+    InspectionKind,
     ApplicationDocument,
     ApplicationSection,
     ChecklistItem,
@@ -895,11 +899,40 @@ def property_page(
     progress_by_application = checklist_progress_by_application(session, applications)
     for item in applications:
         application_cards.append({"application": item, "progress": progress_by_application[item.id], "document_count": doc_counts.get(item.id, 0)})
+    latest_entry_inspection = session.exec(
+        select(Inspection)
+        .where(
+            Inspection.property_id == property_id,
+            Inspection.kind == InspectionKind.ENTRY,
+        )
+        .order_by(Inspection.inspection_date.desc(), Inspection.id.desc())
+        .limit(1)
+    ).first()
+    latest_exit_inspection = session.exec(
+        select(Inspection)
+        .where(
+            Inspection.property_id == property_id,
+            Inspection.kind == InspectionKind.EXIT,
+        )
+        .order_by(Inspection.inspection_date.desc(), Inspection.id.desc())
+        .limit(1)
+    ).first()
+    open_inspection_issue_count = session.exec(
+        select(func.count(InspectionIssue.id))
+        .join(Inspection, Inspection.id == InspectionIssue.inspection_id)
+        .where(
+            Inspection.property_id == property_id,
+            InspectionIssue.status == InspectionIssueStatus.OPEN,
+        )
+    ).one()
     return _render(
         request,
         "property_detail.html",
         session,
         property=property_,
+        latest_entry_inspection=latest_entry_inspection,
+        latest_exit_inspection=latest_exit_inspection,
+        open_inspection_issue_count=open_inspection_issue_count,
         related_properties=related,
         key_infos=key_infos,
         key_info_groups=_group_key_infos(key_infos),

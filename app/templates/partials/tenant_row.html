@@ -16,6 +16,7 @@
   </dl>
   {% if tenant.notes %}<p class="preserve-lines">{{ tenant.notes }}</p>{% endif %}
   <div class="row-actions">
+    <a role="button" class="secondary compact" href="/properties/{{ property.id }}/inspections?tenant_id={{ tenant.id }}">États des lieux</a>
     <button class="secondary compact" type="button" hx-get="/properties/{{ property.id }}/tenants/{{ tenant.id }}/edit" hx-target="#tenant-{{ tenant.id }}" hx-swap="outerHTML">Modifier</button>
     <button class="secondary compact" type="button" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/delete" hx-target="#tenant-{{ tenant.id }}" hx-swap="outerHTML" hx-confirm="Supprimer ce bail ?">Supprimer</button>
   </div>

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Comparaison entrée / sortie — {{ property.name }}{% endblock %}
+{% block content %}
+  <p><a href="/properties/{{ property.id }}/inspections/{{ inspection.id }}">← Retour à l’état des lieux de sortie</a></p>
+  <div class="page-heading"><div><p class="eyebrow">{{ property.name }} · {{ entry.inspection_date.strftime('%d/%m/%Y') }} → {{ inspection.inspection_date.strftime('%d/%m/%Y') }}</p><h1>Comparaison des états des lieux</h1></div><button class="secondary no-print" type="button" onclick="window.print()">Imprimer</button></div>
+  <form method="get" class="no-print comparison-filter">
+    <label class="inline-label"><input type="checkbox" name="only_differences" value="true" {% if only_differences %}checked{% endif %} onchange="this.form.submit()"> Seulement les différences</label>
+  </form>
+  {% for comparison_room in comparison_rooms %}
+    {% set room_name = comparison_room.label %}
+    <section class="comparison-room">
+      <h2>{{ room_name }}</h2>
+      <p class="comparison-room-condition">
+        Entrée : {{ condition_labels[comparison_room.entry.general_condition] if comparison_room.entry and comparison_room.entry.general_condition else 'État non renseigné' }}
+        · Sortie : {{ condition_labels[comparison_room.exit.general_condition] if comparison_room.exit and comparison_room.exit.general_condition else 'État non renseigné' }}
+      </p>
+      <div class="comparison-table-wrap">
+        <table class="comparison-table">
+          <thead><tr><th>Élément</th><th>Entrée · quantité / état</th><th>Sortie · quantité / état</th><th>Écart</th><th>Problèmes</th><th>Photos entrée</th><th>Photos sortie</th></tr></thead>
+          <tbody>
+            {% for row in rows if row.room == room_name %}
+              <tr class="comparison-{{ row.status }}">
+                <th scope="row">{{ row.item.label }}</th>
+                <td>{% if row.entry_item %}{{ row.entry_item.quantity }} · {{ condition_labels[row.entry_item.condition] if row.entry_item.condition else 'Non renseigné' }}{% else %}—{% endif %}</td>
+                <td>{{ row.item.quantity }} · {{ condition_labels[row.item.condition] if row.item.condition else 'Non renseigné' }}{% if not row.item.checked %} (non vérifié){% endif %}</td>
+                <td><span class="badge">{{ status_labels[row.status] }}</span></td>
+                <td>{% for issue in issues_by_item.get(row.item.id, []) %}<a href="/properties/{{ property.id }}/inspections/{{ inspection.id }}/issues#issue-{{ issue.id }}">Problème #{{ issue.id }}</a><br>{% endfor %}<a href="/properties/{{ property.id }}/inspections/{{ inspection.id }}/issues?item_id={{ row.item.id }}">Voir / ajouter</a></td>
+                <td><div class="inspection-thumbnails">{% if row.entry_item %}{% for link in entry_photos.get(row.entry_item.id, []) %}{% set photo = entry_photo_records.get(link.photo_id) %}{% if photo %}<button type="button" class="photo-open" aria-label="Afficher la photo d’entrée de {{ row.item.label }}" data-photo-id="{{ photo.id }}" data-display="/properties/{{ property.id }}/photos/{{ photo.id }}/display" data-caption="{{ link.caption or row.item.label }}" data-room="{{ photo.room }}" data-taken="{{ photo.taken_at.strftime('%d/%m/%Y %H:%M') if photo.taken_at else '' }}" data-download="/properties/{{ property.id }}/photos/{{ photo.id }}/download"><img src="/properties/{{ property.id }}/photos/{{ photo.id }}/thumbnail" alt="{{ link.caption or row.item.label }}" loading="lazy"></button>{% endif %}{% endfor %}{% endif %}</div></td>
+                <td><div class="inspection-thumbnails">{% for link in exit_photos.get(row.item.id, []) %}{% set photo = exit_photo_records.get(link.photo_id) %}{% if photo %}<button type="button" class="photo-open" aria-label="Afficher la photo de sortie de {{ row.item.label }}" data-photo-id="{{ photo.id }}" data-display="/properties/{{ property.id }}/photos/{{ photo.id }}/display" data-caption="{{ link.caption or row.item.label }}" data-room="{{ photo.room }}" data-taken="{{ photo.taken_at.strftime('%d/%m/%Y %H:%M') if photo.taken_at else '' }}" data-download="/properties/{{ property.id }}/photos/{{ photo.id }}/download"><img src="/properties/{{ property.id }}/photos/{{ photo.id }}/thumbnail" alt="{{ link.caption or row.item.label }}" loading="lazy"></button>{% endif %}{% endfor %}</div></td>
+              </tr>
+            {% else %}<tr><td colspan="7">Aucun élément de comparaison.</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% else %}<p>Aucun élément à comparer.</p>{% endfor %}
+  {% include "partials/photo_viewer.html" %}
+  <script defer src="{{ url_for('static', path='js/photos.js') }}"></script>
+{% endblock %}

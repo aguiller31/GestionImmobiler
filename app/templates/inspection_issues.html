@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Problèmes — {{ property.name }}{% endblock %}
+{% block content %}
+  <p><a href="/properties/{{ property.id }}/inspections/{{ inspection.id }}">← Retour à l’état des lieux</a></p>
+  <div class="page-heading"><div><p class="eyebrow">{{ kind_labels[inspection.kind] }} · {{ inspection.inspection_date.strftime('%d/%m/%Y') }}</p><h1>Problèmes et retenues proposées</h1></div></div>
+  {% if inspection.kind.value == 'exit' %}
+    <aside class="notice">
+      <strong>Retenues proposées (indicatif)</strong>
+      <p>{{ cost_cents_to_euros(deposit_summary.proposed_cents) }} €{% if deposit_summary.deposit_cents is not none %} sur un dépôt de {{ cost_cents_to_euros(deposit_summary.deposit_cents) }} € (solde indicatif : {{ cost_cents_to_euros(deposit_summary.remaining_cents) }} €){% else %} · dépôt non renseigné{% endif %}</p>
+      <p>Montants indicatifs à valider; la vétusté et les règles légales applicables ne sont pas calculées par l’outil.</p>
+    </aside>
+  {% endif %}
+  {% if inspection.status.value == 'draft' %}
+    <details class="card" open><summary>Ajouter un problème</summary>
+      <form method="post" action="/properties/{{ property.id }}/inspections/{{ inspection.id }}/issues"
+            hx-post="/properties/{{ property.id }}/inspections/{{ inspection.id }}/issues" hx-target="#inspection-issues-list" hx-swap="beforeend">
+        <label>Description <textarea name="description" rows="3" maxlength="3000" required></textarea></label>
+        <div class="form-grid">
+          <label>Pièce <select name="room_id"><option value="">Non précisée</option>{% for room in rooms %}<option value="{{ room.id }}">{{ room.name }}</option>{% endfor %}</select></label>
+          <label>Élément <select name="item_id"><option value="">Non précisé</option>{% for item in items %}<option value="{{ item.id }}" {% if selected_item_id == item.id %}selected{% endif %}>{{ item.label }}</option>{% endfor %}</select></label>
+        </div>
+        <button type="submit">Enregistrer</button>
+      </form>
+    </details>
+  {% endif %}
+  <section id="inspection-issues-list" class="inspection-issues">
+    {% for issue in issues %}
+      <article class="card" id="issue-{{ issue.id }}">
+        <div class="card-title-row"><h2>{{ issue.description }}</h2><span class="badge">{{ severity_labels[issue.severity.value] }}</span></div>
+        <p>{{ responsibility_labels[issue.responsibility.value] }} · {{ issue_status_labels[issue.status.value] }}{% if issue.estimated_cost_cents is not none %} · {{ cost_cents_to_euros(issue.estimated_cost_cents) }} €{% endif %}</p>
+        {% if issue.room_id %}<p>Pièce : {{ rooms|selectattr('id', 'equalto', issue.room_id)|map(attribute='name')|first }}{% endif %}{% if issue.item_id %} · Élément : {{ items|selectattr('id', 'equalto', issue.item_id)|map(attribute='label')|first }}{% endif %}</p>
+        {% if issue.note %}<p>{{ issue.note }}</p>{% endif %}
+        <div id="issue-photos-{{ issue.id }}" class="inspection-thumbnails">
+          {% for link in photos_by_issue.get(issue.id, []) %}{% set photo = photos.get(link.photo_id) %}{% if photo %}{% set caption = link.caption or issue.description %}{% include "partials/inspection_photo.html" %}{% endif %}{% endfor %}
+        </div>
+        {% if inspection.status.value == 'draft' %}<form class="inspection-photo-upload" method="post" enctype="multipart/form-data" action="/properties/{{ property.id }}/inspections/{{ inspection.id }}/photos"
+              hx-post="/properties/{{ property.id }}/inspections/{{ inspection.id }}/photos" hx-encoding="multipart/form-data" hx-target="#issue-photos-{{ issue.id }}" hx-swap="beforeend">
+          <input type="hidden" name="issue_id" value="{{ issue.id }}"><label class="inspection-camera">📷 Photo du problème <input type="file" name="photo" accept="image/*" capture="environment" required></label><button class="secondary compact" type="submit">Ajouter</button>
+        </form>{% endif %}
+        <form class="form-grid" method="post" action="/properties/{{ property.id }}/inspections/{{ inspection.id }}/issues/{{ issue.id }}"
+              {% if inspection.status.value == 'finalized' %}hx-post="/properties/{{ property.id }}/inspections/{{ inspection.id }}/issues/{{ issue.id }}" hx-trigger="change" hx-swap="none"{% endif %}>
+          {% if inspection.status.value == 'draft' %}
+            <label>Gravité <select name="severity">{% for value, label in severity_labels.items() %}<option value="{{ value }}" {% if issue.severity.value == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+            <label>Responsabilité <select name="responsibility">{% for value, label in responsibility_labels.items() %}<option value="{{ value }}" {% if issue.responsibility.value == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+            <label>Coût estimé (€) <input name="estimated_cost" inputmode="decimal" value="{{ cost_cents_to_euros(issue.estimated_cost_cents) if issue.estimated_cost_cents is not none else '' }}"></label>
+            <label>Note <input name="note" maxlength="3000" value="{{ issue.note or '' }}"></label>
+          {% endif %}
+          <label>Statut <select name="status">{% for value, label in issue_status_labels.items() %}<option value="{{ value }}" {% if issue.status.value == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+          {% if inspection.status.value == 'draft' %}<button type="submit">Enregistrer le problème</button>{% endif %}
+        </form>
+      </article>
+    {% else %}<p class="muted">Aucun problème enregistré.</p>{% endfor %}
+  </section>
+  {% include "partials/photo_viewer.html" %}
+  <script defer src="{{ url_for('static', path='js/photos.js') }}"></script>
+{% endblock %}
