@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Mes biens — Gestion immobilière{% endblock %}
 {% block content %}
-  <div class="page-heading">
+  <div class="page-heading dashboard-heading">
     <div>
+      <p class="eyebrow">Votre portefeuille</p>
       <h1>Mes biens</h1>
       {% if current_user %}<p>Connecté·e en tant que {{ current_user.name }}.</p>{% endif %}
     </div>

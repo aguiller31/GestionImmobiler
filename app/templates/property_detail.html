@@ -9,16 +9,16 @@
       <span id="property-archived" class="badge"{% if not property.archived %} hidden{% endif %}>Archivé</span>
     </div>
     <nav aria-label="Actions du bien" class="document-nav">
-      <a role="button" href="/properties/{{ property.id }}/emergency">Fiche d’urgence</a>
+      <a role="button" class="secondary" href="/properties/{{ property.id }}/emergency">Fiche d’urgence</a>
       <a role="button" href="/properties/{{ property.id }}/documents">Documents</a>
-      <a role="button" href="/properties/{{ property.id }}/photos">Photos</a>
+      <a role="button" class="secondary" href="/properties/{{ property.id }}/photos">Photos</a>
       <a role="button" class="secondary" href="/properties/{{ property.id }}/applications/compare">Comparer les prêts</a>
       <a role="button" class="secondary" href="/properties/{{ property.id }}/invoices">Factures</a>
       <a role="button" class="secondary" href="/properties/{{ property.id }}/edit">Modifier</a>
       <a role="button" class="secondary" href="/imports?property_id={{ property.id }}&scope=bundle">Import JSON</a>
     </nav>
   </div>
-  <form method="post" action="/properties/{{ property.id }}/folders/apply-template">
+  <form method="post" action="/properties/{{ property.id }}/folders/apply-template" class="template-action">
     <button class="secondary compact" type="submit">Appliquer le modèle de dossiers</button>
   </form>
 

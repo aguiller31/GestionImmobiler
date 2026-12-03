@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-theme="light">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,15 +12,17 @@
     <header class="container site-header">
       <a class="brand" href="/">Gestion immobilière</a>
       <nav aria-label="Navigation principale">
-        <a href="/">Mes biens</a>
-        <a href="/contacts">Contacts</a>
-        <a href="/imports">Import JSON</a>
-        <a href="/status">État du service</a>
+        <div class="primary-links">
+          <a href="/" {% if request.url.path == '/' or request.url.path.startswith('/properties') %}aria-current="page"{% endif %}>Mes biens</a>
+          <a href="/contacts" {% if request.url.path.startswith('/contacts') %}aria-current="page"{% endif %}>Contacts</a>
+          <a href="/imports" {% if request.url.path.startswith('/imports') %}aria-current="page"{% endif %}>Import JSON</a>
+          <a href="/status" {% if request.url.path == '/status' %}aria-current="page"{% endif %}>État du service</a>
+          <a href="/users" {% if request.url.path.startswith('/users') %}aria-current="page"{% endif %}>Utilisateurs</a>
+        </div>
         <form action="/search" method="get" role="search">
           <label for="global-search">Recherche texte</label>
-          <input id="global-search" type="search" name="query" maxlength="200" placeholder="Dans les PDF">
+          <input id="global-search" type="search" name="query" maxlength="200" placeholder="Rechercher dans les PDF">
         </form>
-        <a href="/users">Utilisateurs</a>
         {% if users %}
           <form action="/users/select" method="post" class="user-selector">
             <label for="user_id">Utilisateur</label>
@@ -34,7 +36,8 @@
         {% endif %}
       </nav>
     </header>
-    <main class="container">
+    <a class="skip-link" href="#main-content">Aller au contenu</a>
+    <main id="main-content" class="container">
       {% block content %}{% endblock %}
     </main>
     <footer class="container site-footer">
