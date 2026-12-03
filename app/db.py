@@ -75,9 +75,20 @@ def _migration_add_contact_references(connection) -> None:
     )
 
 
+def _migration_add_property_furnished(connection) -> None:
+    columns = {
+        row[1] for row in connection.exec_driver_sql("PRAGMA table_info(properties)")
+    }
+    if "is_furnished" not in columns:
+        connection.exec_driver_sql(
+            "ALTER TABLE properties ADD COLUMN is_furnished BOOLEAN"
+        )
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
+    (3, _migration_add_property_furnished),
 ]
 
 

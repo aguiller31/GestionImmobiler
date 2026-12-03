@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Inventaire — {{ property.name }} — Gestion immobilière{% endblock %}
+{% block content %}
+  <p><a href="/properties/{{ property.id }}">← Retour au bien</a></p>
+  <div class="page-heading no-print">
+    <div>
+      <h1>Inventaire — {{ property.name }}</h1>
+      <p>Inventaire indicatif, à vérifier lors des états des lieux.</p>
+    </div>
+    <nav class="document-nav" aria-label="Actions de l’inventaire">
+      <a role="button" class="secondary" href="/properties/{{ property.id }}/inventory/export.csv">Exporter en CSV</a>
+      <button type="button" onclick="window.print()">Imprimer</button>
+    </nav>
+  </div>
+  <form class="inventory-print-option no-print" method="get" action="/properties/{{ property.id }}/inventory">
+    <label><input type="checkbox" name="include_photos" value="true" {% if include_photos %}checked{% endif %} onchange="this.form.submit()"> Inclure les photos à l’impression</label>
+  </form>
+  <div class="inventory-template-actions no-print">
+    <form method="post" action="/properties/{{ property.id }}/inventory/templates">
+      <label for="template-room">Ajouter une pièce depuis un modèle
+        <select id="template-room" name="room_name">
+          {% for template in templates %}<option value="{{ template.name }}">{{ template.name }}</option>{% endfor %}
+        </select>
+      </label>
+      <button type="submit">Ajouter la pièce et ses objets</button>
+    </form>
+    <form method="post" action="/properties/{{ property.id }}/inventory/rooms">
+      <label for="new-room-name">Nouvelle pièce
+        <input id="new-room-name" name="name" maxlength="50" required>
+      </label>
+      <button type="submit" class="secondary">Ajouter</button>
+    </form>
+  </div>
+  {% include "partials/inventory_content.html" %}
+{% endblock %}

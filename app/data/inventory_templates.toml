@@ -1,0 +1,70 @@
+[[rooms]]
+name = "Entrée"
+items = [
+  { label = "Porte d’entrée", category = "openings" },
+  { label = "Placard", category = "furniture" },
+  { label = "Interphone", category = "electrical" },
+]
+
+[[rooms]]
+name = "Séjour"
+items = [
+  { label = "Canapé", category = "furniture" },
+  { label = "Table basse", category = "furniture" },
+  { label = "Table", category = "furniture" },
+  { label = "Chaises", category = "furniture" },
+  { label = "Luminaire", category = "electrical" },
+]
+
+[[rooms]]
+name = "Cuisine"
+items = [
+  { label = "Réfrigérateur", category = "appliance" },
+  { label = "Four", category = "appliance" },
+  { label = "Plaques de cuisson", category = "appliance" },
+  { label = "Hotte", category = "appliance" },
+  { label = "Lave-vaisselle", category = "appliance" },
+  { label = "Vaisselle et ustensiles", category = "kitchenware" },
+]
+
+[[rooms]]
+name = "Chambre"
+items = [
+  { label = "Lit", category = "furniture" },
+  { label = "Matelas", category = "furniture" },
+  { label = "Table de chevet", category = "furniture" },
+  { label = "Armoire", category = "furniture" },
+  { label = "Luminaires", category = "electrical" },
+]
+
+[[rooms]]
+name = "Salle de bain"
+items = [
+  { label = "Meuble vasque", category = "furniture" },
+  { label = "Miroir", category = "decoration" },
+  { label = "Sèche-serviettes", category = "heating_ventilation" },
+]
+
+[[rooms]]
+name = "WC"
+items = [
+  { label = "Cuvette et chasse d’eau", category = "plumbing" },
+]
+
+[[rooms]]
+name = "Balcon/Terrasse"
+items = [
+  { label = "Mobilier extérieur", category = "furniture" },
+]
+
+[[rooms]]
+name = "Cave"
+items = [
+  { label = "Étagères", category = "furniture" },
+]
+
+[[rooms]]
+name = "Parking"
+items = [
+  { label = "Télécommande", category = "other" },
+]

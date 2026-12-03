@@ -134,8 +134,9 @@ def upload_photo(
     expected_mime = content_type_for(filename)
     if expected_mime not in IMAGE_MIMES.values():
         raise ValueError("Seules les images sont acceptées.")
-    if room not in ROOMS:
+    if not isinstance(room, str) or not room.strip() or len(room) > 50:
         raise ValueError("La pièce sélectionnée est invalide.")
+    room = room.strip()
     caption = caption.strip()
     if len(caption) > 500:
         raise ValueError("La légende ne peut pas dépasser 500 caractères.")
@@ -150,7 +151,7 @@ def upload_photo(
         )
     ).first()
     if existing is not None:
-        return None, f"already present: {filename}"
+        return existing, f"already present: {filename}"
 
     try:
         taken_at, width, height, mime = create_photo_derivatives(
@@ -220,8 +221,9 @@ def list_photo_groups(
 def update_photo(
     session: Session, photo: Photo, room: str, caption: str
 ) -> Photo:
-    if room not in ROOMS:
+    if not isinstance(room, str) or not room.strip() or len(room) > 50:
         raise ValueError("La pièce sélectionnée est invalide.")
+    room = room.strip()
     caption = caption.strip()
     if len(caption) > 500:
         raise ValueError("La légende ne peut pas dépasser 500 caractères.")

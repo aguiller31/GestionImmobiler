@@ -49,6 +49,12 @@ From the dashboard, open a property to add key information, tenants and events; 
 rented/vacant status and monthly rent total, then open **Fiche d’urgence** and use **Imprimer**
 to check the print layout.
 
+Open **Inventaire** on a property to add rooms from furnished-apartment templates, edit items,
+quantities and condition, attach photos, and link same-property purchase invoices or tickets.
+The inventory summary is indicative; photos are processed sequentially through the existing
+photo storage and thumbnail pipeline. Use the print option to include or omit thumbnails and
+export a UTF-8 semicolon-delimited CSV.
+
 Pour importer des données saisies manuellement, ouvrez **Import JSON** depuis la navigation ou
 depuis un bien. Téléchargez le modèle et le prompt, transmettez-les avec vos documents à votre
 outil d’IA externe si vous le souhaitez, puis collez ou téléversez son JSON. Vérifiez chaque
@@ -106,4 +112,7 @@ merge and linked-document workflows, property and emergency-sheet rendering, doc
 upload/deduplication/deletion, photo EXIF/orientation and cover
 selection, document ZIP export, virtual folders, and loan applications (templates, checklist,
 attachments, integer comparison and application ZIP export), plus folder import mapping,
-streamed hashing, cleanup, deduplication and apply idempotency.
+streamed hashing, cleanup, deduplication and apply idempotency. Inventory coverage includes
+room-template idempotency and normalized uniqueness, nonnegative quantities, move/duplicate,
+photo and document link safety, integer-cent totals, CSV output, and a 200-item query-count
+assertion (3 inventory queries; 7 total for the rendered inventory request).

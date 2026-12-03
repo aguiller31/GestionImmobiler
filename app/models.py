@@ -16,6 +16,8 @@ from sqlalchemy import (
 )
 from sqlmodel import Field, SQLModel
 
+from app.inventory_enums import InventoryCategory, InventoryCondition
+
 
 class PropertyKind(str, Enum):
     APARTMENT = "apartment"
@@ -299,6 +301,7 @@ class Property(SQLModel, table=True):
     floor: str | None = Field(default=None, max_length=50)
     purchase_price_cents: int | None = Field(default=None)
     purchase_date: date | None = Field(default=None)
+    is_furnished: bool | None = Field(default=None)
     notes: str | None = Field(default=None)
     parent_id: int | None = Field(
         default=None,
@@ -309,6 +312,115 @@ class Property(SQLModel, table=True):
         ),
     )
     archived: bool = Field(default=False, index=True)
+
+
+class InventoryRoom(SQLModel, table=True):
+    __tablename__ = "inventory_rooms"
+    __table_args__ = (
+        UniqueConstraint("property_id", "name_norm", name="uq_inventory_room_name"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("properties.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    name: str = Field(max_length=50)
+    name_norm: str = Field(max_length=50)
+    sort_order: int = Field(default=0)
+
+
+class InventoryItem(SQLModel, table=True):
+    __tablename__ = "inventory_items"
+    __table_args__ = (
+        CheckConstraint("quantity >= 0", name="ck_inventory_item_quantity_nonnegative"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("properties.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    room_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("inventory_rooms.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    label: str = Field(max_length=200)
+    label_norm: str = Field(max_length=200)
+    category: InventoryCategory = Field(
+        sa_column=Column(
+            SAEnum(
+                InventoryCategory,
+                values_callable=lambda enum: [item.value for item in enum],
+                name="inventory_category",
+            ),
+            nullable=False,
+        )
+    )
+    quantity: int = Field(default=1, ge=0)
+    brand_model: str | None = Field(default=None, max_length=200)
+    condition: InventoryCondition = Field(
+        sa_column=Column(
+            SAEnum(
+                InventoryCondition,
+                values_callable=lambda enum: [item.value for item in enum],
+                name="inventory_condition",
+            ),
+            nullable=False,
+        )
+    )
+    purchase_date: date | None = Field(default=None)
+    purchase_price_cents: int | None = Field(default=None, ge=0)
+    purchase_document_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("documents.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    notes: str | None = Field(default=None, max_length=5000)
+    is_active: bool = Field(default=True)
+    sort_order: int = Field(default=0)
+
+
+class InventoryItemPhoto(SQLModel, table=True):
+    __tablename__ = "inventory_item_photos"
+    __table_args__ = (
+        UniqueConstraint("item_id", "photo_id", name="uq_inventory_item_photo"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    item_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("inventory_items.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    photo_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("photos.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    sort_order: int = Field(default=0)
 
 
 class Photo(SQLModel, table=True):

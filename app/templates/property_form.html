@@ -61,6 +61,10 @@
       <input type="checkbox" name="archived" {% if values.archived %}checked{% endif %}>
       Archiver ce bien
     </label>
+    <label class="inline-label">
+      <input type="checkbox" name="is_furnished" {% if values.is_furnished %}checked{% endif %}>
+      Meublé
+    </label>
     <div class="form-actions">
       <button type="submit">Enregistrer</button>
       <a role="button" class="secondary" href="{% if property %}/properties/{{ property.id }}{% else %}/{% endif %}">Annuler</a>

@@ -94,6 +94,7 @@ def property_form_values(property_: Property | None = None) -> dict[str, str]:
             "notes": "",
             "parent_id": "",
             "archived": "",
+            "is_furnished": "",
         }
     return {
         "kind": property_.kind.value,
@@ -113,6 +114,7 @@ def property_form_values(property_: Property | None = None) -> dict[str, str]:
         "notes": property_.notes or "",
         "parent_id": str(property_.parent_id or ""),
         "archived": "on" if property_.archived else "",
+        "is_furnished": "on" if property_.is_furnished else "",
     }
 
 
@@ -198,6 +200,7 @@ def parse_property_form(form, user: User, session: Session) -> dict[str, object]
         "notes": str(form.get("notes", "")).strip() or None,
         "parent_id": parent_id,
         "archived": form.get("archived") == "on",
+        "is_furnished": form.get("is_furnished") == "on",
     }
 
 

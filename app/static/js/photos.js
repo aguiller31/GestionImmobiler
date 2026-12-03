@@ -50,6 +50,12 @@
     const photo = photos[currentIndex];
     image.src = photo.dataset.display;
     image.alt = photo.dataset.caption || "Photo du bien";
+    if (![...room.options].some((option) => option.value === photo.dataset.room)) {
+      const option = document.createElement("option");
+      option.value = photo.dataset.room;
+      option.textContent = photo.dataset.room;
+      room.append(option);
+    }
     room.value = photo.dataset.room;
     caption.value = photo.dataset.caption;
     date.textContent = photo.dataset.taken

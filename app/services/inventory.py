@@ -1,0 +1,606 @@
+import csv
+import io
+import tomllib
+from datetime import date
+from pathlib import Path
+
+from sqlalchemy import func
+from sqlmodel import Session, select
+
+from app.inventory_enums import InventoryCategory, InventoryCondition
+from app.models import (
+    Document,
+    InventoryItem,
+    InventoryItemPhoto,
+    InventoryRoom,
+    Photo,
+)
+from app.services.text import normalize
+
+
+_TEMPLATE_PATH = Path(__file__).parent.parent / "data" / "inventory_templates.toml"
+
+
+def load_templates() -> list[dict]:
+    with _TEMPLATE_PATH.open("rb") as source:
+        return tomllib.load(source)["rooms"]
+
+
+def _validate_name(value: str, label: str, max_length: int) -> tuple[str, str]:
+    name = str(value or "").strip()
+    if not name or len(name) > max_length:
+        raise ValueError(f"{label} obligatoire (maximum {max_length} caractères).")
+    return name, normalize(name)
+
+
+def _room_for_property(session: Session, property_id: int, room_id: int) -> InventoryRoom:
+    room = session.exec(
+        select(InventoryRoom).where(
+            InventoryRoom.id == room_id,
+            InventoryRoom.property_id == property_id,
+        )
+    ).first()
+    if room is None:
+        raise LookupError("Pièce introuvable")
+    return room
+
+
+def get_inventory(session: Session, property_id: int) -> dict:
+    rooms = list(
+        session.exec(
+            select(InventoryRoom)
+            .where(InventoryRoom.property_id == property_id)
+            .order_by(InventoryRoom.sort_order, InventoryRoom.id)
+        ).all()
+    )
+    items = list(
+        session.exec(
+            select(InventoryItem)
+            .where(InventoryItem.property_id == property_id)
+            .order_by(InventoryItem.sort_order, InventoryItem.id)
+        ).all()
+    )
+    photo_rows = session.exec(
+        select(
+            InventoryItemPhoto.item_id,
+            func.count(InventoryItemPhoto.id),
+            func.group_concat(InventoryItemPhoto.photo_id, ","),
+        )
+        .join(InventoryItem, InventoryItem.id == InventoryItemPhoto.item_id)
+        .where(InventoryItem.property_id == property_id)
+        .group_by(InventoryItemPhoto.item_id)
+    ).all()
+    photo_counts = {item_id: count for item_id, count, _ids in photo_rows}
+    photos_by_item = {
+        item_id: [int(photo_id) for photo_id in ids.split(",") if photo_id]
+        for item_id, _count, ids in photo_rows
+    }
+    items_by_room: dict[int, list[InventoryItem]] = {room.id: [] for room in rooms}
+    for item in items:
+        items_by_room.setdefault(item.room_id, []).append(item)
+    return {
+        "rooms": rooms,
+        "items": items,
+        "items_by_room": items_by_room,
+        "photo_counts": photo_counts,
+        "photos_by_item": photos_by_item,
+        "totals": inventory_totals(items),
+    }
+
+
+def inventory_totals(items: list[InventoryItem]) -> dict[str, int]:
+    active_items = [item for item in items if item.is_active]
+    return {
+        "item_count": len(active_items),
+        "total_quantity": sum(item.quantity for item in active_items),
+        "total_purchase_value_cents": sum(
+            (item.purchase_price_cents or 0) * item.quantity for item in active_items
+        ),
+    }
+
+
+def create_room(
+    session: Session, property_id: int, name: str, sort_order: int | None = None
+) -> InventoryRoom:
+    clean_name, name_norm = _validate_name(name, "Le nom de la pièce est", 50)
+    if session.exec(
+        select(InventoryRoom.id).where(
+            InventoryRoom.property_id == property_id,
+            InventoryRoom.name_norm == name_norm,
+        )
+    ).first():
+        raise ValueError("Une pièce de ce nom existe déjà.")
+    if sort_order is None:
+        sort_order = session.exec(
+            select(func.coalesce(func.max(InventoryRoom.sort_order), -1)).where(
+                InventoryRoom.property_id == property_id
+            )
+        ).one() + 1
+    room = InventoryRoom(
+        property_id=property_id,
+        name=clean_name,
+        name_norm=name_norm,
+        sort_order=sort_order,
+    )
+    session.add(room)
+    session.commit()
+    session.refresh(room)
+    return room
+
+
+def rename_room(session: Session, property_id: int, room_id: int, name: str) -> InventoryRoom:
+    room = _room_for_property(session, property_id, room_id)
+    clean_name, name_norm = _validate_name(name, "Le nom de la pièce est", 50)
+    duplicate = session.exec(
+        select(InventoryRoom.id).where(
+            InventoryRoom.property_id == property_id,
+            InventoryRoom.name_norm == name_norm,
+            InventoryRoom.id != room_id,
+        )
+    ).first()
+    if duplicate:
+        raise ValueError("Une pièce de ce nom existe déjà.")
+    room.name = clean_name
+    room.name_norm = name_norm
+    session.add(room)
+    session.commit()
+    session.refresh(room)
+    return room
+
+
+def reorder_room(
+    session: Session, property_id: int, room_id: int, direction: str
+) -> None:
+    if direction not in {"up", "down"}:
+        raise ValueError("Ordre de déplacement invalide.")
+    rooms = list(
+        session.exec(
+            select(InventoryRoom)
+            .where(InventoryRoom.property_id == property_id)
+            .order_by(InventoryRoom.sort_order, InventoryRoom.id)
+        ).all()
+    )
+    index = next((index for index, room in enumerate(rooms) if room.id == room_id), None)
+    if index is None:
+        raise LookupError("Pièce introuvable")
+    target_index = index - 1 if direction == "up" else index + 1
+    if 0 <= target_index < len(rooms):
+        rooms[index].sort_order, rooms[target_index].sort_order = (
+            rooms[target_index].sort_order,
+            rooms[index].sort_order,
+        )
+        session.add_all((rooms[index], rooms[target_index]))
+        session.commit()
+
+
+def reorder_item(
+    session: Session, property_id: int, item_id: int, direction: str
+) -> None:
+    if direction not in {"up", "down"}:
+        raise ValueError("Ordre de déplacement invalide.")
+    item = session.exec(
+        select(InventoryItem).where(
+            InventoryItem.id == item_id,
+            InventoryItem.property_id == property_id,
+        )
+    ).first()
+    if item is None:
+        raise LookupError("Objet introuvable")
+    items = list(
+        session.exec(
+            select(InventoryItem)
+            .where(
+                InventoryItem.property_id == property_id,
+                InventoryItem.room_id == item.room_id,
+            )
+            .order_by(InventoryItem.sort_order, InventoryItem.id)
+        ).all()
+    )
+    index = next(index for index, candidate in enumerate(items) if candidate.id == item_id)
+    target_index = index - 1 if direction == "up" else index + 1
+    if 0 <= target_index < len(items):
+        items[index].sort_order, items[target_index].sort_order = (
+            items[target_index].sort_order,
+            items[index].sort_order,
+        )
+        session.add_all((items[index], items[target_index]))
+        session.commit()
+
+
+def delete_room(session: Session, property_id: int, room_id: int) -> None:
+    room = _room_for_property(session, property_id, room_id)
+    if session.exec(
+        select(InventoryItem.id).where(InventoryItem.room_id == room_id).limit(1)
+    ).first():
+        raise ValueError("Déplacez ou supprimez les objets avant de supprimer la pièce.")
+    session.delete(room)
+    session.commit()
+
+
+def apply_room_template(session: Session, property_id: int, room_name: str) -> InventoryRoom:
+    template = next(
+        (
+            room
+            for room in load_templates()
+            if normalize(room["name"]) == normalize(room_name)
+        ),
+        None,
+    )
+    if template is None:
+        raise LookupError("Modèle de pièce introuvable")
+    name_norm = normalize(template["name"])
+    existing = session.exec(
+        select(InventoryRoom).where(
+            InventoryRoom.property_id == property_id,
+            InventoryRoom.name_norm == name_norm,
+        )
+    ).first()
+    if existing is not None:
+        return existing
+    room = InventoryRoom(
+        property_id=property_id,
+        name=template["name"],
+        name_norm=name_norm,
+        sort_order=session.exec(
+            select(func.coalesce(func.max(InventoryRoom.sort_order), -1)).where(
+                InventoryRoom.property_id == property_id
+            )
+        ).one()
+        + 1,
+    )
+    session.add(room)
+    session.flush()
+    for order, entry in enumerate(template["items"]):
+        label, label_norm = _validate_name(entry["label"], "Le libellé est", 200)
+        session.add(
+            InventoryItem(
+                property_id=property_id,
+                room_id=room.id,
+                label=label,
+                label_norm=label_norm,
+                category=InventoryCategory(entry["category"]),
+                quantity=1,
+                condition=InventoryCondition.GOOD,
+                is_active=True,
+                sort_order=order,
+            )
+        )
+    session.commit()
+    session.refresh(room)
+    return room
+
+
+def apply_all_templates(session: Session, property_id: int) -> list[InventoryRoom]:
+    return [
+        apply_room_template(session, property_id, template["name"])
+        for template in load_templates()
+    ]
+
+
+def create_item(
+    session: Session,
+    property_id: int,
+    room_id: int,
+    label: str,
+    *,
+    category: InventoryCategory | str = InventoryCategory.OTHER,
+    quantity: int = 1,
+    condition: InventoryCondition | str = InventoryCondition.GOOD,
+    sort_order: int | None = None,
+) -> InventoryItem:
+    room = _room_for_property(session, property_id, room_id)
+    clean_label, label_norm = _validate_name(label, "Le libellé est", 200)
+    try:
+        category = InventoryCategory(category)
+        condition = InventoryCondition(condition)
+        quantity = int(quantity)
+    except (ValueError, TypeError) as exc:
+        raise ValueError("Catégorie, état ou quantité invalide.") from exc
+    if quantity < 0:
+        raise ValueError("La quantité ne peut pas être négative.")
+    if sort_order is None:
+        sort_order = session.exec(
+            select(func.coalesce(func.max(InventoryItem.sort_order), -1)).where(
+                InventoryItem.room_id == room.id
+            )
+        ).one() + 1
+    item = InventoryItem(
+        property_id=property_id,
+        room_id=room.id,
+        label=clean_label,
+        label_norm=label_norm,
+        category=category,
+        quantity=quantity,
+        condition=condition,
+        sort_order=sort_order,
+    )
+    session.add(item)
+    session.commit()
+    session.refresh(item)
+    return item
+
+
+def update_item(
+    session: Session, property_id: int, item_id: int, **values
+) -> InventoryItem:
+    item = session.exec(
+        select(InventoryItem).where(
+            InventoryItem.id == item_id,
+            InventoryItem.property_id == property_id,
+        )
+    ).first()
+    if item is None:
+        raise LookupError("Objet introuvable")
+    if "room_id" in values:
+        _room_for_property(session, property_id, int(values["room_id"]))
+    if "label" in values:
+        item.label, item.label_norm = _validate_name(values["label"], "Le libellé est", 200)
+    if "quantity" in values:
+        try:
+            quantity = int(values["quantity"])
+        except (ValueError, TypeError) as exc:
+            raise ValueError("La quantité doit être un entier positif ou nul.") from exc
+        if quantity < 0:
+            raise ValueError("La quantité ne peut pas être négative.")
+        item.quantity = quantity
+    if "category" in values:
+        try:
+            item.category = InventoryCategory(values["category"])
+        except ValueError as exc:
+            raise ValueError("Catégorie invalide.") from exc
+    if "condition" in values:
+        try:
+            item.condition = InventoryCondition(values["condition"])
+        except ValueError as exc:
+            raise ValueError("État invalide.") from exc
+    for field in ("brand_model", "notes"):
+        if field in values:
+            value = str(values[field] or "").strip() or None
+            max_length = 200 if field == "brand_model" else 5000
+            if value is not None and len(value) > max_length:
+                raise ValueError(f"Champ trop long (maximum {max_length} caractères).")
+            setattr(item, field, value)
+    if "purchase_date" in values:
+        raw_date = str(values["purchase_date"] or "").strip()
+        try:
+            item.purchase_date = date.fromisoformat(raw_date) if raw_date else None
+        except ValueError as exc:
+            raise ValueError("Date d’achat invalide.") from exc
+    if "purchase_price_cents" in values:
+        price = values["purchase_price_cents"]
+        try:
+            price = int(price) if price not in (None, "") else None
+        except (ValueError, TypeError) as exc:
+            raise ValueError("Le prix doit être exprimé en centimes.") from exc
+        if price is not None and price < 0:
+            raise ValueError("Le prix ne peut pas être négatif.")
+        item.purchase_price_cents = price
+    if "purchase_document_id" in values:
+        document_id = values["purchase_document_id"]
+        if document_id in (None, ""):
+            item.purchase_document_id = None
+        else:
+            try:
+                document_id = int(document_id)
+            except (ValueError, TypeError) as exc:
+                raise ValueError("Justificatif invalide.") from exc
+            document = session.exec(
+                select(Document).where(
+                    Document.id == document_id,
+                    Document.property_id == property_id,
+                )
+            ).first()
+            if document is None:
+                raise LookupError("Le justificatif doit appartenir au même bien.")
+            item.purchase_document_id = document_id
+    for field in ("is_active", "sort_order"):
+        if field in values:
+            setattr(item, field, bool(values[field]) if field == "is_active" else int(values[field]))
+    if "room_id" in values:
+        item.room_id = int(values["room_id"])
+    session.add(item)
+    session.commit()
+    session.refresh(item)
+    return item
+
+
+def move_item(
+    session: Session, property_id: int, item_id: int, room_id: int
+) -> InventoryItem:
+    return update_item(session, property_id, item_id, room_id=room_id)
+
+
+def duplicate_item(
+    session: Session, property_id: int, item_id: int, room_id: int | None = None
+) -> InventoryItem:
+    item = session.exec(
+        select(InventoryItem).where(
+            InventoryItem.id == item_id,
+            InventoryItem.property_id == property_id,
+        )
+    ).first()
+    if item is None:
+        raise LookupError("Objet introuvable")
+    target_room_id = room_id or item.room_id
+    _room_for_property(session, property_id, target_room_id)
+    label, label_norm = _validate_name(f"{item.label} (copie)", "Le libellé est", 200)
+    duplicate = InventoryItem(
+        property_id=property_id,
+        room_id=target_room_id,
+        label=label,
+        label_norm=label_norm,
+        category=item.category,
+        quantity=item.quantity,
+        brand_model=item.brand_model,
+        condition=item.condition,
+        purchase_date=item.purchase_date,
+        purchase_price_cents=item.purchase_price_cents,
+        purchase_document_id=item.purchase_document_id,
+        notes=item.notes,
+        is_active=item.is_active,
+        sort_order=session.exec(
+            select(func.coalesce(func.max(InventoryItem.sort_order), -1)).where(
+                InventoryItem.room_id == target_room_id
+            )
+        ).one()
+        + 1,
+    )
+    session.add(duplicate)
+    session.commit()
+    session.refresh(duplicate)
+    return duplicate
+
+
+def bulk_set_condition(
+    session: Session,
+    property_id: int,
+    item_ids: list[int],
+    condition: InventoryCondition | str,
+) -> int:
+    try:
+        condition = InventoryCondition(condition)
+    except ValueError as exc:
+        raise ValueError("État invalide.") from exc
+    items = list(
+        session.exec(
+            select(InventoryItem).where(
+                InventoryItem.property_id == property_id,
+                InventoryItem.id.in_(item_ids),
+            )
+        ).all()
+    ) if item_ids else []
+    for item in items:
+        item.condition = condition
+    session.add_all(items)
+    session.commit()
+    return len(items)
+
+
+def attach_photo(
+    session: Session, property_id: int, item_id: int, photo_id: int
+) -> InventoryItemPhoto:
+    item = session.exec(
+        select(InventoryItem).where(
+            InventoryItem.id == item_id,
+            InventoryItem.property_id == property_id,
+        )
+    ).first()
+    photo = session.exec(
+        select(Photo).where(Photo.id == photo_id, Photo.property_id == property_id)
+    ).first()
+    if item is None or photo is None:
+        raise LookupError("Objet ou photo introuvable")
+    existing = session.exec(
+        select(InventoryItemPhoto).where(
+            InventoryItemPhoto.item_id == item_id,
+            InventoryItemPhoto.photo_id == photo_id,
+        )
+    ).first()
+    if existing is not None:
+        return existing
+    link = InventoryItemPhoto(item_id=item_id, photo_id=photo_id)
+    session.add(link)
+    session.commit()
+    session.refresh(link)
+    return link
+
+
+def detach_photo(session: Session, property_id: int, item_id: int, photo_id: int) -> None:
+    link = session.exec(
+        select(InventoryItemPhoto)
+        .join(InventoryItem, InventoryItem.id == InventoryItemPhoto.item_id)
+        .where(
+            InventoryItemPhoto.item_id == item_id,
+            InventoryItemPhoto.photo_id == photo_id,
+            InventoryItem.property_id == property_id,
+        )
+    ).first()
+    if link is not None:
+        session.delete(link)
+        session.commit()
+
+
+def link_purchase_document(
+    session: Session, property_id: int, item_id: int, document_id: int
+) -> InventoryItem:
+    document = session.exec(
+        select(Document).where(
+            Document.id == document_id,
+            Document.property_id == property_id,
+        )
+    ).first()
+    if document is None:
+        raise LookupError("Le justificatif doit appartenir au même bien.")
+    return update_item(session, property_id, item_id, purchase_document_id=document_id)
+
+
+def unlink_purchase_document(
+    session: Session, property_id: int, item_id: int
+) -> InventoryItem:
+    return update_item(session, property_id, item_id, purchase_document_id=None)
+
+
+def delete_item(session: Session, property_id: int, item_id: int) -> None:
+    item = session.exec(
+        select(InventoryItem).where(
+            InventoryItem.id == item_id,
+            InventoryItem.property_id == property_id,
+        )
+    ).first()
+    if item is None:
+        raise LookupError("Objet introuvable")
+    session.delete(item)
+    session.commit()
+
+
+def export_inventory_csv(session: Session, property_id: int) -> bytes:
+    inventory = get_inventory(session, property_id)
+    output = io.StringIO(newline="")
+    writer = csv.writer(output, delimiter=";")
+    writer.writerow(
+        [
+            "Pièce",
+            "Objet",
+            "Catégorie",
+            "Quantité",
+            "État",
+            "Marque / modèle",
+            "Date d’achat",
+            "Prix unitaire d’achat (centimes)",
+            "Justificatif",
+            "Notes",
+            "Actif",
+        ]
+    )
+    rooms_by_id = {room.id: room.name for room in inventory["rooms"]}
+    document_ids = {
+        item.purchase_document_id
+        for item in inventory["items"]
+        if item.purchase_document_id is not None
+    }
+    documents = {
+        document.id: document.display_name
+        for document in session.exec(
+            select(Document).where(
+                Document.property_id == property_id,
+                Document.id.in_(document_ids),
+            )
+        ).all()
+    } if document_ids else {}
+    for item in inventory["items"]:
+        writer.writerow(
+            [
+                rooms_by_id.get(item.room_id, ""),
+                item.label,
+                item.category.value,
+                item.quantity,
+                item.condition.value,
+                item.brand_model or "",
+                item.purchase_date.isoformat() if item.purchase_date else "",
+                item.purchase_price_cents if item.purchase_price_cents is not None else "",
+                documents.get(item.purchase_document_id, "") if item.purchase_document_id else "",
+                item.notes or "",
+                "oui" if item.is_active else "non",
+            ]
+        )
+    return ("\ufeff" + output.getvalue()).encode("utf-8")

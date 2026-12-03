@@ -20,6 +20,7 @@ from app.models import (
     Event,
     EventKind,
     Folder,
+    InventoryItem,
     ApplicationDocument,
     ApplicationSection,
     ChecklistItem,
@@ -414,6 +415,7 @@ def _form_values(form) -> dict[str, str]:
         "notes",
         "parent_id",
         "archived",
+        "is_furnished",
     )
     return {name: str(form.get(name, "")) for name in fields}
 
@@ -1907,12 +1909,20 @@ def preview_document_page(
     document_contacts = list_visible_document_contacts(
         session, document_id, user.id
     )
+    inventory_references = list(
+        session.exec(
+            select(InventoryItem)
+            .where(InventoryItem.purchase_document_id == document_id)
+            .order_by(InventoryItem.property_id, InventoryItem.room_id, InventoryItem.id)
+        ).all()
+    )
     return _render(
         request,
         "document_preview.html",
         session,
         property=property_,
         document=document,
+        inventory_references=inventory_references,
         document_contacts=document_contacts,
         contacts=list_visible_contacts(session, user.id),
         contact_roles=list(ContactRole),

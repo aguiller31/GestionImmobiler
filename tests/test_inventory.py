@@ -1,0 +1,335 @@
+import pytest
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+from fastapi.testclient import TestClient
+from sqlalchemy import event
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import select
+
+from app.db import get_session
+from app.inventory_enums import InventoryCategory, InventoryCondition
+from app.models import (
+    Document,
+    DocumentCategory,
+    InventoryItem,
+    InventoryItemPhoto,
+    InventoryRoom,
+    Photo,
+)
+from app.routes.inventory import APP_DIR, router as inventory_router
+from app.services.inventory import (
+    apply_room_template,
+    attach_photo,
+    create_item,
+    create_room,
+    delete_room,
+    delete_item,
+    duplicate_item,
+    export_inventory_csv,
+    get_inventory,
+    inventory_totals,
+    link_purchase_document,
+    load_templates,
+    move_item,
+)
+from app.services.properties import create_property, parse_property_form
+from app.services.users import create_user
+
+
+def create_test_property(session, user, name):
+    values = parse_property_form(
+        {
+            "kind": "apartment",
+            "name": name,
+            "address": f"{name}, Paris",
+            "is_furnished": "on",
+        },
+        user,
+        session,
+    )
+    return create_property(session, user.id, values)
+
+
+def create_photo(session, property_id, user_id, photo_id_hash):
+    photo = Photo(
+        property_id=property_id,
+        room="Séjour",
+        caption="Canapé",
+        sha256=photo_id_hash * 64,
+        mime="image/jpeg",
+        width=10,
+        height=10,
+        uploaded_by=user_id,
+    )
+    session.add(photo)
+    session.commit()
+    session.refresh(photo)
+    return photo
+
+
+def create_document(session, property_id, user_id, name):
+    document = Document(
+        property_id=property_id,
+        display_name=name,
+        original_name=f"{name}.pdf",
+        sha256="d" * 64,
+        mime="application/pdf",
+        size_bytes=1,
+        category=DocumentCategory.INVOICES_WORKS,
+        uploaded_by=user_id,
+    )
+    session.add(document)
+    session.commit()
+    session.refresh(document)
+    return document
+
+
+def test_template_application_is_idempotent_per_normalized_room(session):
+    user = create_user(session, "Alice")
+    property_ = create_test_property(session, user, "Appartement meublé")
+
+    first = apply_room_template(session, property_.id, "Entrée")
+    item_count = len(
+        session.exec(
+            select(InventoryItem).where(InventoryItem.room_id == first.id)
+        ).all()
+    )
+    second = apply_room_template(session, property_.id, "ENTREE")
+
+    assert first.id == second.id
+    assert len(load_templates()) == 9
+    assert len(
+        session.exec(
+            select(InventoryRoom).where(
+                InventoryRoom.property_id == property_.id
+            )
+        ).all()
+    ) == 1
+    assert len(
+        session.exec(
+            select(InventoryItem).where(InventoryItem.room_id == first.id)
+        ).all()
+    ) == item_count
+    assert all(
+        item.quantity == 1 and item.condition == InventoryCondition.GOOD
+        for item in session.exec(
+            select(InventoryItem).where(InventoryItem.room_id == first.id)
+        ).all()
+    )
+
+
+def test_room_normalization_handles_accents_and_apostrophes(session):
+    user = create_user(session, "Alice")
+    property_ = create_test_property(session, user, "Appartement")
+    create_room(session, property_.id, "Salle d’Essai")
+    with pytest.raises(ValueError, match="existe déjà"):
+        create_room(session, property_.id, "salle d'essai")
+    assert len(
+        session.exec(
+            select(InventoryRoom).where(
+                InventoryRoom.property_id == property_.id
+            )
+        ).all()
+    ) == 1
+
+
+def test_quantity_is_nonnegative_in_service_and_database(session):
+    user = create_user(session, "Alice")
+    property_ = create_test_property(session, user, "Appartement")
+    room = create_room(session, property_.id, "Séjour")
+    with pytest.raises(ValueError, match="négative"):
+        create_item(session, property_.id, room.id, "Canapé", quantity=-1)
+
+    session.add(
+        InventoryItem(
+            property_id=property_.id,
+            room_id=room.id,
+            label="Chaise",
+            label_norm="chaise",
+            category=InventoryCategory.FURNITURE,
+            quantity=-1,
+            condition=InventoryCondition.GOOD,
+        )
+    )
+    with pytest.raises(IntegrityError):
+        session.commit()
+    session.rollback()
+
+
+def test_move_and_duplicate_item(session):
+    user = create_user(session, "Alice")
+    property_ = create_test_property(session, user, "Appartement")
+    living_room = create_room(session, property_.id, "Séjour")
+    bedroom = create_room(session, property_.id, "Chambre")
+    item = create_item(
+        session,
+        property_.id,
+        living_room.id,
+        "Matelas",
+        category=InventoryCategory.FURNITURE,
+        quantity=2,
+    )
+
+    moved = move_item(session, property_.id, item.id, bedroom.id)
+    duplicate = duplicate_item(session, property_.id, item.id)
+
+    assert moved.room_id == bedroom.id
+    assert duplicate.room_id == bedroom.id
+    assert duplicate.id != item.id
+    assert duplicate.label == "Matelas (copie)"
+    assert duplicate.quantity == 2
+    assert duplicate.condition == InventoryCondition.GOOD
+
+
+def test_nonempty_room_cannot_be_deleted_until_items_are_removed_or_moved(session):
+    user = create_user(session, "Alice")
+    property_ = create_test_property(session, user, "Appartement")
+    room = create_room(session, property_.id, "Séjour")
+    create_item(session, property_.id, room.id, "Canapé")
+
+    with pytest.raises(ValueError, match="Déplacez ou supprimez"):
+        delete_room(session, property_.id, room.id)
+    assert session.get(InventoryRoom, room.id) is not None
+
+
+def test_photo_link_cascade_never_deletes_photo_when_item_is_deleted(session):
+    user = create_user(session, "Alice")
+    property_ = create_test_property(session, user, "Appartement")
+    room = create_room(session, property_.id, "Séjour")
+    item = create_item(session, property_.id, room.id, "Canapé")
+    photo = create_photo(session, property_.id, user.id, "a")
+    document = create_document(session, property_.id, user.id, "Ticket canapé")
+    link_purchase_document(session, property_.id, item.id, document.id)
+    link = attach_photo(session, property_.id, item.id, photo.id)
+    link_id = link.id
+
+    delete_item(session, property_.id, item.id)
+
+    assert session.get(Photo, photo.id) is not None
+    assert session.get(Document, document.id) is not None
+    assert session.get(InventoryItemPhoto, link_id) is None
+
+
+def test_deleting_photo_removes_only_its_inventory_links(session):
+    user = create_user(session, "Alice")
+    property_ = create_test_property(session, user, "Appartement")
+    room = create_room(session, property_.id, "Séjour")
+    item = create_item(session, property_.id, room.id, "Canapé")
+    photo = create_photo(session, property_.id, user.id, "b")
+    link = attach_photo(session, property_.id, item.id, photo.id)
+    link_id = link.id
+
+    session.delete(photo)
+    session.commit()
+
+    assert session.get(InventoryItemPhoto, link_id) is None
+    assert session.get(InventoryItem, item.id) is not None
+
+
+def test_purchase_document_is_restricted_to_same_property(session):
+    user = create_user(session, "Alice")
+    property_ = create_test_property(session, user, "Appartement 1")
+    other_property = create_test_property(session, user, "Appartement 2")
+    room = create_room(session, property_.id, "Chambre")
+    item = create_item(session, property_.id, room.id, "Matelas")
+    document = create_document(session, property_.id, user.id, "Ticket Conforama Matelas")
+    other_document = create_document(
+        session, other_property.id, user.id, "Facture étrangère"
+    )
+
+    link_purchase_document(session, property_.id, item.id, document.id)
+    with pytest.raises(LookupError, match="même bien"):
+        link_purchase_document(session, property_.id, item.id, other_document.id)
+    session.refresh(item)
+    assert item.purchase_document_id == document.id
+
+
+def test_inventory_totals_use_integer_cents_and_csv_is_french_csv(session):
+    user = create_user(session, "Alice")
+    property_ = create_test_property(session, user, "Appartement")
+    room = create_room(session, property_.id, "Cuisine")
+    item = create_item(
+        session,
+        property_.id,
+        room.id,
+        "Meuble cuisine",
+        category=InventoryCategory.FURNITURE,
+        quantity=2,
+    )
+    item.purchase_price_cents = 12_345
+    item.notes = "Facture IDMarket"
+    session.add(item)
+    session.commit()
+
+    inventory = get_inventory(session, property_.id)
+    csv_bytes = export_inventory_csv(session, property_.id)
+    csv_content = csv_bytes.decode("utf-8-sig")
+
+    assert inventory["totals"] == {
+        "item_count": 1,
+        "total_quantity": 2,
+        "total_purchase_value_cents": 24_690,
+    }
+    assert inventory_totals(inventory["items"])["total_purchase_value_cents"] == 24_690
+    assert csv_bytes.startswith(b"\xef\xbb\xbf")
+    assert "Pièce;Objet;Catégorie;Quantité;État" in csv_content
+    assert "Cuisine;Meuble cuisine;furniture;2;good" in csv_content
+    assert "24690" not in csv_content
+    assert "Facture IDMarket" in csv_content
+
+
+def test_inventory_page_uses_constant_queries_with_200_items(
+    session, database_engine
+):
+    user = create_user(session, "Alice")
+    property_ = create_test_property(session, user, "Appartement")
+    room = create_room(session, property_.id, "Séjour")
+    session.add_all(
+        [
+            InventoryItem(
+                property_id=property_.id,
+                room_id=room.id,
+                label=f"Objet {index}",
+                label_norm=f"objet {index}",
+                category=InventoryCategory.OTHER,
+                quantity=1,
+                condition=InventoryCondition.GOOD,
+            )
+            for index in range(200)
+        ]
+    )
+    session.commit()
+
+    app = FastAPI()
+    app.include_router(inventory_router)
+    app.mount(
+        "/static",
+        StaticFiles(directory=str(APP_DIR / "static")),
+        name="static",
+    )
+
+    def override_session():
+        yield session
+
+    app.dependency_overrides[get_session] = override_session
+    property_id = property_.id
+    statement_count = 0
+
+    def count_statements(_connection, _cursor, _statement, _parameters, _context, _many):
+        nonlocal statement_count
+        statement_count += 1
+
+    event.listen(database_engine, "before_cursor_execute", count_statements)
+    try:
+        inventory = get_inventory(session, property_id)
+        assert len(inventory["items"]) == 200
+        assert statement_count == 3
+        statement_count = 0
+        with TestClient(app) as client:
+            client.cookies.set("current_user_id", str(user.id))
+            response = client.get(f"/properties/{property_id}/inventory")
+        assert response.status_code == 200
+        assert "Objet 199" in response.text
+        assert statement_count == 7
+    finally:
+        event.remove(database_engine, "before_cursor_execute", count_statements)
