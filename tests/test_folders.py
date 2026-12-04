@@ -27,12 +27,16 @@ from app.services.folders import (
     move,
     move_documents,
 )
-from app.services.documents import document_path, list_documents, upload_document
+from app.services.documents import list_documents, upload_document
+from app.services.library import resolve
 from app.services.properties import create_property
 
 
 def make_property(session, kind=PropertyKind.OTHER):
     property_ = Property(kind=kind, name="Bien", address="Toulouse")
+    session.add(property_)
+    session.commit()
+    property_.library_dir = f"Bien-{property_.id}"
     session.add(property_)
     session.commit()
     session.refresh(property_)
@@ -135,15 +139,15 @@ def test_upload_and_move_keep_one_hash_stored_file(session, tmp_path):
         1024,
         folder_id=folder.id,
     )
-    source_path = document_path(tmp_path, document.sha256)
+    source_path = resolve(document.rel_path, tmp_path / "library")
     assert source_path.is_file()
     original_hash = document.sha256
     target = create(session, property_.id, "Archives")
 
-    move_documents(session, [document.id], target.id)
+    move_documents(session, [document.id], target.id, tmp_path / "library")
     assert document.sha256 == original_hash
-    assert source_path.is_file()
-    assert len(list((tmp_path / "files").glob("*/*"))) == 1
+    assert not source_path.exists()
+    assert resolve(document.rel_path, tmp_path / "library").is_file()
 
 
 def test_delete_moves_contents_without_deleting_documents(session):
@@ -284,7 +288,7 @@ def test_bulk_move_and_documents_page_query_count_is_constant(session, tmp_path)
     assert response.status_code == 200
     assert small_response.status_code == 200
     assert "Documents" in response.text
-    assert len(query_count) == len(small_query_count) == 11
+    assert len(query_count) == len(small_query_count) == 12
     print(
         "Documents page SQL queries: "
         f"{len(query_count)} with 500 documents and {len(folders) + 21} folders; "
@@ -296,7 +300,9 @@ def test_user_version_migration_adds_folder_contact_and_inventory_columns(tmp_pa
     engine = create_db_engine(str(tmp_path / "legacy.sqlite3"))
     with engine.begin() as connection:
         connection.exec_driver_sql("CREATE TABLE documents (id INTEGER PRIMARY KEY)")
-        connection.exec_driver_sql("CREATE TABLE properties (id INTEGER PRIMARY KEY)")
+        connection.exec_driver_sql(
+            "CREATE TABLE properties (id INTEGER PRIMARY KEY, name TEXT, library_dir TEXT)"
+        )
         connection.exec_driver_sql("CREATE TABLE tenants (id INTEGER PRIMARY KEY)")
         connection.exec_driver_sql(
             "CREATE TABLE loan_applications (id INTEGER PRIMARY KEY)"
@@ -325,7 +331,7 @@ def test_user_version_migration_adds_folder_contact_and_inventory_columns(tmp_pa
     assert "contact_id" in tenant_columns
     assert "bank_contact_id" in application_columns
     assert "is_furnished" in property_columns
-    assert version == 4
+    assert version == 6
     with engine.connect() as connection:
         tables = {
             row[0]

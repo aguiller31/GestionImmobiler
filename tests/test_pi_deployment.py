@@ -36,13 +36,16 @@ from app.services.text_index import (
     text_index_status,
 )
 from app.services.applications import checklist_progress_by_application
+from app.services.library import resolve
 from scripts.backup import create_backup
 from scripts.restore import restore_snapshot
 
 
 def _create_document(engine, data_dir):
     digest = hashlib.sha256(b"snapshot file").hexdigest()
-    file_path = data_dir / "files" / digest[:2] / digest
+    library_dir = data_dir / "library"
+    rel_path = "Bien de test/_Non classés/document.pdf"
+    file_path = resolve(rel_path, library_dir)
     file_path.parent.mkdir(parents=True, exist_ok=True)
     file_path.write_bytes(b"snapshot file")
     (data_dir / "thumbs").mkdir(parents=True, exist_ok=True)
@@ -52,6 +55,7 @@ def _create_document(engine, data_dir):
         property_ = Property(
             kind=PropertyKind.APARTMENT,
             name="Bien de test",
+            library_dir="Bien de test",
             address="Adresse de test",
         )
         session.add_all((user, property_))
@@ -66,6 +70,9 @@ def _create_document(engine, data_dir):
             display_name="document.pdf",
             original_name="document.pdf",
             sha256=digest,
+            rel_path=rel_path,
+            file_status="ok",
+            mtime_ns=file_path.stat().st_mtime_ns,
             mime="application/pdf",
             size_bytes=len(b"snapshot file"),
             category=DocumentCategory.OTHER,
@@ -90,7 +97,7 @@ def test_backup_restore_is_consistent_and_requires_empty_destination(tmp_path):
     snapshot = create_backup(data_dir, backup_target, retain=1)
     assert (snapshot / "app.db").is_file()
     assert not (snapshot / "app.db-wal").exists()
-    assert (snapshot / "files").is_dir()
+    assert (snapshot / "library" / "Bien de test" / "_Non classés" / "document.pdf").is_file()
 
     second_snapshot = create_backup(data_dir, backup_target, retain=1)
     assert second_snapshot != snapshot
@@ -208,7 +215,9 @@ def test_pdf_indexer_marks_scanned_image_pdf_without_text(tmp_path):
         document = session.get(Document, document_id)
         writer = pypdf.PdfWriter()
         writer.add_blank_page(width=72, height=72)
-        path = data_dir / "files" / document.sha256[:2] / document.sha256
+        path = resolve(
+            "Bien de test/_Non classés/document.pdf", data_dir / "library"
+        )
         with path.open("wb") as target:
             writer.write(target)
         config = Settings(data_dir, "127.0.0.1", 8000, 100 * 1024 * 1024)
@@ -248,9 +257,9 @@ def test_pdf_indexer_obeys_page_and_text_caps(tmp_path):
             f"BT /F1 12 Tf 10 100 Td ({label}) Tj ET".encode("ascii")
         )
         page[NameObject("/Contents")] = writer._add_object(stream)
-    path = data_dir / "files" / (
-        hashlib.sha256(b"snapshot file").hexdigest()[:2]
-    ) / hashlib.sha256(b"snapshot file").hexdigest()
+    path = resolve(
+        "Bien de test/_Non classés/document.pdf", data_dir / "library"
+    )
     with path.open("wb") as target:
         writer.write(target)
 

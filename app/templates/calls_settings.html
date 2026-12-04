@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Import des appels — Gestion immobilière{% endblock %}
+{% block content %}
+  <h1>Import des appels</h1>
+  <p class="muted">Seuls les appels dont le numéro correspond à un contact sont enregistrés. Les autres sont comptés puis ignorés. Aucun appel réseau n’est effectué.</p>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  {% if result %}
+    <article>
+      {% if result.files is defined %}
+        <p>{{ result.files }} fichier(s) traité(s) : {{ result.new }} appel(s) ajouté(s), {{ result.duplicates }} déjà connu(s), {{ result.unmatched }} ignoré(s) (numéro inconnu) ; {{ result.deleted }} fichier(s) supprimé(s), {{ result.kept }} conservé(s).</p>
+      {% else %}
+        <p>Import terminé : {{ result.new }} appel(s) ajouté(s), {{ result.duplicates }} déjà connu(s), {{ result.unmatched }} ignoré(s) (numéro inconnu).</p>
+      {% endif %}
+    </article>
+  {% endif %}
+  {% if preview %}
+    <article>
+      <h2>Aperçu</h2>
+      <p>{{ preview.total }} appel(s) lus : <strong>{{ preview.new }}</strong> à ajouter, {{ preview.duplicates }} déjà connus, {{ preview.unmatched }} sans contact (non enregistrés).</p>
+      <ul>{% for name, count in preview.contacts %}<li>{{ name }} : {{ count }}</li>{% endfor %}</ul>
+      <form method="post" action="/settings/calls/confirm" style="display:inline">
+        <input type="hidden" name="token" value="{{ token }}"><button type="submit">Confirmer l’import</button>
+      </form>
+      <form method="post" action="/settings/calls/cancel" style="display:inline">
+        <input type="hidden" name="token" value="{{ token }}"><button type="submit" class="secondary">Annuler</button>
+      </form>
+    </article>
+  {% endif %}
+  <section>
+    <h2>Importer un fichier</h2>
+    <p class="muted">Export XML de « SMS Backup &amp; Restore », CSV (<code>date;numéro;sens;durée</code>) ou fichier Tasker.</p>
+    <form method="post" action="/settings/calls/preview" enctype="multipart/form-data">
+      <input type="file" name="file" required>
+      <button type="submit">Voir l’aperçu</button>
+    </form>
+  </section>
+  <section>
+    <h2>Dossier synchronisé</h2>
+    {% if directory_enabled %}
+      <p>Dossier : <code>{{ directory }}</code>{% if auto %} — traitement automatique activé{% endif %}.
+         Un fichier est <strong>supprimé après un import réussi</strong>.</p>
+      {% for name in files %}
+        <form method="post" action="/settings/calls/directory">
+          <input type="hidden" name="name" value="{{ name }}">
+          {{ name }} <button type="submit" class="compact">Importer et supprimer</button>
+        </form>
+      {% else %}<p class="muted">Aucun fichier en attente.</p>{% endfor %}
+      {% if files|length > 1 %}
+        <form method="post" action="/settings/calls/directory"><button type="submit">Tout importer</button></form>
+      {% endif %}
+    {% else %}
+      <p class="muted">Définissez <code>CALL_IMPORT_DIR</code> dans <code>.env</code> pour utiliser un dossier synchronisé (Nextcloud/Tasker).</p>
+    {% endif %}
+  </section>
+{% endblock %}

@@ -13,6 +13,7 @@ from app.models import (
     Property,
     User,
 )
+from app.services.library import resolve
 from scripts.import_folder import (
     DEFAULT_MAPPING,
     MappingDefinition,
@@ -346,6 +347,8 @@ def test_apply_is_idempotent_and_creates_expected_entities(tmp_path):
     engine = create_db_engine(str(database_path))
     with Session(engine) as session:
         imported_properties = session.exec(select(Property)).all()
+        document = session.exec(select(Document)).one()
+        stored_rel_path = document.rel_path
         assert len(imported_properties) == 2
         apartment = next(item for item in imported_properties if item.kind.value == "apartment")
         parking = next(item for item in imported_properties if item.kind.value == "parking")
@@ -367,7 +370,7 @@ def test_apply_is_idempotent_and_creates_expected_entities(tmp_path):
     assert not any(second["counters"].values())
     assert before == (document_path.stat().st_mtime_ns, document_path.stat().st_size)
     group = first["groups"][0]
-    stored = data_dir / "files" / group.sha256[:2] / group.sha256
+    stored = resolve(stored_rel_path, data_dir / "library")
     assert stored.read_bytes() == b"%PDF-1.7\npromesse"
 
 

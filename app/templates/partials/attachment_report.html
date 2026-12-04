@@ -1,0 +1,7 @@
+<div class="attachment-picker">
+  {% if error %}<p class="error">{{ error }}</p>{% else %}
+    {% if report.imported %}<p>Importé : {{ report.imported|join(", ") }}.</p>{% endif %}
+    {% if report.duplicates %}<p>Déjà présent (non recréé) : {{ report.duplicates|join(", ") }}.</p>{% endif %}
+    {% if report.skipped %}<p>Trop volumineux : {{ report.skipped|join(", ") }}.</p>{% endif %}
+  {% endif %}
+</div>

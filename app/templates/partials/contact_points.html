@@ -1,0 +1,36 @@
+<div id="contact-points">
+  <div class="grid">
+    <div>
+      <h3>Adresses e-mail</h3>
+      <ul>
+        {% for row in emails %}
+          <li>{{ row.email }}
+            <form method="post" action="/contacts/{{ contact.id }}/emails/{{ row.id }}/delete" style="display:inline">
+              <button type="submit" class="compact secondary">Retirer</button>
+            </form>
+          </li>
+        {% else %}<li class="muted">Aucune adresse.</li>{% endfor %}
+      </ul>
+      <form method="post" action="/contacts/{{ contact.id }}/emails" class="form-grid">
+        <label>Ajouter une adresse <input name="email" type="email" maxlength="254" required></label>
+        <button class="compact" type="submit">Ajouter</button>
+      </form>
+    </div>
+    <div>
+      <h3>Téléphones</h3>
+      <ul>
+        {% for row in phones %}
+          <li>{{ row.phone }}
+            <form method="post" action="/contacts/{{ contact.id }}/phones/{{ row.id }}/delete" style="display:inline">
+              <button type="submit" class="compact secondary">Retirer</button>
+            </form>
+          </li>
+        {% else %}<li class="muted">Aucun numéro.</li>{% endfor %}
+      </ul>
+      <form method="post" action="/contacts/{{ contact.id }}/phones" class="form-grid">
+        <label>Ajouter un numéro <input name="phone" maxlength="50" required></label>
+        <button class="compact" type="submit">Ajouter</button>
+      </form>
+    </div>
+  </div>
+</div>

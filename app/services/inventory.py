@@ -388,6 +388,7 @@ def update_item(
                 select(Document).where(
                     Document.id == document_id,
                     Document.property_id == property_id,
+                    Document.trashed_at.is_(None),
                 )
             ).first()
             if document is None:
@@ -527,6 +528,7 @@ def link_purchase_document(
         select(Document).where(
             Document.id == document_id,
             Document.property_id == property_id,
+            Document.trashed_at.is_(None),
         )
     ).first()
     if document is None:

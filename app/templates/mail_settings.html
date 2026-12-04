@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Messagerie — Gestion immobilière{% endblock %}
+{% block content %}
+  <h1>Messagerie</h1>
+  <p class="muted">Lecture seule : l’application n’envoie ni ne modifie aucun message, ne stocke que les en-têtes (date, sens, objet, pièce jointe) et ne contacte Gmail que lorsque vous cliquez sur « Synchroniser » ou « Tester ». Le mot de passe n’est jamais enregistré : indiquez le <strong>nom</strong> de la variable d’environnement (dans <code>.env</code>) qui le contient.</p>
+  <details><summary>Comment obtenir un mot de passe d’application ?</summary>
+    <p>Activez la validation en deux étapes sur votre compte Google, puis créez un « mot de passe d’application » (myaccount.google.com → Sécurité). Activez aussi IMAP dans Gmail (Paramètres → Transfert et POP/IMAP).</p>
+  </details>
+  {% if message %}<p role="status">{{ message }}</p>{% endif %}
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  {% for account in accounts %}
+    <article>
+      <form method="post" action="/settings/mail/{{ account.id }}" class="form-grid">
+        <label>Nom <input name="label" maxlength="100" value="{{ account.label }}" required></label>
+        <label>Serveur IMAP <input name="imap_host" maxlength="255" value="{{ account.imap_host }}"></label>
+        <label>Adresse du compte <input name="username" type="email" maxlength="254" value="{{ account.username }}" required></label>
+        <label>Variable du mot de passe <input name="password_env" maxlength="100" value="{{ account.password_env }}" required></label>
+        <label>Dossier <input name="folder" maxlength="255" value="{{ account.folder }}"></label>
+        <button type="submit" class="compact">Enregistrer</button>
+      </form>
+      <form method="post" action="/settings/mail/{{ account.id }}/test" style="display:inline"><button class="compact secondary" type="submit">Tester la connexion</button></form>
+      <form method="post" action="/settings/mail/{{ account.id }}/delete" style="display:inline"><button class="compact secondary" type="submit">Supprimer</button></form>
+      {% if account.last_sync_at %}<small class="muted">Dernière synchronisation : {{ account.last_sync_at.strftime('%d/%m/%Y %H:%M') }} (UTC)</small>{% endif %}
+    </article>
+  {% endfor %}
+  <h2>Ajouter un compte</h2>
+  <form method="post" action="/settings/mail" class="form-grid">
+    <label>Nom <input name="label" maxlength="100" placeholder="Gmail perso" required></label>
+    <label>Serveur IMAP <input name="imap_host" maxlength="255" value="imap.gmail.com"></label>
+    <label>Adresse du compte <input name="username" type="email" maxlength="254" required></label>
+    <label>Variable du mot de passe <input name="password_env" maxlength="100" placeholder="GMAIL_APP_PASSWORD" required></label>
+    <label>Dossier <input name="folder" maxlength="255" value="[Gmail]/All Mail"></label>
+    <button type="submit">Ajouter</button>
+  </form>
+  <p class="muted">Les liens vers Gmail utilisent <code>/mail/u/{{ index }}/</code> (réglable avec <code>GMAIL_ACCOUNT_INDEX</code>).</p>
+{% endblock %}

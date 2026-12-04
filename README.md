@@ -15,9 +15,10 @@ serveur n’appelle jamais une IA. Les exports et manifestes excluent les docume
 Les imports sont limités à 5 MiB par défaut (`APP_JSON_IMPORT_MAX_SIZE_MB`, configurable de
 1 à 50 MiB); chaque import appliqué est historisé et peut être annulé depuis **Import JSON**.
 
-Les documents sont classés dans une arborescence virtuelle propre à chaque bien, sans copie des
-fichiers : chaque contenu reste stocké une seule fois sous son empreinte SHA-256. Les documents
-sensibles sont signalés explicitement et exclus par défaut de l’indexation textuelle des PDF.
+Les documents et originaux photo sont enregistrés dans une bibliothèque de fichiers réelle,
+avec leurs noms d’origine, sous un dossier par bien. La base conserve les liens de classement;
+elle ne stocke pas les chemins fournis par les utilisateurs. Les miniatures et versions d’affichage
+restent régénérables dans `APP_DATA_DIR/thumbs`.
 
 ## Run in dev (Windows / PowerShell)
 
@@ -26,6 +27,7 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 $env:APP_DATA_DIR = ".\data"
+$env:APP_LIBRARY_DIR = ".\data\library"
 $env:APP_HOST = "127.0.0.1"
 $env:APP_PORT = "8000"
 $env:APP_MAX_UPLOAD_SIZE_MB = "100"
@@ -36,13 +38,49 @@ uvicorn app.main:app --host $env:APP_HOST --port $env:APP_PORT --reload
 Open <http://127.0.0.1:8000>. The first time, create a user from **Utilisateurs**.
 On a property page, use **Documents** to browse the virtual folder tree, apply its suggested
 folder template, upload into the selected folder, and manage sensitive-document flags.
-The SQLite database and managed files are stored in `APP_DATA_DIR`; the application creates
-the directory along with its `files` and `thumbs` subdirectories at startup. From a property,
+The SQLite database, thumbnails, general temporary files, and trash are stored in `APP_DATA_DIR`.
+The original files are stored in `APP_LIBRARY_DIR` (default: `.\data\library`); it can instead
+point to a folder synchronized by the Nextcloud desktop/mobile client. Do not synchronize the
+database, `thumbs`, temporary files, or trash. Anyone with access to a synchronized library can
+read sensitive documents; the app's sensitive flag does not protect the on-disk files.
+From a property,
 open **Photos** to drop or select multiple images, group them by room/context, edit captions,
 choose a cover photo, and view or download originals. Gallery cards load only 320 px thumbnails;
-the fullscreen viewer loads a JPEG display derivative capped at 1600 px. Originals are stored
-unchanged by SHA-256, with one thumbnail and one display derivative per unique image. Uploads
-are processed one at a time.
+the fullscreen viewer loads a JPEG display derivative capped at 1600 px. Each original is a
+separate file in the library; thumbnails and display derivatives are keyed by SHA-256 under
+`APP_DATA_DIR/thumbs`. Uploads are processed one at a time. Use **Bibliothèque → Scanner
+maintenant** after changing files in Explorer/Nextcloud. A startup scan is enabled by default;
+set `LIBRARY_SCAN_ON_STARTUP=0` to disable it, or set `LIBRARY_SCAN_INTERVAL_MIN` to a positive
+number of minutes for periodic scans. In-flight uploads use same-directory `*.part` files and
+the app ignores them while scanning; Nextcloud Desktop's default exclude list also ignores
+`*.part` (customized exclude rules may differ). `LIBRARY_SCAN_NICE=1` lowers scan priority on Linux and
+adds a small delay between files. Deleted app files go to `APP_DATA_DIR/trash` and are retained
+for 30 days by default (`TRASH_RETENTION_DAYS`).
+
+### Nextcloud setups
+
+1. **Synced folder:** point `APP_LIBRARY_DIR` to a folder synchronized by a Nextcloud client.
+   The application and Nextcloud clients can run on separate machines. The app scans for external
+   renames, moves, additions, and removals; recently modified files are picked up by a later scan.
+2. **Nextcloud on the same Raspberry Pi:** point `APP_LIBRARY_DIR` to a local folder and expose
+   it to Nextcloud as local external storage. After app writes, run `occ files:scan` for that
+   storage (or configure an appropriate periodic server-side rescan); desktop-client `*.part`
+   exclusions do not apply to a local server-side scan.
+
+Do not place the SQLite database or thumbnails in the library. Those are private application
+state and must not be synchronized with Nextcloud.
+
+### Move existing hash storage
+
+Run a dry-run first; it writes a CSV plan under `reports/` and does not copy files:
+
+```powershell
+python scripts/migrate_to_library.py --data-dir .\data --library-dir .\data\library
+```
+
+Review collisions and paths in the report, then copy and verify with `--apply`. The old
+`data\files` tree is retained. Only after a verified backup and a successful apply should
+`--purge-old` be considered; it explicitly removes that legacy tree.
 Uploads are limited to 100 MiB per file by default; change `APP_MAX_UPLOAD_SIZE_MB` to
 configure the limit. Document data is stored by SHA-256, independently of display names.
 From the dashboard, open a property to add key information, tenants and events; verify the
@@ -101,8 +139,9 @@ python scripts/import_folder.py "C:\Users\antoi\Nextcloud\Documents\Immobilier\1
 ```
 
 Review the report, then add `--apply` to create the properties, folders, documents and loan
-application links in the configured `APP_DATA_DIR`. The importer copies files into managed storage
-and never changes the source. It refuses to apply an import from inside `data/`.
+application links in the configured `APP_DATA_DIR`. The importer copies files with their original
+names into the library and never changes the source. It refuses to apply an import from inside
+`data/`.
 
 Run the tests with:
 
@@ -140,3 +179,21 @@ Listing tests cover property and tenant prefill, DPE/GES matching, editable-temp
 substitution, TOML limits, inventory text, draft duplication, readiness, ordered ZIP names,
 integer-cent publication snapshots, constant listing-card query counts, and editor/publication
 page rendering.
+
+
+## Échanges avec les contacts (appels, e-mails, visites, notes)
+
+Chaque contact a une chronologie « Échanges », visible aussi sur la page du bien (« Derniers échanges »).
+
+**Règles de confidentialité**
+- Seules les données correspondant à un contact connu (adresse e-mail ou numéro) d’un bien visible sont enregistrées. Appels et e-mails sans contact sont comptés dans le résumé puis écartés.
+- E-mails : en-têtes seulement (date, sens, objet, pièce jointe, Message-ID, fil Gmail). Le corps n’est jamais lu ni stocké.
+- Le mot de passe n’est jamais en base ni dans les journaux : la base ne contient que le NOM de la variable d’environnement (par exemple `GMAIL_APP_PASSWORD`, définie dans `.env`).
+- Boîte ouverte en lecture seule (`readonly=True`), seulement SELECT/SEARCH/FETCH (`BODY.PEEK`), aucun SMTP. L’application ne contacte Gmail que lorsque vous cliquez sur « Synchroniser » ou « Tester la connexion ».
+
+**Gmail (IMAP)** : Réglages → Messagerie. Activez la validation en deux étapes, créez un mot de passe d’application, activez IMAP dans Gmail. Dossier par défaut `[Gmail]/All Mail` (en français : `[Gmail]/Tous les messages`). Synchronisation incrémentale par contact : date du dernier message Gmail connu moins 3 jours ; première synchro : date choisie, sinon plus ancienne date de rattachement du contact à un bien, sinon un an. Le lien « Ouvrir dans Gmail » utilise `https://mail.google.com/mail/u/<GMAIL_ACCOUNT_INDEX>/#all/<fil>`. L’import des pièces jointes est une action explicite, message par message.
+
+**Appels téléphoniques** (aucune API gratuite ne les liste) : Réglages → Appels.
+- Fichier à envoyer : export XML « SMS Backup & Restore », CSV `date;numéro;sens;durée`, ou fichier Tasker. Aperçu avant écriture, import idempotent (`date|numéro|type`).
+- Dossier synchronisé (`CALL_IMPORT_DIR`, par exemple le dossier Nextcloud `Documents/PhoneCalls` alimenté par Tasker) : chaque fichier est importé puis **supprimé** après un import réussi ; un fichier illisible est conservé. `CALL_IMPORT_AUTO=1` active un traitement automatique toutes les `CALL_IMPORT_POLL_SEC` secondes (désactivé par défaut).
+- Fichier Tasker sans en-tête : l’ordre des colonnes est `CALL_IMPORT_COLUMNS` (défaut `number,date,duration,type,name`) ; une ligne d’en-tête, si elle existe, est détectée ; sinon une détection par heuristique prend le relais.

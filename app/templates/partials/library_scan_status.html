@@ -1,0 +1,22 @@
+<div id="library-scan-status"
+     {% if scan_status.running %}hx-get="/settings/library/scan-status" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  {% if scan_status.running %}
+    <p role="status">Analyse de la bibliothèque… {{ scan_status.processed }} / {{ scan_status.total }} fichier(s)</p>
+    <progress value="{{ scan_status.processed }}" max="{{ scan_status.total or 1 }}"></progress>
+  {% elif scan_status.error %}
+    <p class="notice error" role="alert">Échec du scan : {{ scan_status.error }}</p>
+  {% elif scan_status.summary %}
+    {% set result = scan_status.summary %}
+    <p role="status">Dernier scan : {{ result.duration }} s</p>
+    <ul>
+      <li>Nouveaux : {{ result.new }}</li>
+      <li>Déplacés / renommés : {{ result.moved }}</li>
+      <li>Modifiés : {{ result.modified }}</li>
+      <li>Introuvables : {{ result.missing }}</li>
+      <li>Ambigus : {{ result.ambiguous }}</li>
+      <li>Ignorés / inchangés : {{ result.skipped }}</li>
+    </ul>
+  {% else %}
+    <p>Aucun scan effectué pendant cette exécution.</p>
+  {% endif %}
+</div>

@@ -14,7 +14,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from app.config import settings
+from app.config import settings, validate_library_path
 from scripts.snapshot_common import reject_symlinks, verify_database
 
 
@@ -63,18 +63,30 @@ def _copy_tree_incrementally(source: Path, destination: Path, previous: Path | N
         shutil.copy2(source_path, target_path)
 
 
-def create_backup(data_dir: Path, target: Path, retain: int) -> Path:
+def create_backup(
+    data_dir: Path,
+    target: Path,
+    retain: int,
+    library_dir: Path | None = None,
+) -> Path:
     database_path = data_dir / "app.db"
     if not database_path.is_file():
         raise ValueError(f"Base SQLite absente : {database_path}")
     if retain < 1:
         raise ValueError("Le nombre de sauvegardes à conserver doit être supérieur à zéro.")
     data_dir = data_dir.resolve()
+    library_dir = Path(library_dir or data_dir / "library").expanduser().resolve()
+    validate_library_path(data_dir, library_dir)
     target = target.expanduser().resolve()
-    if target == data_dir or target in data_dir.parents or data_dir in target.parents:
+    if any(
+        target == source or target in source.parents or source in target.parents
+        for source in (data_dir, library_dir)
+    ):
         raise ValueError("Le dossier de sauvegarde et les données ne doivent pas se chevaucher.")
     target.mkdir(parents=True, exist_ok=True)
     reject_symlinks(data_dir)
+    if library_dir.exists() and not (library_dir == data_dir or data_dir in library_dir.parents):
+        reject_symlinks(library_dir)
     existing_snapshots = _snapshots(target)
     previous_snapshot = existing_snapshots[-1] if existing_snapshots else None
     if previous_snapshot is not None:
@@ -95,12 +107,17 @@ def create_backup(data_dir: Path, target: Path, retain: int) -> Path:
         finally:
             source.close()
 
-        for directory in ("files", "thumbs"):
+        for directory in ("files", "thumbs", "trash"):
             _copy_tree_incrementally(
                 data_dir / directory,
                 snapshot / directory,
                 previous_snapshot / directory if previous_snapshot else None,
             )
+        _copy_tree_incrementally(
+            library_dir,
+            snapshot / "library",
+            previous_snapshot / "library" if previous_snapshot else None,
+        )
         verify_database(snapshot / "app.db", snapshot)
         for old_snapshot in _snapshots(target)[:-retain]:
             shutil.rmtree(old_snapshot)
@@ -121,8 +138,11 @@ def main() -> None:
         default=Path(os.getenv("APP_BACKUP_DIR", "./backups")).expanduser(),
     )
     parser.add_argument("--retain", type=int, default=7)
+    parser.add_argument("--library-dir", type=Path, default=settings.library_path)
     args = parser.parse_args()
-    snapshot = create_backup(args.data_dir, args.target, args.retain)
+    snapshot = create_backup(
+        args.data_dir, args.target, args.retain, args.library_dir
+    )
     print(f"Sauvegarde créée : {snapshot}")
 
 

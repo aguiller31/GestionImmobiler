@@ -15,7 +15,9 @@ Personal/family use: a few users, a few dozen properties at most.
    - No symlinks, no shell commands from Python, no dependency that lacks a wheel for BOTH
      Windows and Linux aarch64 (check before adding; otherwise pick an alternative).
    - Always pass `encoding="utf-8"` to open().
-   - User-provided file names are NEVER used as disk paths.
+   - User-provided names MAY be used as disk names only after step 14, and ONLY through the single
+     sanitizer in `services/library.py`. Before step 14, they are never used as disk paths.
+     Never build a disk path by hand: always go through `services/library.py`.
    - Terminal commands you suggest or run must work in PowerShell (venv activation:
      `.venv\Scripts\Activate.ps1`). Do not use bash-only syntax in dev instructions;
      provide a Linux variant separately for the Pi (only in `deploy/README-pi.md`).
@@ -33,12 +35,13 @@ Pillow, pypdf. Tests: pytest. Do NOT add any other dependency without asking me 
 (stdlib `tomllib` and Pydantic v2, already installed with FastAPI, are allowed).
 
 ## Document storage principle
-A file is stored ONCE: `data/files/<first 2 chars of hash>/<sha256>`.
-The `Document` table holds display name, category and metadata. The same physical file can be
-linked to several contexts (tags, loan applications, contacts), never copied. Uploading a file
-whose hash already exists is detected and reported, without creating a second physical copy.
-Deleting a document removes the physical file only if no other record references the hash.
-Photos use the same storage service.
+Until step 14: a file is stored ONCE by hash in `data/files/<hash[:2]>/<sha256>`.
+From step 14 on (the "library"): files live in a real, human-readable tree that Nextcloud can sync:
+`<APP_LIBRARY_DIR>/<Property dir>/<folder path>/<original file name>`. The DB (`Document.rel_path`,
+`Photo.rel_path`) is the index; the disk is the source of truth for content. Tags, loan applications,
+contacts and inspections are DB links, never copies. SHA-256 stays in the DB for duplicate detection
+and for reconciling renames/moves made outside the app. The SQLite DB, thumbnails, temp files and the
+trash are NEVER inside the library (they are in `APP_DATA_DIR`).
 
 ## Conventions
 - Code, identifiers, comments and commit messages in English. User interface text in French.
@@ -78,9 +81,13 @@ To do, in this order (each step has its own prompt file; do ONLY the step reques
 - 11 inventory: per-property inventory (rooms, items, quantities, condition, photos, purchase document).
 - 12 inspections: entry/exit inspections (états des lieux) built from the inventory, comparison, issues, printable report.
 - 13 listings: saved rental listings (Leboncoin) to re-publish later, with publication history.
+- 14 library: real file tree with original names (Nextcloud-friendly), disk scan/reconciliation, trash.
+  Replaces hash-based storage; migrates existing data. Steps 11-13 only use Photo/Document ids, so they
+  are unaffected, but any new code must go through `services/library.py`.
+- 15 interactions: calls, emails (Gmail via IMAP, read-only, headers only) and notes per contact.
 
 Later ideas (do not build unless asked): due-date alerts (lease end, IRL revision, diagnostics validity),
-rent tracking and receipts, loan amortization, copropriété charges, profitability and tax export.
+rent tracking and receipts, loan amortization, copropriété charges, profitability and tax export, SMS metadata import, OAuth Gmail API, call detection from a VoIP provider.
 
 Do not anticipate later steps: no tables, routes, UI or dependencies for a step that was not requested.
 If a requested step needs something from an earlier step that is missing or different in the code,
@@ -121,6 +128,8 @@ say so and propose the smallest adaptation before continuing.
   preview, never log full personal data.
 - Never commit real data: `data/`, `reports/`, `*.csv` reports, `.venv/` and `.env` are git-ignored.
 - Scripts that read the user's archive treat the source as READ-ONLY (copy, never move or delete).
+- Library: the on-disk tree under `APP_LIBRARY_DIR`. rel_path: path of a file relative to it, always with `/`.
+- Interaction ("échange"): a call, email, visit or note with a contact, shown on a timeline.
 
 ## Target layout
 ```

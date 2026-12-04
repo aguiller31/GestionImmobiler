@@ -51,6 +51,7 @@ from app.services.inspections import (
     update_item,
 )
 from app.services.properties import create_property, parse_property_form
+from app.services.library import resolve
 from app.services.users import create_user
 
 
@@ -476,7 +477,9 @@ def test_signed_scan_uses_document_storage_and_attaches_category_folder_and_tag(
     document = session.get(Document, inspection.source_document_id)
     assert document.category == DocumentCategory.LEASE_TENANTS
     assert document.folder_id is not None
-    assert (tmp_path / "data" / "files" / document.sha256[:2] / document.sha256).is_file()
+    assert resolve(
+        document.rel_path, tmp_path / "data" / "library"
+    ).is_file()
     from app.models import DocumentTag, Tag
 
     tag = session.exec(select(Tag).where(Tag.name == "État des lieux d’entrée")).one()

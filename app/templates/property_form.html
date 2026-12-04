@@ -17,6 +17,12 @@
       <label for="name">Nom
         <input id="name" name="name" value="{{ values.name }}" maxlength="150" required>
       </label>
+      {% if property %}
+        <label class="inline-label wide">
+          <input type="checkbox" name="rename_library_dir">
+          Renommer aussi le dossier de la bibliothèque (actuellement {{ property.library_dir }})
+        </label>
+      {% endif %}
       <label for="address" class="wide">Adresse
         <input id="address" name="address" value="{{ values.address }}" maxlength="300" required>
       </label>

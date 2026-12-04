@@ -25,6 +25,7 @@ from app.models import (
     Property,
 )
 from app.services.photos import ROOM_ORDER, photo_derivative_path
+from app.services.library import open_for_read
 from app.services.tenancy import current_tenant, list_tenants
 from app.services.text import normalize
 
@@ -48,7 +49,10 @@ def listing_photos(session: Session, listing_id: int) -> list[Photo]:
         session.exec(
             select(Photo)
             .join(ListingPhoto, ListingPhoto.photo_id == Photo.id)
-            .where(ListingPhoto.listing_id == listing_id)
+            .where(
+                ListingPhoto.listing_id == listing_id,
+                Photo.trashed_at.is_(None),
+            )
             .order_by(ListingPhoto.sort_order, ListingPhoto.id)
         ).all()
     )
@@ -58,7 +62,10 @@ def _photos_for_property(session: Session, property_id: int) -> list[Photo]:
     photos = list(
         session.exec(
             select(Photo)
-            .where(Photo.property_id == property_id)
+            .where(
+                Photo.property_id == property_id,
+                Photo.trashed_at.is_(None),
+            )
             .order_by(Photo.taken_at.desc().nullslast(), Photo.id)
         ).all()
     )
@@ -267,6 +274,7 @@ def set_photos(session: Session, listing: Listing, photo_ids: list[int]) -> None
             select(Photo).where(
                 Photo.property_id == listing.property_id,
                 Photo.id.in_(photo_ids),
+                Photo.trashed_at.is_(None),
             )
         ).all()
     ) if photo_ids else []
@@ -350,7 +358,11 @@ def publication_history(session: Session, listing_id: int) -> list[ListingPublic
 
 
 def create_photo_zip(
-    session: Session, listing: Listing, data_dir: Path, originals: bool = False
+    session: Session,
+    listing: Listing,
+    data_dir: Path,
+    originals: bool = False,
+    library_root: Path | None = None,
 ) -> Path:
     photos = listing_photos(session, listing.id)
     if not photos:
@@ -361,16 +373,20 @@ def create_photo_zip(
     try:
         with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_STORED) as archive:
             for index, photo in enumerate(photos, 1):
-                source_path = (
-                    data_dir / "files" / photo.sha256[:2] / photo.sha256
-                    if originals
-                    else photo_derivative_path(data_dir, photo.sha256, "display")
-                )
-                if not source_path.is_file():
-                    raise FileNotFoundError(f"Fichier photo manquant : {source_path.name}")
                 extension = ".jpg" if not originals else (mimetypes.guess_extension(photo.mime) or ".img")
                 with archive.open(f"{index:02}{extension}", "w") as member:
-                    with source_path.open("rb") as source:
+                    if originals:
+                        source_context = open_for_read(photo, library_root)
+                    else:
+                        source_path = photo_derivative_path(
+                            data_dir, photo.sha256, "display"
+                        )
+                        if not source_path.is_file():
+                            raise FileNotFoundError(
+                                f"Fichier photo manquant : {source_path.name}"
+                            )
+                        source_context = source_path.open("rb")
+                    with source_context as source:
                         while chunk := source.read(64 * 1024):
                             member.write(chunk)
         return archive_path

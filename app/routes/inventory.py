@@ -109,7 +109,10 @@ def _inventory_context(
     }
     documents_statement = (
         select(Document)
-        .where(Document.property_id == property_.id)
+        .where(
+            Document.property_id == property_.id,
+            Document.trashed_at.is_(None),
+        )
         .order_by(
             (Document.category != DocumentCategory.INVOICES_WORKS),
             Document.doc_date.desc().nullslast(),
@@ -517,6 +520,7 @@ async def inventory_upload_photos(
                 settings.max_upload_size_bytes,
                 room=room.name,
                 caption=item.label,
+                library_root=settings.library_path,
             )
             if photo is not None:
                 attach_photo(session, property_.id, item_id, photo.id)

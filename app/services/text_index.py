@@ -67,7 +67,10 @@ def text_index_status(engine: Engine, enabled: bool) -> dict[str, int | bool]:
         pending = session.exec(
             select(func.count(Document.id))
             .outerjoin(DocumentText, DocumentText.document_id == Document.id)
-            .where(DocumentText.document_id.is_(None))
+            .where(
+                DocumentText.document_id.is_(None),
+                Document.trashed_at.is_(None),
+            )
         ).one()
     return {
         "enabled": True,
@@ -134,7 +137,11 @@ def search_document_text(
     if not _fts_available or not query.strip():
         return []
     phrase = '"' + query.strip().replace('"', '""')[:200] + '"'
-    conditions = ["document_fts MATCH :query", "dt.status = 'ok'"]
+    conditions = [
+        "document_fts MATCH :query",
+        "dt.status = 'ok'",
+        "d.trashed_at IS NULL",
+    ]
     params: dict[str, object] = {"query": phrase, "user_id": user_id, "limit": limit}
     if not index_sensitive:
         conditions.append("d.is_sensitive = 0")
@@ -193,21 +200,22 @@ def _index_one(
         return
     try:
         from pypdf import PdfReader
-        from app.services.documents import document_path
+        from app.services.library import open_for_read
 
-        reader = PdfReader(str(document_path(data_dir, document.sha256)))
-        chunks: list[str] = []
-        size = 0
-        for page in reader.pages[: config.fts_max_pages]:
-            text_value = page.extract_text() or ""
-            if not text_value:
-                continue
-            remaining = config.fts_max_chars - size
-            if remaining <= 0:
-                break
-            text_value = text_value[:remaining]
-            chunks.append(text_value)
-            size += len(text_value)
+        with open_for_read(document, config.library_path) as source:
+            reader = PdfReader(source)
+            chunks: list[str] = []
+            size = 0
+            for page in reader.pages[: config.fts_max_pages]:
+                text_value = page.extract_text() or ""
+                if not text_value:
+                    continue
+                remaining = config.fts_max_chars - size
+                if remaining <= 0:
+                    break
+                text_value = text_value[:remaining]
+                chunks.append(text_value)
+                size += len(text_value)
         content = "\n".join(chunks)
         session.refresh(document)
         if document.is_sensitive and not config.fts_index_sensitive:
@@ -235,7 +243,10 @@ def _index_loop(
                     .outerjoin(
                         DocumentText, DocumentText.document_id == Document.id
                     )
-                    .where(DocumentText.document_id.is_(None))
+                    .where(
+                        DocumentText.document_id.is_(None),
+                        Document.trashed_at.is_(None),
+                    )
                     .order_by(Document.id)
                     .limit(1)
                 ).first()

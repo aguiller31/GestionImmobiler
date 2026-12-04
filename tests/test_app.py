@@ -128,7 +128,7 @@ def test_configuration_reads_environment_and_creates_directories(tmp_path, monke
     assert configuration.data_dir == data_dir.resolve()
     assert configuration.host == "0.0.0.0"
     assert configuration.port == 8123
-    assert (data_dir / "files").is_dir()
+    assert (data_dir / "library").is_dir()
     assert (data_dir / "thumbs").is_dir()
 
 

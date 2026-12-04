@@ -33,7 +33,7 @@ from app.routes import contacts as contacts_routes
 from app.routes import web
 from app.services import contacts as contacts_service
 from app.services.applications import create_application
-from app.services.documents import document_path
+from app.services.library import resolve
 from app.services.contacts import (
     add_alias,
     contact_is_visible,
@@ -55,6 +55,9 @@ def _property(session, user, name="Appartement"):
         name=name,
         address=f"{name}, Toulouse",
     )
+    session.add(property_)
+    session.commit()
+    property_.library_dir = f"{name}-{property_.id}"
     session.add(property_)
     session.commit()
     session.add(
@@ -342,11 +345,17 @@ def test_document_person_panel_and_tenant_application_contact_pickers(
     )
     link_property(session, existing_contact.id, property_.id, ContactRole.TENANT)
     document = _document(session, property_, user)
-    path = document_path(tmp_path, document.sha256)
+    document.rel_path = f"{property_.library_dir}/_Non classés/{document.original_name}"
+    document.file_status = "ok"
+    path = resolve(document.rel_path, tmp_path / "library")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"%PDF-1.4")
+    document.size_bytes = path.stat().st_size
+    document.mtime_ns = path.stat().st_mtime_ns
+    session.add(document)
+    session.commit()
     monkeypatch.setattr(
-        web, "settings", replace(web.settings, data_dir=tmp_path)
+        web, "settings", replace(web.settings, data_dir=tmp_path, library_dir=tmp_path / "library")
     )
     test_app = FastAPI()
     test_app.include_router(web.router)

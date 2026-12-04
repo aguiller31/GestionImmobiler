@@ -38,6 +38,7 @@ from app.models import (
     User,
 )
 from app.services import applications, documents, folders, properties
+from app.services import library
 from app.services.text import normalize
 
 
@@ -890,6 +891,7 @@ def apply_groups(
     mapping: MappingDefinition,
     data_dir: Path,
     database_path: Path | None = None,
+    library_root: Path | None = None,
 ) -> tuple[dict[tuple[str, str], str], dict[str, int]]:
     from sqlmodel import Session, select
 
@@ -901,6 +903,10 @@ def apply_groups(
 
             data_dir = load_settings().data_dir
         database_path = data_dir / "app.db"
+    if library_root is None:
+        library_root = Path(
+            os.getenv("APP_LIBRARY_DIR", str(data_dir / "library"))
+        ).expanduser().resolve()
     data_dir.mkdir(parents=True, exist_ok=True)
     engine = create_db_engine(str(database_path))
     initialize_database(engine)
@@ -941,19 +947,8 @@ def apply_groups(
                 ).first()
                 if existing is None:
                     source_record = group.records[0]
-                    destination = documents.document_path(data_dir, group.sha256)
-                    if not destination.is_file():
-                        with _long_path(source_record.path).open("rb") as source:
-                            stored_hash, stored_size, stored_path, _created = documents.store_stream(
-                                source, data_dir, sys.maxsize
-                            )
-                        if stored_hash != group.sha256 or stored_size != source_record.size_bytes:
-                            raise RuntimeError(
-                                f"Le fichier source a changé pendant l’import : {source_record.relative_path}"
-                            )
-                        destination = stored_path
-
                     folder_id = None
+                    folder = None
                     effective_category = None
                     if group.folder:
                         folder_key = (property_.id, normalize(group.folder))
@@ -991,14 +986,32 @@ def apply_groups(
                     if len(display_name) > 200:
                         raise ValueError(f"Nom affiché trop long : {display_name!r}")
                     mime = mimetypes.guess_type(display_name, strict=False)[0] or "application/octet-stream"
+                    with _long_path(source_record.path).open("rb") as source:
+                        stored_hash, stored_size, stored_path, mtime_ns = library.save_upload(
+                            source,
+                            session,
+                            property_,
+                            folder,
+                            source_record.raw_name,
+                            sys.maxsize,
+                            library_root=library_root,
+                        )
+                    if stored_hash != group.sha256 or stored_size != source_record.size_bytes:
+                        stored_path.unlink(missing_ok=True)
+                        raise RuntimeError(
+                            f"Le fichier source a changé pendant l’import : {source_record.relative_path}"
+                        )
                     document = Document(
                         property_id=property_.id,
                         folder_id=folder_id,
                         display_name=display_name,
-                        original_name=group.records[0].raw_name,
+                        original_name=stored_path.name,
                         sha256=group.sha256,
+                        rel_path=stored_path.relative_to(library_root).as_posix(),
+                        file_status="ok",
                         mime=mime,
                         size_bytes=group.records[0].size_bytes,
+                        mtime_ns=mtime_ns,
                         category=category,
                         doc_date=group.doc_date,
                         supplier=group.supplier,
@@ -1007,7 +1020,12 @@ def apply_groups(
                         notes="; ".join(group.near_notes) or None,
                     )
                     session.add(document)
-                    session.commit()
+                    try:
+                        session.commit()
+                    except Exception:
+                        session.rollback()
+                        stored_path.unlink(missing_ok=True)
+                        raise
                     session.refresh(document)
                     counters["documents"] += 1
                     status = "imported"

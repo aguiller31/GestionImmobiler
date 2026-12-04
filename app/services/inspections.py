@@ -208,7 +208,11 @@ def create_legacy(
         raise LookupError("Bien introuvable.")
     _validate_tenant(session, property_id, tenant_id)
     document = session.get(Document, document_id)
-    if document is None or document.property_id != property_id:
+    if (
+        document is None
+        or document.property_id != property_id
+        or document.trashed_at is not None
+    ):
         raise ValueError("Document introuvable pour ce bien.")
     if document.mime != "application/pdf":
         raise ValueError("Le document associé doit être un PDF.")
@@ -927,7 +931,11 @@ def attach_source_document(
 ) -> Inspection:
     inspection = _inspection(session, inspection_id)
     document = session.get(Document, document_id)
-    if document is None or document.property_id != inspection.property_id:
+    if (
+        document is None
+        or document.property_id != inspection.property_id
+        or document.trashed_at is not None
+    ):
         raise ValueError("Document introuvable pour ce bien.")
     inspection.source_document_id = document_id
     session.add(inspection)

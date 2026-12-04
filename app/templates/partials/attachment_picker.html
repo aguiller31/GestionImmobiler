@@ -1,0 +1,25 @@
+<div class="attachment-picker">
+  {% if error %}<p class="error">{{ error }}</p>
+  {% elif not items %}<p class="muted">Aucune pièce jointe dans ce message.</p>
+  {% else %}
+  <form hx-post="/interactions/{{ interaction.id }}/attachments" hx-target="closest .attachment-picker" hx-swap="outerHTML" class="form-grid">
+    <input type="hidden" name="account_id" value="{{ account.id }}">
+    <label>Bien <select name="property_id" required>
+      {% for property in properties %}<option value="{{ property.id }}" {% if property.id == interaction.property_id %}selected{% endif %}>{{ property.name }}</option>{% endfor %}
+    </select></label>
+    {% if folders %}<label>Dossier <select name="folder_id"><option value="">Non classé</option>
+      {% for folder in folders %}<option value="{{ folder.id }}">{{ folder.name }}</option>{% endfor %}
+    </select></label>{% endif %}
+    <ul class="wide">
+      {% for entry in items %}
+        <li>
+          <label><input type="checkbox" name="attachment" value="{{ entry.index }}" {% if entry.too_big %}disabled{% else %}checked{% endif %}>
+            {{ entry.filename }} ({{ (entry.size / 1024)|round(0)|int }} Ko){% if entry.too_big %} — dépasse {{ max_mb }} Mo{% endif %}</label>
+          <label><input type="checkbox" name="sensitive_{{ entry.index }}" value="1"> Sensible</label>
+        </li>
+      {% endfor %}
+    </ul>
+    <button class="compact" type="submit">Importer la sélection</button>
+  </form>
+  {% endif %}
+</div>

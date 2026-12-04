@@ -36,6 +36,7 @@
             hx-post="/properties/{{ property.id }}/documents/upload"
             hx-encoding="multipart/form-data" hx-target="#document-list" hx-swap="innerHTML">
         <input type="hidden" name="folder_id" value="{{ selected_folder.id if selected_folder else '' }}">
+        <label class="inline-label"><input type="checkbox" name="add_duplicate"> Ajouter quand même un doublon détecté</label>
         <label id="drop-zone" class="drop-zone" for="upload-files">
           Déposez plusieurs fichiers ici ou cliquez pour les choisir
           <input id="upload-files" type="file" name="files" multiple
@@ -232,6 +233,12 @@
   <script>
     (() => {
       const input = document.getElementById("upload-files");
+      document.body.addEventListener("click", async (event) => {
+        const button = event.target.closest("[data-copy-path]");
+        if (!button) return;
+        await navigator.clipboard.writeText(button.dataset.copyPath);
+        button.textContent = "Chemin copié";
+      });
       if (input) {
         const zone = document.getElementById("drop-zone");
         const fileNames = document.getElementById("upload-file-names");

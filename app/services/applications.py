@@ -14,7 +14,7 @@ from app.models import (
     LoanApplication,
     LoanStatus,
 )
-from app.services.documents import document_path
+from app.services.library import open_for_read
 from app.services.text import normalize
 
 TEMPLATE_PATH = Path(__file__).parent.parent / "data" / "loan_templates.toml"
@@ -278,7 +278,8 @@ def _safe_document_name(name: str) -> str:
 
 
 def create_application_zip(session: Session, application: LoanApplication, data_dir: Path,
-                          include_sensitive: bool = True) -> tuple[Path, int]:
+                          include_sensitive: bool = True,
+                          library_root: Path | None = None) -> tuple[Path, int]:
     links = list(session.exec(select(ApplicationDocument).where(
         ApplicationDocument.application_id == application.id
     ).order_by(ApplicationDocument.section_id, ApplicationDocument.sort_order)).all())
@@ -298,7 +299,7 @@ def create_application_zip(session: Session, application: LoanApplication, data_
         with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as archive:
             for link in links:
                 document = session.get(Document, link.document_id)
-                if document is None:
+                if document is None or document.trashed_at is not None:
                     continue
                 if document.is_sensitive and not include_sensitive:
                     continue
@@ -317,7 +318,10 @@ def create_application_zip(session: Session, application: LoanApplication, data_
                     candidate = f"{path.stem} ({collision + 1}){path.suffix}"
                     stem = candidate
                 used[base.casefold()] = collision + 1
-                archive.write(document_path(data_dir, document.sha256), f"{directory}/{stem}")
+                with archive.open(f"{directory}/{stem}", "w") as member:
+                    with open_for_read(document, library_root) as source:
+                        while chunk := source.read(1024 * 1024):
+                            member.write(chunk)
             summary = "SOMMAIRE DE LA DEMANDE\n"
             summary += f"Banque : {application.bank_name}\n\nFichiers inclus :\n"
             namelist = archive.namelist()

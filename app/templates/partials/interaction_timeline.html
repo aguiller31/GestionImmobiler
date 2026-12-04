@@ -1,0 +1,24 @@
+<form class="form-grid" hx-get="/contacts/{{ contact_id }}/interactions" hx-target="#interaction-timeline" hx-trigger="change">
+  <label>Type <select name="kind">
+    <option value="">Tous</option>
+    {% for value, label in kinds.items() %}<option value="{{ value }}" {% if value == kind %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select></label>
+  <label>Bien <select name="property_id">
+    <option value="">Tous</option>
+    {% for property in properties %}<option value="{{ property.id }}" {% if property.id == property_id %}selected{% endif %}>{{ property.name }}</option>{% endfor %}
+  </select></label>
+  <label>Année <select name="year">
+    <option value="">Toutes</option>
+    {% for value in years %}<option value="{{ value }}" {% if value == year %}selected{% endif %}>{{ value }}</option>{% endfor %}
+  </select></label>
+</form>
+<p class="muted">{{ total }} échange{{ "s" if total > 1 }}</p>
+{% for item in items %}{% include "partials/interaction_row.html" %}
+{% else %}<p class="muted">Aucun échange enregistré.</p>{% endfor %}
+{% if pages > 1 %}
+  <nav aria-label="Pagination des échanges">
+    {% if page > 1 %}<a href="#" hx-get="/contacts/{{ contact_id }}/interactions?page={{ page - 1 }}&kind={{ kind }}&property_id={{ property_id or '' }}&year={{ year or '' }}" hx-target="#interaction-timeline">← Plus récents</a>{% endif %}
+    Page {{ page }} / {{ pages }}
+    {% if page < pages %}<a href="#" hx-get="/contacts/{{ contact_id }}/interactions?page={{ page + 1 }}&kind={{ kind }}&property_id={{ property_id or '' }}&year={{ year or '' }}" hx-target="#interaction-timeline">Plus anciens →</a>{% endif %}
+  </nav>
+{% endif %}

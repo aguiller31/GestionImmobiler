@@ -1,0 +1,34 @@
+<article id="interaction-{{ item.id }}" class="interaction">
+  <form hx-post="/interactions/{{ item.id }}" hx-target="#interaction-{{ item.id }}" hx-swap="outerHTML" class="form-grid">
+    {% if item.editable %}
+      <label>Type <select name="kind">
+        {% for value, label in kinds.items() %}<option value="{{ value }}" {% if value == item.kind %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></label>
+      <label>Sens <select name="direction">
+        {% for value, label in [("none", "—"), ("incoming", "Reçu"), ("outgoing", "Émis"), ("missed", "Manqué")] %}
+          <option value="{{ value }}" {% if value == item.direction %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select></label>
+      <label>Date et heure <input type="datetime-local" name="occurred_at" value="{{ item.when_input }}"></label>
+      <label>Durée (minutes) <input type="number" name="duration_minutes" min="0" max="1440" value="{{ item.duration_minutes }}"></label>
+      <label class="wide">Objet <input name="subject" maxlength="500" value="{{ item.subject or '' }}"></label>
+    {% else %}
+      <p class="wide muted">{{ item.kind_label }} importé ({{ item.source_label }}) : seuls le résumé et le bien sont modifiables.</p>
+    {% endif %}
+    <label>Bien <select name="property_id">
+      <option value="">—</option>
+      {% for property in properties %}<option value="{{ property.id }}" {% if property.id == item.property_id %}selected{% endif %}>{{ property.name }}</option>{% endfor %}
+    </select></label>
+    <label class="wide">Résumé <textarea name="summary" rows="3" maxlength="10000">{{ item.summary or '' }}</textarea></label>
+    <button class="compact" type="submit">Enregistrer</button>
+    <button class="compact secondary" type="button" hx-get="/interactions/{{ item.id }}" hx-target="#interaction-{{ item.id }}" hx-swap="outerHTML">Annuler</button>
+  </form>
+  {% if documents %}
+    <form hx-post="/interactions/{{ item.id }}/documents" hx-target="#interaction-{{ item.id }}" hx-swap="outerHTML">
+      <label>Lier un document <select name="document_id">
+        {% for document in documents %}<option value="{{ document.id }}">{{ document.display_name }}</option>{% endfor %}
+      </select></label>
+      <button class="compact secondary" type="submit">Lier</button>
+    </form>
+  {% endif %}
+</article>

@@ -8,13 +8,12 @@ from PIL import Image, ImageOps
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session, select
 
-from app.models import Document, Photo
+from app.models import Photo, Property
 from app.services.documents import (
     content_type_for,
-    document_path,
     safe_display_name,
-    store_stream,
 )
+from app.services import library
 
 
 MAX_IMAGE_PIXELS = 40_000_000
@@ -129,6 +128,8 @@ def upload_photo(
     max_size_bytes: int,
     room: str = "other",
     caption: str = "",
+    *,
+    library_root: Path | None = None,
 ) -> tuple[Photo | None, str]:
     filename = safe_display_name(filename)
     expected_mime = content_type_for(filename)
@@ -141,16 +142,30 @@ def upload_photo(
     if len(caption) > 500:
         raise ValueError("La légende ne peut pas dépasser 500 caractères.")
 
-    sha256, _size, stored_path, created = store_stream(
-        source, data_dir, max_size_bytes, expected_mime=expected_mime
+    property_ = session.get(Property, property_id)
+    if property_ is None:
+        raise ValueError("Bien introuvable.")
+    root = Path(library_root or data_dir / "library").resolve()
+    sha256, size, stored_path, mtime_ns = library.save_upload(
+        source,
+        session,
+        property_,
+        None,
+        filename,
+        max_size_bytes,
+        photo_room=room,
+        expected_mime=expected_mime,
+        library_root=root,
     )
     existing = session.exec(
         select(Photo).where(
             Photo.property_id == property_id,
             Photo.sha256 == sha256,
+            Photo.trashed_at.is_(None),
         )
     ).first()
     if existing is not None:
+        stored_path.unlink(missing_ok=True)
         return existing, f"already present: {filename}"
 
     try:
@@ -161,7 +176,11 @@ def upload_photo(
             raise ValueError("Le contenu ne correspond pas au type de fichier annoncé.")
         has_cover = session.exec(
             select(Photo.id)
-            .where(Photo.property_id == property_id, Photo.is_cover.is_(True))
+            .where(
+                Photo.property_id == property_id,
+                Photo.is_cover.is_(True),
+                Photo.trashed_at.is_(None),
+            )
             .limit(1)
         ).first()
         photo = Photo(
@@ -170,6 +189,11 @@ def upload_photo(
             caption=caption,
             taken_at=taken_at,
             sha256=sha256,
+            original_name=stored_path.name,
+            rel_path=stored_path.relative_to(root).as_posix(),
+            file_status="ok",
+            size_bytes=size,
+            mtime_ns=mtime_ns,
             mime=mime,
             width=width,
             height=height,
@@ -184,13 +208,10 @@ def upload_photo(
         still_referenced = session.exec(
             select(Photo.id).where(Photo.sha256 == sha256).limit(1)
         ).first()
-        document_referenced = session.exec(
-            select(Document.id).where(Document.sha256 == sha256).limit(1)
-        ).first()
         if still_referenced is None:
             photo_derivative_path(data_dir, sha256, "thumb").unlink(missing_ok=True)
             photo_derivative_path(data_dir, sha256, "display").unlink(missing_ok=True)
-        if created and still_referenced is None and document_referenced is None:
+        if still_referenced is None:
             stored_path.unlink(missing_ok=True)
         raise
     return photo, f"{filename} ajouté"
@@ -201,7 +222,10 @@ def list_photo_groups(
 ) -> list[tuple[str, list[Photo]]]:
     photos = session.exec(
         select(Photo)
-        .where(Photo.property_id == property_id)
+        .where(
+            Photo.property_id == property_id,
+            Photo.trashed_at.is_(None),
+        )
         .order_by(Photo.taken_at.desc().nullslast(), Photo.id.desc())
     ).all()
     grouped: dict[str, list[Photo]] = {}
@@ -219,7 +243,11 @@ def list_photo_groups(
 
 
 def update_photo(
-    session: Session, photo: Photo, room: str, caption: str
+    session: Session,
+    photo: Photo,
+    room: str,
+    caption: str,
+    library_root: Path | None = None,
 ) -> Photo:
     if not isinstance(room, str) or not room.strip() or len(room) > 50:
         raise ValueError("La pièce sélectionnée est invalide.")
@@ -227,6 +255,8 @@ def update_photo(
     caption = caption.strip()
     if len(caption) > 500:
         raise ValueError("La légende ne peut pas dépasser 500 caractères.")
+    if room != photo.room and photo.rel_path:
+        library.move_photo_to_room(session, photo, room, library_root)
     photo.room = room
     photo.caption = caption
     session.add(photo)
@@ -237,7 +267,9 @@ def update_photo(
 
 def set_cover_photo(session: Session, property_id: int, photo_id: int) -> Photo:
     photos = session.exec(
-        select(Photo).where(Photo.property_id == property_id)
+        select(Photo).where(
+            Photo.property_id == property_id, Photo.trashed_at.is_(None)
+        )
     ).all()
     selected = next((photo for photo in photos if photo.id == photo_id), None)
     if selected is None:
@@ -250,30 +282,26 @@ def set_cover_photo(session: Session, property_id: int, photo_id: int) -> Photo:
     return selected
 
 
-def delete_photo(session: Session, photo: Photo, data_dir: Path) -> None:
-    sha256 = photo.sha256
+def delete_photo(
+    session: Session,
+    photo: Photo,
+    data_dir: Path,
+    library_root: Path | None = None,
+) -> None:
     property_id = photo.property_id
     was_cover = photo.is_cover
     if was_cover:
         replacement = session.exec(
             select(Photo)
-            .where(Photo.property_id == property_id, Photo.id != photo.id)
+            .where(
+                Photo.property_id == property_id,
+                Photo.id != photo.id,
+                Photo.trashed_at.is_(None),
+            )
             .order_by(Photo.taken_at.desc().nullslast(), Photo.id.desc())
         ).first()
         if replacement is not None:
             replacement.is_cover = True
             session.add(replacement)
-    session.delete(photo)
-    session.commit()
-
-    still_has_photo = session.exec(
-        select(Photo.id).where(Photo.sha256 == sha256).limit(1)
-    ).first()
-    still_has_document = session.exec(
-        select(Document.id).where(Document.sha256 == sha256).limit(1)
-    ).first()
-    if still_has_photo is None:
-        photo_derivative_path(data_dir, sha256, "thumb").unlink(missing_ok=True)
-        photo_derivative_path(data_dir, sha256, "display").unlink(missing_ok=True)
-    if still_has_photo is None and still_has_document is None:
-        document_path(data_dir, sha256).unlink(missing_ok=True)
+    root = Path(library_root or data_dir / "library").resolve()
+    library.move_to_trash(session, photo, data_dir, root)

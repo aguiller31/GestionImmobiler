@@ -23,6 +23,16 @@
     </form>
   </details>
 
+  <section aria-labelledby="points-title">
+    <h2 id="points-title">Coordonnées</h2>
+    <div hx-get="/contacts/{{ contact.id }}/points" hx-trigger="load" hx-swap="innerHTML">Chargement…</div>
+  </section>
+
+  <section aria-labelledby="exchanges-title">
+    <h2 id="exchanges-title">Échanges</h2>
+    <div hx-get="/contacts/{{ contact.id }}/interactions/panel" hx-trigger="load" hx-swap="innerHTML">Chargement…</div>
+  </section>
+
   <section>
     <h2>Alias</h2>
     <ul>{% for alias in aliases %}

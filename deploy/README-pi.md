@@ -24,6 +24,7 @@ Renseigner les valeurs suivantes dans `.env` :
 
 ```text
 APP_DATA_DIR=/var/lib/gestion-locative
+APP_LIBRARY_DIR=/var/lib/gestion-locative/library
 APP_HOST=0.0.0.0
 APP_PORT=8080
 APP_MAX_UPLOAD_SIZE_MB=100
@@ -33,11 +34,24 @@ FTS_ENABLED=1
 FTS_INDEX_SENSITIVE=0
 FTS_MAX_PAGES=30
 FTS_MAX_CHARS=100000
+LIBRARY_SCAN_ON_STARTUP=1
+LIBRARY_SCAN_INTERVAL_MIN=0
+LIBRARY_SCAN_NICE=1
+TRASH_RETENTION_DAYS=30
 APP_BACKUP_DIR=/home/pi/Nextcloud/gestion-locative-backups
 ```
 
-Le dossier Nextcloud doit être monté et accessible à l’utilisateur `pi` avant d’y configurer
-`APP_BACKUP_DIR`. L’indexation est séquentielle et de faible priorité. Elle analyse uniquement les
+`APP_LIBRARY_DIR` peut rester sous `/var/lib/gestion-locative/library`, ou pointer vers un
+répertoire accessible à `pi` synchronisé par un client Nextcloud. Une autre option est d’exposer
+la bibliothèque locale comme stockage externe local Nextcloud. Dans ce dernier cas, lancer
+`occ files:scan` pour le stockage après les écritures de l’application, ou configurer une analyse
+périodique côté serveur. Les exclusions `*.part` du client Desktop ne s’appliquent pas à une
+analyse serveur locale. Ne jamais synchroniser la base SQLite, `thumbs`, les fichiers temporaires
+ou la corbeille. Les documents sensibles deviennent visibles à toute personne ayant accès au
+dossier synchronisé.
+
+Le dossier Nextcloud de sauvegarde doit être monté et accessible à l’utilisateur `pi` avant d’y
+configurer `APP_BACKUP_DIR`. L’indexation est séquentielle et de faible priorité. Elle analyse uniquement les
 PDF, limite l’extraction aux 30 premières pages et plafonne le texte à 100 000 caractères par
 document. Un document sensible est exclu par défaut. Garder `APP_SQL_ECHO=0` sur le Pi ; les logs
 SQL sont réservés au diagnostic local.
@@ -77,11 +91,12 @@ du fichier potentiellement en WAL) :
 ```bash
 cd /opt/gestion-locative
 . .venv/bin/activate
-python scripts/backup.py --data-dir /var/lib/gestion-locative --target /home/pi/Nextcloud/gestion-locative-backups --retain 7
+python scripts/backup.py --data-dir /var/lib/gestion-locative --library-dir /var/lib/gestion-locative/library --target /home/pi/Nextcloud/gestion-locative-backups --retain 7
 ```
 
-Chaque dossier horodaté est un instantané restaurable contenant `app.db`, `files/` et `thumbs/`.
-Les fichiers hashés inchangés sont réutilisés par liens physiques lorsqu’ils sont disponibles, avec
+Chaque dossier horodaté est un instantané restaurable contenant `app.db`, `library/`, `trash/`
+et éventuellement `thumbs/` ainsi que l’ancien `files/` si présent. Les fichiers inchangés sont
+réutilisés par liens physiques lorsqu’ils sont disponibles, avec
 copie de secours si le système de fichiers l’interdit.
 
 Pour transférer les données réelles du poste de développement Windows au Pi :
@@ -107,9 +122,9 @@ sudo systemctl status gestion-locative
 ```
 
 Le script refuse les destinations non vides et vérifie `PRAGMA integrity_check` ainsi que l’existence
-sur disque de chaque hash référencé par les documents et photos. Les fichiers étant identifiés par
-hash, aucun chemin lié à la machine de développement n’est réécrit. L’application doit rester arrêtée
-durant toute la copie/restauration.
+et l’empreinte des fichiers référencés dans `library/`. Si la bibliothèque est externe, fournir
+`--library-dir` au script de restauration et conserver le même chemin que celui configuré dans
+`.env`. L’application doit rester arrêtée durant toute la copie/restauration.
 
 ## Contrôle de légèreté et mesures
 

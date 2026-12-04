@@ -59,6 +59,7 @@
         <p>
           {% if contact.email %}<a href="mailto:{{ contact.email }}">{{ contact.email }}</a>{% endif %}
           {% if contact.phone %}{% if contact.email %} · {% endif %}<a href="tel:{{ contact.phone }}">{{ contact.phone }}</a>{% endif %}
+          <br><small class="muted">Dernier échange : {{ last_contacts.get(contact.id, "Aucun échange") }}</small>
         </p>
         {% if roles_by_contact.get(contact.id) %}
           <p>{% for association in roles_by_contact[contact.id] %}

@@ -1,0 +1,36 @@
+<details>
+  <summary>Noter un échange</summary>
+  <form hx-post="/contacts/{{ contact.id }}/interactions" hx-target="#interaction-timeline" hx-swap="innerHTML"
+        hx-on::after-request="if(event.detail.successful) this.reset()" class="form-grid">
+    <label>Type <select name="kind">
+      <option value="call">📞 Appel</option><option value="visit">🚪 Visite</option><option value="note">📝 Note</option>
+      <option value="sms">💬 SMS</option><option value="letter">📮 Courrier</option><option value="email">✉️ E-mail</option>
+    </select></label>
+    <label>Sens <select name="direction">
+      <option value="none">—</option><option value="outgoing">Émis</option><option value="incoming">Reçu</option><option value="missed">Manqué</option>
+    </select></label>
+    <label>Date et heure <input type="datetime-local" name="occurred_at" value="{{ now_input }}" required></label>
+    <label>Durée (minutes) <input type="number" name="duration_minutes" min="0" max="1440"></label>
+    <label>Bien <select name="property_id"><option value="">—</option>
+      {% for property in properties %}<option value="{{ property.id }}">{{ property.name }}</option>{% endfor %}
+    </select></label>
+    {% if documents %}<label>Documents liés <select name="document_ids" multiple size="3">
+      {% for document in documents %}<option value="{{ document.id }}">{{ document.display_name }}</option>{% endfor %}
+    </select></label>{% endif %}
+    <label class="wide">Résumé <textarea name="summary" rows="2" maxlength="10000"></textarea></label>
+    <button class="wide" type="submit">Enregistrer</button>
+  </form>
+</details>
+{% if accounts and has_emails %}
+  <form hx-post="/contacts/{{ contact.id }}/mail-sync" hx-target="#mail-sync-status" hx-swap="outerHTML" class="form-grid">
+    <label>Compte <select name="account_id">
+      {% for account in accounts %}<option value="{{ account.id }}">{{ account.label }}</option>{% endfor %}
+    </select></label>
+    <label>Depuis (première synchro) <input type="date" name="start_date"></label>
+    <button class="compact secondary" type="submit">Synchroniser ce contact (Gmail)</button>
+  </form>
+{% elif has_emails %}
+  <p class="muted">Pour importer les e-mails, <a href="/settings/mail">configurez un compte de messagerie</a>.</p>
+{% endif %}
+{% include "partials/mail_sync_status.html" %}
+<div id="interaction-timeline">{% include "partials/interaction_timeline.html" %}</div>

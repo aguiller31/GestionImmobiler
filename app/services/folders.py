@@ -98,13 +98,13 @@ def create(
 
 
 def rename(session: Session, folder: Folder, name: str) -> Folder:
-    folder.name, folder.name_norm = _validated_name(name)
+    name, name_norm = _validated_name(name)
     _check_sibling_name(
-        session, folder.property_id, folder.parent_id, folder.name_norm, folder.id
+        session, folder.property_id, folder.parent_id, name_norm, folder.id
     )
-    session.add(folder)
-    session.commit()
-    return folder
+    from app.services.library import rename_folder
+
+    return rename_folder(session, folder, name)
 
 
 def _subtree(session: Session, folder: Folder) -> list[Folder]:
@@ -134,11 +134,13 @@ def move(session: Session, folder: Folder, parent_id: int | None) -> Folder:
     subtree_depth = max(_folder_depth(session, item) for item in descendants) - _folder_depth(session, folder)
     if parent_depth + 1 + subtree_depth > MAX_DEPTH:
         raise ValueError("La profondeur maximale de l’arborescence est de 4.")
-    folder.parent_id = parent_id
-    folder.sort_order = len(_sibling_folders(session, folder.property_id, parent_id))
-    session.add(folder)
+    from app.services.library import move_folder
+
+    moved = move_folder(session, folder, parent)
+    moved.sort_order = len(_sibling_folders(session, moved.property_id, parent_id))
+    session.add(moved)
     session.commit()
-    return folder
+    return moved
 
 
 def reorder(session: Session, folder: Folder, direction: str) -> Folder:
@@ -159,7 +161,13 @@ def reorder(session: Session, folder: Folder, direction: str) -> Folder:
 
 def delete(session: Session, folder: Folder, move_contents: bool = False) -> None:
     children = list(session.exec(select(Folder).where(Folder.parent_id == folder.id)).all())
-    documents = list(session.exec(select(Document).where(Document.folder_id == folder.id)).all())
+    documents = list(
+        session.exec(
+            select(Document).where(
+                Document.folder_id == folder.id, Document.trashed_at.is_(None)
+            )
+        ).all()
+    )
     if (children or documents) and not move_contents:
         raise ValueError("Le dossier n’est pas vide : choisissez de déplacer son contenu vers le parent.")
     _category, sensitive_default = effective_defaults(session, folder)
@@ -204,11 +212,20 @@ def _apply_folder_defaults(session: Session, document: Document, folder: Folder)
 
 
 def move_documents(
-    session: Session, doc_ids: list[int], folder_id: int | None
+    session: Session,
+    doc_ids: list[int],
+    folder_id: int | None,
+    library_root: Path | None = None,
 ) -> list[Document]:
     if not doc_ids or len(set(doc_ids)) != len(doc_ids):
         raise ValueError("Sélection de documents invalide.")
-    documents = list(session.exec(select(Document).where(Document.id.in_(doc_ids))).all())
+    documents = list(
+        session.exec(
+            select(Document).where(
+                Document.id.in_(doc_ids), Document.trashed_at.is_(None)
+            )
+        ).all()
+    )
     if len(documents) != len(doc_ids):
         raise ValueError("Un document sélectionné est introuvable.")
     property_ids = {document.property_id for document in documents}
@@ -218,7 +235,12 @@ def move_documents(
     if folder_id is not None and (folder is None or property_ids != {folder.property_id}):
         raise ValueError("Le dossier ne correspond pas aux documents sélectionnés.")
     for document in documents:
-        document.folder_id = folder_id
+        if document.rel_path:
+            from app.services.library import move_document
+
+            move_document(session, document, folder, library_root)
+        else:
+            document.folder_id = folder_id
         if folder is not None:
             _apply_folder_defaults(session, document, folder)
     session.add_all(documents)
@@ -256,7 +278,7 @@ def get_tree(session: Session, property_id: int) -> list[dict]:
     )
     rows = session.exec(
         select(Document.folder_id, func.count(Document.id))
-        .where(Document.property_id == property_id)
+        .where(Document.property_id == property_id, Document.trashed_at.is_(None))
         .group_by(Document.folder_id)
     ).all()
     return _build_tree(folders, {folder_id: count for folder_id, count in rows})

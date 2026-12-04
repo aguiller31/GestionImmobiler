@@ -333,6 +333,7 @@ class Property(SQLModel, table=True):
         )
     )
     name: str = Field(max_length=150)
+    library_dir: str | None = Field(default=None, max_length=120, unique=True)
     address: str = Field(max_length=300)
     lot: str | None = Field(default=None, max_length=100)
     surface_m2: float | None = Field(default=None)
@@ -812,6 +813,14 @@ class InspectionPhoto(SQLModel, table=True):
 
 class Photo(SQLModel, table=True):
     __tablename__ = "photos"
+    __table_args__ = (
+        Index(
+            "uq_photos_rel_path",
+            "rel_path",
+            unique=True,
+            sqlite_where=text("rel_path IS NOT NULL"),
+        ),
+    )
 
     id: int | None = Field(default=None, primary_key=True)
     property_id: int = Field(
@@ -826,6 +835,13 @@ class Photo(SQLModel, table=True):
     caption: str = Field(default="", max_length=500)
     taken_at: datetime | None = Field(default=None)
     sha256: str = Field(max_length=64, index=True)
+    original_name: str = Field(default="", max_length=255)
+    rel_path: str | None = Field(default=None, max_length=1000)
+    file_status: str = Field(default="ok", max_length=16)
+    size_bytes: int = Field(default=0, ge=0)
+    mtime_ns: int | None = Field(default=None)
+    trashed_at: datetime | None = Field(default=None, index=True)
+    trash_rel_path: str | None = Field(default=None, max_length=1000)
     mime: str = Field(max_length=50)
     width: int
     height: int
@@ -948,6 +964,14 @@ class Event(SQLModel, table=True):
 
 class Document(SQLModel, table=True):
     __tablename__ = "documents"
+    __table_args__ = (
+        Index(
+            "uq_documents_rel_path",
+            "rel_path",
+            unique=True,
+            sqlite_where=text("rel_path IS NOT NULL"),
+        ),
+    )
 
     id: int | None = Field(default=None, primary_key=True)
     property_id: int = Field(
@@ -970,8 +994,13 @@ class Document(SQLModel, table=True):
     display_name: str = Field(max_length=200)
     original_name: str = Field(max_length=255)
     sha256: str = Field(max_length=64, index=True)
+    rel_path: str | None = Field(default=None, max_length=1000)
+    file_status: str = Field(default="ok", max_length=16)
     mime: str = Field(max_length=150)
     size_bytes: int
+    mtime_ns: int | None = Field(default=None)
+    trashed_at: datetime | None = Field(default=None, index=True)
+    trash_rel_path: str | None = Field(default=None, max_length=1000)
     category: DocumentCategory = Field(
         sa_column=Column(
             SAEnum(
@@ -1199,6 +1228,7 @@ class Folder(SQLModel, table=True):
         ),
     )
     sensitive_default: bool = Field(default=False)
+    depth_exceeded: bool = Field(default=False)
 
 
 class Tag(SQLModel, table=True):
@@ -1248,3 +1278,144 @@ class ImportBatch(SQLModel, table=True):
     raw_json: str = Field(sa_column=Column(Text, nullable=False))
     summary: str = Field(default="", max_length=2000)
     changes: str = Field(default="[]", sa_column=Column(Text, nullable=False))
+
+
+class InteractionKind(str, Enum):
+    CALL = "call"
+    EMAIL = "email"
+    SMS = "sms"
+    VISIT = "visit"
+    LETTER = "letter"
+    NOTE = "note"
+
+
+class InteractionDirection(str, Enum):
+    INCOMING = "incoming"
+    OUTGOING = "outgoing"
+    MISSED = "missed"
+    NONE = "none"
+
+
+class InteractionSource(str, Enum):
+    MANUAL = "manual"
+    CALL_IMPORT = "call_import"
+    GMAIL = "gmail"
+
+
+def _fk(target: str, ondelete: str, *, nullable: bool, index: bool = True) -> Column:
+    return Column(
+        Integer, ForeignKey(target, ondelete=ondelete), nullable=nullable, index=index
+    )
+
+
+class ContactEmail(SQLModel, table=True):
+    __tablename__ = "contact_emails"
+    __table_args__ = (
+        UniqueConstraint("contact_id", "email_norm", name="uq_contact_email_norm"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    contact_id: int = Field(sa_column=_fk("contacts.id", "CASCADE", nullable=False))
+    email: str = Field(max_length=254)
+    email_norm: str = Field(max_length=254, index=True)
+
+
+class ContactPhone(SQLModel, table=True):
+    __tablename__ = "contact_phones"
+    __table_args__ = (
+        UniqueConstraint("contact_id", "phone_norm", name="uq_contact_phone_norm"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    contact_id: int = Field(sa_column=_fk("contacts.id", "CASCADE", nullable=False))
+    phone: str = Field(max_length=50)
+    phone_norm: str = Field(max_length=32, index=True)
+
+
+class Interaction(SQLModel, table=True):
+    __tablename__ = "interactions"
+    __table_args__ = (
+        Index(
+            "uq_interaction_external",
+            "source",
+            "external_id",
+            "contact_id",
+            unique=True,
+            sqlite_where=text("external_id IS NOT NULL"),
+        ),
+        Index("ix_interactions_contact_date", "contact_id", "occurred_at"),
+        Index("ix_interactions_property_date", "property_id", "occurred_at"),
+        CheckConstraint(
+            "kind IN ('call', 'email', 'sms', 'visit', 'letter', 'note')",
+            name="ck_interaction_kind",
+        ),
+        CheckConstraint(
+            "direction IN ('incoming', 'outgoing', 'missed', 'none')",
+            name="ck_interaction_direction",
+        ),
+        CheckConstraint(
+            "source IN ('manual', 'call_import', 'gmail')",
+            name="ck_interaction_source",
+        ),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    contact_id: int = Field(sa_column=_fk("contacts.id", "CASCADE", nullable=False))
+    property_id: int | None = Field(
+        default=None,
+        sa_column=_fk("properties.id", "SET NULL", nullable=True, index=False),
+    )
+    kind: str = Field(sa_column=Column(String(16), nullable=False))
+    direction: str = Field(
+        default="none", sa_column=Column(String(16), nullable=False, default="none")
+    )
+    occurred_at: datetime = Field(sa_column=Column(DateTime, nullable=False))
+    duration_seconds: int | None = Field(default=None)
+    subject: str | None = Field(default=None, max_length=500)
+    summary: str | None = Field(default=None, max_length=10000)
+    source: str = Field(
+        default="manual", sa_column=Column(String(16), nullable=False, default="manual")
+    )
+    external_id: str | None = Field(default=None, max_length=998)
+    thread_ref: str | None = Field(default=None, max_length=64)
+    has_attachments: bool = Field(default=False)
+    created_by: int | None = Field(
+        default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False)
+    )
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class InteractionDocument(SQLModel, table=True):
+    __tablename__ = "interaction_documents"
+
+    interaction_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("interactions.id", ondelete="CASCADE"),
+            primary_key=True,
+        )
+    )
+    document_id: int = Field(
+        sa_column=Column(
+            Integer,
+            ForeignKey("documents.id", ondelete="CASCADE"),
+            primary_key=True,
+            index=True,
+        )
+    )
+
+
+class MailAccount(SQLModel, table=True):
+    """IMAP account settings. The password itself is never stored: only the NAME
+    of the environment variable that holds it."""
+
+    __tablename__ = "mail_accounts"
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    label: str = Field(max_length=100)
+    imap_host: str = Field(default="imap.gmail.com", max_length=255)
+    username: str = Field(max_length=254)
+    password_env: str = Field(max_length=100)
+    folder: str = Field(default="[Gmail]/All Mail", max_length=255)
+    last_sync_at: datetime | None = Field(default=None)

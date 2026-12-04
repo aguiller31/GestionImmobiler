@@ -1,0 +1,39 @@
+<section aria-labelledby="recent-interactions-title">
+  <h2 id="recent-interactions-title">Derniers échanges</h2>
+  {% for item in items %}
+    <p>
+      <span aria-hidden="true">{{ item.icon }}</span> <strong>{{ item.kind_label }}</strong>
+      {% if item.direction_label %}· {{ item.direction_label }}{% endif %}
+      · <a href="/contacts/{{ item.contact_id }}">{{ item.contact_name }}</a>
+      · {{ item.when }}{% if item.duration %} · {{ item.duration }}{% endif %}
+      {% if item.subject %}— {{ item.subject }}{% elif item.summary %}— {{ item.summary[:80] }}{% endif %}
+      {% if item.gmail_url %}<a href="{{ item.gmail_url }}" target="_blank" rel="noopener noreferrer">Gmail</a>{% endif %}
+    </p>
+  {% else %}<p class="muted">Aucun échange enregistré.</p>{% endfor %}
+  {% if contacts %}
+  <details>
+    <summary>Noter un appel, une visite ou une note</summary>
+    <form method="post" action="/properties/{{ property.id }}/interactions" class="form-grid">
+      <label>Contact <select name="contact_id" required>
+        {% for contact in contacts %}<option value="{{ contact.id }}">{{ contact.display_name }}</option>{% endfor %}
+      </select></label>
+      <label>Type <select name="kind">
+        <option value="call">📞 Appel</option><option value="visit">🚪 Visite</option><option value="note">📝 Note</option>
+      </select></label>
+      <label>Sens <select name="direction"><option value="none">—</option><option value="outgoing">Émis</option><option value="incoming">Reçu</option><option value="missed">Manqué</option></select></label>
+      <label>Date et heure <input type="datetime-local" name="occurred_at" value="{{ now_input }}" required></label>
+      <label>Durée (minutes) <input type="number" name="duration_minutes" min="0" max="1440"></label>
+      <label class="wide">Résumé <textarea name="summary" rows="2" maxlength="10000"></textarea></label>
+      <button class="wide" type="submit">Enregistrer</button>
+    </form>
+  </details>
+  {% if accounts %}
+  <form hx-post="/properties/{{ property.id }}/mail-sync" hx-target="#mail-sync-status" hx-swap="outerHTML" class="form-grid">
+    <label>Compte <select name="account_id">{% for account in accounts %}<option value="{{ account.id }}">{{ account.label }}</option>{% endfor %}</select></label>
+    <label>Depuis (première synchro) <input type="date" name="start_date"></label>
+    <button class="compact secondary" type="submit">Synchroniser tous les contacts du bien (Gmail)</button>
+  </form>
+  {% include "partials/mail_sync_status.html" %}
+  {% endif %}
+  {% endif %}
+</section>

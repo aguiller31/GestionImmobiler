@@ -156,6 +156,7 @@ def _context(request: Request, session: Session, property_: Property) -> dict:
             .where(
                 Document.property_id == property_.id,
                 Document.mime == "application/pdf",
+                Document.trashed_at.is_(None),
             )
             .order_by(Document.display_name.collate("NOCASE"))
             .limit(200)
@@ -919,6 +920,7 @@ async def add_inspection_photo(
             settings.max_upload_size_bytes,
             room=room_name[:50],
             caption=caption,
+            library_root=settings.library_path,
         )
         if photo is None:
             raise ValueError("La photo n’a pas pu être créée.")
@@ -1001,6 +1003,7 @@ async def upload_signed_scan(
                 settings.data_dir,
                 settings.max_upload_size_bytes,
                 folder_id=folder.id,
+                library_root=settings.library_path,
             )
             if document is None:
                 raise ValueError(

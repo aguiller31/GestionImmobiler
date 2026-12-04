@@ -201,13 +201,26 @@ def parse_property_form(form, user: User, session: Session) -> dict[str, object]
         "parent_id": parent_id,
         "archived": form.get("archived") == "on",
         "is_furnished": form.get("is_furnished") == "on",
+        "rename_library_dir": form.get("rename_library_dir") == "on",
     }
 
 
 def create_property(
     session: Session, user_id: int, values: dict[str, object]
 ) -> Property:
-    property_ = Property(**values)
+    from app.services.library import allocate_property_directory
+
+    values = dict(values)
+    values.pop("rename_library_dir", None)
+    existing_library_dirs = {
+        item
+        for item in session.exec(select(Property.library_dir)).all()
+        if item
+    }
+    library_dir = allocate_property_directory(
+        str(values["name"]), reserved_names=existing_library_dirs
+    )
+    property_ = Property(**values, library_dir=library_dir)
     session.add(property_)
     session.flush()
     session.add(
@@ -228,6 +241,11 @@ def create_property(
 def update_property(
     session: Session, property_: Property, values: dict[str, object]
 ) -> Property:
+    rename_library = bool(values.pop("rename_library_dir", False))
+    if rename_library:
+        from app.services.library import rename_property_dir
+
+        rename_property_dir(session, property_, str(values.get("name", property_.name)))
     for field, value in values.items():
         setattr(property_, field, value)
     session.add(property_)

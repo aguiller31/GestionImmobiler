@@ -173,7 +173,9 @@ def _property_folder_paths(session: Session, property_id: int) -> dict[str, Fold
 
 def _document_manifest(session: Session, property_id: int, include_sensitive: bool = False) -> list[dict]:
     docs = session.exec(
-        select(Document).where(Document.property_id == property_id).order_by(Document.id)
+        select(Document)
+        .where(Document.property_id == property_id, Document.trashed_at.is_(None))
+        .order_by(Document.id)
     ).all()
     paths = _property_folder_paths(session, property_id)
     folder_names = {folder.id: path for path, folder in paths.items()}
@@ -223,7 +225,7 @@ def _export_property(session: Session, property_: Property) -> dict:
     paths = _property_folder_paths(session, property_.id)
     folder_names = {folder.id: path for path, folder in paths.items()}
     documents = []
-    for doc in session.exec(select(Document).where(Document.property_id == property_.id).order_by(Document.id)).all():
+    for doc in session.exec(select(Document).where(Document.property_id == property_.id, Document.trashed_at.is_(None)).order_by(Document.id)).all():
         if doc.is_sensitive:
             continue
         tags = session.exec(
@@ -239,7 +241,7 @@ def _export_property(session: Session, property_: Property) -> dict:
         })
     photos = [
         {"match": {"photo_id": row.id, "file_name": ""}, "room": row.room, "caption": row.caption, "taken_at": row.taken_at.date() if row.taken_at else None}
-        for row in session.exec(select(Photo).where(Photo.property_id == property_.id).order_by(Photo.id)).all()
+        for row in session.exec(select(Photo).where(Photo.property_id == property_.id, Photo.trashed_at.is_(None)).order_by(Photo.id)).all()
     ]
     loans = [
         {
@@ -570,7 +572,7 @@ def _find_matches(session: Session, section: str, item: dict, property_id: int |
         return matching
     if section == "documents":
         match = item.get("match") or {}
-        rows = session.exec(select(Document).where(Document.property_id == property_id)).all()
+        rows = session.exec(select(Document).where(Document.property_id == property_id, Document.trashed_at.is_(None))).all()
         if match.get("document_id"):
             return [row for row in rows if row.id == match["document_id"]]
         file_name = match.get("file_name") or ""
@@ -582,7 +584,7 @@ def _find_matches(session: Session, section: str, item: dict, property_id: int |
         return [row for row in rows if row.display_name == display_name] if display_name else []
     if section == "photos":
         match = item.get("match") or {}
-        rows = session.exec(select(Photo).where(Photo.property_id == property_id)).all()
+        rows = session.exec(select(Photo).where(Photo.property_id == property_id, Photo.trashed_at.is_(None))).all()
         if match.get("photo_id"):
             return [row for row in rows if row.id == match["photo_id"]]
         return []

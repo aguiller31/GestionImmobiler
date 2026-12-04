@@ -26,6 +26,12 @@ from app.models import (
     User,
 )
 from app.services.contacts import (
+    add_email,
+    add_phone,
+    apply_primary_points,
+    list_contact_points,
+    remove_email,
+    remove_phone,
     add_alias,
     contact_is_visible,
     create_contact,
@@ -41,6 +47,7 @@ from app.services.contacts import (
     suggest_document_links,
 )
 from app.services.text import normalize
+from app.services.interactions import ago_label, last_contact_info
 from app.services.text_index import text_index_available
 from app.services.users import list_users
 
@@ -200,6 +207,7 @@ def contacts_page(
                 DocumentContact.contact_id.in_([item.id for item in matching]),
                 DocumentContact.status != DocumentContactStatus.REJECTED,
                 PropertyMember.user_id == user.id,
+                Document.trashed_at.is_(None),
             )
             .group_by(DocumentContact.contact_id)
         ).all()
@@ -212,10 +220,17 @@ def contacts_page(
             .order_by(Property.name)
         ).all()
     )
+    last_contacts = {
+        contact_id: ago_label(moment)
+        for contact_id, moment in last_contact_info(
+            session, [item.id for item in matching], user.id
+        ).items()
+    }
     return templates.TemplateResponse(
         request=request,
         name="contacts.html",
         context={
+            "last_contacts": last_contacts,
             "users": list_users(session),
             "current_user": user,
             "contacts": matching,
@@ -318,6 +333,7 @@ def contact_page(
                 DocumentContact.contact_id == contact_id,
                 DocumentContact.status != DocumentContactStatus.REJECTED,
                 PropertyMember.user_id == user.id,
+                Document.trashed_at.is_(None),
             )
             .order_by(
                 Property.name,
@@ -465,6 +481,7 @@ async def edit_contact(
         contact.kind = ContactKind(str(form.get("kind", contact.kind.value)))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="Type de contact invalide.") from exc
+    old_email, old_phone = contact.email, contact.phone
     contact.display_name = display_name
     contact.first_name = fields["first_name"] or None
     contact.last_name = fields["last_name"] or None
@@ -474,6 +491,7 @@ async def edit_contact(
     contact.address = address
     contact.notes = notes
     session.add(contact)
+    apply_primary_points(session, contact, old_email, old_phone)
     session.commit()
     return RedirectResponse(f"/contacts/{contact_id}", status_code=303)
 

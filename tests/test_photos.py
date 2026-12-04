@@ -21,6 +21,7 @@ from app.services.photos import (
     update_photo,
     upload_photo,
 )
+from app.services import library
 from app.services.properties import create_property, parse_property_form
 from app.services.users import create_user
 
@@ -70,7 +71,7 @@ def test_photo_upload_reads_exif_orients_and_preserves_original(session, tmp_pat
     assert photo.taken_at == datetime(2025, 4, 3, 12, 34, 56)
     assert (photo.width, photo.height) == (40, 80)
     assert photo.is_cover
-    assert (data_dir / "files" / photo.sha256[:2] / photo.sha256).read_bytes() == original
+    assert library.resolve(photo.rel_path, data_dir / "library").read_bytes() == original
     with Image.open(photo_derivative_path(data_dir, photo.sha256, "display")) as image:
         assert image.size == (40, 80)
         assert image.format == "JPEG"
@@ -120,7 +121,13 @@ def test_photo_room_caption_and_cover_updates(session, tmp_path):
         session, property_.id, user.id, "second.jpg",
         io.BytesIO(make_jpeg(90, 45)), data_dir, 1024 * 1024,
     )
-    update_photo(session, second, "bathroom", " Salle de bains ")
+    update_photo(
+        session,
+        second,
+        "bathroom",
+        " Salle de bains ",
+        library_root=data_dir / "library",
+    )
     set_cover_photo(session, property_.id, second.id)
 
     assert first.is_cover is False
@@ -130,7 +137,7 @@ def test_photo_room_caption_and_cover_updates(session, tmp_path):
     assert len(ROOMS) == 9
 
 
-def test_shared_photo_hash_deletion_preserves_files_until_last_reference(
+def test_shared_photo_hashes_have_independent_originals_and_shared_derivatives(
     session, tmp_path
 ):
     user = create_user(session, "Alice")
@@ -146,18 +153,19 @@ def test_shared_photo_hash_deletion_preserves_files_until_last_reference(
         session, second_property.id, user.id, "shared.jpg",
         io.BytesIO(original), data_dir, 1024 * 1024,
     )
-    stored = data_dir / "files" / first.sha256[:2] / first.sha256
+    stored = library.resolve(first.rel_path, data_dir / "library")
     thumbnail = photo_derivative_path(data_dir, first.sha256, "thumb")
     display = photo_derivative_path(data_dir, first.sha256, "display")
 
     delete_photo(session, first, data_dir)
-    assert stored.is_file()
+    assert not stored.exists()
+    assert (data_dir / first.trash_rel_path).is_file()
     assert thumbnail.is_file()
     assert display.is_file()
     delete_photo(session, second, data_dir)
-    assert not stored.exists()
-    assert not thumbnail.exists()
-    assert not display.exists()
+    assert (data_dir / second.trash_rel_path).is_file()
+    assert thumbnail.is_file()
+    assert display.is_file()
 
 
 def test_document_and_photo_share_original_storage(session, tmp_path):
@@ -173,14 +181,14 @@ def test_document_and_photo_share_original_storage(session, tmp_path):
         session, property_.id, user.id, "photo.jpg", io.BytesIO(original),
         data_dir, 1024 * 1024,
     )
-    stored = data_dir / "files" / photo.sha256[:2] / photo.sha256
+    stored = library.resolve(photo.rel_path, data_dir / "library")
 
     from app.services.documents import delete_document
 
     delete_document(session, document, data_dir)
     assert stored.is_file()
     delete_photo(session, photo, data_dir)
-    assert not stored.exists()
+    assert (data_dir / photo.trash_rel_path).is_file()
 
 
 def test_photo_routes_upload_view_and_dashboard_cover(session, tmp_path, monkeypatch):

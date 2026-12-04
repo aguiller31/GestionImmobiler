@@ -13,6 +13,8 @@
       {% endif %}
       <a href="/properties/{{ property.id }}/documents/{{ document.id }}/download">{{ document.display_name }}</a>
       {% if document.is_sensitive %}<span class="badge sensitive" aria-label="Document sensible" title="Document sensible">🔒 Sensible</span>{% endif %}
+      {% if document.sha256 in duplicate_hashes|default([]) %}<span class="badge" title="Plusieurs fichiers de ce bien ont le même contenu">doublon</span>{% endif %}
+      {% if document.file_status == 'missing' %}<span class="badge" role="status">Introuvable</span>{% endif %}
     </div>
     {% if document.notes %}<small class="muted">{{ document.notes }}</small>{% endif %}
   </td>
@@ -29,6 +31,13 @@
         <a class="compact" href="/properties/{{ property.id }}/documents/{{ document.id }}/preview" target="_blank" rel="noopener">Aperçu</a>
       {% endif %}
       <a class="compact" href="/properties/{{ property.id }}/documents/{{ document.id }}/download">Télécharger</a>
+      {% if document.rel_path %}
+        <details>
+          <summary>Ouvrir le dossier</summary>
+          <code>{{ document.rel_path }}</code>
+          <button type="button" class="compact secondary" data-copy-path="{{ document.rel_path }}">Copier le chemin</button>
+        </details>
+      {% endif %}
       {% if not invoices_only %}
         <form class="row-move" method="post" action="/properties/{{ property.id }}/documents/{{ document.id }}/move">
           <label>Déplacer vers
@@ -53,6 +62,7 @@
           <label>Nom affiché
             <input name="display_name" maxlength="200" required value="{{ document.display_name }}">
           </label>
+          <label class="inline-label"><input type="checkbox" name="rename_file" checked> Renommer aussi le fichier</label>
           <label>Catégorie
             <select name="category">
               {% for item in categories %}

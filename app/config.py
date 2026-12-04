@@ -3,12 +3,35 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+def validate_library_path(data_dir: Path, library_dir: Path) -> None:
+    data_dir = Path(data_dir).expanduser().resolve()
+    library_dir = Path(library_dir).expanduser().resolve()
+    thumbs_dir = (data_dir / "thumbs").resolve()
+    trash_dir = (data_dir / "trash").resolve()
+    database_path = (data_dir / "app.db").resolve()
+    if (
+        library_dir == thumbs_dir
+        or thumbs_dir in library_dir.parents
+        or library_dir in thumbs_dir.parents
+    ):
+        raise ValueError("APP_LIBRARY_DIR and APP_DATA_DIR/thumbs must not overlap")
+    if database_path == library_dir or library_dir in database_path.parents:
+        raise ValueError("APP_LIBRARY_DIR must not contain the SQLite database")
+    if (
+        library_dir == trash_dir
+        or trash_dir in library_dir.parents
+        or library_dir in trash_dir.parents
+    ):
+        raise ValueError("APP_LIBRARY_DIR and APP_DATA_DIR/trash must not overlap")
+
+
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path
     host: str
     port: int
     max_upload_size_bytes: int
+    library_dir: Path | None = None
     max_json_import_size_bytes: int = 5 * 1024 * 1024
     version: str = "dev"
     fts_enabled: bool = True
@@ -16,14 +39,36 @@ class Settings:
     fts_max_pages: int = 30
     fts_max_chars: int = 100_000
     sql_echo: bool = False
+    library_scan_on_startup: bool = True
+    library_scan_interval_min: int = 0
+    library_scan_nice: bool = False
+    trash_retention_days: int = 30
+    call_import_dir: Path | None = None
+    call_import_max_bytes: int = 20 * 1024 * 1024
+    call_import_auto: bool = False
+    call_import_poll_sec: int = 60
+    call_import_columns: str = "number,date,duration,type,name"
+    mail_attachment_max_bytes: int = 25 * 1024 * 1024
+    mail_timeout_sec: int = 30
+    gmail_account_index: int = 0
 
     @property
     def database_path(self) -> Path:
         return self.data_dir / "app.db"
 
+    @property
+    def library_path(self) -> Path:
+        return self.library_dir or self.data_dir / "library"
+
 
 def load_settings() -> Settings:
     data_dir = Path(os.getenv("APP_DATA_DIR", "./data")).expanduser().resolve()
+    library_override = os.getenv("APP_LIBRARY_DIR")
+    library_dir = (
+        Path(library_override).expanduser().resolve()
+        if library_override
+        else data_dir / "library"
+    )
     try:
         port = int(os.getenv("APP_PORT", "8000"))
     except ValueError as exc:
@@ -63,11 +108,49 @@ def load_settings() -> Settings:
             return False
         raise ValueError(f"{name} must be a boolean value")
 
-    for directory in (data_dir, data_dir / "files", data_dir / "thumbs"):
+    try:
+        library_scan_interval_min = int(os.getenv("LIBRARY_SCAN_INTERVAL_MIN", "0"))
+        trash_retention_days = int(os.getenv("TRASH_RETENTION_DAYS", "30"))
+    except ValueError as exc:
+        raise ValueError(
+            "LIBRARY_SCAN_INTERVAL_MIN and TRASH_RETENTION_DAYS must be integers"
+        ) from exc
+    if library_scan_interval_min < 0:
+        raise ValueError("LIBRARY_SCAN_INTERVAL_MIN cannot be negative")
+    if trash_retention_days < 1:
+        raise ValueError("TRASH_RETENTION_DAYS must be at least 1")
+
+    call_import_override = os.getenv("CALL_IMPORT_DIR", "").strip()
+    call_import_dir = (
+        Path(call_import_override).expanduser().resolve() if call_import_override else None
+    )
+    try:
+        call_import_max_mb = int(os.getenv("CALL_IMPORT_MAX_MB", "20"))
+        call_import_poll_sec = int(os.getenv("CALL_IMPORT_POLL_SEC", "60"))
+        mail_attachment_max_mb = int(os.getenv("MAIL_ATTACHMENT_MAX_MB", "25"))
+        mail_timeout_sec = int(os.getenv("MAIL_TIMEOUT_SEC", "30"))
+        gmail_account_index = int(os.getenv("GMAIL_ACCOUNT_INDEX", "0"))
+    except ValueError as exc:
+        raise ValueError(
+            "CALL_IMPORT_MAX_MB, CALL_IMPORT_POLL_SEC, MAIL_ATTACHMENT_MAX_MB, "
+            "MAIL_TIMEOUT_SEC and GMAIL_ACCOUNT_INDEX must be integers"
+        ) from exc
+    if not 1 <= call_import_max_mb <= 500 or not 1 <= mail_attachment_max_mb <= 200:
+        raise ValueError("CALL_IMPORT_MAX_MB / MAIL_ATTACHMENT_MAX_MB are out of range")
+    if call_import_poll_sec < 10 or mail_timeout_sec < 5 or gmail_account_index < 0:
+        raise ValueError("CALL_IMPORT_POLL_SEC, MAIL_TIMEOUT_SEC or GMAIL_ACCOUNT_INDEX invalid")
+
+    trash_dir = (data_dir / "trash").resolve()
+    validate_library_path(data_dir, library_dir)
+
+    for directory in (data_dir, data_dir / "thumbs", trash_dir, library_dir):
         directory.mkdir(parents=True, exist_ok=True)
 
     return Settings(
         data_dir=data_dir,
+        library_dir=Path(library_override).expanduser().resolve()
+        if library_override
+        else None,
         host=host,
         port=port,
         max_upload_size_bytes=max_upload_size_mb * 1024 * 1024,
@@ -78,6 +161,18 @@ def load_settings() -> Settings:
         fts_max_pages=fts_max_pages,
         fts_max_chars=fts_max_chars,
         sql_echo=env_bool("APP_SQL_ECHO", False),
+        library_scan_on_startup=env_bool("LIBRARY_SCAN_ON_STARTUP", True),
+        library_scan_interval_min=library_scan_interval_min,
+        library_scan_nice=env_bool("LIBRARY_SCAN_NICE", False),
+        trash_retention_days=trash_retention_days,
+        call_import_dir=call_import_dir,
+        call_import_max_bytes=call_import_max_mb * 1024 * 1024,
+        call_import_auto=env_bool("CALL_IMPORT_AUTO", False),
+        call_import_poll_sec=call_import_poll_sec,
+        call_import_columns=os.getenv("CALL_IMPORT_COLUMNS", "number,date,duration,type,name"),
+        mail_attachment_max_bytes=mail_attachment_max_mb * 1024 * 1024,
+        mail_timeout_sec=mail_timeout_sec,
+        gmail_account_index=gmail_account_index,
     )
 
 

@@ -2,6 +2,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 import re
+import shutil
 from urllib.parse import parse_qs, quote, urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -46,7 +47,6 @@ from app.services.documents import (
     CHUNK_SIZE,
     create_zip,
     delete_document as delete_document_service,
-    document_path,
     invoices_by_year,
     list_document_tags,
     list_documents,
@@ -54,6 +54,7 @@ from app.services.documents import (
     upload_document,
     update_document as update_document_service,
 )
+from app.services import library
 from app.services.folders import (
     apply_template as apply_folder_template,
     create as create_folder,
@@ -296,7 +297,11 @@ def _member_document(
     session: Session, property_id: int, document_id: int
 ) -> Document:
     document = session.get(Document, document_id)
-    if document is None or document.property_id != property_id:
+    if (
+        document is None
+        or document.property_id != property_id
+        or document.trashed_at is not None
+    ):
         raise HTTPException(status_code=404, detail="Document introuvable")
     return document
 
@@ -310,7 +315,7 @@ def _member_folder(session: Session, property_id: int, folder_id: int) -> Folder
 
 def _member_photo(session: Session, property_id: int, photo_id: int) -> Photo:
     photo = session.get(Photo, photo_id)
-    if photo is None or photo.property_id != property_id:
+    if photo is None or photo.property_id != property_id or photo.trashed_at is not None:
         raise HTTPException(status_code=404, detail="Photo introuvable")
     return photo
 
@@ -497,9 +502,22 @@ def _document_list_context(
             document_tags[document_id].append(tag_name)
     unclassified_count = session.exec(
         select(func.count(Document.id)).where(
-            Document.property_id == property_.id, Document.folder_id.is_(None)
+            Document.property_id == property_.id,
+            Document.folder_id.is_(None),
+            Document.trashed_at.is_(None),
         )
     ).one() if not invoices_only else 0
+    duplicate_hashes = set(
+        session.exec(
+            select(Document.sha256)
+            .where(
+                Document.property_id == property_.id,
+                Document.trashed_at.is_(None),
+            )
+            .group_by(Document.sha256)
+            .having(func.count(Document.id) > 1)
+        ).all()
+    )
     open_folder_ids = set()
     if selected_folder is not None:
         parent_id = selected_folder.parent_id
@@ -510,6 +528,7 @@ def _document_list_context(
     return {
         "property": property_,
         "documents": documents,
+        "duplicate_hashes": duplicate_hashes,
         "document_tags": document_tags,
         "categories": list(DocumentCategory),
         "tags": list_property_tags(session, property_.id),
@@ -646,7 +665,9 @@ def _health_data(session: Session) -> dict:
     wal_path = settings.database_path.with_name(settings.database_path.name + "-wal")
     if wal_path.exists():
         db_size += wal_path.stat().st_size
-    document_count = session.exec(select(func.count(Document.id))).one()
+    document_count = session.exec(
+        select(func.count(Document.id)).where(Document.trashed_at.is_(None))
+    ).one()
     return {
         "version": settings.version,
         "database_size_bytes": db_size,
@@ -668,6 +689,174 @@ def status_page(request: Request, session: Session = Depends(get_session)):
         session,
         health=_health_data(session),
     )
+
+
+def _library_settings_context(session: Session) -> dict:
+    trash_records = library.list_trash(session)
+    missing_documents = list(
+        session.exec(
+            select(Document)
+            .where(
+                Document.file_status == "missing",
+                Document.trashed_at.is_(None),
+            )
+            .order_by(Document.property_id, Document.id)
+        ).all()
+    )
+    missing_photos = list(
+        session.exec(
+            select(Photo)
+            .where(
+                Photo.file_status == "missing",
+                Photo.trashed_at.is_(None),
+            )
+            .order_by(Photo.property_id, Photo.id)
+        ).all()
+    )
+    properties_by_id = {
+        item.id: item for item in session.exec(select(Property)).all()
+    }
+    return {
+        "library_path": settings.library_path,
+        "free_bytes": shutil.disk_usage(settings.library_path).free,
+        "scan_status": library.scan_status(),
+        "trash_items": [
+            {
+                "record": record,
+                "kind": "photo" if isinstance(record, Photo) else "document",
+                "name": (
+                    record.original_name
+                    if isinstance(record, Photo)
+                    else record.display_name
+                ),
+            }
+            for record in trash_records
+        ],
+        "missing_items": [
+            *[
+                {
+                    "record": record,
+                    "kind": "document",
+                    "name": record.display_name,
+                }
+                for record in missing_documents
+            ],
+            *[
+                {
+                    "record": record,
+                    "kind": "photo",
+                    "name": record.original_name or record.caption or f"Photo {record.id}",
+                }
+                for record in missing_photos
+            ],
+        ],
+        "properties_by_id": properties_by_id,
+    }
+
+
+@router.get("/settings/library", response_class=HTMLResponse)
+def library_settings_page(
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    _require_user(request, session)
+    return templates.TemplateResponse(
+        request=request,
+        name="library_settings.html",
+        context={
+            **_library_settings_context(session),
+            "trash_retention_days": settings.trash_retention_days,
+        },
+    )
+
+
+@router.post("/settings/library/scan", response_class=HTMLResponse)
+def start_library_scan(
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    _require_user(request, session)
+    library.start_background_scan(
+        engine,
+        library_root=settings.library_path,
+        data_dir=settings.data_dir,
+        nice=settings.library_scan_nice,
+    )
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/library_scan_status.html",
+        context={"scan_status": library.scan_status()},
+    )
+
+
+@router.get("/settings/library/scan-status", response_class=HTMLResponse)
+def get_library_scan_status(
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    _require_user(request, session)
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/library_scan_status.html",
+        context={"scan_status": library.scan_status()},
+    )
+
+
+@router.post("/settings/library/trash/{record_type}/{record_id}/restore")
+def restore_library_record(
+    record_type: str,
+    record_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    _require_user(request, session)
+    record_model = {"document": Document, "photo": Photo}.get(record_type)
+    record = session.get(record_model, record_id) if record_model is not None else None
+    if record is None or record.trashed_at is None:
+        raise HTTPException(status_code=404, detail="Élément introuvable dans la corbeille.")
+    try:
+        library.restore_document(
+            session, record, settings.data_dir, settings.library_path
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if isinstance(record, Document):
+        clear_document_index(session, record.id)
+        session.commit()
+    return RedirectResponse("/settings/library", status_code=303)
+
+
+@router.post("/settings/library/trash/purge")
+def purge_library_trash(
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    _require_user(request, session)
+    library.purge_trash(
+        session, settings.data_dir, settings.trash_retention_days
+    )
+    return RedirectResponse("/settings/library", status_code=303)
+
+
+@router.post("/settings/library/missing/{record_type}/{record_id}/remove")
+def remove_missing_library_record(
+    record_type: str,
+    record_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    _require_user(request, session)
+    record_model = {"document": Document, "photo": Photo}.get(record_type)
+    record = session.get(record_model, record_id) if record_model is not None else None
+    if record is None or record.file_status != "missing" or record.trashed_at is not None:
+        raise HTTPException(status_code=404, detail="Enregistrement introuvable.")
+    if isinstance(record, Document):
+        clear_document_index(session, record.id)
+    session.delete(record)
+    session.commit()
+    return RedirectResponse("/settings/library", status_code=303)
 
 
 @router.get("/search", response_class=HTMLResponse)
@@ -876,6 +1065,7 @@ def property_page(
             .where(
                 Document.property_id == property_id,
                 Document.category == DocumentCategory.INVOICES_WORKS,
+                Document.trashed_at.is_(None),
             )
             .order_by(Document.doc_date.desc().nullslast(), Document.id.desc())
             .limit(5)
@@ -884,7 +1074,10 @@ def property_page(
     documents = list(
         session.exec(
             select(Document)
-            .where(Document.property_id == property_id)
+            .where(
+                Document.property_id == property_id,
+                Document.trashed_at.is_(None),
+            )
             .order_by(Document.doc_date.desc().nullslast(), Document.id.desc())
             .limit(5)
         ).all()
@@ -953,6 +1146,7 @@ def property_page(
                     .where(
                         Photo.property_id == property_id,
                         Photo.is_cover.is_(True),
+                        Photo.trashed_at.is_(None),
                     )
                     .limit(1)
                 ).all()
@@ -1493,6 +1687,8 @@ async def upload_documents(
                 settings.data_dir,
                 settings.max_upload_size_bytes,
                 folder_id=folder_id,
+                library_root=settings.library_path,
+                add_duplicate=form.get("add_duplicate") == "on",
             )
             messages.append(message)
         except ValueError as exc:
@@ -1536,6 +1732,8 @@ async def create_property_folder(
             str(form.get("default_category", "")) or None,
             form.get("sensitive_default") == "on",
         )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
@@ -1621,7 +1819,7 @@ async def move_document_route(
     raw_folder_id = str(form.get("folder_id", "")).strip()
     try:
         folder_id = int(raw_folder_id) if raw_folder_id else None
-        move_documents(session, [document_id], folder_id)
+        move_documents(session, [document_id], folder_id, settings.library_path)
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if request.headers.get("HX-Request"):
@@ -1661,6 +1859,7 @@ async def bulk_documents(
             select(Document).where(
                 Document.property_id == property_id,
                 Document.id.in_(document_ids),
+                Document.trashed_at.is_(None),
             )
         ).all())
         if not document_ids or len(documents) != len(set(document_ids)):
@@ -1671,6 +1870,7 @@ async def bulk_documents(
                 session,
                 document_ids,
                 int(raw_folder_id) if raw_folder_id else None,
+                settings.library_path,
             )
         elif action in {"sensitive", "not_sensitive"}:
             for document in documents:
@@ -1708,9 +1908,14 @@ async def bulk_documents(
             session.commit()
         elif action == "delete":
             for document in documents:
-                delete_document_service(session, document, settings.data_dir)
+                delete_document_service(
+                    session, document, settings.data_dir, settings.library_path
+                )
         elif action == "zip":
-            zip_path = create_zip(session, property_id, document_ids, settings.data_dir)
+            zip_path = create_zip(
+                session, property_id, document_ids, settings.data_dir,
+                settings.library_path,
+            )
             def content():
                 try:
                     with zip_path.open("rb") as source:
@@ -1791,6 +1996,7 @@ async def upload_photos(
                 settings.max_upload_size_bytes,
                 room=room,
                 caption=caption,
+                library_root=settings.library_path,
             )
             messages.append(message)
         except ValueError as exc:
@@ -1826,6 +2032,7 @@ async def edit_photo(
             photo,
             str(form.get("room", "")),
             str(form.get("caption", "")),
+            settings.library_path,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -1858,7 +2065,9 @@ def delete_photo(
     user = _require_user(request, session)
     _member_property(session, property_id, user.id)
     photo = _member_photo(session, property_id, photo_id)
-    delete_photo_service(session, photo, settings.data_dir)
+    delete_photo_service(
+        session, photo, settings.data_dir, settings.library_path
+    )
     return RedirectResponse(f"/properties/{property_id}/photos", status_code=303)
 
 
@@ -1904,9 +2113,11 @@ def download_photo(
     user = _require_user(request, session)
     _member_property(session, property_id, user.id)
     photo = _member_photo(session, property_id, photo_id)
-    path = document_path(settings.data_dir, photo.sha256)
-    if not path.is_file():
-        raise HTTPException(status_code=404, detail="Fichier original introuvable")
+    try:
+        with library.open_for_read(photo, settings.library_path) as source:
+            size = source.seek(0, 2)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Fichier introuvable") from exc
     extension = {
         "image/jpeg": ".jpg",
         "image/png": ".png",
@@ -1914,10 +2125,11 @@ def download_photo(
         "image/bmp": ".bmp",
         "image/gif": ".gif",
     }.get(photo.mime, "")
-    return FileResponse(
-        path,
+    return StreamingResponse(
+        library.stream_file(photo, settings.library_path),
         media_type=photo.mime,
         headers={
+            "Content-Length": str(size),
             "Content-Disposition": (
                 f"attachment; filename*=UTF-8''{quote(f'photo-{photo.id}{extension}', safe='')}"
             )
@@ -1937,9 +2149,11 @@ def preview_document_page(
     document = _member_document(session, property_id, document_id)
     if document.mime != "application/pdf" and not document.mime.startswith("image/"):
         raise HTTPException(status_code=415, detail="Aperçu indisponible pour ce fichier.")
-    path = document_path(settings.data_dir, document.sha256)
-    if not path.is_file():
-        raise HTTPException(status_code=404, detail="Fichier introuvable")
+    try:
+        with library.open_for_read(document, settings.library_path):
+            pass
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Fichier introuvable") from exc
 
     document_contacts = list_visible_document_contacts(
         session, document_id, user.id
@@ -1988,10 +2202,11 @@ def preview_document_content(
     document = _member_document(session, property_id, document_id)
     if document.mime != "application/pdf" and not document.mime.startswith("image/"):
         raise HTTPException(status_code=415, detail="Aperçu indisponible pour ce fichier.")
-    path = document_path(settings.data_dir, document.sha256)
-    if not path.is_file():
-        raise HTTPException(status_code=404, detail="Fichier introuvable")
-    size = path.stat().st_size
+    try:
+        with library.open_for_read(document, settings.library_path) as source:
+            size = source.seek(0, 2)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Fichier introuvable") from exc
     start, end = 0, size - 1
     status_code = 200
     range_header = request.headers.get("range")
@@ -2024,17 +2239,6 @@ def preview_document_content(
 
     content_length = max(0, end - start + 1)
 
-    def content():
-        with path.open("rb") as source:
-            source.seek(start)
-            remaining = content_length
-            while remaining:
-                chunk = source.read(min(CHUNK_SIZE, remaining))
-                if not chunk:
-                    break
-                remaining -= len(chunk)
-                yield chunk
-
     headers = {
         "Accept-Ranges": "bytes",
         "Content-Length": str(content_length),
@@ -2044,7 +2248,7 @@ def preview_document_content(
     if status_code == 206:
         headers["Content-Range"] = f"bytes {start}-{end}/{size}"
     return StreamingResponse(
-        content(),
+        library.stream_file(document, settings.library_path, start=start, end=end),
         status_code=status_code,
         media_type=document.mime,
         headers=headers,
@@ -2061,20 +2265,17 @@ def download_document(
     user = _require_user(request, session)
     _member_property(session, property_id, user.id)
     document = _member_document(session, property_id, document_id)
-    path = document_path(settings.data_dir, document.sha256)
-    if not path.is_file():
-        raise HTTPException(status_code=404, detail="Fichier introuvable")
-
-    def content():
-        with path.open("rb") as source:
-            while chunk := source.read(CHUNK_SIZE):
-                yield chunk
+    try:
+        with library.open_for_read(document, settings.library_path) as source:
+            size = source.seek(0, 2)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Fichier introuvable") from exc
 
     return StreamingResponse(
-        content(),
+        library.stream_file(document, settings.library_path),
         media_type="application/octet-stream",
         headers={
-            "Content-Length": str(document.size_bytes),
+            "Content-Length": str(size),
             "Content-Disposition": (
                 f"attachment; filename*=UTF-8''{quote(document.display_name, safe='')}"
             ),
@@ -2096,7 +2297,10 @@ async def zip_documents(
     form = await request.form()
     try:
         document_ids = [int(value) for value in form.getlist("document_ids")]
-        zip_path = create_zip(session, property_id, document_ids, settings.data_dir)
+        zip_path = create_zip(
+            session, property_id, document_ids, settings.data_dir,
+            settings.library_path,
+        )
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -2143,7 +2347,11 @@ async def edit_document(
             str(form.get("supplier", "")),
             str(form.get("notes", "")),
             str(form.get("tags", "")),
+            rename_file=form.get("rename_file", "on") == "on",
+            library_root=settings.library_path,
         )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Fichier introuvable.") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not request.headers.get("HX-Request"):
@@ -2180,7 +2388,9 @@ def delete_document(
     user = _require_user(request, session)
     _member_property(session, property_id, user.id)
     document = _member_document(session, property_id, document_id)
-    delete_document_service(session, document, settings.data_dir)
+    delete_document_service(
+        session, document, settings.data_dir, settings.library_path
+    )
     if request.headers.get("HX-Request"):
         return Response(status_code=204, headers={"HX-Refresh": "true"})
     return RedirectResponse(
@@ -2301,14 +2511,16 @@ def application_page(property_id: int, application_id: int, request: Request, se
     checklist = list(session.exec(select(ChecklistItem).where(ChecklistItem.application_id == application.id).order_by(ChecklistItem.sort_order)).all())
     links = list(session.exec(select(ApplicationDocument).where(ApplicationDocument.application_id == application.id).order_by(ApplicationDocument.sort_order)).all())
     document_ids = [link.document_id for link in links]
-    documents_by_id = {document.id: document for document in session.exec(select(Document).where(Document.id.in_(document_ids))).all()} if document_ids else {}
+    documents_by_id = {document.id: document for document in session.exec(select(Document).where(Document.id.in_(document_ids), Document.trashed_at.is_(None))).all()} if document_ids else {}
     section_links = {section.id: [] for section in sections}
     done_item_ids = {link.checklist_item_id for link in links if link.checklist_item_id is not None}
     for link in links:
         document = documents_by_id.get(link.document_id)
         if document is not None:
             section_links.setdefault(link.section_id, []).append({"document": document, "link": link})
-    query = select(Document).where(Document.property_id == property_id)
+    query = select(Document).where(
+        Document.property_id == property_id, Document.trashed_at.is_(None)
+    )
     if search.strip():
         query = query.where(Document.display_name.ilike(f"%{search.strip()}%"))
     picker_documents = list(session.exec(query.order_by(Document.display_name).limit(100)).all())
@@ -2449,10 +2661,22 @@ async def upload_application_section(property_id: int, application_id: int, sect
     for uploaded in form.getlist("files"):
         if not isinstance(uploaded, StarletteUploadFile) or not uploaded.filename:
             continue
-        document, _ = upload_document(session, property_id, user.id, uploaded.filename, uploaded.file,
-                                      settings.data_dir, settings.max_upload_size_bytes)
-        attach_document(session, application, document, section)
-        await uploaded.close()
+        try:
+            document, message = upload_document(
+                session,
+                property_id,
+                user.id,
+                uploaded.filename,
+                uploaded.file,
+                settings.data_dir,
+                settings.max_upload_size_bytes,
+                library_root=settings.library_path,
+            )
+            if document is None:
+                raise HTTPException(status_code=409, detail=message)
+            attach_document(session, application, document, section)
+        finally:
+            await uploaded.close()
     return RedirectResponse(f"/properties/{property_id}/applications/{application_id}", status_code=303)
 
 
@@ -2476,7 +2700,16 @@ async def export_application(property_id: int, application_id: int, request: Req
     _member_property(session, property_id, user.id)
     application = _member_application(session, property_id, application_id)
     form = await request.form()
-    zip_path, _ = create_application_zip(session, application, settings.data_dir, form.get("include_sensitive") == "on")
+    try:
+        zip_path, _ = create_application_zip(
+            session,
+            application,
+            settings.data_dir,
+            form.get("include_sensitive") == "on",
+            settings.library_path,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     def content():
         try:

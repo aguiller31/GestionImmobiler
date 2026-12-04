@@ -18,10 +18,10 @@ from app.services.documents import (
     list_document_tags,
     list_documents,
     safe_display_name,
-    store_stream,
     update_document,
     upload_document,
 )
+from app.services import library
 from app.services.properties import create_property, parse_property_form
 from app.services.users import create_user
 
@@ -66,9 +66,9 @@ def test_streamed_upload_hashes_and_never_uses_user_filename_as_path(session, tm
 
     assert document.display_name == original
     assert message == f"{original} ajouté"
-    stored_path = data_dir / "files" / document.sha256[:2] / document.sha256
-    assert stored_path.name == document.sha256
-    assert original not in str(stored_path)
+    stored_path = library.resolve(document.rel_path, data_dir / "library")
+    assert stored_path.name == original
+    assert stored_path == data_dir / "library" / property_.library_dir / "_Non classés" / original
     assert stored_path.read_bytes() == b"%PDF-1.7\nsample"
     assert safe_display_name("C:\\fakepath\\école d'été .pdf.pdf") == original
 
@@ -91,32 +91,40 @@ def test_duplicate_is_suppressed_per_property_but_shared_between_properties(
     )
 
     assert duplicate is None
-    assert duplicate_message == "already present: autre nom.pdf"
+    assert duplicate_message == "déjà présent : contrat.pdf"
     assert shared.sha256 == first.sha256
     assert "autre bien" in shared_message
-    assert (data_dir / "files" / first.sha256[:2] / first.sha256).is_file()
+    assert library.resolve(first.rel_path, data_dir / "library").is_file()
+    assert library.resolve(shared.rel_path, data_dir / "library").is_file()
+    assert library.resolve(first.rel_path, data_dir / "library") != library.resolve(
+        shared.rel_path, data_dir / "library"
+    )
 
 
-def test_deletion_keeps_shared_file_until_last_document_is_removed(session, tmp_path):
+def test_deletion_moves_each_document_to_trash(session, tmp_path):
     user = create_user(session, "Alice")
     first_property = create_property_for(session, user, "Bien 1")
     second_property = create_property_for(session, user, "Bien 2")
     data_dir = tmp_path / "data"
     first, _ = upload(session, first_property, user, data_dir, "one.pdf")
     second, _ = upload(session, second_property, user, data_dir, "two.pdf")
-    physical_file = data_dir / "files" / first.sha256[:2] / first.sha256
+    first_path = library.resolve(first.rel_path, data_dir / "library")
+    second_path = library.resolve(second.rel_path, data_dir / "library")
 
     delete_document(session, first, data_dir)
-    assert physical_file.is_file()
+    assert not first_path.exists()
+    assert (data_dir / first.trash_rel_path).is_file()
     delete_document(session, second, data_dir)
-    assert not physical_file.exists()
+    assert not second_path.exists()
+    assert (data_dir / second.trash_rel_path).is_file()
 
 
 def test_rename_metadata_and_tags(session, tmp_path):
     user = create_user(session, "Alice")
     property_ = create_property_for(session, user, "Bien")
+    data_dir = tmp_path / "data"
     document, _ = upload(
-        session, property_, user, tmp_path / "data", "facture.pdf"
+        session, property_, user, data_dir, "facture.pdf"
     )
 
     update_document(
@@ -129,6 +137,7 @@ def test_rename_metadata_and_tags(session, tmp_path):
         "Fournisseur",
         "Réparation du tableau",
         "électricité, annuel",
+        library_root=data_dir / "library",
     )
 
     assert document.display_name == "Facture électricité 'été.pdf.pdf"
@@ -212,17 +221,28 @@ def test_zip_contains_selected_files_without_compression(session, tmp_path):
         archive_path.unlink()
 
 
-def test_stream_storage_enforces_size_limit_and_cleans_temp_files(tmp_path):
+def test_upload_enforces_size_limit_and_cleans_partial_files(session, tmp_path):
+    user = create_user(session, "Alice")
+    property_ = create_property_for(session, user, "Bien")
     data_dir = tmp_path / "data"
 
     try:
-        store_stream(io.BytesIO(b"too large"), data_dir, 4)
+        upload_document(
+            session,
+            property_.id,
+            user.id,
+            "large.pdf",
+            io.BytesIO(b"%PDF-1.7\nlarge"),
+            data_dir,
+            4,
+        )
     except ValueError as exc:
         assert "taille maximale" in str(exc)
     else:
         raise AssertionError("Expected the configured size limit to be enforced")
 
-    assert list((data_dir / "files").iterdir()) == []
+    assert not list((data_dir / "library").rglob("*.part"))
+    assert not list((data_dir / "library").rglob("large.pdf"))
 
 
 def test_image_thumbnail_is_cached_at_320_pixels_and_wrong_pdf_is_rejected(
@@ -325,7 +345,7 @@ def test_document_routes_upload_preview_range_rename_and_zip(
             headers={"HX-Request": "true"},
             files=[("files", ("autre.pdf", payload, "application/pdf"))],
         )
-        assert "already present: autre.pdf" in duplicate_response.text
+        assert "déjà présent" in duplicate_response.text
         assert len(session.exec(select(Document)).all()) == 1
 
         rename_response = client.post(

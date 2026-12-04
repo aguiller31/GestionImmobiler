@@ -1,4 +1,3 @@
-import hashlib
 import mimetypes
 import os
 import tempfile
@@ -12,7 +11,8 @@ from PIL import Image
 from sqlalchemy import func
 from sqlmodel import Session, select
 
-from app.models import Document, DocumentCategory, DocumentTag, Folder, Photo, Tag
+from app.models import Document, DocumentCategory, DocumentTag, Folder, Photo, Property, Tag
+from app.services import library
 from app.services.text_index import clear_document_index
 
 
@@ -49,75 +49,6 @@ def content_type_for(filename: str) -> str:
     if mime not in ALLOWED_MIMES:
         raise ValueError("Ce type de fichier n’est pas pris en charge.")
     return mime
-
-
-def document_path(data_dir: Path, sha256: str) -> Path:
-    if len(sha256) != 64 or any(char not in "0123456789abcdef" for char in sha256):
-        raise ValueError("Empreinte de fichier invalide.")
-    return data_dir / "files" / sha256[:2] / sha256
-
-
-def store_stream(
-    source: BinaryIO,
-    data_dir: Path,
-    max_size_bytes: int,
-    expected_mime: str | None = None,
-) -> tuple[str, int, Path, bool]:
-    files_dir = data_dir / "files"
-    files_dir.mkdir(parents=True, exist_ok=True)
-    digest = hashlib.sha256()
-    size = 0
-    prefix = bytearray()
-    temp_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="wb", prefix=".upload-", dir=files_dir, delete=False
-        ) as temporary:
-            temp_path = Path(temporary.name)
-            while True:
-                chunk = source.read(CHUNK_SIZE)
-                if not chunk:
-                    break
-                size += len(chunk)
-                if size > max_size_bytes:
-                    raise ValueError("Le fichier dépasse la taille maximale autorisée.")
-                if len(prefix) < 1024:
-                    prefix.extend(chunk[: 1024 - len(prefix)])
-                digest.update(chunk)
-                temporary.write(chunk)
-            temporary.flush()
-            os.fsync(temporary.fileno())
-
-        if expected_mime is not None:
-            validate_content_signature(expected_mime, bytes(prefix))
-        sha256 = digest.hexdigest()
-        destination = document_path(data_dir, sha256)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            os.link(temp_path, destination)
-            created = True
-        except FileExistsError:
-            created = False
-        return sha256, size, destination, created
-    finally:
-        if temp_path is not None:
-            temp_path.unlink(missing_ok=True)
-
-
-def validate_content_signature(mime: str, prefix: bytes) -> None:
-    signatures = {
-        "application/pdf": (lambda data: b"%PDF-" in data[:1024], "PDF"),
-        "image/jpeg": (lambda data: data.startswith(b"\xff\xd8\xff"), "JPEG"),
-        "image/png": (lambda data: data.startswith(b"\x89PNG\r\n\x1a\n"), "PNG"),
-        "image/gif": (lambda data: data.startswith((b"GIF87a", b"GIF89a")), "GIF"),
-        "image/webp": (
-            lambda data: len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP",
-            "WebP",
-        ),
-        "image/bmp": (lambda data: data.startswith(b"BM"), "BMP"),
-    }
-    if mime in signatures and not signatures[mime][0](prefix):
-        raise ValueError(f"Le contenu ne correspond pas au type {signatures[mime][1]}.")
 
 
 def create_thumbnail(source_path: Path, data_dir: Path, sha256: str) -> None:
@@ -158,23 +89,39 @@ def upload_document(
     data_dir: Path,
     max_size_bytes: int,
     folder_id: int | None = None,
+    *,
+    library_root: Path | None = None,
+    add_duplicate: bool = False,
 ) -> tuple[Document | None, str]:
     display_name = safe_display_name(filename)
     mime = content_type_for(display_name)
+    property_ = session.get(Property, property_id)
+    if property_ is None:
+        raise ValueError("Bien introuvable.")
     folder = session.get(Folder, folder_id) if folder_id is not None else None
     if folder_id is not None and (folder is None or folder.property_id != property_id):
         raise ValueError("Dossier de classement introuvable.")
-    sha256, size, stored_path, created = store_stream(
-        source, data_dir, max_size_bytes, expected_mime=mime
+    root = Path(library_root or data_dir / "library").resolve()
+    sha256, size, stored_path, mtime_ns = library.save_upload(
+        source,
+        session,
+        property_,
+        folder,
+        display_name,
+        max_size_bytes,
+        expected_mime=mime,
+        library_root=root,
     )
     same_property = session.exec(
         select(Document).where(
             Document.property_id == property_id,
             Document.sha256 == sha256,
+            Document.trashed_at.is_(None),
         )
     ).first()
-    if same_property is not None:
-        return None, f"already present: {display_name}"
+    if same_property is not None and not add_duplicate:
+        stored_path.unlink(missing_ok=True)
+        return None, f"déjà présent : {same_property.display_name}"
 
     elsewhere = session.exec(
         select(Document.id).where(Document.sha256 == sha256)
@@ -190,16 +137,24 @@ def upload_document(
         property_id=property_id,
         folder_id=folder_id,
         display_name=display_name,
-        original_name=display_name,
+        original_name=stored_path.name,
         sha256=sha256,
+        rel_path=stored_path.relative_to(root).as_posix(),
+        file_status="ok",
         mime=mime,
         size_bytes=size,
+        mtime_ns=mtime_ns,
         category=category,
         uploaded_by=uploaded_by,
         is_sensitive=sensitive,
     )
     session.add(document)
-    session.commit()
+    try:
+        session.commit()
+    except Exception:
+        session.rollback()
+        stored_path.unlink(missing_ok=True)
+        raise
     session.refresh(document)
     if mime in IMAGE_MIMES:
         try:
@@ -207,14 +162,12 @@ def upload_document(
         except (OSError, ValueError, Image.DecompressionBombError) as exc:
             session.delete(document)
             session.commit()
-            still_referenced = session.exec(
-                select(Document.id).where(Document.sha256 == sha256).limit(1)
-            ).first()
-            if created and still_referenced is None:
-                stored_path.unlink(missing_ok=True)
+            stored_path.unlink(missing_ok=True)
             raise ValueError(f"Impossible de créer la miniature : {exc}") from exc
+    if same_property is not None:
+        return document, f"{display_name} ajouté comme doublon"
     if elsewhere is not None:
-        return document, f"{display_name} (fichier déjà utilisé dans un autre bien)"
+        return document, f"{display_name} (contenu déjà présent dans un autre bien)"
     return document, f"{display_name} ajouté"
 
 
@@ -232,7 +185,10 @@ def list_documents(
     folder_ids: list[int] | None = None,
     sensitive_only: bool = False,
 ) -> tuple[list[Document], int]:
-    query = select(Document).where(Document.property_id == property_id)
+    query = select(Document).where(
+        Document.property_id == property_id,
+        Document.trashed_at.is_(None),
+    )
     if invoices_only:
         query = query.where(Document.category == DocumentCategory.INVOICES_WORKS)
     elif category:
@@ -324,6 +280,9 @@ def update_document(
     supplier: str,
     notes: str,
     tags_text: str,
+    *,
+    rename_file: bool = True,
+    library_root: Path | None = None,
 ) -> Document:
     display_name = safe_display_name(display_name)
     if len(display_name) > 200:
@@ -358,6 +317,10 @@ def update_document(
     if any(len(name) > 100 for name in tag_names):
         raise ValueError("Un tag ne peut pas dépasser 100 caractères.")
 
+    if rename_file and document.rel_path:
+        library.rename_document(
+            session, document, display_name, rename_file=True, library_root=library_root
+        )
     document.display_name = display_name
     document.category = document_category
     document.doc_date = doc_date
@@ -382,21 +345,15 @@ def update_document(
     return document
 
 
-def delete_document(session: Session, document: Document, data_dir: Path) -> None:
-    sha256 = document.sha256
+def delete_document(
+    session: Session,
+    document: Document,
+    data_dir: Path,
+    library_root: Path | None = None,
+) -> None:
     clear_document_index(session, document.id)
-    session.delete(document)
-    session.commit()
-    still_referenced = session.exec(
-        select(Document.id).where(Document.sha256 == sha256).limit(1)
-    ).first()
-    if still_referenced is None:
-        (data_dir / "thumbs" / f"{sha256}.jpg").unlink(missing_ok=True)
-        photo_referenced = session.exec(
-            select(Photo.id).where(Photo.sha256 == sha256).limit(1)
-        ).first()
-        if photo_referenced is None:
-            document_path(data_dir, sha256).unlink(missing_ok=True)
+    root = Path(library_root or data_dir / "library").resolve()
+    library.delete_document(session, document, data_dir, root)
 
 
 def create_zip(
@@ -404,6 +361,7 @@ def create_zip(
     property_id: int,
     document_ids: list[int],
     data_dir: Path,
+    library_root: Path | None = None,
 ) -> Path:
     if not document_ids or len(document_ids) > 500:
         raise ValueError("Sélectionnez entre 1 et 500 documents.")
@@ -412,6 +370,7 @@ def create_zip(
             select(Document).where(
                 Document.property_id == property_id,
                 Document.id.in_(set(document_ids)),
+                Document.trashed_at.is_(None),
             )
         ).all()
     )
@@ -436,9 +395,9 @@ def create_zip(
                     number += 1
                 used_names.add(candidate.casefold())
                 with archive.open(candidate, "w") as member:
-                    with document_path(data_dir, document.sha256).open("rb") as source:
-                        while chunk := source.read(CHUNK_SIZE):
-                            member.write(chunk)
+                    root = Path(library_root or data_dir / "library").resolve()
+                    for chunk in library.stream_file(document, root):
+                        member.write(chunk)
         completed = True
         return zip_path
     finally:
@@ -452,6 +411,7 @@ def invoices_by_year(session: Session, property_id: int) -> dict[int, int]:
             Document.property_id == property_id,
             Document.category == DocumentCategory.INVOICES_WORKS,
             Document.doc_date.is_not(None),
+            Document.trashed_at.is_(None),
         )
     ).all()
     totals: dict[int, int] = {}

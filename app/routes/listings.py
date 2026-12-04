@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+from fastapi.responses import StreamingResponse
 from sqlmodel import Session, select
 from starlette.background import BackgroundTask
 from starlette.templating import Jinja2Templates
@@ -37,6 +38,7 @@ from app.services.listings import (
     update_listing,
 )
 from app.services.photos import photo_derivative_path
+from app.services.library import open_for_read, stream_file
 from app.services.properties import get_property_for_member
 from app.services.users import list_users
 
@@ -391,8 +393,10 @@ def listing_photo_zip(
     _user, _property = _member_context(request, session, property_id)
     listing = _listing(session, property_id, listing_id)
     try:
-        archive_path = create_photo_zip(session, listing, settings.data_dir, originals)
-    except ValueError as exc:
+        archive_path = create_photo_zip(
+            session, listing, settings.data_dir, originals, settings.library_path
+        )
+    except (ValueError, FileNotFoundError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return FileResponse(
         archive_path,
@@ -424,14 +428,24 @@ def listing_photo_download(
     ).first()
     if link is None:
         raise HTTPException(status_code=404, detail="Photo introuvable.")
-    path = (
-        settings.data_dir / "files" / link.sha256[:2] / link.sha256
-        if originals
-        else photo_derivative_path(settings.data_dir, link.sha256, "display")
-    )
+    extension = ".jpg" if not originals else (mimetypes.guess_extension(link.mime) or ".img")
+    if originals:
+        try:
+            with open_for_read(link, settings.library_path) as source:
+                size = source.seek(0, 2)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="Fichier introuvable.") from exc
+        return StreamingResponse(
+            stream_file(link, settings.library_path),
+            media_type=link.mime,
+            headers={
+                "Content-Length": str(size),
+                "Content-Disposition": f'attachment; filename="photo-{photo_id}{extension}"',
+            },
+        )
+    path = photo_derivative_path(settings.data_dir, link.sha256, "display")
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Fichier photo introuvable.")
-    extension = ".jpg" if not originals else (mimetypes.guess_extension(link.mime) or ".img")
     return FileResponse(path, filename=f"photo-{photo_id}{extension}")
 
 

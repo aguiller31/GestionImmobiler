@@ -10,7 +10,9 @@ from app.models import (
     ApplicationDocument,
     Contact,
     ContactAlias,
+    ContactEmail,
     ContactKind,
+    ContactPhone,
     ContactProperty,
     ContactRole,
     Document,
@@ -18,20 +20,192 @@ from app.models import (
     DocumentContactSource,
     DocumentContactStatus,
     Folder,
+    Interaction,
     LoanApplication,
     PropertyMember,
     Tenant,
 )
+from app.services.contact_points import normalize_email, normalize_phone
 from app.services.text import normalize
 from app.services.text_index import search_document_text
 
 
 def _digits(value: str | None) -> str:
-    return re.sub(r"\D", "", value or "")
+    return normalize_phone(value)
 
 
 def _email_norm(value: str | None) -> str:
-    return (value or "").strip().casefold()
+    return normalize_email(value)
+
+
+def _add_email_row(session: Session, contact_id: int, email: str) -> bool:
+    email = email.strip()
+    email_norm = normalize_email(email)
+    if not email_norm:
+        return False
+    exists = session.exec(
+        select(ContactEmail.id).where(
+            ContactEmail.contact_id == contact_id,
+            ContactEmail.email_norm == email_norm,
+        )
+    ).first()
+    if exists is not None:
+        return False
+    session.add(ContactEmail(contact_id=contact_id, email=email, email_norm=email_norm))
+    session.flush()
+    return True
+
+
+def _add_phone_row(session: Session, contact_id: int, phone: str) -> bool:
+    phone = phone.strip()
+    phone_norm = normalize_phone(phone)
+    if not phone_norm:
+        return False
+    exists = session.exec(
+        select(ContactPhone.id).where(
+            ContactPhone.contact_id == contact_id,
+            ContactPhone.phone_norm == phone_norm,
+        )
+    ).first()
+    if exists is not None:
+        return False
+    session.add(ContactPhone(contact_id=contact_id, phone=phone, phone_norm=phone_norm))
+    session.flush()
+    return True
+
+
+def refresh_primary_points(session: Session, contact: Contact) -> None:
+    """Keep Contact.email/phone equal to the first stored value (display only)."""
+    first_email = session.exec(
+        select(ContactEmail)
+        .where(ContactEmail.contact_id == contact.id)
+        .order_by(ContactEmail.id)
+    ).first()
+    first_phone = session.exec(
+        select(ContactPhone)
+        .where(ContactPhone.contact_id == contact.id)
+        .order_by(ContactPhone.id)
+    ).first()
+    contact.email = first_email.email if first_email else None
+    contact.phone = first_phone.phone if first_phone else None
+    session.add(contact)
+
+
+def apply_primary_points(
+    session: Session,
+    contact: Contact,
+    old_email: str | None,
+    old_phone: str | None,
+) -> None:
+    """Called after the edit form changed Contact.email/phone: mirror the change
+    in the multi-value tables (the edited value replaces the previous primary)."""
+    new_email = contact.email
+    if normalize_email(old_email) != normalize_email(new_email):
+        old_norm = normalize_email(old_email)
+        if old_norm:
+            for row in session.exec(
+                select(ContactEmail).where(
+                    ContactEmail.contact_id == contact.id,
+                    ContactEmail.email_norm == old_norm,
+                )
+            ).all():
+                session.delete(row)
+            session.flush()
+        if new_email:
+            _add_email_row(session, contact.id, new_email)
+    new_phone = contact.phone
+    if normalize_phone(old_phone) != normalize_phone(new_phone):
+        old_norm = normalize_phone(old_phone)
+        if old_norm:
+            for row in session.exec(
+                select(ContactPhone).where(
+                    ContactPhone.contact_id == contact.id,
+                    ContactPhone.phone_norm == old_norm,
+                )
+            ).all():
+                session.delete(row)
+            session.flush()
+        if new_phone:
+            _add_phone_row(session, contact.id, new_phone)
+    refresh_primary_points(session, contact)
+
+
+def add_email(session: Session, contact_id: int, email: str) -> ContactEmail:
+    email = (email or "").strip()
+    if not email or len(email) > 254 or "@" not in email:
+        raise ValueError("L’adresse e-mail est invalide.")
+    contact = session.get(Contact, contact_id)
+    if contact is None:
+        raise LookupError("Contact introuvable.")
+    _add_email_row(session, contact_id, email)
+    refresh_primary_points(session, contact)
+    session.commit()
+    return session.exec(
+        select(ContactEmail).where(
+            ContactEmail.contact_id == contact_id,
+            ContactEmail.email_norm == normalize_email(email),
+        )
+    ).one()
+
+
+def remove_email(session: Session, contact_id: int, email_id: int) -> None:
+    row = session.get(ContactEmail, email_id)
+    contact = session.get(Contact, contact_id)
+    if row is None or contact is None or row.contact_id != contact_id:
+        raise LookupError("Adresse introuvable.")
+    session.delete(row)
+    session.flush()
+    refresh_primary_points(session, contact)
+    session.commit()
+
+
+def add_phone(session: Session, contact_id: int, phone: str) -> ContactPhone:
+    phone = (phone or "").strip()
+    if not phone or len(phone) > 50 or not normalize_phone(phone):
+        raise ValueError("Le numéro de téléphone est invalide.")
+    contact = session.get(Contact, contact_id)
+    if contact is None:
+        raise LookupError("Contact introuvable.")
+    _add_phone_row(session, contact_id, phone)
+    refresh_primary_points(session, contact)
+    session.commit()
+    return session.exec(
+        select(ContactPhone).where(
+            ContactPhone.contact_id == contact_id,
+            ContactPhone.phone_norm == normalize_phone(phone),
+        )
+    ).one()
+
+
+def remove_phone(session: Session, contact_id: int, phone_id: int) -> None:
+    row = session.get(ContactPhone, phone_id)
+    contact = session.get(Contact, contact_id)
+    if row is None or contact is None or row.contact_id != contact_id:
+        raise LookupError("Numéro introuvable.")
+    session.delete(row)
+    session.flush()
+    refresh_primary_points(session, contact)
+    session.commit()
+
+
+def list_contact_points(
+    session: Session, contact_id: int
+) -> tuple[list[ContactEmail], list[ContactPhone]]:
+    emails = list(
+        session.exec(
+            select(ContactEmail)
+            .where(ContactEmail.contact_id == contact_id)
+            .order_by(ContactEmail.id)
+        ).all()
+    )
+    phones = list(
+        session.exec(
+            select(ContactPhone)
+            .where(ContactPhone.contact_id == contact_id)
+            .order_by(ContactPhone.id)
+        ).all()
+    )
+    return emails, phones
 
 
 def visible_contacts_query(session: Session, user_id: int):
@@ -130,22 +304,31 @@ def find_candidates(
     if user_id is not None:
         base = visible_contacts_query(session, user_id)
     contacts = list(session.exec(base).all())
-    if email and _email_norm(email):
-        email_norm = _email_norm(email)
-        matches = [
-            contact
-            for contact in contacts
-            if contact.email and _email_norm(contact.email) == email_norm
-        ]
+    contact_ids = [contact.id for contact in contacts]
+    email_norm = _email_norm(email)
+    if email_norm and contact_ids:
+        matched_ids = set(
+            session.exec(
+                select(ContactEmail.contact_id).where(
+                    ContactEmail.contact_id.in_(contact_ids),
+                    ContactEmail.email_norm == email_norm,
+                )
+            ).all()
+        )
+        matches = [contact for contact in contacts if contact.id in matched_ids]
         if matches:
             return matches
     phone_norm = _digits(phone)
-    if phone_norm:
-        matches = [
-            contact
-            for contact in contacts
-            if _digits(contact.phone) == phone_norm
-        ]
+    if phone_norm and contact_ids:
+        matched_ids = set(
+            session.exec(
+                select(ContactPhone.contact_id).where(
+                    ContactPhone.contact_id.in_(contact_ids),
+                    ContactPhone.phone_norm == phone_norm,
+                )
+            ).all()
+        )
+        matches = [contact for contact in contacts if contact.id in matched_ids]
         if matches:
             return matches
     name_norm = normalize(name or "")
@@ -302,6 +485,11 @@ def create_contact(
         created_by=created_by,
     )
     session.add(contact)
+    session.flush()
+    if email:
+        _add_email_row(session, contact.id, email)
+    if phone:
+        _add_phone_row(session, contact.id, phone)
     session.commit()
     session.refresh(contact)
     return contact
@@ -517,6 +705,38 @@ def merge_contacts(session: Session, keep_id: int, drop_id: int) -> Contact:
             setattr(keep, field, getattr(drop, field))
     keep.notes = _combine_notes(keep.notes, drop.notes)
     session.add(keep)
+    session.flush()
+
+    for row in list(
+        session.exec(select(ContactEmail).where(ContactEmail.contact_id == drop_id)).all()
+    ):
+        _add_email_row(session, keep_id, row.email)
+    for row in list(
+        session.exec(select(ContactPhone).where(ContactPhone.contact_id == drop_id)).all()
+    ):
+        _add_phone_row(session, keep_id, row.phone)
+    refresh_primary_points(session, keep)
+
+    for interaction in list(
+        session.exec(select(Interaction).where(Interaction.contact_id == drop_id)).all()
+    ):
+        duplicate = (
+            interaction.external_id is not None
+            and session.exec(
+                select(Interaction.id).where(
+                    Interaction.contact_id == keep_id,
+                    Interaction.source == interaction.source,
+                    Interaction.external_id == interaction.external_id,
+                )
+            ).first()
+            is not None
+        )
+        if duplicate:
+            session.delete(interaction)
+        else:
+            interaction.contact_id = keep_id
+            session.add(interaction)
+    session.flush()
 
     for alias in list(
         session.exec(select(ContactAlias).where(ContactAlias.contact_id == drop_id)).all()
@@ -575,6 +795,7 @@ def link_folder_documents(
         select(Document.id).where(
             Document.property_id == folder.property_id,
             Document.folder_id == folder_id,
+            Document.trashed_at.is_(None),
         )
     ).all()
     for document_id in documents:

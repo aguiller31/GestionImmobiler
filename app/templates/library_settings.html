@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Bibliothèque — Gestion immobilière{% endblock %}
+{% block content %}
+  <p><a href="/">← Retour aux biens</a></p>
+  <h1>Bibliothèque</h1>
+  <section>
+    <h2>Stockage</h2>
+    <p><strong>Chemin :</strong> <code>{{ library_path }}</code></p>
+    <p><strong>Espace disque libre :</strong> {{ '%.1f'|format(free_bytes / 1073741824) }} Gio</p>
+    <form method="post" action="/settings/library/scan"
+          hx-post="/settings/library/scan" hx-target="#library-scan-status" hx-swap="outerHTML">
+      <button type="submit">Scanner maintenant</button>
+    </form>
+    <div id="library-scan-status">
+      {% include "partials/library_scan_status.html" %}
+    </div>
+  </section>
+
+  <section>
+    <h2>Fichiers introuvables</h2>
+    {% if missing_items %}
+      <ul>
+        {% for item in missing_items %}
+          <li>
+            {{ item.name }} — {{ properties_by_id.get(item.record.property_id).name if properties_by_id.get(item.record.property_id) else 'Bien supprimé' }}
+            <form class="inline-form" method="post"
+                  action="/settings/library/missing/{{ item.kind }}/{{ item.record.id }}/remove"
+                  onsubmit="return confirm('Retirer cet enregistrement et ses liens ?')">
+              <button class="compact secondary" type="submit">Retirer l’enregistrement</button>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p>Aucun fichier introuvable.</p>
+    {% endif %}
+  </section>
+
+  <section>
+    <h2>Cas ambigus</h2>
+    {% set ambiguous = scan_status.summary.ambiguous_cases if scan_status.summary else [] %}
+    {% if ambiguous %}
+      <ul>
+        {% for case in ambiguous %}
+          <li><code>{{ case.rel_path }}</code> — empreinte {{ case.sha256 }} — enregistrements candidats :
+            {% for candidate_id in case.candidate_ids %}#{{ candidate_id }}{% if not loop.last %}, {% endif %}{% endfor %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p>Aucun cas ambigu dans le dernier scan.</p>
+    {% endif %}
+  </section>
+
+  <section>
+    <h2>Corbeille</h2>
+    {% if trash_items %}
+      <ul>
+        {% for item in trash_items %}
+          <li>
+            {{ item.name }} — {{ item.record.trashed_at.strftime('%d/%m/%Y %H:%M') }}
+            <form class="inline-form" method="post"
+                  action="/settings/library/trash/{{ item.kind }}/{{ item.record.id }}/restore">
+              <button class="compact" type="submit">Restaurer</button>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p>La corbeille est vide.</p>
+    {% endif %}
+    <p>Les fichiers sont purgés après {{ trash_retention_days }} jours.</p>
+    <form method="post" action="/settings/library/trash/purge"
+          onsubmit="return confirm('Purger définitivement les éléments de plus de {{ trash_retention_days }} jours ?')">
+      <button class="secondary" type="submit">Purger les anciens éléments</button>
+    </form>
+  </section>
+{% endblock %}
