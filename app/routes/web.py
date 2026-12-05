@@ -145,6 +145,7 @@ from app.services.text_index import (
 )
 from app.services.listings import property_listing_cards
 from app.services.activity import log_activity
+from app.services import rent as rent_svc
 
 
 APP_DIR = Path(__file__).parent.parent
@@ -220,6 +221,7 @@ def _tenant_context(
     return {
         "property": property_,
         "tenants": tenants,
+        "rent": rent_svc.rent_status_for_tenants(session, tenants),
         "current_tenant": current_tenant(tenants),
         "contacts": list_contacts_for_property(session, property_.id, user_id),
         "error": error,
@@ -711,6 +713,7 @@ def dashboard(request: Request, session: Session = Depends(get_session)):
         properties=property_cards,
         current_tenants=current_by_property,
         cover_photos=cover_photos,
+        rent_alerts=rent_svc.overdue_rents(session, [item.id for item in property_cards]),
         monthly_rent_cents=sum(
             tenant.rent_cents
             for tenant in current_by_property.values()
@@ -1191,6 +1194,7 @@ def property_page(
         key_infos=key_infos,
         key_info_groups=_group_key_infos(key_infos),
         tenants=tenants,
+        rent=rent_svc.rent_status_for_tenants(session, tenants),
         current_tenant=current_tenant(tenants),
         events=list_events(session, property_id),
         recent_documents=documents,
@@ -1411,6 +1415,38 @@ async def edit_tenant(
     return _render_tenant_list_update(request, property_, session, user.id)
 
 
+@router.post("/properties/{property_id}/tenants/{tenant_id}/rent/{month}")
+async def set_rent_payment(
+    property_id: int,
+    tenant_id: int,
+    month: str,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    """Check / uncheck one month of rent (HTMX: re-render the tenant list)."""
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    form = await request.form()
+    paid = str(form.get("is_paid", "")) in {"1", "true", "on"}
+    try:
+        rent_svc.set_payment(session, tenant, month, paid, user.id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    label = rent_svc.month_label(rent_svc.parse_month(month))
+    log_activity(
+        session, property_id, user.id, "rent_payment",
+        f"Loyer de {label} {'reçu' if paid else 'marqué non payé'} : {tenant.name}",
+        "tenant", tenant.id,
+    )
+    if request.headers.get("HX-Request"):
+        return _render_tenant_list_update(request, property_, session, user.id)
+    target = str(form.get("next", "")).strip()
+    if not target.startswith("/") or target.startswith("//") or "\\" in target:
+        target = f"/properties/{property_id}"
+    return RedirectResponse(target, status_code=303)
+
+
 @router.post("/properties/{property_id}/tenants/{tenant_id}/delete")
 def delete_tenant(
     property_id: int,
@@ -1428,11 +1464,7 @@ def delete_tenant(
         return templates.TemplateResponse(
             request=request,
             name="partials/tenant_delete_update.html",
-            context={
-                "property": property_,
-                "current_tenant": current_tenant(list_tenants(session, property_id)),
-                "oob": True,
-            },
+            context={**_tenant_context(property_, session, user.id), "oob": True},
         )
     return RedirectResponse(f"/properties/{property_.id}", status_code=303)
 

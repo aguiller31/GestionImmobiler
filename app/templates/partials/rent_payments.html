@@ -1,0 +1,32 @@
+{# Monthly rent checklist of one tenant. Needs `tenant`, `property`, `status`. #}
+<div class="rent-payments" id="tenant-{{ tenant.id }}-rent">
+  <p class="rent-payments-title"><strong>Paiements du loyer</strong>
+    <small class="muted">— attendu le {{ status.due_day }} de chaque mois{% if status.due_day > 28 %} (dernier jour pour les mois plus courts){% endif %}</small></p>
+  {% macro month_button(entry) %}
+    <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/rent/{{ entry.month }}"
+          hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/rent/{{ entry.month }}"
+          hx-target="#tenant-list" hx-swap="innerHTML">
+      <input type="hidden" name="is_paid" value="{{ '0' if entry.is_paid else '1' }}">
+      <button type="submit" role="switch" aria-checked="{{ 'true' if entry.is_paid else 'false' }}"
+              class="rent-month {{ 'paid' if entry.is_paid else ('overdue' if entry.overdue else 'pending') }}"
+              title="{{ entry.label|capitalize }} — {% if entry.is_paid %}reçu{% if entry.paid_at %} (coché le {{ entry.paid_at.strftime('%d/%m/%Y') }}){% endif %}, cliquer pour annuler{% elif entry.overdue %}en retard depuis le {{ entry.due_date.strftime('%d/%m/%Y') }}, cliquer si reçu{% else %}attendu le {{ entry.due_date.strftime('%d/%m/%Y') }}, cliquer si reçu{% endif %}">
+        <span aria-hidden="true">{{ '☑' if entry.is_paid else '☐' }}</span>&nbsp;{{ entry.short_label }}
+      </button>
+    </form>
+  {% endmacro %}
+  {% if status.months %}
+    <div class="rent-months">
+      {% for entry in status.months[:status.grid_size] %}{{ month_button(entry) }}{% endfor %}
+    </div>
+    {% if status.months|length > status.grid_size %}
+      <details>
+        <summary>Mois plus anciens ({{ status.months|length - status.grid_size }})</summary>
+        <div class="rent-months">
+          {% for entry in status.months[status.grid_size:] %}{{ month_button(entry) }}{% endfor %}
+        </div>
+      </details>
+    {% endif %}
+  {% else %}
+    <p class="muted">Aucun mois à suivre pour l’instant.</p>
+  {% endif %}
+</div>

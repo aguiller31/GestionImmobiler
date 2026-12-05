@@ -4,6 +4,7 @@ from decimal import Decimal, InvalidOperation
 from sqlmodel import Session, select
 
 from app.models import Event, EventKind, Tenant
+from app.services.rent import parse_due_fields
 
 
 def is_tenant_current(tenant: Tenant, today: date | None = None) -> bool:
@@ -101,6 +102,7 @@ def parse_tenant_form(form) -> dict[str, object]:
         "notice_date": notice_date,
         "notes": notes,
         "contact_id": contact_id,
+        **parse_due_fields(form, lease_start),
     }
 
 

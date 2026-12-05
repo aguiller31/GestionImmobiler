@@ -28,6 +28,25 @@
       <a role="button" href="/users">Gérer les utilisateurs</a>
     </article>
   {% elif properties %}
+    {% if rent_alerts %}
+      <article class="rent-alert" role="alert" aria-labelledby="rent-alerts-title">
+        <h2 id="rent-alerts-title">⚠️ Loyers en retard ({{ rent_alerts|length }})</h2>
+        <ul class="rent-alert-list">
+          {% for alert in rent_alerts %}
+            <li>
+              <span><strong>{{ alert.tenant_name }}</strong> · <a href="/properties/{{ alert.property_id }}#tenant-{{ alert.tenant_id }}">{{ alert.property_name }}</a>
+                — {{ alert.month_label }}, attendu le {{ alert.due_date.strftime('%d/%m/%Y') }}
+                <small class="muted">({{ alert.days_late }} j de retard · {{ '%.2f'|format(alert.amount_cents / 100) }} €)</small></span>
+              <form method="post" action="/properties/{{ alert.property_id }}/tenants/{{ alert.tenant_id }}/rent/{{ alert.month }}">
+                <input type="hidden" name="is_paid" value="1">
+                <input type="hidden" name="next" value="/">
+                <button type="submit" class="compact">Marquer payé</button>
+              </form>
+            </li>
+          {% endfor %}
+        </ul>
+      </article>
+    {% endif %}
     <div class="property-grid">
       {% for property in properties %}
         <article class="property-card">

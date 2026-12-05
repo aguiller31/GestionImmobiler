@@ -369,4 +369,4 @@ def test_migration_7_assigns_contact_owners_and_renormalizes_phones(tmp_path, mo
     assert owners == {creator_id: bob_id, linked_id: bob_id, orphan_id: alice_id}
     assert norm == "33612345678"
     assert folder == "/srv/calls"
-    assert version == 7
+    assert version == 8

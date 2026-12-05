@@ -277,6 +277,13 @@ def _migration_multi_user(connection) -> None:
     )
 
 
+def _migration_rent_tracking(connection) -> None:
+    """Monthly rent due day per tenant; the rent_payments table comes from create_all.
+    Existing tenants keep rent_due_day NULL (no tracking) until it is set."""
+    _add_column(connection, "tenants", "rent_due_day", "INTEGER")
+    _add_column(connection, "tenants", "rent_tracking_since", "DATE")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -285,6 +292,7 @@ MIGRATIONS = [
     (5, _migration_add_library_paths),
     (6, _migration_add_interactions),
     (7, _migration_multi_user),
+    (8, _migration_rent_tracking),
 ]
 
 

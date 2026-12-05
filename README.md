@@ -67,6 +67,14 @@ an **Historique du bien** timeline (user actions, e-mails/notes with your contac
 enabled, events). Background Gmail sync runs every `MAIL_SYNC_INTERVAL_MIN` minutes (default 60,
 `0` disables it); one failing account is recorded and does not stop the others.
 
+**Rent payments.** Set a tenant's **Jour d’échéance du loyer** (1–31; days past the end of a
+short month mean its last day) and optionally the month tracking starts (default: current month,
+so older months are never flagged). Each tracked month appears as a toggle on the tenant card;
+click it when the rent arrives. A month is overdue when today is after its due date and it is
+not checked: the dashboard lists every overdue month with a **Marquer payé** button, and the
+property page shows a banner and a « Loyer en retard » badge on the tenant. Payments appear in
+the property timeline.
+
 ### Nextcloud setups
 
 1. **Synced folder:** point `APP_LIBRARY_DIR` to a folder synchronized by a Nextcloud client.

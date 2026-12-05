@@ -945,6 +945,34 @@ class Tenant(SQLModel, table=True):
     lease_end: date | None = Field(default=None)
     notice_date: date | None = Field(default=None)
     notes: str | None = Field(default=None)
+    # Rent expected by this day of each month (1-31, clamped to short months).
+    # None: no payment tracking, no overdue warning.
+    rent_due_day: int | None = Field(default=None, ge=1, le=31)
+    # First tracked month (first day of it): months before are never flagged.
+    rent_tracking_since: date | None = Field(default=None)
+
+
+class RentPayment(SQLModel, table=True):
+    """One month of rent for one tenant: checked off by hand when it arrives."""
+
+    __tablename__ = "rent_payments"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "month", name="uq_rent_payment_month"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    tenant_id: int = Field(
+        sa_column=Column(
+            Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
+        )
+    )
+    month: str = Field(max_length=7)  # "YYYY-MM"
+    is_paid: bool = Field(default=False)
+    paid_at: datetime | None = Field(default=None)  # naive UTC
+    marked_by: int | None = Field(
+        default=None,
+        sa_column=Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
+    )
 
 
 class Event(SQLModel, table=True):

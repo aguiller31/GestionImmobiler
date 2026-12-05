@@ -21,6 +21,7 @@ ACTION_ICONS = {
     "key_info": "ℹ️",
     "property_edit": "🏠",
     "event": "📅",
+    "rent_payment": "💶",
 }
 
 

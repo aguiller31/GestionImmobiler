@@ -2650,3 +2650,83 @@ nav.timeline-filters button {
   justify-self: start;
   margin-bottom: 0;
 }
+
+/* Rent payments */
+.rent-alert {
+  border-left: 0.35rem solid var(--pico-del-color);
+  background: color-mix(in srgb, var(--pico-del-color) 8%, var(--pico-card-background-color));
+}
+
+.rent-alert h2 {
+  margin-bottom: 0.5rem;
+  font-size: 1.15rem;
+}
+
+.rent-alert ul {
+  margin-bottom: 0;
+}
+
+.rent-alert-list {
+  padding-left: 0;
+}
+
+.rent-alert-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-block: 0.35rem;
+  border-bottom: 1px solid var(--pico-muted-border-color);
+  list-style: none;
+}
+
+.rent-alert-list form {
+  margin: 0;
+}
+
+.tenant-row.tenant-overdue {
+  border-left: 0.3rem solid var(--pico-del-color);
+}
+
+.rent-payments-title {
+  margin-bottom: 0.35rem;
+}
+
+.rent-months {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.5rem;
+}
+
+.rent-months form {
+  margin: 0;
+}
+
+main button.rent-month {
+  min-width: 5.5rem;
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.85rem;
+  border-width: 1px;
+}
+
+button.rent-month.paid {
+  background: var(--pico-ins-color);
+  border-color: var(--pico-ins-color);
+  color: #fff;
+}
+
+button.rent-month.overdue {
+  background: transparent;
+  border-color: var(--pico-del-color);
+  color: var(--pico-del-color);
+  font-weight: 600;
+}
+
+button.rent-month.pending {
+  background: transparent;
+  border-color: var(--pico-muted-border-color);
+  color: var(--pico-color);
+}
