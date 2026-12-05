@@ -129,7 +129,9 @@ tasks can also be added directly from the Agenda page.
 user name, an **app password** (Nextcloud → Paramètres personnels → Sécurité → « Créer un nouveau
 mot de passe d’application »; stored in the database, never shown back) and the names of the
 calendar and of the task list (the same name by default: one calendar holding both). Missing
-calendars are created. What is synchronized:
+calendars are created. For a local server with a self-signed certificate, tick « Accepter un
+certificat HTTPS non vérifié » (per account; traffic stays encrypted but the server identity is
+not checked). What is synchronized:
 
 - events, and deadlines (lease ends, deposit returns, rent revisions) → one way, app → Nextcloud;
 - tasks → both ways: ticking, re-opening, renaming or changing the due date in Nextcloud

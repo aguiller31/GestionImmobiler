@@ -56,6 +56,9 @@
         <label class="inline-label"><input type="checkbox" name="sync_deadlines" value="1" {% if not cal or cal.sync_deadlines %}checked{% endif %}> Les échéances automatiques (fins de bail, révisions de loyer, dépôts de garantie)</label>
         <label class="inline-label"><input type="checkbox" name="sync_tasks" value="1" {% if not cal or cal.sync_tasks %}checked{% endif %}> Mes tâches (dans les deux sens)</label>
       </fieldset>
+      <label class="inline-label wide"><input type="checkbox" name="allow_insecure_tls" value="1" {% if cal and cal.allow_insecure_tls %}checked{% endif %}>
+        Accepter un certificat HTTPS non vérifié (auto-signé)</label>
+      <small class="muted wide">À cocher uniquement pour un Nextcloud sur votre réseau local avec un certificat auto-signé : la connexion reste chiffrée, mais l’identité du serveur n’est plus contrôlée.</small>
       <div class="row-actions wide"><button type="submit" class="compact">{{ 'Enregistrer et synchroniser' if cal else 'Connecter mon agenda' }}</button></div>
     </form>
     {% if cal %}

@@ -1619,6 +1619,8 @@ class CalendarAccount(SQLModel, table=True):
     sync_events: bool = Field(default=True)
     sync_deadlines: bool = Field(default=True)
     sync_tasks: bool = Field(default=True)
+    # Accept a self-signed / unknown HTTPS certificate (local servers).
+    allow_insecure_tls: bool = Field(default=False)
     app_url: str | None = Field(default=None, max_length=500)  # links back to the app
     last_sync_at: datetime | None = Field(default=None)
     last_error: str | None = Field(default=None, max_length=500)

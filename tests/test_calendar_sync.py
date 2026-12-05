@@ -32,7 +32,8 @@ class FakeCalDav:
         self.counter = 0
         self.down = False
 
-    def __call__(self, method, url, headers, body, timeout):
+    def __call__(self, method, url, headers, body, timeout, verify=True):
+        self.verify = verify
         if self.down:
             raise OSError("unreachable")
         path = unquote(urlsplit(url).path)
@@ -365,3 +366,49 @@ def test_network_errors_are_explained():
     assert "refuse la connexion" in message(URLError(ConnectionRefusedError(111, "refused")), "nextcloud.lan")
     assert "délai dépassé" in message(TimeoutError("timed out"), "nextcloud.lan")
 
+
+
+def test_self_signed_certificate_can_be_accepted(session):
+    _user, home, account = _setup(session)
+    server = FakeCalDav()
+    calendar_sync.check_connection(account, transport=server)
+    assert server.verify is True  # checked by default
+    values = calendar_sync.parse_account_form({"server_url": "https://nextcloud.lan", "username": "alice",
+                                               "allow_insecure_tls": "1"}, account)
+    assert values["allow_insecure_tls"] is True
+    account.allow_insecure_tls = True
+    calendar_sync.check_connection(account, transport=server)
+    assert server.verify is False
+
+    import ssl
+    from urllib.error import URLError
+
+    cert = ssl.SSLCertVerificationError(1, "certificate verify failed")
+    cert.verify_message = "self-signed certificate"
+    assert "Accepter un certificat non vérifié" in calendar_sync.network_error_message(URLError(cert), "nextcloud.lan")
+
+
+def test_http_transport_skips_verification_only_when_asked(monkeypatch):
+    seen = {}
+
+    class Response:
+        status, headers = 207, {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return b""
+
+    def fake_urlopen(request, timeout, context):
+        seen["context"] = context
+        return Response()
+
+    monkeypatch.setattr(calendar_sync, "urlopen", fake_urlopen)
+    calendar_sync.http_transport("PROPFIND", "https://nextcloud.lan/", {}, None, 5)
+    assert seen["context"] is None
+    calendar_sync.http_transport("PROPFIND", "https://nextcloud.lan/", {}, None, 5, verify=False)
+    assert seen["context"].verify_mode == __import__("ssl").CERT_NONE and not seen["context"].check_hostname

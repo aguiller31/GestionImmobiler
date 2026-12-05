@@ -369,7 +369,7 @@ def test_migration_7_assigns_contact_owners_and_renormalizes_phones(tmp_path, mo
     assert owners == {creator_id: bob_id, linked_id: bob_id, orphan_id: alice_id}
     assert norm == "33612345678"
     assert folder == "/srv/calls"
-    assert version == 10
+    assert version == 11
 
 
 def test_tasker_file_with_comma_header_and_semicolon_rows_is_imported(session, tmp_path):
