@@ -35,6 +35,7 @@ from app.services import contacts as contacts_service
 from app.services.applications import create_application
 from app.services.library import resolve
 from app.services.contacts import (
+    list_contacts_for_property,
     add_alias,
     contact_is_visible,
     create_contact,
@@ -114,7 +115,7 @@ def test_candidate_matching_prioritizes_email_phone_then_normalized_alias(sessio
     ).one().alias_norm == "m rendier"
 
 
-def test_contact_visibility_is_creator_or_member_of_linked_property(session):
+def test_contacts_are_private_to_their_owner(session):
     member = User(name="Member")
     creator = User(name="Creator")
     outsider = User(name="Outsider")
@@ -125,10 +126,15 @@ def test_contact_visibility_is_creator_or_member_of_linked_property(session):
     own = create_contact(session, "person", "Private draft", outsider.id)
     link_property(session, linked.id, property_.id, ContactRole.SYNDIC)
 
-    assert contact_is_visible(session, linked.id, member.id)
+    assert linked.user_id == creator.id
+    # Being a member of a linked property no longer reveals someone else's contact.
+    assert not contact_is_visible(session, linked.id, member.id)
+    assert contact_is_visible(session, linked.id, creator.id)
     assert not contact_is_visible(session, linked.id, outsider.id)
     assert contact_is_visible(session, own.id, outsider.id)
     assert not contact_is_visible(session, own.id, member.id)
+    assert list_contacts_for_property(session, property_.id, member.id) == []
+    assert [c.id for c in list_contacts_for_property(session, property_.id, creator.id)] == [linked.id]
 
 
 def test_merge_moves_references_and_deduplicates_nullable_document_roles(session):

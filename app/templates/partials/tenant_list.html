@@ -4,7 +4,7 @@
   <form class="tenant-add form-grid" action="/properties/{{ property.id }}/tenants" method="post"
         hx-post="/properties/{{ property.id }}/tenants" hx-target="#tenant-list" hx-swap="innerHTML">
   <label>Nom <input name="name" maxlength="150" required></label>
-  <label>Téléphone <input name="phone" maxlength="50"></label>
+  <label>Téléphone <input name="phone" type="tel" maxlength="50" placeholder="06 12 34 56 78"></label>
   <label>E-mail <input name="email" type="email" maxlength="254"></label>
   <label>Contact associé
     <select name="contact_id"><option value="">Aucun</option>

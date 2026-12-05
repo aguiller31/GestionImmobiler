@@ -915,7 +915,7 @@ def _apply_data(session: Session, data: dict, selected: set[str], property_id: i
                         first_name=item.get("first_name"), last_name=item.get("last_name"),
                         organization_name=item.get("organization_name"), email=item.get("email"),
                         phone=item.get("phone"), address=item.get("address"), notes=item.get("notes"),
-                        created_by=user.id,
+                        user_id=user.id, created_by=user.id,
                     )
                 else:
                     values = {key: item.get(key) for key in ("display_name", "first_name", "last_name", "organization_name", "email", "phone", "address", "notes")}

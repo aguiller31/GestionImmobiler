@@ -141,6 +141,8 @@ class User(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     name: str = Field(min_length=1, max_length=100)
+    # Per-user phone-calls folder (synced from the phone). Empty = call features hidden.
+    call_import_dir: str | None = Field(default=None, max_length=500)
 
 
 class Contact(SQLModel, table=True):
@@ -165,6 +167,16 @@ class Contact(SQLModel, table=True):
     phone: str | None = Field(default=None, max_length=50)
     address: str | None = Field(default=None, max_length=500)
     notes: str | None = Field(default=None, max_length=10000)
+    # Owner: contacts are private, a user only sees the contacts they own.
+    user_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=True,
+            index=True,
+        ),
+    )
     created_by: int | None = Field(
         default=None,
         sa_column=Column(
@@ -1379,6 +1391,10 @@ class Interaction(SQLModel, table=True):
     external_id: str | None = Field(default=None, max_length=998)
     thread_ref: str | None = Field(default=None, max_length=64)
     has_attachments: bool = Field(default=False)
+    mail_account_id: int | None = Field(
+        default=None,
+        sa_column=_fk("mail_accounts.id", "SET NULL", nullable=True, index=False),
+    )
     created_by: int | None = Field(
         default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False)
     )
@@ -1406,8 +1422,9 @@ class InteractionDocument(SQLModel, table=True):
 
 
 class MailAccount(SQLModel, table=True):
-    """IMAP account settings. The password itself is never stored: only the NAME
-    of the environment variable that holds it."""
+    """IMAP account settings of one user. The Gmail app password is either stored
+    here (entered by the user, never displayed back) or read from the environment
+    variable whose NAME is in ``password_env``."""
 
     __tablename__ = "mail_accounts"
 
@@ -1416,6 +1433,30 @@ class MailAccount(SQLModel, table=True):
     label: str = Field(max_length=100)
     imap_host: str = Field(default="imap.gmail.com", max_length=255)
     username: str = Field(max_length=254)
-    password_env: str = Field(max_length=100)
+    password_env: str = Field(default="", max_length=100)
+    app_password: str | None = Field(default=None, max_length=200)
     folder: str = Field(default="[Gmail]/All Mail", max_length=255)
+    auto_sync: bool = Field(default=True)
     last_sync_at: datetime | None = Field(default=None)
+    last_error: str | None = Field(default=None, max_length=500)
+    last_error_at: datetime | None = Field(default=None)
+
+
+class ActivityLog(SQLModel, table=True):
+    """What a user did on a property (upload, edit, delete...), for the timeline."""
+
+    __tablename__ = "activity_log"
+    __table_args__ = (Index("ix_activity_log_property_date", "property_id", "occurred_at"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(sa_column=_fk("properties.id", "CASCADE", nullable=False, index=False))
+    user_id: int | None = Field(
+        default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False)
+    )
+    occurred_at: datetime = Field(
+        default_factory=datetime.utcnow, sa_column=Column(DateTime, nullable=False)
+    )
+    action: str = Field(max_length=32)
+    label: str = Field(max_length=300)
+    target_type: str | None = Field(default=None, max_length=20)
+    target_id: int | None = Field(default=None)

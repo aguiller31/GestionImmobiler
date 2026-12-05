@@ -32,6 +32,7 @@ $env:APP_HOST = "127.0.0.1"
 $env:APP_PORT = "8000"
 $env:APP_MAX_UPLOAD_SIZE_MB = "100"
 $env:APP_SQL_ECHO = "0"
+$env:MAIL_SYNC_INTERVAL_MIN = "0"   # disable background Gmail sync while developing
 uvicorn app.main:app --host $env:APP_HOST --port $env:APP_PORT --reload
 ```
 
@@ -56,6 +57,15 @@ the app ignores them while scanning; Nextcloud Desktop's default exclude list al
 `*.part` (customized exclude rules may differ). `LIBRARY_SCAN_NICE=1` lowers scan priority on Linux and
 adds a small delay between files. Deleted app files go to `APP_DATA_DIR/trash` and are retained
 for 30 days by default (`TRASH_RETENTION_DAYS`).
+
+**Multi-user.** Contacts are private to the user who created them (shared properties do not
+share contacts). Each user configures their own Gmail accounts and phone-calls folder in
+**Mes réglages** (`/settings/account`); with no calls folder, every call-related menu, filter and
+form is hidden for that user. **Documents** in the top menu lists the files of all your
+properties (filters: property, category, e-mail attachments, name). Each property page ends with
+an **Historique du bien** timeline (user actions, e-mails/notes with your contacts, calls if
+enabled, events). Background Gmail sync runs every `MAIL_SYNC_INTERVAL_MIN` minutes (default 60,
+`0` disables it); one failing account is recorded and does not stop the others.
 
 ### Nextcloud setups
 
@@ -188,12 +198,12 @@ Chaque contact a une chronologie « Échanges », visible aussi sur la page du b
 **Règles de confidentialité**
 - Seules les données correspondant à un contact connu (adresse e-mail ou numéro) d’un bien visible sont enregistrées. Appels et e-mails sans contact sont comptés dans le résumé puis écartés.
 - E-mails : en-têtes seulement (date, sens, objet, pièce jointe, Message-ID, fil Gmail). Le corps n’est jamais lu ni stocké.
-- Le mot de passe n’est jamais en base ni dans les journaux : la base ne contient que le NOM de la variable d’environnement (par exemple `GMAIL_APP_PASSWORD`, définie dans `.env`).
-- Boîte ouverte en lecture seule (`readonly=True`), seulement SELECT/SEARCH/FETCH (`BODY.PEEK`), aucun SMTP. L’application ne contacte Gmail que lorsque vous cliquez sur « Synchroniser » ou « Tester la connexion ».
+- Le mot de passe d’application est saisi par chaque utilisateur dans « Mes réglages » et stocké **en clair dans la base** (jamais réaffiché ni journalisé) : protégez la base et ses sauvegardes. Alternative : indiquer le NOM d’une variable d’environnement (par exemple `GMAIL_APP_PASSWORD`, définie dans `.env`).
+- Boîte ouverte en lecture seule (`readonly=True`), seulement SELECT/SEARCH/FETCH (`BODY.PEEK`), aucun SMTP. L’application contacte Gmail lorsque vous cliquez sur « Synchroniser » ou « Tester la connexion », et périodiquement pour les comptes en « Synchronisation automatique » (`MAIL_SYNC_INTERVAL_MIN`).
 
-**Gmail (IMAP)** : Réglages → Messagerie. Activez la validation en deux étapes, créez un mot de passe d’application, activez IMAP dans Gmail. Dossier par défaut `[Gmail]/All Mail` (en français : `[Gmail]/Tous les messages`). Synchronisation incrémentale par contact : date du dernier message Gmail connu moins 3 jours ; première synchro : date choisie, sinon plus ancienne date de rattachement du contact à un bien, sinon un an. Le lien « Ouvrir dans Gmail » utilise `https://mail.google.com/mail/u/<GMAIL_ACCOUNT_INDEX>/#all/<fil>`. L’import des pièces jointes est une action explicite, message par message.
+**Gmail (IMAP)** : Mes réglages → Comptes Gmail (plusieurs comptes par utilisateur). Activez la validation en deux étapes, créez un mot de passe d’application, activez IMAP dans Gmail. Dossier par défaut `[Gmail]/All Mail` (en français : `[Gmail]/Tous les messages`). Synchronisation incrémentale par contact : date du dernier message Gmail connu moins 3 jours ; première synchro : date choisie, sinon plus ancienne date de rattachement du contact à un bien, sinon un an. Le lien « Ouvrir dans Gmail » recherche le message par son Message-ID dans le bon compte : `https://mail.google.com/mail/u/<adresse>/#search/rfc822msgid:<id>` (repli : `#all/<fil>`). L’import des pièces jointes est une action explicite, message par message.
 
-**Appels téléphoniques** (aucune API gratuite ne les liste) : Réglages → Appels.
-- Fichier à envoyer : export XML « SMS Backup & Restore », CSV `date;numéro;sens;durée`, ou fichier Tasker. Aperçu avant écriture, import idempotent (`date|numéro|type`).
-- Dossier synchronisé (`CALL_IMPORT_DIR`, par exemple le dossier Nextcloud `Documents/PhoneCalls` alimenté par Tasker) : chaque fichier est importé puis **supprimé** après un import réussi ; un fichier illisible est conservé. `CALL_IMPORT_AUTO=1` active un traitement automatique toutes les `CALL_IMPORT_POLL_SEC` secondes (désactivé par défaut).
+**Appels téléphoniques** (aucune API gratuite ne les liste) : renseignez d’abord votre dossier des appels dans « Mes réglages », puis menu Appels.
+- Fichier à envoyer : export XML « SMS Backup & Restore », CSV avec en-tête en français ou en anglais dans n’importe quel ordre (`Date`, `Numéro`, `Type`/`Sens`, `Durée` ; séparateur `;` `,` tabulation ou `|` ; numéros `06.12…`, `+33 (0)6…`, `0033…` acceptés), CSV sans en-tête `date;numéro;sens;durée`, ou fichier Tasker. Aperçu avant écriture, import idempotent (`date|numéro|type`).
+- Dossier synchronisé propre à chaque utilisateur (« Mes réglages » ; l’ancien `CALL_IMPORT_DIR` est repris pour le premier utilisateur), par exemple le dossier Nextcloud `Documents/PhoneCalls` alimenté par Tasker) : chaque fichier est importé puis **supprimé** après un import réussi ; un fichier illisible est conservé. `CALL_IMPORT_AUTO=1` active un traitement automatique toutes les `CALL_IMPORT_POLL_SEC` secondes (désactivé par défaut).
 - Fichier Tasker sans en-tête : l’ordre des colonnes est `CALL_IMPORT_COLUMNS` (défaut `number,date,duration,type,name`) ; une ligne d’en-tête, si elle existe, est détectée ; sinon une détection par heuristique prend le relais.

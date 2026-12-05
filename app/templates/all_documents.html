@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Documents — Gestion immobilière{% endblock %}
+{% block content %}
+  <div class="page-heading">
+    <div>
+      <h1>Documents</h1>
+      <p class="muted">Tous les fichiers de vos biens ({{ total }} document{{ 's' if total != 1 else '' }}).</p>
+    </div>
+  </div>
+  <form method="get" action="/documents" class="document-filters">
+    <label>Bien
+      <select name="property_id">
+        <option value="">Tous les biens</option>
+        {% for item in properties %}<option value="{{ item.id }}" {% if filters.property_id == item.id|string %}selected{% endif %}>{{ item.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Catégorie
+      <select name="category">
+        <option value="">Toutes</option>
+        {% for item in categories %}<option value="{{ item.value }}" {% if filters.category == item.value %}selected{% endif %}>{{ item.value }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Origine
+      <select name="origin">
+        <option value="">Toutes</option>
+        <option value="email" {% if filters.origin == 'email' %}selected{% endif %}>Pièces jointes d’e-mails</option>
+      </select>
+    </label>
+    <label>Nom
+      <input type="search" name="search" maxlength="100" value="{{ filters.search }}" placeholder="Rechercher un fichier">
+    </label>
+    <label>Tri
+      <select name="sort">
+        {% for key, label in [('date_desc', 'Date (récent)'), ('date_asc', 'Date (ancien)'), ('recent', 'Ajout récent'), ('name', 'Nom'), ('property', 'Bien')] %}
+          <option value="{{ key }}" {% if filters.sort == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">Filtrer</button>
+  </form>
+  {% if rows %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Nom</th><th scope="col">Bien</th><th scope="col">Catégorie</th><th scope="col">Date</th><th scope="col">Actions</th></tr></thead>
+        <tbody>
+          {% for document, property_name in rows %}
+            <tr>
+              <td>
+                <div class="document-name">
+                  {% if document.mime.startswith('image/') %}<img class="document-thumbnail" src="/properties/{{ document.property_id }}/documents/{{ document.id }}/thumbnail" alt="" loading="lazy">
+                  {% elif document.mime == 'application/pdf' %}<span class="pdf-icon" aria-hidden="true">PDF</span>
+                  {% else %}<span class="pdf-icon" aria-hidden="true">DOC</span>{% endif %}
+                  <a href="/properties/{{ document.property_id }}/documents/{{ document.id }}/download">{{ document.display_name }}</a>
+                  {% if document.is_sensitive %}<span class="badge sensitive" title="Document sensible">🔒 Sensible</span>{% endif %}
+                  {% if document.file_status == 'missing' %}<span class="badge" role="status">Introuvable</span>{% endif %}
+                </div>
+              </td>
+              <td><a href="/properties/{{ document.property_id }}/documents">{{ property_name }}</a></td>
+              <td>{{ document.category.value }}</td>
+              <td>{% if document.doc_date %}{{ document.doc_date.strftime('%d/%m/%Y') }}{% else %}—{% endif %}</td>
+              <td>
+                <div class="document-actions">
+                  {% if document.mime == 'application/pdf' or document.mime.startswith('image/') %}<a class="compact" href="/properties/{{ document.property_id }}/documents/{{ document.id }}/preview" target="_blank" rel="noopener">Aperçu</a>{% endif %}
+                  <a class="compact" href="/properties/{{ document.property_id }}/documents/{{ document.id }}/download">Télécharger</a>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if page_count > 1 %}
+      <nav class="row-actions" aria-label="Pagination">
+        {% if page > 1 %}<a role="button" class="compact secondary" href="/documents?{{ query_base }}{{ '&' if query_base }}page={{ page - 1 }}">← Précédent</a>{% endif %}
+        <span>Page {{ page }} / {{ page_count }}</span>
+        {% if page < page_count %}<a role="button" class="compact secondary" href="/documents?{{ query_base }}{{ '&' if query_base }}page={{ page + 1 }}">Suivant →</a>{% endif %}
+      </nav>
+    {% endif %}
+  {% else %}
+    <p class="muted">Aucun document ne correspond.</p>
+  {% endif %}
+{% endblock %}

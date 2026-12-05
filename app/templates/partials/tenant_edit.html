@@ -2,7 +2,7 @@
       hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/edit" hx-target="#tenant-list" hx-swap="innerHTML">
   {% if error %}<p class="notice error wide" role="alert">{{ error }}</p>{% endif %}
   <label>Nom <input name="name" maxlength="150" value="{{ tenant.name }}" required></label>
-  <label>Téléphone <input name="phone" maxlength="50" value="{{ tenant.phone or '' }}"></label>
+  <label>Téléphone <input name="phone" type="tel" maxlength="50" placeholder="06 12 34 56 78" value="{{ tenant.phone or '' }}"></label>
   <label>E-mail <input name="email" type="email" maxlength="254" value="{{ tenant.email or '' }}"></label>
   <label>Contact associé
     <select name="contact_id"><option value="">Aucun</option>

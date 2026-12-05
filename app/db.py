@@ -190,6 +190,93 @@ def _migration_add_interactions(connection) -> None:
             )
 
 
+def _add_column(connection, table: str, column: str, definition: str) -> None:
+    columns = {row[1] for row in connection.exec_driver_sql(f"PRAGMA table_info({table})")}
+    if column not in columns:
+        connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+
+def _migration_multi_user(connection) -> None:
+    """Private contacts, per-user Gmail accounts and phone-calls folder, activity log."""
+    import os
+
+    from app.services.contact_points import normalize_phone
+
+    _add_column(connection, "users", "call_import_dir", "VARCHAR(500)")
+    _add_column(
+        connection, "contacts", "user_id",
+        "INTEGER REFERENCES users(id) ON DELETE CASCADE",
+    )
+    _add_column(connection, "mail_accounts", "app_password", "VARCHAR(200)")
+    _add_column(connection, "mail_accounts", "auto_sync", "BOOLEAN NOT NULL DEFAULT 1")
+    _add_column(connection, "mail_accounts", "last_error", "VARCHAR(500)")
+    _add_column(connection, "mail_accounts", "last_error_at", "DATETIME")
+    _add_column(
+        connection, "interactions", "mail_account_id",
+        "INTEGER REFERENCES mail_accounts(id) ON DELETE SET NULL",
+    )
+    connection.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_contacts_user_id ON contacts (user_id)")
+
+    # Contact owner: its creator, else an owner (then any member) of a linked
+    # property, else the first user. Contacts become private from now on.
+    connection.exec_driver_sql("UPDATE contacts SET user_id = created_by WHERE user_id IS NULL")
+    connection.exec_driver_sql(
+        """
+        UPDATE contacts SET user_id = (
+            SELECT pm.user_id FROM contact_properties cp
+            JOIN property_members pm ON pm.property_id = cp.property_id
+            WHERE cp.contact_id = contacts.id
+            ORDER BY CASE pm.role WHEN 'owner' THEN 0 ELSE 1 END, pm.user_id
+            LIMIT 1
+        ) WHERE user_id IS NULL
+        """
+    )
+    connection.exec_driver_sql(
+        "UPDATE contacts SET user_id = (SELECT MIN(id) FROM users) WHERE user_id IS NULL"
+    )
+
+    # Re-normalize phone numbers with the more tolerant normalizer.
+    rows = connection.exec_driver_sql(
+        "SELECT id, contact_id, phone, phone_norm FROM contact_phones ORDER BY id"
+    ).all()
+    seen = {(contact_id, norm) for _, contact_id, _, norm in rows}
+    for row_id, contact_id, phone, old_norm in rows:
+        new_norm = normalize_phone(phone)
+        if not new_norm or new_norm == old_norm:
+            continue
+        if (contact_id, new_norm) in seen:
+            connection.exec_driver_sql("DELETE FROM contact_phones WHERE id = ?", (row_id,))
+        else:
+            connection.exec_driver_sql(
+                "UPDATE contact_phones SET phone_norm = ? WHERE id = ?", (new_norm, row_id)
+            )
+            seen.add((contact_id, new_norm))
+
+    # The former global CALL_IMPORT_DIR becomes the first user's own folder.
+    legacy_dir = os.getenv("CALL_IMPORT_DIR", "").strip()
+    if legacy_dir:
+        connection.exec_driver_sql(
+            "UPDATE users SET call_import_dir = ? WHERE id = (SELECT MIN(id) FROM users) "
+            "AND (call_import_dir IS NULL OR call_import_dir = '')",
+            (legacy_dir,),
+        )
+
+    # Timeline history: existing uploads become activity entries.
+    document_columns = {
+        row[1] for row in connection.exec_driver_sql("PRAGMA table_info(documents)")
+    }
+    if not {"property_id", "uploaded_by", "uploaded_at", "display_name", "trashed_at"} <= document_columns:
+        return
+    connection.exec_driver_sql(
+        """
+        INSERT INTO activity_log (property_id, user_id, occurred_at, action, label, target_type, target_id)
+        SELECT property_id, uploaded_by, uploaded_at, 'document_upload',
+               'Document ajouté : ' || display_name, 'document', id
+        FROM documents WHERE trashed_at IS NULL
+        """
+    )
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -197,6 +284,7 @@ MIGRATIONS = [
     (4, _migration_add_listings),
     (5, _migration_add_library_paths),
     (6, _migration_add_interactions),
+    (7, _migration_multi_user),
 ]
 
 

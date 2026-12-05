@@ -4,7 +4,7 @@
     {% if is_tenant_current(tenant) %}<span class="badge rented">Loué actuellement</span>{% else %}<span class="badge">Ancien bail</span>{% endif %}
   </div>
   <p class="tenant-meta">
-    {% if tenant.phone %}{{ tenant.phone }}{% endif %}
+    {% if tenant.phone %}<a href="tel:{{ tenant.phone|replace(' ', '') }}">{{ tenant.phone }}</a>{% else %}<span class="muted">Téléphone non renseigné</span>{% endif %}
     {% if tenant.email %} · <a href="mailto:{{ tenant.email }}">{{ tenant.email }}</a>{% endif %}
   </p>
   <dl class="tenant-details">
@@ -17,7 +17,7 @@
   {% if tenant.notes %}<p class="preserve-lines">{{ tenant.notes }}</p>{% endif %}
   <div class="row-actions">
     <a role="button" class="secondary compact" href="/properties/{{ property.id }}/inspections?tenant_id={{ tenant.id }}">États des lieux</a>
-    <button class="secondary compact" type="button" hx-get="/properties/{{ property.id }}/tenants/{{ tenant.id }}/edit" hx-target="#tenant-{{ tenant.id }}" hx-swap="outerHTML">Modifier</button>
+    <button class="secondary compact" type="button" hx-get="/properties/{{ property.id }}/tenants/{{ tenant.id }}/edit" hx-target="#tenant-{{ tenant.id }}" hx-swap="outerHTML">{% if tenant.phone %}Modifier{% else %}Modifier / ajouter un téléphone{% endif %}</button>
     <button class="secondary compact" type="button" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/delete" hx-target="#tenant-{{ tenant.id }}" hx-swap="outerHTML" hx-confirm="Supprimer ce bail ?">Supprimer</button>
   </div>
 </article>

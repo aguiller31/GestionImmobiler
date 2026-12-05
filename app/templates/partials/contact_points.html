@@ -2,33 +2,49 @@
   <div class="grid">
     <div>
       <h3>Adresses e-mail</h3>
-      <ul>
+      <ul class="point-list">
         {% for row in emails %}
-          <li>{{ row.email }}
-            <form method="post" action="/contacts/{{ contact.id }}/emails/{{ row.id }}/delete" style="display:inline">
-              <button type="submit" class="compact secondary">Retirer</button>
-            </form>
+          <li>
+            <a href="mailto:{{ row.email }}">{{ row.email }}</a>{% if loop.first %} <span class="badge">Principale</span>{% endif %}
+            <details class="point-edit">
+              <summary>Modifier</summary>
+              <form method="post" action="/contacts/{{ contact.id }}/emails/{{ row.id }}" class="inline-form">
+                <input name="email" type="email" maxlength="254" value="{{ row.email }}" required aria-label="Adresse e-mail">
+                <button type="submit" class="compact">Enregistrer</button>
+              </form>
+              <form method="post" action="/contacts/{{ contact.id }}/emails/{{ row.id }}/delete" class="inline-form">
+                <button type="submit" class="compact secondary outline">Retirer</button>
+              </form>
+            </details>
           </li>
         {% else %}<li class="muted">Aucune adresse.</li>{% endfor %}
       </ul>
-      <form method="post" action="/contacts/{{ contact.id }}/emails" class="form-grid">
-        <label>Ajouter une adresse <input name="email" type="email" maxlength="254" required></label>
+      <form method="post" action="/contacts/{{ contact.id }}/emails" class="inline-form">
+        <input name="email" type="email" maxlength="254" required placeholder="nom@exemple.fr" aria-label="Ajouter une adresse e-mail">
         <button class="compact" type="submit">Ajouter</button>
       </form>
     </div>
     <div>
       <h3>Téléphones</h3>
-      <ul>
+      <ul class="point-list">
         {% for row in phones %}
-          <li>{{ row.phone }}
-            <form method="post" action="/contacts/{{ contact.id }}/phones/{{ row.id }}/delete" style="display:inline">
-              <button type="submit" class="compact secondary">Retirer</button>
-            </form>
+          <li>
+            <a href="tel:+{{ row.phone_norm }}">{{ row.phone }}</a>{% if loop.first %} <span class="badge">Principal</span>{% endif %}
+            <details class="point-edit">
+              <summary>Modifier</summary>
+              <form method="post" action="/contacts/{{ contact.id }}/phones/{{ row.id }}" class="inline-form">
+                <input name="phone" type="tel" maxlength="50" value="{{ row.phone }}" required aria-label="Numéro de téléphone">
+                <button type="submit" class="compact">Enregistrer</button>
+              </form>
+              <form method="post" action="/contacts/{{ contact.id }}/phones/{{ row.id }}/delete" class="inline-form">
+                <button type="submit" class="compact secondary outline">Retirer</button>
+              </form>
+            </details>
           </li>
         {% else %}<li class="muted">Aucun numéro.</li>{% endfor %}
       </ul>
-      <form method="post" action="/contacts/{{ contact.id }}/phones" class="form-grid">
-        <label>Ajouter un numéro <input name="phone" maxlength="50" required></label>
+      <form method="post" action="/contacts/{{ contact.id }}/phones" class="inline-form">
+        <input name="phone" type="tel" maxlength="50" required placeholder="06 12 34 56 78" aria-label="Ajouter un numéro">
         <button class="compact" type="submit">Ajouter</button>
       </form>
     </div>

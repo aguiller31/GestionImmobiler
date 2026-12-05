@@ -15,6 +15,7 @@ from app.routes.listings import router as listings_router
 from app.services.text_index import start_text_indexer, stop_text_indexer
 from app.services.library import start_library_scanner, stop_library_scanner
 from app.services.call_import import start_call_watcher, stop_call_watcher
+from app.services.mail_imap import start_mail_scheduler, stop_mail_scheduler
 from app.routes.interactions import router as interactions_router
 
 
@@ -27,9 +28,11 @@ async def lifespan(_app: FastAPI):
     start_text_indexer(engine=engine, config=settings)
     start_library_scanner(engine, settings)
     start_call_watcher(engine, settings)
+    start_mail_scheduler(engine, settings)
     try:
         yield
     finally:
+        stop_mail_scheduler()
         stop_call_watcher()
         stop_library_scanner()
         stop_text_indexer()

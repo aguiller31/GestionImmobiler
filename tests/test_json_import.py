@@ -1,4 +1,6 @@
 import json
+
+from app.services.contacts import create_contact
 from decimal import Decimal
 from pathlib import Path
 
@@ -344,8 +346,9 @@ def test_ambiguous_documents_and_contacts_are_never_guessed(session, database_en
             sha256=suffix * 64, mime="application/pdf", size_bytes=1,
             category=DocumentCategory.OTHER, uploaded_by=user.id,
         ))
-        session.add(Contact(kind=ContactKind.PERSON, display_name=f"Person {suffix}", email="same@example.test", created_by=user.id))
     session.commit()
+    for suffix in ("1", "2"):
+        create_contact(session, ContactKind.PERSON, f"Person {suffix}", user.id, email="same@example.test")
     client = _client(database_engine, session, user)
     raw = json.dumps({
         "schema": "gestion-locative/1",

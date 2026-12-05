@@ -44,6 +44,8 @@
           <article class="photo-card">
             <button type="button" class="photo-open" aria-label="Afficher {{ photo.caption or rooms.get(photo.room, photo.room) }}"
               data-photo-id="{{ photo.id }}"
+              data-edit-url="/properties/{{ property.id }}/photos/{{ photo.id }}/edit"
+              data-delete-url="/properties/{{ property.id }}/photos/{{ photo.id }}/delete"
               data-display="/properties/{{ property.id }}/photos/{{ photo.id }}/display"
               data-caption="{{ photo.caption }}"
               data-room="{{ photo.room }}"
@@ -55,11 +57,16 @@
               <span>{{ photo.caption or 'Sans légende' }}</span>
               {% if photo.is_cover %}<span class="badge">Couverture</span>{% endif %}
             </div>
-            {% if not photo.is_cover %}
-              <form action="/properties/{{ property.id }}/photos/{{ photo.id }}/cover" method="post">
-                <button class="secondary outline" type="submit">Définir en couverture</button>
+            <div class="photo-card-actions">
+              {% if not photo.is_cover %}
+                <form action="/properties/{{ property.id }}/photos/{{ photo.id }}/cover" method="post">
+                  <button class="secondary outline compact" type="submit">Couverture</button>
+                </form>
+              {% endif %}
+              <form action="/properties/{{ property.id }}/photos/{{ photo.id }}/delete" method="post" class="photo-delete-form">
+                <button class="secondary outline compact" type="submit" aria-label="Supprimer la photo {{ photo.caption }}">Supprimer</button>
               </form>
-            {% endif %}
+            </div>
           </article>
         {% endfor %}
       </div>
@@ -85,11 +92,18 @@
           <label for="viewer-caption">Légende
             <input id="viewer-caption" name="caption" maxlength="500">
           </label>
-          <button type="submit">Enregistrer</button>
+          {% if properties|length > 1 %}
+          <label for="viewer-property">Bien
+            <select id="viewer-property" name="target_property_id">
+              {% for item in properties if not item.archived or item.id == property.id %}<option value="{{ item.id }}" {% if item.id == property.id %}selected{% endif %}>{{ item.name }}</option>{% endfor %}
+            </select>
+          </label>
+          {% endif %}
+          <button type="submit" class="compact">Enregistrer / déplacer</button>
         </form>
         <a class="photo-download" href="">Télécharger l’original</a>
-        <form class="photo-delete-form" method="post">
-          <button class="secondary outline" type="submit">Supprimer la photo</button>
+        <form class="photo-delete-form viewer-delete" method="post">
+          <button class="secondary outline compact" type="submit">Supprimer la photo</button>
         </form>
       </aside>
     </div>

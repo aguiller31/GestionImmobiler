@@ -47,6 +47,8 @@ from app.services.contacts import (
     suggest_document_links,
 )
 from app.services.text import normalize
+from app.services.contact_points import normalize_phone
+from urllib.parse import quote
 from app.services.interactions import ago_label, last_contact_info
 from app.services.text_index import text_index_available
 from app.services.users import list_users
@@ -131,8 +133,8 @@ def _parse_date(value: str | None) -> date | None:
         raise HTTPException(status_code=400, detail="Date invalide.") from exc
 
 
-def property_contacts(session: Session, property_id: int):
-    return list_property_contacts(session, property_id)
+def property_contacts(session: Session, property_id: int, user_id: int):
+    return list_property_contacts(session, property_id, user_id)
 
 
 @router.get("/contacts", response_class=HTMLResponse)
@@ -299,6 +301,7 @@ def contact_page(
     scan_duration_ms: float | None = None,
     suggested: int | None = None,
     linked: int | None = None,
+    error: str = "",
     session: Session = Depends(get_session),
 ):
     user = _require_user(request, session)
@@ -442,6 +445,7 @@ def contact_page(
             "scan_duration_ms": scan_duration_ms,
             "suggested": suggested,
             "linked": linked,
+            "error": error[:300],
         },
     )
 
@@ -462,8 +466,11 @@ async def edit_contact(
         raise HTTPException(status_code=400, detail="Le nom est obligatoire.")
     if email and (len(email) > 254 or "@" not in email):
         raise HTTPException(status_code=400, detail="L’adresse e-mail est invalide.")
-    if phone and len(phone) > 50:
-        raise HTTPException(status_code=400, detail="Le téléphone est trop long.")
+    if phone and (len(phone) > 50 or not normalize_phone(phone)):
+        return RedirectResponse(
+            f"/contacts/{contact_id}?error={quote('Le numéro de téléphone est invalide.')}",
+            status_code=303,
+        )
     if address and len(address) > 500:
         raise HTTPException(status_code=400, detail="L’adresse est trop longue.")
     if notes and len(notes) > 10000:
