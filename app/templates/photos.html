@@ -1,14 +1,24 @@
 {% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
 {% block title %}Photos — {{ property.name }} — Gestion immobilière{% endblock %}
 {% block content %}
-  <p><a href="/properties/{{ property.id }}">← Retour au bien</a></p>
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="/">Mes biens</a> <span aria-hidden="true">›</span>
+    <a href="/properties/{{ property.id }}">{{ property.name }}</a> <span aria-hidden="true">›</span>
+    <span aria-current="page">Photos</span>
+  </nav>
   <div class="page-heading">
     <div>
       <h1>Photos — {{ property.name }}</h1>
-      <p>Les originaux sont conservés sans modification.</p>
     </div>
-    <a role="button" class="secondary" href="/imports?property_id={{ property.id }}&amp;scope=photos">Import JSON des métadonnées</a>
+    <details class="dropdown action-menu">
+      <summary role="button" class="secondary outline">Plus</summary>
+      <div class="dropdown-menu">
+        <a href="/imports?property_id={{ property.id }}&amp;scope=photos">Importer les légendes des photos (JSON)</a>
+      </div>
+    </details>
   </div>
+  <p class="page-intro">Photos du logement rangées par pièce : utiles pour une annonce, un état des lieux ou un sinistre. Les originaux sont conservés sans modification. Cliquez sur une photo pour l’agrandir, la modifier ou la choisir comme photo de couverture.</p>
 
   {% if messages %}
     <article class="notice success" role="status">
@@ -19,7 +29,9 @@
 
   <form class="photo-upload" action="/properties/{{ property.id }}/photos/upload" method="post" enctype="multipart/form-data">
     <label class="photo-drop-zone" id="photo-drop-zone" for="photo-files">
-      Déposez vos photos ici ou utilisez le sélecteur
+      {{ icon('image', size='lg') }}
+      <strong>Glissez vos photos ici</strong>
+      <span>ou cliquez pour les choisir (sur téléphone : prendre une photo)</span>
       <input id="photo-files" type="file" name="files" accept="image/*" capture multiple required>
     </label>
     <div class="photo-upload-options">
@@ -31,7 +43,7 @@
       <label for="upload-caption">Légende commune (facultative)
         <input id="upload-caption" name="caption" maxlength="500">
       </label>
-      <button type="submit">Ajouter les photos</button>
+      <button type="submit">{{ icon('upload') }} Ajouter les photos</button>
     </div>
     <small id="photo-selection-count" aria-live="polite"></small>
   </form>
@@ -72,7 +84,11 @@
       </div>
     </section>
   {% else %}
-    <article><p>Aucune photo pour ce bien.</p></article>
+    <div class="empty-state">
+      {{ icon('image', size='xl') }}
+      <strong>Aucune photo pour ce bien</strong>
+      <p>Ajoutez vos premières photos avec la zone ci-dessus. La première pourra servir de couverture sur la page d’accueil.</p>
+    </div>
   {% endfor %}
 
   <dialog id="photo-viewer" class="photo-viewer" aria-label="Visionneuse de photos">

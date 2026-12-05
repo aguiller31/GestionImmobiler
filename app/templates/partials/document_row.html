@@ -1,3 +1,4 @@
+{% from "partials/icons.html" import icon %}
 <tr id="document-{{ document.id }}">
   <td><input type="checkbox" name="document_ids" value="{{ document.id }}"
     form="{{ 'zip-selection' if invoices_only else 'bulk-selection' }}"
@@ -12,7 +13,7 @@
         <span class="pdf-icon" aria-hidden="true">DOC</span>
       {% endif %}
       <a href="/properties/{{ property.id }}/documents/{{ document.id }}/download">{{ document.display_name }}</a>
-      {% if document.is_sensitive %}<span class="badge sensitive" aria-label="Document sensible" title="Document sensible">🔒 Sensible</span>{% endif %}
+      {% if document.is_sensitive %}<span class="badge sensitive" aria-label="Document sensible" title="Document sensible">Sensible</span>{% endif %}
       {% if document.sha256 in duplicate_hashes|default([]) %}<span class="badge" title="Plusieurs fichiers de ce bien ont le même contenu">doublon</span>{% endif %}
       {% if document.file_status == 'missing' %}<span class="badge" role="status">Introuvable</span>{% endif %}
     </div>
@@ -28,33 +29,11 @@
   <td>
     <div class="document-actions">
       {% if document.mime == 'application/pdf' or document.mime.startswith('image/') %}
-        <a class="compact" href="/properties/{{ property.id }}/documents/{{ document.id }}/preview" target="_blank" rel="noopener">Aperçu</a>
+        <a class="compact" href="/properties/{{ property.id }}/documents/{{ document.id }}/preview" target="_blank" rel="noopener">{{ icon('eye') }} Aperçu</a>
       {% endif %}
-      <a class="compact" href="/properties/{{ property.id }}/documents/{{ document.id }}/download">Télécharger</a>
-      {% if document.rel_path %}
-        <details>
-          <summary>Ouvrir le dossier</summary>
-          <code>{{ document.rel_path }}</code>
-          <button type="button" class="compact secondary" data-copy-path="{{ document.rel_path }}">Copier le chemin</button>
-        </details>
-      {% endif %}
-      {% if not invoices_only %}
-        <form class="row-move" method="post" action="/properties/{{ property.id }}/documents/{{ document.id }}/move">
-          <label>Déplacer vers
-            <select name="folder_id">
-              <option value="">Non classés</option>
-              {% for folder in folders %}<option value="{{ folder.id }}" {% if document.folder_id == folder.id %}selected{% endif %}>{{ folder_paths[folder.id] }}</option>{% endfor %}
-            </select>
-          </label>
-          <button type="submit" class="compact">Déplacer</button>
-        </form>
-        <form method="post" action="/properties/{{ property.id }}/documents/{{ document.id }}/sensitive">
-          <input type="hidden" name="is_sensitive" value="{{ 'false' if document.is_sensitive else 'true' }}">
-          <button type="submit" class="compact secondary">{{ 'Retirer le statut sensible' if document.is_sensitive else 'Marquer sensible' }}</button>
-        </form>
-      {% endif %}
-      <details>
-        <summary>Modifier</summary>
+      <a class="compact" href="/properties/{{ property.id }}/documents/{{ document.id }}/download">{{ icon('download') }} Télécharger</a>
+      <details class="document-edit-toggle">
+        <summary>{{ icon('edit') }} Modifier</summary>
         <form class="document-edit" method="post"
               action="/properties/{{ property.id }}/documents/{{ document.id }}/edit"
               hx-post="/properties/{{ property.id }}/documents/{{ document.id }}/edit"
@@ -70,17 +49,17 @@
               {% endfor %}
             </select>
           </label>
-          <label>Date
+          <label>Date du document
             <input type="date" name="doc_date" value="{{ document.doc_date.isoformat() if document.doc_date else '' }}">
           </label>
-          <label>Montant (€)
+          <label>Montant (€) <small class="muted">— pour les factures</small>
             <input type="number" name="amount" min="0" step="0.01" value="{{ '%.2f'|format(document.amount_cents / 100) if document.amount_cents is not none else '' }}">
           </label>
           <label>Fournisseur
             <input name="supplier" maxlength="200" value="{{ document.supplier or '' }}">
           </label>
-          <label>Tags (séparés par des virgules)
-            <input name="tags" maxlength="1000" value="{{ tags|join(', ') if tags is defined else '' }}">
+          <label>Tags <small class="muted">— mots-clés séparés par des virgules</small>
+            <input name="tags" maxlength="1000" value="{{ tags|join(', ') if tags is defined else '' }}" placeholder="Ex. : bail, 2026">
           </label>
           <label>Notes
             <textarea name="notes" maxlength="10000">{{ document.notes or '' }}</textarea>
@@ -88,12 +67,35 @@
           <button type="submit" class="compact">Enregistrer</button>
         </form>
       </details>
-      <form method="post" action="/properties/{{ property.id }}/documents/{{ document.id }}/delete"
-            hx-post="/properties/{{ property.id }}/documents/{{ document.id }}/delete"
-            hx-target="closest tr" hx-swap="outerHTML"
-            onsubmit="return confirm('Supprimer ce document ?')">
-        <button type="submit" class="compact secondary">Supprimer</button>
-      </form>
+      <details class="dropdown row-menu">
+        <summary aria-label="Autres actions pour {{ document.display_name }}">{{ icon('dots') }}</summary>
+        <div class="dropdown-menu">
+          {% if not invoices_only %}
+            <form class="row-move" method="post" action="/properties/{{ property.id }}/documents/{{ document.id }}/move">
+              <label>Déplacer vers le dossier
+                <select name="folder_id">
+                  <option value="">Non classés</option>
+                  {% for folder in folders %}<option value="{{ folder.id }}" {% if document.folder_id == folder.id %}selected{% endif %}>{{ folder_paths[folder.id] }}</option>{% endfor %}
+                </select>
+              </label>
+              <button type="submit" class="compact">{{ icon('move') }} Déplacer</button>
+            </form>
+            <form method="post" action="/properties/{{ property.id }}/documents/{{ document.id }}/sensitive">
+              <input type="hidden" name="is_sensitive" value="{{ 'false' if document.is_sensitive else 'true' }}">
+              <button type="submit" class="menu-item">{{ 'Retirer le statut sensible' if document.is_sensitive else 'Marquer comme sensible' }}</button>
+            </form>
+          {% endif %}
+          {% if document.rel_path %}
+            <button type="button" class="menu-item" data-copy-path="{{ document.rel_path }}" title="{{ document.rel_path }}">Copier l’emplacement du fichier</button>
+          {% endif %}
+          <form method="post" action="/properties/{{ property.id }}/documents/{{ document.id }}/delete"
+                hx-post="/properties/{{ property.id }}/documents/{{ document.id }}/delete"
+                hx-target="closest tr" hx-swap="outerHTML"
+                onsubmit="return confirm('Supprimer ce document ?')">
+            <button type="submit" class="menu-item danger">{{ icon('trash') }} Supprimer</button>
+          </form>
+        </div>
+      </details>
     </div>
   </td>
 </tr>

@@ -1,8 +1,9 @@
+{% from "partials/icons.html" import icon %}
 <section aria-labelledby="recent-interactions-title">
   <h2 id="recent-interactions-title">Derniers échanges</h2>
   {% for item in items %}
     <p>
-      <span aria-hidden="true">{{ item.icon }}</span> <strong>{{ item.kind_label }}</strong>
+      {{ icon(item.icon) }} <strong>{{ item.kind_label }}</strong>
       {% if item.direction_label %}· {{ item.direction_label }}{% endif %}
       · <a href="/contacts/{{ item.contact_id }}">{{ item.contact_name }}</a>
       · {{ item.when }}{% if item.duration %} · {{ item.duration }}{% endif %}

@@ -3207,3 +3207,815 @@ nav.section-nav {
   padding-block: 0.35rem;
   font-size: 0.9rem;
 }
+
+/* ==================================================================
+   Beginner-friendly pass: shared components
+   ================================================================== */
+
+/* Icons (SVG sprite, stroke follows the text colour). */
+.icon {
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  flex: 0 0 auto;
+  vertical-align: -0.2em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon-lg {
+  width: 1.6em;
+  height: 1.6em;
+}
+
+.icon-xl {
+  width: 2.6rem;
+  height: 2.6rem;
+}
+
+/* Buttons keep their natural width; a form never gets a giant bar. */
+main form button,
+main form [type="submit"],
+main form [role="button"] {
+  width: auto;
+  max-width: 100%;
+}
+
+main .form-grid > button,
+main .form-grid > [type="submit"],
+main form > button,
+main form > [type="submit"],
+main .wide > button {
+  justify-self: start;
+  align-self: end;
+  height: auto;
+  border-radius: var(--pico-border-radius);
+}
+
+main button.wide,
+main [type="submit"].wide {
+  justify-self: start;
+  width: auto;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+}
+
+.form-actions > * {
+  margin: 0;
+}
+
+/* Busy state (Pico draws a spinner for aria-busy). */
+[aria-busy="true"] {
+  pointer-events: none;
+  opacity: 0.85;
+}
+
+/* File pickers: readable button, clear drop zone. */
+input[type="file"] {
+  padding: 0.4rem;
+  border: 1px dashed var(--pico-muted-border-color);
+  border-radius: var(--pico-border-radius);
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--pico-color);
+  font-size: 0.95rem;
+}
+
+input[type="file"]::file-selector-button {
+  margin-right: 0.75rem;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--pico-primary);
+  border-radius: 0.6rem;
+  background: var(--pico-primary);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Required field marker added by ui.js. */
+abbr.req {
+  margin-left: 0.2rem;
+  border: 0;
+  color: var(--pico-del-color);
+  text-decoration: none;
+  cursor: help;
+}
+
+/* Toasts and loading bar. */
+.toast-box {
+  position: fixed;
+  z-index: 100;
+  right: 1rem;
+  bottom: 1rem;
+  display: grid;
+  gap: 0.5rem;
+  max-width: min(26rem, calc(100vw - 2rem));
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.8rem;
+  background: #1f3a30;
+  color: #fff;
+  font-size: 0.95rem;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22);
+}
+
+.toast.error {
+  background: #8c2f2f;
+}
+
+.toast.success {
+  background: #28624f;
+}
+
+main .toast-close,
+.toast-close {
+  width: auto;
+  margin: 0 0 0 auto;
+  padding: 0 0.3rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.loading-bar {
+  position: fixed;
+  z-index: 101;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 3px;
+  background: var(--pico-primary);
+  opacity: 0;
+  transition: width 0.4s ease, opacity 0.3s ease;
+}
+
+.is-loading .loading-bar {
+  width: 70%;
+  opacity: 1;
+  transition: width 2.5s cubic-bezier(0.1, 0.7, 0.3, 1), opacity 0.1s;
+}
+
+/* "How does it work?" boxes for complex pages. */
+details.help {
+  margin: 0 0 1.25rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid rgba(40, 98, 79, 0.22);
+  border-radius: 0.8rem;
+  background: rgba(233, 244, 238, 0.75);
+}
+
+details.help > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: #1e503d;
+  font-weight: 600;
+}
+
+details.help > summary::after {
+  margin-left: auto;
+}
+
+details.help[open] > summary {
+  margin-bottom: 0.5rem;
+}
+
+details.help ol,
+details.help ul {
+  margin-bottom: 0.25rem;
+}
+
+details.help p:last-child {
+  margin-bottom: 0;
+}
+
+.page-intro {
+  max-width: 48rem;
+  margin: -0.75rem 0 1.25rem;
+  color: var(--pico-muted-color);
+}
+
+/* Empty states: say what this is and offer the next step. */
+.empty-state {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 1.75rem 1rem;
+  border: 1px dashed var(--pico-muted-border-color);
+  border-radius: 1rem;
+  text-align: center;
+  color: var(--pico-muted-color);
+}
+
+.empty-state .icon-xl {
+  color: #76a68b;
+}
+
+.empty-state strong {
+  color: var(--pico-color);
+  font-size: 1.05rem;
+}
+
+.empty-state p {
+  max-width: 34rem;
+  margin: 0;
+}
+
+/* Back links ("← …") look the same everywhere. */
+main > p:first-child > a:first-child:only-child {
+  font-size: 0.92rem;
+  text-decoration: none;
+}
+
+/* Tables never push the page sideways on phones. */
+@media (max-width: 700px) {
+  main table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+
+  main code {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
+/* Selection-based actions appear only once something is selected (ui.js). */
+.bulk-idle {
+  display: none !important;
+}
+
+.bulk-hint {
+  margin: 0.25rem 0 0.75rem;
+  color: var(--pico-muted-color);
+  font-size: 0.9rem;
+}
+
+/* Row action menus in tables. */
+.row-menu > summary {
+  padding: 0.25rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.row-menu .dropdown-menu {
+  min-width: 17rem;
+}
+
+.row-menu .dropdown-menu label,
+.row-menu .dropdown-menu select {
+  margin-bottom: 0.4rem;
+  font-size: 0.9rem;
+}
+
+.row-menu .dropdown-menu form {
+  padding: 0.35rem 0.5rem;
+}
+
+.row-menu .dropdown-menu button {
+  width: 100%;
+}
+
+/* Nav menu descriptions */
+.nav-more-menu a small {
+  display: block;
+  color: var(--pico-muted-color);
+  font-size: 0.78rem;
+  font-weight: 400;
+}
+
+.nav-more-menu a {
+  flex-direction: column;
+  align-items: flex-start !important;
+}
+
+.section-nav .icon,
+.property-tabs .icon,
+.heading-actions .icon {
+  margin-right: 0.1rem;
+}
+
+/* Dashboard: getting-started guide, welcome card, richer property cards. */
+.welcome-card {
+  max-width: 44rem;
+}
+
+.welcome-card .inline-form {
+  margin-top: 0.75rem;
+}
+
+details.getting-started {
+  margin-bottom: 1.5rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid #cfe3d6;
+  border-radius: 1rem;
+  background: #f4faf6;
+}
+
+details.getting-started > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+}
+
+details.getting-started > summary progress {
+  flex: 1 1 10rem;
+  max-width: 16rem;
+  margin: 0;
+}
+
+ol.steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: 0.6rem 1.25rem;
+  margin: 1rem 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+ol.steps li.step {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  margin: 0;
+  list-style: none;
+}
+
+ol.steps li.step small {
+  display: block;
+  color: var(--pico-muted-color);
+}
+
+.step-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border: 2px solid #2f6f50;
+  border-radius: 50%;
+  color: #2f6f50;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+li.step-done .step-mark {
+  border-color: #2f6f50;
+  background: #2f6f50;
+  color: #fff;
+}
+
+li.step-done strong {
+  color: var(--pico-muted-color);
+  text-decoration: line-through;
+}
+
+.property-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.property-card-media {
+  display: block;
+  margin: -0.85rem -0.85rem 1rem;
+}
+
+.property-card-media .property-card-cover {
+  margin: 0;
+  width: 100%;
+  height: 10rem;
+  object-fit: cover;
+}
+
+.property-card-placeholder {
+  display: grid;
+  place-items: center;
+  height: 5.5rem;
+  background: linear-gradient(135deg, #e3f0e8, #f3f8f4);
+  color: #6f9c82;
+}
+
+.card-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.badge.overdue {
+  border-color: #e7b4a8;
+  background: #fbe9e4;
+  color: #8a2c17;
+}
+
+.card-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.9rem;
+  margin-top: auto;
+  padding-top: 0.6rem;
+  border-top: 1px solid rgba(72, 91, 80, 0.12);
+  justify-content: flex-start;
+}
+
+.card-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2.5rem;
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+/* Documents page: one clear search, advanced filters folded, friendly upload. */
+.drop-zone {
+  gap: 0.25rem;
+  min-height: 9rem;
+  color: var(--pico-muted-color);
+}
+
+.drop-zone strong {
+  color: #234b3b;
+  font-size: 1.05rem;
+}
+
+.drop-zone .icon-lg {
+  color: #2f6f50;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  margin-top: 0.75rem;
+}
+
+.form-actions > button,
+.form-actions > a[role="button"] {
+  width: auto;
+  margin: 0;
+}
+
+.form-actions .inline-label {
+  margin: 0;
+}
+
+.document-search .document-filters {
+  display: block;
+}
+
+.search-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.search-row label {
+  flex: 0 0 100%;
+  margin: 0;
+  font-weight: 600;
+}
+
+.search-row input[type="search"] {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+.search-row button {
+  width: auto;
+  margin: 0;
+}
+
+details.more-filters,
+details.text-search {
+  margin: 0.75rem 0 0;
+}
+
+details.more-filters > summary,
+details.text-search > summary {
+  color: #2f6f50;
+  font-size: 0.95rem;
+}
+
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.document-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.35rem 0.75rem;
+  min-width: 14rem;
+}
+
+.document-actions > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+
+details.document-edit-toggle {
+  flex-basis: auto;
+}
+
+details.document-edit-toggle[open] {
+  flex-basis: 100%;
+}
+
+details.document-edit-toggle > summary {
+  color: var(--pico-primary);
+  font-size: 0.92rem;
+}
+
+details.row-menu > summary {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.5rem;
+  min-height: 2rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+details.row-menu > summary::after {
+  content: none !important;
+}
+
+.dropdown-menu .menu-item.danger {
+  color: #9b2c16;
+}
+
+.dropdown-menu button.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.bulk-hint {
+  margin: 0.5rem 0;
+  font-size: 0.9rem;
+}
+
+form:has(.bulk-bar:not(.bulk-idle)) .bulk-hint {
+  display: none;
+}
+
+.bulk-bar [hidden] {
+  display: none !important;
+}
+
+.bulk-bar [data-bulk-count] {
+  align-self: center;
+  margin-right: 0.5rem;
+}
+
+.table-wrap:has(details.row-menu[open]) {
+  overflow: visible;
+}
+
+.folder-tree summary {
+  display: flex;
+  align-items: center;
+}
+
+.folder-tree summary > a {
+  flex: 1;
+}
+
+.folder-tree summary::after {
+  flex: none;
+  order: -1;
+  margin: 0 0.15rem 0 0 !important;
+  transform: rotate(-90deg);
+}
+
+.folder-tree details[open] > summary::after {
+  transform: rotate(0);
+}
+
+.folder-tree .folder-leaf {
+  margin-left: 1.65rem;
+}
+
+.folder-tree a .folder-name {
+  flex: 1;
+}
+
+.folder-tree a .folder-count {
+  color: var(--pico-muted-color);
+  font-size: 0.85rem;
+}
+
+.folder-tree a .icon {
+  flex: none;
+  color: #6f9c82;
+}
+
+.folder-tree a {
+  align-items: center;
+  border-radius: 0.4rem;
+}
+
+.folder-tree a:hover {
+  background: rgba(40, 98, 79, 0.07);
+}
+
+details.row-menu > summary {
+  color: var(--pico-color);
+  background: rgba(255, 255, 255, 0.8);
+}
+
+.row-menu .dropdown-menu .menu-item,
+.row-menu .dropdown-menu button.menu-item {
+  justify-content: flex-start;
+  text-align: left;
+  font-weight: 500;
+}
+
+.bulk-bar button {
+  width: auto;
+  margin-bottom: 0;
+  padding: 0.55rem 1.1rem;
+  font-size: 0.95rem;
+}
+
+.folder-tree details {
+  margin-bottom: 0;
+}
+
+/* Long forms: an "essentials" block, then optional details folded away. */
+.form-section {
+  margin: 0 0 1rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: 0.9rem;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+fieldset.form-section > legend {
+  padding: 0 0.4rem;
+  font-weight: 700;
+}
+
+details.form-section > summary {
+  font-weight: 600;
+}
+
+details.form-section[open] > summary {
+  margin-bottom: 0.75rem;
+}
+
+.form-grid small {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--pico-muted-color);
+  font-size: 0.82rem;
+  font-weight: 400;
+}
+
+.notice.warning {
+  padding: 0.6rem 0.9rem;
+  border-left: 0.3rem solid #c98a1b;
+  border-radius: 0.4rem;
+  background: #fdf5e4;
+  color: #6b4a0c;
+  font-size: 0.92rem;
+}
+
+.import-steps legend {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.05rem;
+}
+
+.step-mark-inverse {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-right: 0.3rem;
+  border-color: #fff;
+  color: #fff;
+  font-size: 0.8rem;
+}
+
+.form-actions > small {
+  margin: 0;
+}
+
+.contact-filters {
+  margin-bottom: 1rem;
+}
+
+.contact-filters > input[type="search"] {
+  margin-bottom: 0.5rem;
+}
+
+.contact-filters label[for="contact-query"] {
+  font-weight: 600;
+}
+
+details.inline-add > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.photo-drop-zone {
+  gap: 0.25rem;
+  color: var(--pico-muted-color);
+}
+
+.photo-drop-zone strong {
+  color: #234b3b;
+}
+
+.photo-drop-zone .icon-lg {
+  color: #2f6f50;
+}
+
+.import-steps + script + section,
+.import-steps + section {
+  margin-top: 2.5rem;
+}
+
+/* Inspections: the two ways to start, side by side as cards. */
+.inspection-create-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+}
+
+.inspection-create-grid > form.card,
+.inspection-list > article.card {
+  margin: 0;
+  padding: 1.1rem 1.2rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.inspection-create-grid h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 1.1rem;
+}
+
+.inspection-create-grid button {
+  width: auto;
+}
+
+.inspection-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+}
+
+.inspection-list > .empty-state {
+  grid-column: 1 / -1;
+}
+
+.inspection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  justify-content: flex-start;
+}
+
+.inspection-actions form {
+  margin: 0;
+}
+
+form.contact-filters[role="search"] {
+  display: block;
+}
+
+form.contact-filters label[for="contact-query"] {
+  display: block;
+  margin-bottom: 0.35rem;
+}

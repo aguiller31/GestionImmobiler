@@ -41,6 +41,127 @@
     });
   });
 
+  // ---------------------------------------------------------------- toasts
+  // Short messages in a corner: errors of background (HTMX) actions used to
+  // fail silently; now the user always sees what went wrong.
+  const toastBox = document.createElement("div");
+  toastBox.className = "toast-box";
+  toastBox.setAttribute("role", "status");
+  toastBox.setAttribute("aria-live", "polite");
+  document.body.appendChild(toastBox);
+  function toast(message, kind) {
+    const item = document.createElement("div");
+    item.className = "toast " + (kind || "info");
+    item.textContent = message;
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "toast-close";
+    close.setAttribute("aria-label", "Fermer le message");
+    close.textContent = "×";
+    close.addEventListener("click", () => item.remove());
+    item.appendChild(close);
+    toastBox.appendChild(item);
+    setTimeout(() => item.remove(), kind === "error" ? 9000 : 4000);
+  }
+  window.appToast = toast;
+
+  function errorText(xhr) {
+    if (!xhr) return "Une erreur est survenue.";
+    try {
+      const data = JSON.parse(xhr.responseText);
+      if (typeof data.detail === "string") return data.detail;
+    } catch (_error) { /* not JSON */ }
+    if (xhr.status === 404) return "Élément introuvable (il a peut-être été supprimé).";
+    if (xhr.status === 413) return "Fichier trop volumineux.";
+    if (xhr.status >= 500) return "Erreur du serveur. Réessayez dans un instant.";
+    return "L’action n’a pas pu être effectuée (" + xhr.status + ").";
+  }
+
+  // ------------------------------------------------------ loading feedback
+  const bar = document.createElement("div");
+  bar.className = "loading-bar";
+  bar.setAttribute("aria-hidden", "true");
+  document.body.appendChild(bar);
+  let pending = 0;
+  const setLoading = (delta) => {
+    pending = Math.max(0, pending + delta);
+    document.documentElement.classList.toggle("is-loading", pending > 0);
+  };
+
+  document.addEventListener("htmx:beforeRequest", (event) => {
+    setLoading(1);
+    const form = event.target.closest && event.target.closest("form");
+    if (form) form.querySelectorAll('button[type="submit"], button:not([type])').forEach((button) => button.setAttribute("aria-busy", "true"));
+  });
+  document.addEventListener("htmx:afterRequest", (event) => {
+    setLoading(-1);
+    const form = event.target.closest && event.target.closest("form");
+    if (form) form.querySelectorAll('[aria-busy="true"]').forEach((button) => button.removeAttribute("aria-busy"));
+    if (event.detail.failed && event.detail.xhr && event.detail.xhr.status >= 400) {
+      toast(errorText(event.detail.xhr), "error");
+    }
+  });
+  document.addEventListener("htmx:sendError", () => {
+    toast("Impossible de joindre le serveur. Vérifiez votre connexion.", "error");
+  });
+  // Classic (full page) submissions: show the button is working, avoid double clicks.
+  document.addEventListener("submit", (event) => {
+    if (event.defaultPrevented || event.target.hasAttribute("hx-post") || event.target.hasAttribute("hx-get")) return;
+    const button = event.submitter;
+    if (button && button.tagName === "BUTTON") {
+      setTimeout(() => button.setAttribute("aria-busy", "true"), 0);
+    }
+  });
+  window.addEventListener("pageshow", () => {
+    document.querySelectorAll('[aria-busy="true"]').forEach((element) => element.removeAttribute("aria-busy"));
+  });
+
+  // --------------------------------------------------------- forms helpers
+  // Mark required fields with a star next to their label text.
+  function markRequired(root) {
+    root.querySelectorAll("label").forEach((label) => {
+      if (label.dataset.reqDone) return;
+      const control = label.control || label.querySelector("input, select, textarea");
+      if (!control || !control.required || control.type === "checkbox" || control.type === "radio") return;
+      label.dataset.reqDone = "1";
+      const star = document.createElement("abbr");
+      star.className = "req";
+      star.title = "obligatoire";
+      star.textContent = "*";
+      const textNode = Array.from(label.childNodes).find((node) => node.nodeType === 3 && node.textContent.trim());
+      if (textNode) textNode.after(star);
+    });
+  }
+  markRequired(document);
+
+  // Filters that apply as soon as a value changes (no "Filtrer" click needed).
+  document.addEventListener("change", (event) => {
+    const form = event.target.closest && event.target.closest("form[data-autosubmit]");
+    if (form && event.target.matches("select, input[type=checkbox], input[type=radio], input[type=date], input[type=month]")) {
+      form.requestSubmit ? form.requestSubmit() : form.submit();
+    }
+  });
+
+  // Bulk action panels: only shown once at least one row is selected.
+  function refreshBulk() {
+    document.querySelectorAll("[data-bulk-for]").forEach((panel) => {
+      const name = panel.dataset.bulkFor;
+      const count = document.querySelectorAll('input[type=checkbox][name="' + name + '"]:checked').length;
+      panel.classList.toggle("bulk-idle", count === 0);
+      const counter = panel.querySelector("[data-bulk-count]");
+      if (counter) counter.textContent = count ? count + " sélectionné" + (count > 1 ? "s" : "") : "";
+    });
+  }
+  document.addEventListener("change", (event) => {
+    if (event.target.matches && event.target.matches("input[type=checkbox]")) refreshBulk();
+  });
+  refreshBulk();
+
+  document.addEventListener("htmx:afterSettle", (event) => {
+    markRequired(event.target);
+    refreshBulk();
+  });
+
   // In-page section navigation: highlight the section currently on screen.
   const sectionNav = document.querySelector(".section-nav");
   if (sectionNav && "IntersectionObserver" in window) {

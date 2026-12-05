@@ -1,36 +1,51 @@
 {% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
 {% block title %}Mes biens — Gestion immobilière{% endblock %}
 {% block content %}
+  {% set kind_labels = {'apartment': 'Appartement', 'parking': 'Parking', 'cellar': 'Cave', 'other': 'Autre'} %}
   <div class="page-heading dashboard-heading">
     <div>
       <p class="eyebrow">Votre portefeuille</p>
       <h1>Mes biens</h1>
-      {% if current_user %}<p>Connecté·e en tant que {{ current_user.name }}.</p>{% endif %}
+      {% if current_user %}<p>Bonjour {{ current_user.name }}.</p>{% endif %}
     </div>
-    {% if current_user %}
+    {% if current_user and properties %}
       <article class="rent-total">
         <strong>Loyers mensuels en cours</strong>
         <span>{{ '%.2f'|format(monthly_rent_cents / 100) }} €</span>
       </article>
     {% endif %}
-    {% if current_user %}<a role="button" href="/properties/new">Ajouter un bien</a>{% endif %}
+    {% if current_user %}<a role="button" href="/properties/new">{{ icon('plus') }} Ajouter un bien</a>{% endif %}
   </div>
 
   {% if not users %}
-    <article>
-      <h2>Bienvenue</h2>
-      <p>Créez un utilisateur pour commencer à gérer vos biens.</p>
-      <a role="button" href="/users">Créer un utilisateur</a>
+    <article class="welcome-card">
+      <h2>Bienvenue dans votre gestion immobilière</h2>
+      <p>Cette application rassemble au même endroit vos biens, vos locataires, vos documents et vos échanges avec l’agence, le syndic ou les artisans.</p>
+      <p>Pour commencer, indiquez simplement votre prénom : il sert à distinguer les personnes qui utilisent l’application (aucun mot de passe n’est demandé).</p>
+      <form method="post" action="/users" class="inline-form">
+        <label for="welcome-name">Votre prénom</label>
+        <input id="welcome-name" name="name" required maxlength="100" placeholder="Ex. : Marie" autocomplete="given-name">
+        <button type="submit">Commencer</button>
+      </form>
     </article>
   {% elif not current_user %}
-    <article>
-      <p>Choisissez un utilisateur dans le menu ou créez-en un pour afficher ses biens.</p>
-      <a role="button" href="/users">Gérer les utilisateurs</a>
+    <article class="welcome-card">
+      <h2>Qui êtes-vous ?</h2>
+      <p>Choisissez votre nom pour afficher vos biens.</p>
+      <form method="post" action="/users/select" class="inline-form">
+        <label for="pick-user">Utilisateur</label>
+        <select id="pick-user" name="user_id" required>
+          {% for user in users %}<option value="{{ user.id }}">{{ user.name }}</option>{% endfor %}
+        </select>
+        <button type="submit">Continuer</button>
+      </form>
+      <p class="muted">Vous n’êtes pas dans la liste ? <a href="/users">Créer un utilisateur</a>.</p>
     </article>
-  {% elif properties %}
+  {% else %}
     {% if rent_alerts %}
       <article class="rent-alert" role="alert" aria-labelledby="rent-alerts-title">
-        <h2 id="rent-alerts-title">⚠️ Loyers en retard ({{ rent_alerts|length }})</h2>
+        <h2 id="rent-alerts-title">{{ icon('alert') }} Loyers en retard ({{ rent_alerts|length }})</h2>
         <ul class="rent-alert-list">
           {% for alert in rent_alerts %}
             <li>
@@ -40,41 +55,82 @@
               <form method="post" action="/properties/{{ alert.property_id }}/tenants/{{ alert.tenant_id }}/rent/{{ alert.month }}">
                 <input type="hidden" name="is_paid" value="1">
                 <input type="hidden" name="next" value="/">
-                <button type="submit" class="compact">Marquer payé</button>
+                <button type="submit" class="compact">{{ icon('check') }} Marquer payé</button>
               </form>
             </li>
           {% endfor %}
         </ul>
       </article>
     {% endif %}
-    <div class="property-grid">
-      {% for property in properties %}
-        <article class="property-card">
-          {% if cover_photos.get(property.id) %}
-            {% set cover = cover_photos.get(property.id) %}
-            <a href="/properties/{{ property.id }}/photos" aria-label="Voir les photos de {{ property.name }}">
-              <img class="property-card-cover" src="/properties/{{ property.id }}/photos/{{ cover.id }}/thumbnail" alt="">
+
+    {% if getting_started and not getting_started.complete %}
+      <details class="getting-started" {% if getting_started.done < 4 %}open{% endif %}>
+        <summary>
+          <span><strong>Premiers pas</strong> <span class="muted">— {{ getting_started.done }} / {{ getting_started.total }} étapes terminées</span></span>
+          <progress value="{{ getting_started.done }}" max="{{ getting_started.total }}" aria-label="Progression des premiers pas"></progress>
+        </summary>
+        <ol class="steps">
+          {% for step in getting_started.steps %}
+            <li class="step{% if step.done %} step-done{% endif %}">
+              <span class="step-mark" aria-hidden="true">{% if step.done %}{{ icon('check') }}{% else %}{{ loop.index }}{% endif %}</span>
+              <div>
+                {% if step.done %}
+                  <strong>{{ step.title }}</strong><span class="sr-only"> (terminé)</span>
+                {% else %}
+                  <a href="{{ step.url }}"><strong>{{ step.title }}</strong></a>
+                {% endif %}
+                <small>{{ step.hint }}</small>
+              </div>
+            </li>
+          {% endfor %}
+        </ol>
+        <p class="muted"><small>Ce guide disparaît tout seul une fois toutes les étapes faites. Vous pouvez le replier en cliquant sur son titre.</small></p>
+      </details>
+    {% endif %}
+
+    {% if properties %}
+      <div class="property-grid">
+        {% for property in properties %}
+          {% set cover = cover_photos.get(property.id) %}
+          {% set tenant = current_tenants.get(property.id) %}
+          {% set late = rent_alerts|selectattr('property_id', 'equalto', property.id)|list|length %}
+          <article class="property-card">
+            <a class="property-card-media" href="/properties/{{ property.id }}" tabindex="-1" aria-hidden="true">
+              {% if cover %}
+                <img class="property-card-cover" src="/properties/{{ property.id }}/photos/{{ cover.id }}/thumbnail" alt="" loading="lazy">
+              {% else %}
+                <span class="property-card-placeholder">{{ icon('box' if property.kind.value in ('parking', 'cellar') else 'home', size='xl') }}</span>
+              {% endif %}
             </a>
-          {% endif %}
-          <div class="card-title-row">
-            <h2><a href="/properties/{{ property.id }}">{{ property.name }}</a></h2>
-            {% if property.archived %}<span class="badge">Archivé</span>{% endif %}
-          </div>
-          <p>{{ property.address }}</p>
-          <p class="muted">{{ {'apartment': 'Appartement', 'parking': 'Parking', 'cellar': 'Cave', 'other': 'Autre'}[property.kind.value] }}{% if property.surface_m2 %} · {{ property.surface_m2 }} m²{% endif %}</p>
-          {% if current_tenants.get(property.id) %}
-            <p><span class="badge rented">Loué</span> · {{ current_tenants.get(property.id).name }}</p>
-            <p class="muted">{{ '%.2f'|format(current_tenants.get(property.id).rent_cents / 100) }} € / mois</p>
-          {% else %}
-            <p><span class="badge vacant">Vacant</span></p>
-          {% endif %}
-        </article>
-      {% endfor %}
-    </div>
-  {% else %}
-    <article>
-      <p>Aucun bien n’est encore associé à {{ current_user.name }}.</p>
-      <a role="button" href="/properties/new">Ajouter un bien</a>
-    </article>
+            <div class="card-title-row">
+              <h2><a href="/properties/{{ property.id }}">{{ property.name }}</a></h2>
+              {% if property.archived %}<span class="badge">Archivé</span>{% endif %}
+            </div>
+            <p>{{ property.address }}</p>
+            <p class="muted">{{ kind_labels[property.kind.value] }}{% if property.surface_m2 %} · {{ property.surface_m2 }} m²{% endif %}</p>
+            <p class="card-status">
+              {% if tenant %}
+                <span class="badge rented">Loué</span> {{ tenant.name }} · {{ '%.2f'|format(tenant.rent_cents / 100) }} € / mois
+              {% else %}
+                <span class="badge vacant">Vacant</span>
+              {% endif %}
+              {% if late %}<span class="badge overdue">{{ late }} loyer{{ 's' if late > 1 }} en retard</span>{% endif %}
+            </p>
+            <nav class="card-links" aria-label="Raccourcis pour {{ property.name }}">
+              <a href="/properties/{{ property.id }}/documents">{{ icon('file') }} Documents</a>
+              <a href="/properties/{{ property.id }}/photos">{{ icon('image') }} Photos</a>
+              <a href="/properties/{{ property.id }}#sec-tenants">{{ icon('users') }} Locataires</a>
+            </nav>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <article class="empty-state">
+        {{ icon('home', size='xl') }}
+        <h2>Aucun bien pour l’instant</h2>
+        <p>Ajoutez votre premier bien : un appartement, une maison, un parking ou une cave. Vous pourrez compléter les détails plus tard.</p>
+        <a role="button" href="/properties/new">{{ icon('plus') }} Ajouter mon premier bien</a>
+      </article>
+    {% endif %}
   {% endif %}
 {% endblock %}

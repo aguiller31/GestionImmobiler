@@ -6,22 +6,23 @@ from sqlmodel import Session
 
 from app.models import ActivityLog
 
+# Names of SVG icons (app/static/icons.svg), rendered by partials/icons.html.
 ACTION_ICONS = {
-    "document_upload": "📄",
-    "document_edit": "✏️",
-    "document_move": "📁",
-    "document_delete": "🗑️",
-    "photo_upload": "🖼️",
-    "photo_edit": "🖼️",
-    "photo_move": "↪️",
-    "photo_delete": "🗑️",
-    "tenant_add": "🔑",
-    "tenant_edit": "🔑",
-    "tenant_delete": "🔑",
-    "key_info": "ℹ️",
-    "property_edit": "🏠",
-    "event": "📅",
-    "rent_payment": "💶",
+    "document_upload": "upload",
+    "document_edit": "edit",
+    "document_move": "folder",
+    "document_delete": "trash",
+    "photo_upload": "image",
+    "photo_edit": "edit",
+    "photo_move": "move",
+    "photo_delete": "trash",
+    "tenant_add": "key",
+    "tenant_edit": "key",
+    "tenant_delete": "key",
+    "key_info": "info",
+    "property_edit": "home",
+    "event": "calendar",
+    "rent_payment": "euro",
 }
 
 

@@ -95,7 +95,7 @@ def property_timeline(
             local = utc_to_local(entry.occurred_at)
             entries.append((local, 0, {
                 "source": "activity",
-                "icon": ACTION_ICONS.get(entry.action, "•"),
+                "icon": ACTION_ICONS.get(entry.action, "info"),
                 "when": local.strftime("%d/%m/%Y %H:%M"),
                 "title": entry.label,
                 "detail": None,
@@ -134,7 +134,7 @@ def property_timeline(
                 )
             entries.append((local, 1, {
                 "source": interaction.kind,
-                "icon": KIND_ICONS.get(interaction.kind, "•"),
+                "icon": KIND_ICONS.get(interaction.kind, "note"),
                 "when": local.strftime("%d/%m/%Y %H:%M"),
                 "title": f"{label}{' ' + direction.lower() if direction else ''} — {contact_name}",
                 "detail": interaction.subject or interaction.summary,
