@@ -171,21 +171,31 @@ def upload_document(
     return document, f"{display_name} ajouté"
 
 
-def list_documents(
-    session: Session,
+SELECT_ALL_LIMIT = 2000  # "select every matching document" stays a reasonable request
+
+_SORT_COLUMNS = {
+    "date_desc": (Document.doc_date.desc(), Document.id.desc()),
+    "date_asc": (Document.doc_date.asc(), Document.id.asc()),
+    "name": (Document.display_name.collate("NOCASE"), Document.id),
+    "amount_desc": (Document.amount_cents.desc(), Document.id.desc()),
+    "category": (Document.category, Document.display_name.collate("NOCASE")),
+}
+
+
+def _documents_query(
     property_id: int,
     category: str = "",
     tag: str = "",
     year: str = "",
     search: str = "",
-    sort: str = "date_desc",
-    page: int = 1,
     invoices_only: bool = False,
     tags: list[str] | None = None,
     folder_ids: list[int] | None = None,
     sensitive_only: bool = False,
-) -> tuple[list[Document], int]:
-    query = select(Document).where(
+    unclassified: bool = False,
+    columns=(Document,),
+):
+    query = select(*columns).where(
         Document.property_id == property_id,
         Document.trashed_at.is_(None),
     )
@@ -218,32 +228,57 @@ def list_documents(
         query = query.where(func.strftime("%Y", Document.doc_date) == year)
     if search:
         query = query.where(Document.display_name.ilike(f"%{search[:100]}%"))
-    if folder_ids is not None:
+    if unclassified:
+        query = query.where(Document.folder_id.is_(None))
+    elif folder_ids is not None:
         query = query.where(Document.folder_id.in_(folder_ids)) if folder_ids else query.where(False)
     if sensitive_only:
         query = query.where(Document.is_sensitive.is_(True))
+    return query
 
-    sort_columns = {
-        "date_desc": (Document.doc_date.desc(), Document.id.desc()),
-        "date_asc": (Document.doc_date.asc(), Document.id.asc()),
-        "name": (Document.display_name.collate("NOCASE"), Document.id),
-        "amount_desc": (Document.amount_cents.desc(), Document.id.desc()),
-        "category": (Document.category, Document.display_name.collate("NOCASE")),
-    }
-    if sort not in sort_columns:
+
+def list_documents(
+    session: Session,
+    property_id: int,
+    category: str = "",
+    tag: str = "",
+    year: str = "",
+    search: str = "",
+    sort: str = "date_desc",
+    page: int = 1,
+    invoices_only: bool = False,
+    tags: list[str] | None = None,
+    folder_ids: list[int] | None = None,
+    sensitive_only: bool = False,
+    unclassified: bool = False,
+) -> tuple[list[Document], int]:
+    if sort not in _SORT_COLUMNS:
         raise ValueError("Tri invalide.")
+    query = _documents_query(
+        property_id, category, tag, year, search, invoices_only, tags, folder_ids,
+        sensitive_only, unclassified,
+    )
     total = session.exec(
         select(func.count()).select_from(query.order_by(None).subquery())
     ).one()
     page = max(1, page)
     documents = list(
         session.exec(
-            query.order_by(*sort_columns[sort])
+            query.order_by(*_SORT_COLUMNS[sort])
             .offset((page - 1) * PAGE_SIZE)
             .limit(PAGE_SIZE)
         ).all()
     )
     return documents, total
+
+
+def matching_document_ids(session: Session, property_id: int, **filters) -> list[int]:
+    """Ids of every document matching the list filters (all pages), for
+    "select all"; at most SELECT_ALL_LIMIT."""
+    filters.pop("sort", None)
+    filters.pop("page", None)
+    query = _documents_query(property_id, columns=(Document.id,), **filters)
+    return list(session.exec(query.order_by(Document.id).limit(SELECT_ALL_LIMIT)).all())
 
 
 def list_user_documents(

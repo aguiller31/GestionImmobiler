@@ -142,18 +142,74 @@
     }
   });
 
-  // Bulk action panels: only shown once at least one row is selected.
+  // Bulk selection. Rows are checkboxes named like the panel's data-bulk-for;
+  // a header checkbox [data-select-all=name] selects the visible rows, and a
+  // banner [data-select-all-banner=name] then offers the matching rows of the
+  // other pages (added as hidden inputs marked data-select-extra).
+  const rowBoxes = (name) => document.querySelectorAll('input[type=checkbox][name="' + name + '"]');
+  const extraInputs = (name) => document.querySelectorAll('input[type=hidden][data-select-extra="' + name + '"]');
+  function clearExtra(name) {
+    extraInputs(name).forEach((input) => input.remove());
+  }
   function refreshBulk() {
+    document.querySelectorAll("[data-select-all]").forEach((master) => {
+      const boxes = Array.from(rowBoxes(master.dataset.selectAll));
+      const checked = boxes.filter((box) => box.checked).length;
+      master.checked = boxes.length > 0 && checked === boxes.length;
+      master.indeterminate = checked > 0 && checked < boxes.length;
+      master.disabled = boxes.length === 0;
+    });
+    document.querySelectorAll("[data-select-all-banner]").forEach((banner) => {
+      const name = banner.dataset.selectAllBanner;
+      const boxes = Array.from(rowBoxes(name));
+      const allPage = boxes.length > 0 && boxes.every((box) => box.checked);
+      if (!allPage) clearExtra(name);
+      const extended = extraInputs(name).length > 0;
+      banner.hidden = !allPage;
+      banner.querySelector("[data-banner-page]").hidden = extended;
+      banner.querySelector("[data-select-matching]").hidden = extended;
+      banner.querySelector("[data-banner-all]").hidden = !extended;
+      banner.querySelector("[data-clear-selection]").hidden = !extended;
+    });
     document.querySelectorAll("[data-bulk-for]").forEach((panel) => {
       const name = panel.dataset.bulkFor;
-      const count = document.querySelectorAll('input[type=checkbox][name="' + name + '"]:checked').length;
+      const count = document.querySelectorAll('input[type=checkbox][name="' + name + '"]:checked').length
+        + extraInputs(name).length;
       panel.classList.toggle("bulk-idle", count === 0);
       const counter = panel.querySelector("[data-bulk-count]");
       if (counter) counter.textContent = count ? count + " sélectionné" + (count > 1 ? "s" : "") : "";
     });
   }
   document.addEventListener("change", (event) => {
-    if (event.target.matches && event.target.matches("input[type=checkbox]")) refreshBulk();
+    const target = event.target;
+    if (!target.matches || !target.matches("input[type=checkbox]")) return;
+    if (target.dataset.selectAll) {
+      rowBoxes(target.dataset.selectAll).forEach((box) => { box.checked = target.checked; });
+    }
+    refreshBulk();
+  });
+  document.addEventListener("click", (event) => {
+    const banner = event.target.closest && event.target.closest("[data-select-all-banner]");
+    if (!banner) return;
+    const name = banner.dataset.selectAllBanner;
+    if (event.target.closest("[data-select-matching]")) {
+      clearExtra(name);
+      (banner.dataset.extraIds || "").split(",").filter(Boolean).forEach((id) => {
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = name;
+        input.value = id;
+        input.dataset.selectExtra = name;
+        input.setAttribute("form", banner.dataset.form);
+        banner.appendChild(input);
+      });
+    } else if (event.target.closest("[data-clear-selection]")) {
+      clearExtra(name);
+      rowBoxes(name).forEach((box) => { box.checked = false; });
+    } else {
+      return;
+    }
+    refreshBulk();
   });
   refreshBulk();
 

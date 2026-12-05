@@ -4510,3 +4510,17 @@ details.rent-partial > summary { font-size: .9rem; }
   .merge-choices th, .merge-choices td { border: 0; padding: 0.2rem 0; }
   .merge-choices td::before { content: attr(data-label); display: block; font-size: 0.8rem; color: var(--pico-muted-color); }
 }
+
+/* Select all documents */
+.document-table th.select-col { width: 2.5rem; }
+.document-table th.select-col input { margin: 0; }
+.select-all-banner {
+  display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: center; justify-content: center;
+  margin: 0.5rem 0; padding: 0.6rem 1rem; border-radius: var(--pico-border-radius);
+  background: #e8f2fa; color: #1d4f73; font-size: 0.92rem;
+}
+.select-all-banner[hidden] { display: none; }
+button.link-button {
+  width: auto; margin: 0; padding: 0; border: 0; background: none; color: var(--pico-primary);
+  font-weight: 600; text-decoration: underline; cursor: pointer;
+}

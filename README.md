@@ -39,6 +39,9 @@ uvicorn app.main:app --host $env:APP_HOST --port $env:APP_PORT --reload
 Open <http://127.0.0.1:8000>. The first time, create a user from **Utilisateurs**.
 On a property page, use **Documents** to browse the virtual folder tree, apply its suggested
 folder template, upload into the selected folder, and manage sensitive-document flags.
+The checkbox in the list header selects every document of the page; when the list has several
+pages, a banner then offers to select every document matching the current filters (folder,
+search, category, tags…, up to 2 000 at a time) for the bulk actions (move, tag, zip, delete…).
 The SQLite database, thumbnails, general temporary files, and trash are stored in `APP_DATA_DIR`.
 The original files are stored in `APP_LIBRARY_DIR` (default: `.\data\library`); it can instead
 point to a folder synchronized by the Nextcloud desktop/mobile client. Do not synchronize the
