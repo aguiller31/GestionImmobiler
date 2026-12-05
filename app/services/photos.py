@@ -256,11 +256,109 @@ def update_photo(
     if len(caption) > 500:
         raise ValueError("La légende ne peut pas dépasser 500 caractères.")
     if room != photo.room and photo.rel_path:
-        library.move_photo_to_room(session, photo, room, library_root)
+        try:
+            library.move_photo_to_room(session, photo, room, library_root)
+        except FileNotFoundError:
+            # The original is missing on disk (moved outside the app): keep the
+            # database consistent; the library scan will reconcile the file.
+            session.rollback()
+            photo.file_status = "missing"
     photo.room = room
     photo.caption = caption
     session.add(photo)
     session.commit()
+    session.refresh(photo)
+    return photo
+
+
+def move_photo_to_property(
+    session: Session,
+    photo: Photo,
+    target: Property,
+    room: str | None = None,
+    library_root: Path | None = None,
+) -> Photo:
+    """Reassign a photo to another property: the original moves to the target's
+    ``Photos/<room>`` directory and the cover flags of both properties stay valid.
+    Links that only make sense for the old property (listing selection, inventory
+    item) are removed; photos used as inspection evidence cannot be moved."""
+    from app.models import InspectionPhoto, InventoryItemPhoto, ListingPhoto
+
+    if target.id == photo.property_id:
+        return update_photo(session, photo, room or photo.room, photo.caption, library_root)
+    if target.archived:
+        raise ValueError("Le bien de destination est archivé.")
+    room = (room or photo.room).strip()
+    if not room or len(room) > 50:
+        raise ValueError("La pièce sélectionnée est invalide.")
+    used_in_inspection = session.exec(
+        select(InspectionPhoto.id).where(InspectionPhoto.photo_id == photo.id).limit(1)
+    ).first()
+    if used_in_inspection is not None:
+        raise ValueError("Cette photo sert de preuve dans un état des lieux : elle ne peut pas changer de bien.")
+    duplicate = session.exec(
+        select(Photo.id).where(
+            Photo.property_id == target.id,
+            Photo.sha256 == photo.sha256,
+            Photo.trashed_at.is_(None),
+        )
+    ).first()
+    if duplicate is not None:
+        raise ValueError("Cette photo existe déjà dans le bien de destination.")
+
+    source_property_id = photo.property_id
+    old_rel_path = photo.rel_path
+    if photo.rel_path:
+        name = Path(photo.rel_path).name
+        new_rel_path = library.photo_rel_path(target, room, name, library_root)
+        source_path = library.resolve(photo.rel_path, library_root)
+        if source_path.is_file():
+            target_path = library.resolve(new_rel_path, library_root)
+            target_path.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(source_path, target_path)
+            stat = target_path.stat()
+            photo.rel_path = new_rel_path
+            photo.size_bytes = stat.st_size
+            photo.mtime_ns = stat.st_mtime_ns
+        else:
+            photo.file_status = "missing"
+    for model in (ListingPhoto, InventoryItemPhoto):
+        for link in session.exec(select(model).where(model.photo_id == photo.id)).all():
+            session.delete(link)
+    was_cover = photo.is_cover
+    target_has_cover = session.exec(
+        select(Photo.id).where(
+            Photo.property_id == target.id, Photo.is_cover.is_(True), Photo.trashed_at.is_(None)
+        )
+    ).first()
+    photo.property_id = target.id
+    photo.room = room
+    photo.is_cover = target_has_cover is None
+    session.add(photo)
+    if was_cover:
+        replacement = session.exec(
+            select(Photo)
+            .where(
+                Photo.property_id == source_property_id,
+                Photo.id != photo.id,
+                Photo.trashed_at.is_(None),
+            )
+            .order_by(Photo.taken_at.desc().nullslast(), Photo.id.desc())
+        ).first()
+        if replacement is not None:
+            replacement.is_cover = True
+            session.add(replacement)
+    try:
+        session.commit()
+    except Exception:
+        session.rollback()
+        if old_rel_path and photo.rel_path != old_rel_path:
+            moved = library.resolve(new_rel_path, library_root)
+            if moved.is_file():
+                original = library.resolve(old_rel_path, library_root)
+                original.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(moved, original)
+        raise
     session.refresh(photo)
     return photo
 
@@ -303,5 +401,6 @@ def delete_photo(
         if replacement is not None:
             replacement.is_cover = True
             session.add(replacement)
+    photo.is_cover = False
     root = Path(library_root or data_dir / "library").resolve()
     library.move_to_trash(session, photo, data_dir, root)

@@ -246,6 +246,69 @@ def list_documents(
     return documents, total
 
 
+def list_user_documents(
+    session: Session,
+    property_ids: list[int],
+    *,
+    property_id: int | None = None,
+    category: str = "",
+    search: str = "",
+    origin: str = "",
+    sort: str = "date_desc",
+    page: int = 1,
+) -> tuple[list[tuple[Document, str]], int]:
+    """Documents of every property the user belongs to, with the property name.
+
+    ``origin="email"`` keeps only e-mail attachments (documents linked to an
+    interaction). Two queries (count + page), whatever the number of properties.
+    """
+    from app.models import InteractionDocument
+
+    if property_id is not None:
+        if property_id not in property_ids:
+            raise ValueError("Bien introuvable.")
+        property_ids = [property_id]
+    if not property_ids:
+        return [], 0
+    query = (
+        select(Document, Property.name)
+        .join(Property, Property.id == Document.property_id)
+        .where(Document.property_id.in_(property_ids), Document.trashed_at.is_(None))
+    )
+    if category:
+        try:
+            query = query.where(Document.category == DocumentCategory(category))
+        except ValueError as exc:
+            raise ValueError("Catégorie invalide.") from exc
+    if search:
+        query = query.where(Document.display_name.ilike(f"%{search[:100]}%"))
+    if origin == "email":
+        query = query.where(
+            Document.id.in_(select(InteractionDocument.document_id))
+        )
+    elif origin:
+        raise ValueError("Origine invalide.")
+    sort_columns = {
+        "date_desc": (Document.doc_date.desc(), Document.id.desc()),
+        "date_asc": (Document.doc_date.asc(), Document.id.asc()),
+        "name": (Document.display_name.collate("NOCASE"), Document.id),
+        "property": (Property.name.collate("NOCASE"), Document.doc_date.desc()),
+        "recent": (Document.id.desc(),),
+    }
+    if sort not in sort_columns:
+        raise ValueError("Tri invalide.")
+    total = session.exec(
+        select(func.count()).select_from(query.order_by(None).subquery())
+    ).one()
+    page = max(1, page)
+    rows = session.exec(
+        query.order_by(*sort_columns[sort])
+        .offset((page - 1) * PAGE_SIZE)
+        .limit(PAGE_SIZE)
+    ).all()
+    return [(document, name) for document, name in rows], total
+
+
 def list_property_tags(session: Session, property_id: int) -> list[str]:
     return list(
         session.exec(

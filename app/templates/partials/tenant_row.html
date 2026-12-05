@@ -1,10 +1,12 @@
-<article class="tenant-row" id="tenant-{{ tenant.id }}">
+{% set status = rent.get(tenant.id) if rent is defined else none %}
+<article class="tenant-row{% if status and status.overdue %} tenant-overdue{% endif %}" id="tenant-{{ tenant.id }}">
   <div class="card-title-row">
     <strong>{% if tenant.contact_id %}<a href="/contacts/{{ tenant.contact_id }}">{{ tenant.name }}</a>{% else %}{{ tenant.name }}{% endif %}</strong>
     {% if is_tenant_current(tenant) %}<span class="badge rented">Loué actuellement</span>{% else %}<span class="badge">Ancien bail</span>{% endif %}
+    {% if status and status.overdue %}<span class="badge error" title="{{ status.overdue|map(attribute='label')|join(', ') }}">Loyer en retard{% if status.overdue|length > 1 %} ({{ status.overdue|length }} mois){% endif %}</span>{% endif %}
   </div>
   <p class="tenant-meta">
-    {% if tenant.phone %}{{ tenant.phone }}{% endif %}
+    {% if tenant.phone %}<a href="tel:{{ tenant.phone|replace(' ', '') }}">{{ tenant.phone }}</a>{% else %}<span class="muted">Téléphone non renseigné</span>{% endif %}
     {% if tenant.email %} · <a href="mailto:{{ tenant.email }}">{{ tenant.email }}</a>{% endif %}
   </p>
   <dl class="tenant-details">
@@ -13,11 +15,13 @@
     <div><dt>Dépôt</dt><dd>{{ '%.2f'|format(tenant.deposit_cents / 100) }} €</dd></div>
     <div><dt>Bail</dt><dd>{{ tenant.lease_start.strftime('%d/%m/%Y') }}{% if tenant.lease_end %} — {{ tenant.lease_end.strftime('%d/%m/%Y') }}{% else %} — en cours{% endif %}</dd></div>
     {% if tenant.notice_date %}<div><dt>Préavis</dt><dd>{{ tenant.notice_date.strftime('%d/%m/%Y') }}</dd></div>{% endif %}
+    <div><dt>Échéance</dt><dd>{% if tenant.rent_due_day %}le {{ tenant.rent_due_day }} du mois{% else %}<span class="muted">non suivie</span>{% endif %}</dd></div>
   </dl>
+  {% if status and status.tracked %}{% include "partials/rent_payments.html" %}{% endif %}
   {% if tenant.notes %}<p class="preserve-lines">{{ tenant.notes }}</p>{% endif %}
   <div class="row-actions">
     <a role="button" class="secondary compact" href="/properties/{{ property.id }}/inspections?tenant_id={{ tenant.id }}">États des lieux</a>
-    <button class="secondary compact" type="button" hx-get="/properties/{{ property.id }}/tenants/{{ tenant.id }}/edit" hx-target="#tenant-{{ tenant.id }}" hx-swap="outerHTML">Modifier</button>
+    <button class="secondary compact" type="button" hx-get="/properties/{{ property.id }}/tenants/{{ tenant.id }}/edit" hx-target="#tenant-{{ tenant.id }}" hx-swap="outerHTML">{% if tenant.phone %}Modifier{% else %}Modifier / ajouter un téléphone{% endif %}</button>
     <button class="secondary compact" type="button" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/delete" hx-target="#tenant-{{ tenant.id }}" hx-swap="outerHTML" hx-confirm="Supprimer ce bail ?">Supprimer</button>
   </div>
 </article>

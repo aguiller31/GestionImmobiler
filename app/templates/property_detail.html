@@ -20,6 +20,7 @@
       <a role="button" class="secondary" href="/imports?property_id={{ property.id }}&scope=bundle">Import JSON</a>
     </nav>
   </div>
+  {% include "partials/rent_alerts.html" %}
   <section class="inspection-property-summary" aria-labelledby="inspections-summary-title">
     <div class="card-title-row">
       <h2 id="inspections-summary-title">États des lieux</h2>
@@ -47,6 +48,12 @@
     {% include "partials/rental_summary.html" %}
   </div>
   <div hx-get="/properties/{{ property.id }}/interactions/recent" hx-trigger="load" hx-swap="innerHTML"></div>
+  <section aria-labelledby="timeline-title">
+    <h2 id="timeline-title">Historique du bien</h2>
+    <div id="property-timeline" hx-get="/properties/{{ property.id }}/timeline" hx-trigger="load" hx-swap="innerHTML">
+      <p class="muted">Chargement de l’historique…</p>
+    </div>
+  </section>
   {% if cover_photo %}
     <figure class="property-cover">
       <img src="/properties/{{ property.id }}/photos/{{ cover_photo.id }}/thumbnail" alt="Photo de couverture de {{ property.name }}">
@@ -79,7 +86,7 @@
           <article>
             <h3><a href="/contacts/{{ contact.id }}">{{ contact.display_name }}</a></h3>
             <span class="badge">{{ contact_role_labels[association.role] }}</span>
-            {% if contact.phone %}<p><a href="tel:{{ contact.phone }}">{{ contact.phone }}</a></p>{% endif %}
+            {% if contact.phone %}<p><a href="tel:{{ contact.phone|replace(' ', '') }}">{{ contact.phone }}</a></p>{% else %}<p><a class="muted" href="/contacts/{{ contact.id }}#points-title">+ Ajouter un téléphone</a></p>{% endif %}
             {% if contact.email %}<p><a href="mailto:{{ contact.email }}">{{ contact.email }}</a></p>{% endif %}
           </article>
         {% endfor %}

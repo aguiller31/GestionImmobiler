@@ -3,7 +3,7 @@ from decimal import Decimal
 from pathlib import Path
 import re
 import shutil
-from urllib.parse import parse_qs, quote, urlparse
+from urllib.parse import parse_qs, quote, urlencode, urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import func
@@ -51,6 +51,8 @@ from app.services.documents import (
     list_document_tags,
     list_documents,
     list_property_tags,
+    list_user_documents,
+    PAGE_SIZE as DOCUMENT_PAGE_SIZE,
     upload_document,
     update_document as update_document_service,
 )
@@ -99,6 +101,7 @@ from app.services.photos import (
     ROOMS,
     delete_photo as delete_photo_service,
     list_photo_groups,
+    move_photo_to_property,
     photo_derivative_path,
     set_cover_photo as set_cover_photo_service,
     update_photo as update_photo_service,
@@ -118,6 +121,8 @@ from app.services.tenancy import (
     save_tenant,
 )
 from app.services.contacts import (
+    contact_is_visible,
+    sync_tenant_points,
     create_contact,
     link_property as link_contact_property,
     list_contacts_for_property,
@@ -139,6 +144,8 @@ from app.services.text_index import (
     text_index_status,
 )
 from app.services.listings import property_listing_cards
+from app.services.activity import log_activity
+from app.services import rent as rent_svc
 
 
 APP_DIR = Path(__file__).parent.parent
@@ -208,14 +215,15 @@ def _event_context() -> dict:
 
 
 def _tenant_context(
-    property_: Property, session: Session, error: str | None = None
+    property_: Property, session: Session, user_id: int, error: str | None = None
 ) -> dict:
     tenants = list_tenants(session, property_.id)
     return {
         "property": property_,
         "tenants": tenants,
+        "rent": rent_svc.rent_status_for_tenants(session, tenants),
         "current_tenant": current_tenant(tenants),
-        "contacts": list_contacts_for_property(session, property_.id),
+        "contacts": list_contacts_for_property(session, property_.id, user_id),
         "error": error,
     }
 
@@ -224,22 +232,23 @@ def _render_tenant_list(
     request: Request,
     property_: Property,
     session: Session,
+    user_id: int,
     error: str | None = None,
 ):
     return templates.TemplateResponse(
         request=request,
         name="partials/tenant_list.html",
-        context=_tenant_context(property_, session, error),
+        context=_tenant_context(property_, session, user_id, error),
     )
 
 
 def _render_tenant_list_update(
-    request: Request, property_: Property, session: Session
+    request: Request, property_: Property, session: Session, user_id: int
 ):
     return templates.TemplateResponse(
         request=request,
         name="partials/tenant_list_update.html",
-        context={**_tenant_context(property_, session), "oob": True},
+        context={**_tenant_context(property_, session, user_id), "oob": True},
     )
 
 
@@ -619,6 +628,57 @@ def _render_document_list(
     )
 
 
+@router.get("/documents", response_class=HTMLResponse)
+def all_documents_page(
+    request: Request,
+    property_id: str = "",
+    category: str = "",
+    search: str = "",
+    origin: str = "",
+    sort: str = "date_desc",
+    page: int = 1,
+    session: Session = Depends(get_session),
+):
+    """Every document of the user's properties in one place (no invoice filter)."""
+    user = _require_user(request, session)
+    properties = list_user_properties(session, user.id)
+    selected_property = int(property_id) if property_id.isdigit() else None
+    try:
+        rows, total = list_user_documents(
+            session,
+            [item.id for item in properties],
+            property_id=selected_property,
+            category=category,
+            search=search.strip(),
+            origin=origin,
+            sort=sort,
+            page=page,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    page_count = max(1, (total + DOCUMENT_PAGE_SIZE - 1) // DOCUMENT_PAGE_SIZE)
+    filters = {
+        "property_id": property_id if selected_property else "",
+        "category": category,
+        "search": search.strip(),
+        "origin": origin,
+        "sort": sort,
+    }
+    return _render(
+        request,
+        "all_documents.html",
+        session,
+        rows=rows,
+        total=total,
+        page=max(1, page),
+        page_count=page_count,
+        properties=properties,
+        categories=list(DocumentCategory),
+        filters=filters,
+        query_base=urlencode({key: value for key, value in filters.items() if value}),
+    )
+
+
 @router.get("/", response_class=HTMLResponse)
 def dashboard(request: Request, session: Session = Depends(get_session)):
     user = _current_user(request, session)
@@ -642,6 +702,7 @@ def dashboard(request: Request, session: Session = Depends(get_session)):
                 select(Photo).where(
                     Photo.property_id.in_([item.id for item in property_cards]),
                     Photo.is_cover.is_(True),
+                    Photo.trashed_at.is_(None),
                 )
             ).all()
         }
@@ -652,6 +713,7 @@ def dashboard(request: Request, session: Session = Depends(get_session)):
         properties=property_cards,
         current_tenants=current_by_property,
         cover_photos=cover_photos,
+        rent_alerts=rent_svc.overdue_rents(session, [item.id for item in property_cards]),
         monthly_rent_cents=sum(
             tenant.rent_cents
             for tenant in current_by_property.values()
@@ -1036,6 +1098,7 @@ async def edit_property(
             400,
         )
     update_property_service(session, property_, values)
+    log_activity(session, property_id, user.id, "property_edit", "Fiche du bien modifiée", "property", property_id)
     if request.headers.get("HX-Request"):
         return templates.TemplateResponse(
             request=request,
@@ -1131,13 +1194,15 @@ def property_page(
         key_infos=key_infos,
         key_info_groups=_group_key_infos(key_infos),
         tenants=tenants,
+        rent=rent_svc.rent_status_for_tenants(session, tenants),
         current_tenant=current_tenant(tenants),
         events=list_events(session, property_id),
         recent_documents=documents,
         recent_invoices=invoices,
         loan_application_cards=application_cards,
         listing_cards=property_listing_cards(session, property_id),
-        property_contacts=list_property_contacts(session, property_id),
+        property_contacts=list_property_contacts(session, property_id, user.id),
+        contacts=list_contacts_for_property(session, property_id, user.id),
         contact_role_labels=CONTACT_ROLE_LABELS,
         cover_photo=next(
             iter(
@@ -1176,7 +1241,7 @@ def emergency_sheet(
     }
     emergency_contacts = [
         row
-        for row in list_property_contacts(session, property_id)
+        for row in list_property_contacts(session, property_id, user.id)
         if row[0].role in emergency_roles
     ]
     return _render(
@@ -1197,6 +1262,12 @@ def _member_tenant(
     if tenant is None or tenant.property_id != property_id:
         raise HTTPException(status_code=404, detail="Locataire introuvable")
     return tenant
+
+
+def _sync_tenant_contact(session: Session, tenant: Tenant, user_id: int) -> None:
+    """Copy the tenant's phone/e-mail onto their (own) contact for call/e-mail matching."""
+    if tenant.contact_id is not None and contact_is_visible(session, tenant.contact_id, user_id):
+        sync_tenant_points(session, tenant.contact_id, tenant.phone, tenant.email)
 
 
 def _member_event(session: Session, property_id: int, event_id: int) -> Event:
@@ -1234,10 +1305,12 @@ async def add_tenant(
             values["contact_id"] = contact.id
             created_contact = True
         if not created_contact and values["contact_id"] is not None and values["contact_id"] not in {
-            contact.id for contact in list_contacts_for_property(session, property_id)
+            contact.id for contact in list_contacts_for_property(session, property_id, user.id)
         }:
             raise ValueError("Le contact doit être lié à ce bien.")
         tenant = save_tenant(session, property_id, values)
+        log_activity(session, property_id, user.id, "tenant_add", f"Locataire ajouté : {tenant.name}", "tenant", tenant.id)
+        _sync_tenant_contact(session, tenant, user.id)
         if tenant.contact_id is not None:
             role = (
                 ContactRole.TENANT
@@ -1254,9 +1327,9 @@ async def add_tenant(
             )
     except ValueError as exc:
         if request.headers.get("HX-Request"):
-            return _render_tenant_list(request, property_, session, str(exc))
+            return _render_tenant_list(request, property_, session, user.id, str(exc))
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return _render_tenant_list_update(request, property_, session)
+    return _render_tenant_list_update(request, property_, session, user.id)
 
 
 @router.get(
@@ -1278,7 +1351,7 @@ def edit_tenant_form(
         context={
             "property": property_,
             "tenant": tenant,
-            "contacts": list_contacts_for_property(session, property_id),
+            "contacts": list_contacts_for_property(session, property_id, user.id),
         },
     )
 
@@ -1315,10 +1388,12 @@ async def edit_tenant(
             values["contact_id"] = contact.id
             created_contact = True
         if not created_contact and values["contact_id"] is not None and values["contact_id"] not in {
-            contact.id for contact in list_contacts_for_property(session, property_id)
+            contact.id for contact in list_contacts_for_property(session, property_id, user.id)
         }:
             raise ValueError("Le contact doit être lié à ce bien.")
         tenant = save_tenant(session, property_id, values, tenant)
+        log_activity(session, property_id, user.id, "tenant_edit", f"Locataire modifié : {tenant.name}", "tenant", tenant.id)
+        _sync_tenant_contact(session, tenant, user.id)
         if tenant.contact_id is not None:
             role = (
                 ContactRole.TENANT
@@ -1335,9 +1410,41 @@ async def edit_tenant(
             )
     except ValueError as exc:
         if request.headers.get("HX-Request"):
-            return _render_tenant_list(request, property_, session, str(exc))
+            return _render_tenant_list(request, property_, session, user.id, str(exc))
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return _render_tenant_list_update(request, property_, session)
+    return _render_tenant_list_update(request, property_, session, user.id)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/rent/{month}")
+async def set_rent_payment(
+    property_id: int,
+    tenant_id: int,
+    month: str,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    """Check / uncheck one month of rent (HTMX: re-render the tenant list)."""
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    form = await request.form()
+    paid = str(form.get("is_paid", "")) in {"1", "true", "on"}
+    try:
+        rent_svc.set_payment(session, tenant, month, paid, user.id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    label = rent_svc.month_label(rent_svc.parse_month(month))
+    log_activity(
+        session, property_id, user.id, "rent_payment",
+        f"Loyer de {label} {'reçu' if paid else 'marqué non payé'} : {tenant.name}",
+        "tenant", tenant.id,
+    )
+    if request.headers.get("HX-Request"):
+        return _render_tenant_list_update(request, property_, session, user.id)
+    target = str(form.get("next", "")).strip()
+    if not target.startswith("/") or target.startswith("//") or "\\" in target:
+        target = f"/properties/{property_id}"
+    return RedirectResponse(target, status_code=303)
 
 
 @router.post("/properties/{property_id}/tenants/{tenant_id}/delete")
@@ -1350,16 +1457,14 @@ def delete_tenant(
     user = _require_user(request, session)
     property_ = _member_property(session, property_id, user.id)
     tenant = _member_tenant(session, property_id, tenant_id)
+    tenant_name = tenant.name
     delete_tenant_service(session, tenant)
+    log_activity(session, property_id, user.id, "tenant_delete", f"Bail supprimé : {tenant_name}", "tenant", tenant_id)
     if request.headers.get("HX-Request"):
         return templates.TemplateResponse(
             request=request,
             name="partials/tenant_delete_update.html",
-            context={
-                "property": property_,
-                "current_tenant": current_tenant(list_tenants(session, property_id)),
-                "oob": True,
-            },
+            context={**_tenant_context(property_, session, user.id), "oob": True},
         )
     return RedirectResponse(f"/properties/{property_.id}", status_code=303)
 
@@ -1458,6 +1563,8 @@ async def add_key_info(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    log_activity(session, property_id, user.id, "key_info",
+                 f"Info clé ajoutée : {str(form.get('label', '')).strip()}")
     return _render_key_info_list(request, property_, session)
 
 
@@ -1691,6 +1798,9 @@ async def upload_documents(
                 add_duplicate=form.get("add_duplicate") == "on",
             )
             messages.append(message)
+            if _document is not None:
+                log_activity(session, property_id, user.id, "document_upload",
+                             f"Document ajouté : {_document.display_name}", "document", _document.id)
         except ValueError as exc:
             errors.append(f"{uploaded.filename} : {exc}")
         finally:
@@ -1814,7 +1924,7 @@ async def move_document_route(
 ):
     user = _require_user(request, session)
     _member_property(session, property_id, user.id)
-    _member_document(session, property_id, document_id)
+    document = _member_document(session, property_id, document_id)
     form = await request.form()
     raw_folder_id = str(form.get("folder_id", "")).strip()
     try:
@@ -1822,6 +1932,8 @@ async def move_document_route(
         move_documents(session, [document_id], folder_id, settings.library_path)
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    log_activity(session, property_id, user.id, "document_move",
+                 f"Document classé : {document.display_name}", "document", document_id)
     if request.headers.get("HX-Request"):
         return Response(status_code=204, headers={"HX-Refresh": "true"})
     return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
@@ -1952,6 +2064,7 @@ def photos_page(
         property=property_,
         photo_groups=list_photo_groups(session, property_id),
         rooms=ROOMS,
+        properties=list_user_properties(session, user.id),
         messages=[],
         error=None,
     )
@@ -1986,7 +2099,7 @@ async def upload_photos(
                 and uploaded.size > settings.max_upload_size_bytes
             ):
                 raise ValueError("Le fichier dépasse la taille maximale autorisée.")
-            _photo, message = upload_photo(
+            uploaded_photo, message = upload_photo(
                 session,
                 property_id,
                 user.id,
@@ -1999,6 +2112,9 @@ async def upload_photos(
                 library_root=settings.library_path,
             )
             messages.append(message)
+            if uploaded_photo is not None and message.endswith("ajouté"):
+                log_activity(session, property_id, user.id, "photo_upload",
+                             f"Photo ajoutée : {uploaded.filename}", "photo", uploaded_photo.id)
         except ValueError as exc:
             errors.append(f"{uploaded.filename} : {exc}")
         finally:
@@ -2010,6 +2126,7 @@ async def upload_photos(
         property=property_,
         photo_groups=list_photo_groups(session, property_id),
         rooms=ROOMS,
+        properties=list_user_properties(session, user.id),
         messages=messages,
         error=" ".join(errors) or None,
     )
@@ -2026,16 +2143,32 @@ async def edit_photo(
     _member_property(session, property_id, user.id)
     photo = _member_photo(session, property_id, photo_id)
     form = await request.form()
+    target_text = str(form.get("target_property_id", "")).strip()
     try:
-        update_photo_service(
-            session,
-            photo,
-            str(form.get("room", "")),
-            str(form.get("caption", "")),
-            settings.library_path,
-        )
+        room = str(form.get("room", ""))
+        caption = str(form.get("caption", ""))
+        if target_text and target_text != str(property_id):
+            if not target_text.isdigit():
+                raise ValueError("Bien de destination invalide.")
+            target = _member_property(session, int(target_text), user.id)
+            photo.caption = caption.strip()[:500]
+            move_photo_to_property(session, photo, target, room, settings.library_path)
+            log_activity(session, property_id, user.id, "photo_move",
+                         f"Photo déplacée vers « {target.name} »", "photo", photo.id)
+            log_activity(session, target.id, user.id, "photo_move",
+                         f"Photo reçue depuis un autre bien", "photo", photo.id)
+            return RedirectResponse(f"/properties/{target.id}/photos", status_code=303)
+        previous_room = photo.room
+        update_photo_service(session, photo, room, caption, settings.library_path)
+        if photo.room != previous_room:
+            log_activity(session, property_id, user.id, "photo_edit",
+                         f"Photo classée dans « {ROOMS.get(photo.room, photo.room)} »", "photo", photo.id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(
+            status_code=409, detail="Impossible de déplacer le fichier sur le disque (droits ou fichier verrouillé)."
+        ) from exc
     return RedirectResponse(f"/properties/{property_id}/photos", status_code=303)
 
 
@@ -2065,9 +2198,17 @@ def delete_photo(
     user = _require_user(request, session)
     _member_property(session, property_id, user.id)
     photo = _member_photo(session, property_id, photo_id)
-    delete_photo_service(
-        session, photo, settings.data_dir, settings.library_path
-    )
+    try:
+        delete_photo_service(
+            session, photo, settings.data_dir, settings.library_path
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(
+            status_code=409, detail="Impossible de déplacer le fichier vers la corbeille (droits ou fichier verrouillé)."
+        ) from exc
+    log_activity(session, property_id, user.id, "photo_delete", "Photo supprimée (corbeille)", "photo", photo_id)
     return RedirectResponse(f"/properties/{property_id}/photos", status_code=303)
 
 
@@ -2354,6 +2495,8 @@ async def edit_document(
         raise HTTPException(status_code=404, detail="Fichier introuvable.") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    log_activity(session, property_id, user.id, "document_edit",
+                 f"Document modifié : {document.display_name}", "document", document_id)
     if not request.headers.get("HX-Request"):
         return RedirectResponse(
             f"/properties/{property_id}/documents", status_code=303
@@ -2388,9 +2531,12 @@ def delete_document(
     user = _require_user(request, session)
     _member_property(session, property_id, user.id)
     document = _member_document(session, property_id, document_id)
+    name = document.display_name
     delete_document_service(
         session, document, settings.data_dir, settings.library_path
     )
+    log_activity(session, property_id, user.id, "document_delete",
+                 f"Document supprimé : {name}", "document", document_id)
     if request.headers.get("HX-Request"):
         return Response(status_code=204, headers={"HX-Refresh": "true"})
     return RedirectResponse(
@@ -2427,7 +2573,7 @@ def new_application_page(property_id: int, request: Request, session: Session = 
         "application_new.html",
         session,
         property=property_,
-        contacts=list_contacts_for_property(session, property_id),
+        contacts=list_contacts_for_property(session, property_id, user.id),
     )
 
 
@@ -2448,7 +2594,7 @@ async def create_application_route(property_id: int, request: Request, session: 
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="Contact bancaire invalide.") from exc
     if bank_contact_id is not None and bank_contact_id not in {
-        contact.id for contact in list_contacts_for_property(session, property_id)
+        contact.id for contact in list_contacts_for_property(session, property_id, user.id)
     }:
         raise HTTPException(status_code=400, detail="Le contact doit être lié à ce bien.")
     if form.get("create_bank_contact") == "on":
@@ -2529,7 +2675,7 @@ def application_page(property_id: int, application_id: int, request: Request, se
                    sections=sections, checklist=checklist, section_links=section_links,
                    progress=checklist_progress(session, application), done_item_ids=done_item_ids,
                    documents=picker_documents, search=search, sensitive_count=sensitive_count,
-                   contacts=list_contacts_for_property(session, property_id))
+                   contacts=list_contacts_for_property(session, property_id, user.id))
 
 
 @router.post("/properties/{property_id}/applications/{application_id}/edit")
@@ -2548,7 +2694,7 @@ async def edit_application(property_id: int, application_id: int, request: Reque
         bank_contact_text = str(form.get("bank_contact_id", "")).strip()
         bank_contact_id = int(bank_contact_text) if bank_contact_text else None
         if bank_contact_id is not None and bank_contact_id not in {
-            contact.id for contact in list_contacts_for_property(session, property_id)
+            contact.id for contact in list_contacts_for_property(session, property_id, user.id)
         }:
             raise ValueError("Le contact bancaire doit être lié à ce bien.")
         create_bank_contact = form.get("create_bank_contact") == "on"

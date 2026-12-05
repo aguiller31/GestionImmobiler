@@ -26,6 +26,7 @@ from app.models import (
     InteractionSource,
 )
 from app.services.contact_points import normalize_phone
+from app.services.text import normalize
 
 logger = logging.getLogger(__name__)
 
@@ -123,10 +124,30 @@ def parse_xml(path: Path) -> Iterator[CallRecord]:
 
 
 _DIRECTION_WORDS = {
-    "incoming": 1, "in": 1, "entrant": 1, "recu": 1, "reçu": 1,
-    "outgoing": 2, "out": 2, "sortant": 2, "emis": 2, "émis": 2,
-    "missed": 3, "manque": 3, "manqué": 3, "rejected": 5,
+    "incoming": 1, "in": 1, "inbound": 1, "entrant": 1, "recu": 1, "received": 1,
+    "outgoing": 2, "out": 2, "outbound": 2, "sortant": 2, "emis": 2, "sent": 2,
+    "missed": 3, "manque": 3, "absence": 3, "rejected": 5, "rejete": 5, "refuse": 5,
 }
+
+
+def _call_type(value: str) -> int | None:
+    """Android type number, or a (French/English) direction word."""
+    text = normalize(value or "")
+    if not text:
+        return None
+    if text.isdigit():
+        return int(text)
+    if text in _DIRECTION_WORDS:
+        return _DIRECTION_WORDS[text]
+    for word in text.split():
+        if word in _DIRECTION_WORDS and word != "in":
+            return _DIRECTION_WORDS[word]
+    return None
+
+
+_FR_DATE = re.compile(
+    r"^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?:[ T]+(\d{1,2})[:h](\d{2})(?::(\d{2}))?)?$"
+)
 
 
 def _parse_date_text(value: str) -> int | None:
@@ -134,6 +155,16 @@ def _parse_date_text(value: str) -> int | None:
     if ms is not None:
         return ms
     value = value.strip().replace("Z", "+00:00")
+    french = _FR_DATE.match(value)
+    if french:
+        day, month, year, hour, minute, second = french.groups()
+        try:
+            moment = datetime(
+                int(year), int(month), int(day), int(hour or 0), int(minute or 0), int(second or 0)
+            ).astimezone()
+        except ValueError:
+            return None
+        return int(moment.timestamp() * 1000)
     for candidate in (value, value.replace(" ", "T")):
         try:
             moment = datetime.fromisoformat(candidate)
@@ -145,19 +176,99 @@ def _parse_date_text(value: str) -> int | None:
     return None
 
 
+def _duration_seconds(value: str | None) -> str | None:
+    """Seconds as text from ``45``, ``45.0``, ``01:23``, ``1:02:03`` or ``1 min 30 s``."""
+    text = (value or "").strip().casefold()
+    if not text:
+        return None
+    if re.fullmatch(r"\d+(?:[.,]\d+)?", text):
+        return str(int(float(text.replace(",", "."))))
+    if re.fullmatch(r"\d+(?::\d{1,2}){1,2}", text):
+        seconds = 0
+        for part in text.split(":"):
+            seconds = seconds * 60 + int(part)
+        return str(seconds)
+    found = re.findall(r"(\d+)\s*(h|min|mn|m|s|sec)?", text)
+    if found and found[0][1]:
+        factors = {"h": 3600, "min": 60, "mn": 60, "m": 60, "s": 1, "sec": 1}
+        seconds, previous = 0, None
+        for amount, unit in found:
+            if not unit:  # "1 min 30" / "1h30": the bare tail is the next smaller unit
+                unit = {"h": "min", "min": "s", "mn": "s", "m": "s"}.get(previous)
+                if unit is None:
+                    return None
+            seconds += int(amount) * factors[unit]
+            previous = unit
+        return str(seconds)
+    return None
+
+
+# Header names accepted for each column (compared after text.normalize()).
+_HEADER_SYNONYMS = {
+    "date": {"date", "datetime", "date heure", "date et heure", "horodatage", "timestamp", "call date", "jour"},
+    "time": {"heure", "time", "hour"},
+    "number": {
+        "number", "numero", "num", "phone", "phone number", "telephone", "tel",
+        "numero de telephone", "contact number", "correspondant", "from", "to",
+    },
+    "type": {"type", "direction", "sens", "call type", "type d appel", "type appel"},
+    "duration": {"duration", "duree", "duration seconds", "duree s", "seconds", "secondes", "duree secondes"},
+}
+
+
+def _header_mapping(cells: list[str]) -> dict[str, int] | None:
+    mapping: dict[str, int] = {}
+    for index, cell in enumerate(cells):
+        name = re.sub(r"[^\w]+", " ", normalize(cell.strip().strip('"'))).strip()
+        for key, synonyms in _HEADER_SYNONYMS.items():
+            if key not in mapping and name in synonyms:
+                mapping[key] = index
+                break
+    if "date" in mapping and "number" in mapping:
+        return mapping
+    return None
+
+
+def _sniff_delimiter(line: str) -> str:
+    counts = {delimiter: line.count(delimiter) for delimiter in (";", "\t", ",", "|")}
+    return max(counts, key=lambda delimiter: counts[delimiter]) if any(counts.values()) else ";"
+
+
 def parse_csv(path: Path) -> Iterator[CallRecord]:
-    """Generic CSV: date;number;direction;duration_seconds (header optional)."""
-    with path.open("r", encoding="utf-8-sig", newline="") as handle:
-        for row in csv.reader(handle, delimiter=";"):
-            if len(row) < 3 or row[0].strip().casefold() == "date":
+    """CSV with a header (any column order, French or English names, delimiter
+    ``;`` ``,`` tab or ``|``), or headerless ``date;number;direction;duration``."""
+    with path.open("r", encoding="utf-8-sig", errors="replace", newline="") as handle:
+        first = ""
+        for line in handle:
+            if line.strip():
+                first = line
+                break
+        delimiter = _sniff_delimiter(first)
+        handle.seek(0)
+        reader = csv.reader(handle, delimiter=delimiter)
+        mapping = {"date": 0, "number": 1, "type": 2, "duration": 3}
+        for row in reader:
+            if not row or not any(cell.strip() for cell in row):
                 continue
-            epoch = _parse_date_text(row[0])
-            direction = row[2].strip().casefold()
-            call_type = _DIRECTION_WORDS.get(direction)
-            if call_type is None and direction.isdigit():
-                call_type = int(direction)
-            duration = row[3] if len(row) > 3 else None
-            record = _make_record(row[1], epoch, call_type, duration)
+            header = _header_mapping(row)
+            if header is not None:
+                mapping = header
+                continue
+            if max(mapping.get("date", 0), mapping.get("number", 0)) >= len(row):
+                continue
+
+            def cell(key: str) -> str | None:
+                index = mapping.get(key)
+                return row[index].strip() if index is not None and index < len(row) else None
+
+            date_text = cell("date") or ""
+            if cell("time"):
+                date_text = f"{date_text} {cell('time')}"
+            epoch = _parse_date_text(date_text)
+            raw_type = cell("type")
+            # No direction column: count the call as incoming rather than losing it.
+            call_type = _call_type(raw_type) if raw_type is not None else 1
+            record = _make_record(cell("number"), epoch, call_type, _duration_seconds(cell("duration")))
             if record is not None:
                 yield record
 
@@ -260,11 +371,12 @@ def parse_call_file(path: Path, columns: tuple[str, ...] = DEFAULT_COLUMNS) -> I
     with path.open("r", encoding="utf-8-sig", errors="replace") as handle:
         sample = handle.read(4096)
     first = next((line for line in sample.splitlines() if line.strip()), "")
-    head_parts = first.split(";")
-    if len(head_parts) >= 3 and (
-        first.casefold().startswith("date")
-        or _parse_date_text(head_parts[0]) is not None
-    ):
+    delimiter = _sniff_delimiter(first)
+    head_parts = next(csv.reader([first], delimiter=delimiter), [])
+    if _header_mapping(head_parts) is not None:
+        return parse_csv(path)
+    semicolon_parts = first.split(";")
+    if len(semicolon_parts) >= 3 and _parse_date_text(semicolon_parts[0]) is not None:
         return parse_csv(path)
     return _tasker_file(path, columns)
 
@@ -427,6 +539,37 @@ def list_call_files(directory: Path | None, max_bytes: int) -> list[Path]:
     return files
 
 
+def validate_call_directory(value: str | None, data_dir: Path, library_dir: Path) -> str | None:
+    """Check a user's phone-calls folder. Returns the resolved path (or None when
+    cleared). Files there are DELETED after import, so the folder must exist and
+    must not be, contain or sit inside the app data or the library."""
+    text = (value or "").strip()
+    if not text:
+        return None
+    if len(text) > 500 or "\x00" in text:
+        raise ValueError("Le chemin du dossier est invalide.")
+    path = Path(text).expanduser()
+    if not path.is_absolute():
+        raise ValueError("Indiquez un chemin absolu (ex. /home/pi/Nextcloud/PhoneCalls).")
+    try:
+        resolved = path.resolve(strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise ValueError("Ce dossier n’existe pas sur le serveur.") from exc
+    if not resolved.is_dir():
+        raise ValueError("Ce chemin n’est pas un dossier.")
+    if resolved == Path(resolved.anchor) or resolved == Path.home().resolve():
+        raise ValueError("Choisissez un dossier dédié aux journaux d’appels.")
+    for protected in (Path(data_dir).resolve(), Path(library_dir).resolve()):
+        if resolved == protected or protected in resolved.parents or resolved in protected.parents:
+            raise ValueError("Ce dossier ne doit pas recouper les données ou la bibliothèque.")
+    return str(resolved)
+
+
+def user_call_directory(user) -> Path | None:
+    value = (getattr(user, "call_import_dir", None) or "").strip()
+    return Path(value) if value else None
+
+
 def process_directory(
     session: Session,
     directory: Path | None,
@@ -435,8 +578,11 @@ def process_directory(
     columns: tuple[str, ...] = DEFAULT_COLUMNS,
     delete_after: bool = True,
     only: str | None = None,
+    contact_ids: list[int] | None = None,
+    user_id: int | None = None,
 ) -> dict:
-    """Import every settled file (all contacts of the database), then delete it.
+    """Import every settled file (matching the given contacts, all contacts when
+    None), then delete it.
 
     A file is deleted only after a fully successful import. Unreadable or
     unrecognized files are kept and reported. Nothing about contents is logged.
@@ -451,7 +597,7 @@ def process_directory(
             continue
         result["files"] += 1
         try:
-            summary = import_file(session, path, None, None, columns)
+            summary = import_file(session, path, contact_ids, user_id, columns)
         except (CallFormatError, OSError, UnicodeError):
             session.rollback()
             result["kept"] += 1
@@ -480,10 +626,38 @@ _watch_thread: threading.Thread | None = None
 _watch_lock = threading.Lock()
 
 
+def process_user_directories(session: Session, *, max_bytes: int, columns: tuple[str, ...]) -> dict:
+    """Each user's phone-calls folder is matched against that user's contacts only."""
+    from app.models import User
+
+    totals = {"users": 0, "new": 0, "failed": 0}
+    users = session.exec(
+        select(User).where(User.call_import_dir.is_not(None), User.call_import_dir != "")
+    ).all()
+    for user in users:
+        directory = user_call_directory(user)
+        if directory is None or not directory.is_dir():
+            continue
+        contact_ids = list(session.exec(select(Contact.id).where(Contact.user_id == user.id)).all())
+        totals["users"] += 1
+        try:
+            result = process_directory(
+                session, directory, max_bytes=max_bytes, columns=columns,
+                contact_ids=contact_ids, user_id=user.id,
+            )
+        except Exception:
+            session.rollback()
+            totals["failed"] += 1
+            logger.warning("call import: folder of user %s failed", user.id)
+            continue
+        totals["new"] += result["new"]
+    return totals
+
+
 def start_call_watcher(engine, config) -> None:
-    """Optional polling of CALL_IMPORT_DIR (off unless CALL_IMPORT_AUTO=1)."""
+    """Optional polling of every user's phone-calls folder (CALL_IMPORT_AUTO=1)."""
     global _watch_stop, _watch_thread
-    if not config.call_import_auto or config.call_import_dir is None:
+    if not config.call_import_auto:
         return
     if _watch_thread is not None and _watch_thread.is_alive():
         return
@@ -497,11 +671,8 @@ def start_call_watcher(engine, config) -> None:
                 continue
             try:
                 with Session(engine) as session:
-                    process_directory(
-                        session,
-                        config.call_import_dir,
-                        max_bytes=config.call_import_max_bytes,
-                        columns=columns,
+                    process_user_directories(
+                        session, max_bytes=config.call_import_max_bytes, columns=columns
                     )
             except Exception:  # never crash the thread
                 logger.exception("call import watcher failed")

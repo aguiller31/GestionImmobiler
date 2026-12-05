@@ -41,7 +41,9 @@
   const caption = dialog.querySelector("#viewer-caption");
   const date = dialog.querySelector(".photo-viewer-date");
   const editForm = dialog.querySelector(".photo-edit-form");
-  const deleteForm = dialog.querySelector(".photo-delete-form");
+  const deleteForm = dialog.querySelector(".viewer-delete");
+  const propertySelect = dialog.querySelector("#viewer-property");
+  const initialProperty = propertySelect ? propertySelect.value : null;
   const download = dialog.querySelector(".photo-download");
   let currentIndex = 0;
 
@@ -63,8 +65,11 @@
     if (date) date.textContent = photo.dataset.taken
       ? `Prise le ${photo.dataset.taken}`
       : "Date de prise de vue non renseignée";
-    if (editForm) editForm.action = photo.dataset.editUrl || `${location.pathname}/${photo.dataset.photoId}/edit`;
-    if (deleteForm) deleteForm.action = photo.dataset.deleteUrl || `${location.pathname}/${photo.dataset.photoId}/delete`;
+    // Explicit URLs: deriving them from location.pathname broke after an upload
+    // (the page is then served from /photos/upload).
+    if (editForm && photo.dataset.editUrl) editForm.action = photo.dataset.editUrl;
+    if (deleteForm && photo.dataset.deleteUrl) deleteForm.action = photo.dataset.deleteUrl;
+    if (propertySelect) propertySelect.value = initialProperty;
     if (download) download.href = photo.dataset.download;
   };
 
@@ -83,9 +88,9 @@
     if (event.key === "ArrowLeft") showPhoto(currentIndex - 1);
     if (event.key === "ArrowRight") showPhoto(currentIndex + 1);
   });
-  if (deleteForm) {
-    deleteForm.addEventListener("submit", (event) => {
-      if (!confirm("Supprimer cette photo ?")) event.preventDefault();
-    });
-  }
+  document.addEventListener("submit", (event) => {
+    if (event.target.matches(".photo-delete-form") && !confirm("Supprimer cette photo ?")) {
+      event.preventDefault();
+    }
+  });
 })();

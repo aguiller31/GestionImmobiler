@@ -1,6 +1,7 @@
 """Routes for contact interactions, call-log import and Gmail (IMAP) sync."""
 
 import uuid
+from urllib.parse import quote
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -25,6 +26,7 @@ from app.models import (
 )
 from app.routes.contacts import _member_contact, _member_property, _require_user, templates
 from app.services import call_import, interactions as svc, mail_imap
+from app.services import timeline as timeline_svc
 from app.services.contacts import (
     add_email,
     add_phone,
@@ -33,6 +35,8 @@ from app.services.contacts import (
     list_visible_contacts,
     remove_email,
     remove_phone,
+    update_email,
+    update_phone,
 )
 
 router = APIRouter()
@@ -112,6 +116,12 @@ def _accounts(session: Session, user_id: int) -> list[MailAccount]:
     )
 
 
+def _calls_enabled(session: Session, user_id: int) -> bool:
+    from app.models import User
+
+    return svc.calls_enabled_for(session.get(User, user_id))
+
+
 def _timeline_context(
     session: Session,
     user_id: int,
@@ -121,13 +131,19 @@ def _timeline_context(
     year: int | None,
     page: int,
 ) -> dict:
+    calls_enabled = _calls_enabled(session, user_id)
+    if kind == "call" and not calls_enabled:
+        kind = ""
     result = svc.timeline(
         session, user_id, contact_id,
         kind=kind or None, property_id=property_id, year=year, page=page,
+        include_calls=calls_enabled,
     )
+    accounts = _accounts(session, user_id)
+    emails = svc.account_emails(accounts)
     items = []
     for entry in result["items"]:
-        row = svc.present(entry["interaction"], settings.gmail_account_index)
+        row = svc.present(entry["interaction"], settings.gmail_account_index, emails)
         row["property_name"] = entry["property_name"]
         row["documents"] = entry["documents"]
         items.append(row)
@@ -140,10 +156,11 @@ def _timeline_context(
         "kind": kind,
         "property_id": property_id,
         "year": year,
-        "kinds": svc.KIND_LABELS,
-        "years": svc.years_for_contact(session, user_id, contact_id),
+        "kinds": svc.kind_labels(calls_enabled),
+        "calls_enabled": calls_enabled,
+        "years": svc.years_for_contact(session, user_id, contact_id, calls_enabled),
         "properties": _properties(session, user_id),
-        "accounts": _accounts(session, user_id),
+        "accounts": accounts,
     }
 
 
@@ -167,6 +184,14 @@ def _cleanup_tmp() -> Path:
 # ------------------------------------------------------- contact coordinates
 
 
+def _back_to_contact(contact_id: int, error: str | None = None) -> RedirectResponse:
+    """Plain form posts come back to the contact page, with a readable message."""
+    url = f"/contacts/{contact_id}"
+    if error:
+        url += f"?error={quote(error)}#points-title"
+    return RedirectResponse(url, status_code=303)
+
+
 @router.post("/contacts/{contact_id}/emails")
 def contact_add_email(
     contact_id: int, request: Request, email: str = Form(""), session: Session = Depends(get_session)
@@ -176,8 +201,24 @@ def contact_add_email(
     try:
         add_email(session, contact_id, email)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return RedirectResponse(f"/contacts/{contact_id}", status_code=303)
+        return _back_to_contact(contact_id, str(exc))
+    return _back_to_contact(contact_id)
+
+
+@router.post("/contacts/{contact_id}/emails/{email_id}")
+def contact_edit_email(
+    contact_id: int, email_id: int, request: Request, email: str = Form(""),
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    _member_contact(session, contact_id, user.id)
+    try:
+        update_email(session, contact_id, email_id, email)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        return _back_to_contact(contact_id, str(exc))
+    return _back_to_contact(contact_id)
 
 
 @router.post("/contacts/{contact_id}/emails/{email_id}/delete")
@@ -202,8 +243,24 @@ def contact_add_phone(
     try:
         add_phone(session, contact_id, phone)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return RedirectResponse(f"/contacts/{contact_id}", status_code=303)
+        return _back_to_contact(contact_id, str(exc))
+    return _back_to_contact(contact_id)
+
+
+@router.post("/contacts/{contact_id}/phones/{phone_id}")
+def contact_edit_phone(
+    contact_id: int, phone_id: int, request: Request, phone: str = Form(""),
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    _member_contact(session, contact_id, user.id)
+    try:
+        update_phone(session, contact_id, phone_id, phone)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        return _back_to_contact(contact_id, str(exc))
+    return _back_to_contact(contact_id)
 
 
 @router.post("/contacts/{contact_id}/phones/{phone_id}/delete")
@@ -331,19 +388,58 @@ async def create_property_interaction(
     return RedirectResponse(f"/properties/{property_id}", status_code=303)
 
 
+@router.get("/properties/{property_id}/timeline", response_class=HTMLResponse)
+def property_timeline(
+    property_id: int,
+    request: Request,
+    kind: str = "",
+    limit: int = timeline_svc.PAGE_SIZE,
+    session: Session = Depends(get_session),
+):
+    """Unified chronological history of a property (HTMX partial)."""
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    calls_enabled = svc.calls_enabled_for(user)
+    result = timeline_svc.property_timeline(
+        session,
+        property_id,
+        user.id,
+        include_calls=calls_enabled,
+        kind=kind,
+        limit=limit,
+        emails=svc.account_emails(_accounts(session, user.id)),
+        gmail_index=settings.gmail_account_index,
+    )
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/property_timeline.html",
+        context={
+            "property": property_,
+            "filters": timeline_svc.timeline_filters(calls_enabled),
+            "page_size": timeline_svc.PAGE_SIZE,
+            **result,
+        },
+    )
+
+
 @router.get("/properties/{property_id}/interactions/recent", response_class=HTMLResponse)
 def property_recent_interactions(
     property_id: int, request: Request, session: Session = Depends(get_session)
 ):
     user = _require_user(request, session)
     property_ = _member_property(session, property_id, user.id)
-    rows = svc.recent_for_property(session, property_id, 10)
+    calls_enabled = svc.calls_enabled_for(user)
+    rows = svc.recent_for_property(
+        session, property_id, 10, user_id=user.id, include_calls=calls_enabled
+    )
+    accounts = _accounts(session, user.id)
+    emails = svc.account_emails(accounts)
     items = []
     for entry in rows:
-        row = svc.present(entry["interaction"], settings.gmail_account_index)
+        row = svc.present(entry["interaction"], settings.gmail_account_index, emails)
         row["contact_name"] = entry["contact_name"]
         items.append(row)
-    contacts = list_contacts_for_property(session, property_id)
+    contacts = list_contacts_for_property(session, property_id, user.id)
     return templates.TemplateResponse(
         request=request,
         name="partials/recent_interactions.html",
@@ -351,16 +447,18 @@ def property_recent_interactions(
             "property": property_,
             "items": items,
             "contacts": contacts,
-            "kinds": svc.KIND_LABELS,
+            "kinds": svc.kind_labels(calls_enabled),
+            "calls_enabled": calls_enabled,
             "now_input": svc.utc_to_local(svc.utcnow()).strftime("%Y-%m-%dT%H:%M"),
-            "accounts": _accounts(session, user.id),
+            "accounts": accounts,
             "sync": mail_imap.sync_status(),
         },
     )
 
 
 def _row_response(request, session, user, interaction, template="partials/interaction_row.html", extra=None):
-    row = svc.present(interaction, settings.gmail_account_index)
+    accounts = _accounts(session, user.id)
+    row = svc.present(interaction, settings.gmail_account_index, svc.account_emails(accounts))
     row["property_name"] = None
     if interaction.property_id:
         prop = session.get(Property, interaction.property_id)
@@ -374,10 +472,10 @@ def _row_response(request, session, user, interaction, template="partials/intera
     )
     context = {
         "item": row,
-        "kinds": svc.KIND_LABELS,
+        "kinds": svc.kind_labels(svc.calls_enabled_for(user) or interaction.kind == "call"),
         "properties": _properties(session, user.id),
         "documents": _contact_documents(session, user.id, interaction.contact_id),
-        "accounts": _accounts(session, user.id),
+        "accounts": accounts,
     }
     context.update(extra or {})
     return templates.TemplateResponse(request=request, name=template, context=context)
@@ -464,14 +562,23 @@ def interaction_unlink_document(
 # ---------------------------------------------------------------- call import
 
 
+def _require_calls(user) -> Path:
+    """Phone-call features exist only for users who configured their folder."""
+    directory = call_import.user_call_directory(user)
+    if directory is None:
+        raise HTTPException(status_code=303, headers={"Location": "/settings/account"})
+    return directory
+
+
 def _call_page(request, session, user, **extra):
+    directory = _require_calls(user)
     files = [path.name for path in call_import.list_call_files(
-        settings.call_import_dir, settings.call_import_max_bytes
+        directory, settings.call_import_max_bytes
     )]
     context = {
         "users": [], "current_user": user,
-        "directory_enabled": settings.call_import_dir is not None,
-        "directory": str(settings.call_import_dir) if settings.call_import_dir else "",
+        "directory_enabled": directory.is_dir(),
+        "directory": str(directory),
         "files": files, "auto": settings.call_import_auto,
         "preview": None, "token": None, "result": None, "error": None,
     }
@@ -491,6 +598,7 @@ def calls_settings(request: Request, session: Session = Depends(get_session)):
 @router.post("/settings/calls/preview", response_class=HTMLResponse)
 async def calls_preview(request: Request, file: UploadFile = File(...), session: Session = Depends(get_session)):
     user = _require_user(request, session)
+    _require_calls(user)
     tmp = _cleanup_tmp()
     token = uuid.uuid4().hex
     target = tmp / f"call_{token}.upload"
@@ -518,6 +626,7 @@ async def calls_preview(request: Request, file: UploadFile = File(...), session:
 @router.post("/settings/calls/confirm", response_class=HTMLResponse)
 def calls_confirm(request: Request, token: str = Form(...), session: Session = Depends(get_session)):
     user = _require_user(request, session)
+    _require_calls(user)
     if not token.isalnum() or len(token) != 32:
         raise HTTPException(status_code=400, detail="Jeton invalide.")
     target = settings.data_dir / "tmp" / f"call_{token}.upload"
@@ -547,24 +656,26 @@ def calls_cancel(request: Request, token: str = Form(...), session: Session = De
 def calls_directory(
     request: Request, name: str = Form(""), session: Session = Depends(get_session)
 ):
-    """Import (and delete) the files of CALL_IMPORT_DIR, optionally only one."""
+    """Import (and delete) the files of the user's own phone-calls folder."""
     user = _require_user(request, session)
-    if settings.call_import_dir is None:
-        raise HTTPException(status_code=400, detail="CALL_IMPORT_DIR n’est pas configuré.")
+    directory = _require_calls(user)
+    ids = [contact.id for contact in list_visible_contacts(session, user.id)]
     result = call_import.process_directory(
         session,
-        settings.call_import_dir,
+        directory,
         max_bytes=settings.call_import_max_bytes,
         columns=call_import.parse_columns(settings.call_import_columns),
         only=name or None,
+        contact_ids=ids,
+        user_id=user.id,
     )
     return _call_page(request, session, user, result=result)
 
 
-# ------------------------------------------------------------- mail accounts
+# ------------------------------------------------------- user settings & mail
 
 
-def _mail_page(request, session, user, message=None, error=None):
+def _mail_page(request, session, user, message=None, error=None, status_code=200):
     from app.services.users import list_users
 
     return templates.TemplateResponse(
@@ -576,34 +687,67 @@ def _mail_page(request, session, user, message=None, error=None):
             "accounts": _accounts(session, user.id),
             "message": message,
             "error": error,
-            "index": settings.gmail_account_index,
+            "auto_interval": settings.mail_sync_interval_min,
         },
+        status_code=status_code,
     )
 
 
-def _account_fields(label, imap_host, username, password_env, folder) -> dict:
+def _account_fields(label, imap_host, username, password_env, folder, app_password, auto_sync, *, existing=None) -> dict:
     label, imap_host = label.strip(), imap_host.strip() or "imap.gmail.com"
     username, password_env, folder = username.strip(), password_env.strip(), folder.strip()
+    app_password = (app_password or "").strip()
     folder = folder or "[Gmail]/All Mail"
-    if not label or not username or "@" not in username:
-        raise HTTPException(status_code=400, detail="Nom et adresse du compte obligatoires.")
-    if not password_env.replace("_", "").isalnum() or password_env[0].isdigit():
+    if not username or "@" not in username:
+        raise HTTPException(status_code=400, detail="Adresse du compte Gmail obligatoire.")
+    label = label or username
+    if password_env and (not password_env.replace("_", "").isalnum() or password_env[0].isdigit()):
         raise HTTPException(
             status_code=400,
-            detail="Indiquez le NOM d’une variable d’environnement (ex. GMAIL_APP_PASSWORD), pas le mot de passe.",
+            detail="Le nom de variable d’environnement est invalide (ex. GMAIL_APP_PASSWORD).",
         )
+    if len(app_password) > 200 or any(ord(char) < 32 for char in app_password):
+        raise HTTPException(status_code=400, detail="Mot de passe d’application invalide.")
+    has_password = bool(app_password) or bool(existing is not None and existing.app_password)
+    if not has_password and not password_env:
+        raise HTTPException(status_code=400, detail="Saisissez le mot de passe d’application Gmail.")
     if len(label) > 100 or len(imap_host) > 255 or len(username) > 254 or len(folder) > 255:
         raise HTTPException(status_code=400, detail="Champ trop long.")
-    return {
+    fields = {
         "label": label, "imap_host": imap_host, "username": username,
-        "password_env": password_env, "folder": folder,
+        "password_env": password_env, "folder": folder, "auto_sync": bool(auto_sync),
     }
+    if app_password:
+        fields["app_password"] = app_password.replace(" ", "")
+    return fields
 
 
+@router.get("/settings/account", response_class=HTMLResponse)
 @router.get("/settings/mail", response_class=HTMLResponse)
 def mail_settings(request: Request, session: Session = Depends(get_session)):
     user = _require_user(request, session)
     return _mail_page(request, session, user)
+
+
+@router.post("/settings/account/calls", response_class=HTMLResponse)
+def account_calls_folder(
+    request: Request, call_import_dir: str = Form(""), session: Session = Depends(get_session)
+):
+    user = _require_user(request, session)
+    try:
+        user.call_import_dir = call_import.validate_call_directory(
+            call_import_dir, settings.data_dir, settings.library_path
+        )
+    except ValueError as exc:
+        session.refresh(user)
+        return _mail_page(request, session, user, error=str(exc), status_code=400)
+    session.add(user)
+    session.commit()
+    message = (
+        "Dossier des appels enregistré." if user.call_import_dir
+        else "Dossier des appels retiré : les fonctions d’appels sont masquées."
+    )
+    return _mail_page(request, session, user, message=message)
 
 
 @router.post("/settings/mail")
@@ -611,12 +755,14 @@ def mail_add(
     request: Request,
     label: str = Form(""), imap_host: str = Form("imap.gmail.com"), username: str = Form(""),
     password_env: str = Form(""), folder: str = Form("[Gmail]/All Mail"),
+    app_password: str = Form(""), auto_sync: str = Form(""),
     session: Session = Depends(get_session),
 ):
     user = _require_user(request, session)
-    session.add(MailAccount(user_id=user.id, **_account_fields(label, imap_host, username, password_env, folder)))
+    fields = _account_fields(label, imap_host, username, password_env, folder, app_password, auto_sync)
+    session.add(MailAccount(user_id=user.id, **fields))
     session.commit()
-    return RedirectResponse("/settings/mail", status_code=303)
+    return RedirectResponse("/settings/account", status_code=303)
 
 
 def _own_account(session: Session, account_id: int, user_id: int) -> MailAccount:
@@ -631,15 +777,22 @@ def mail_edit(
     account_id: int, request: Request,
     label: str = Form(""), imap_host: str = Form("imap.gmail.com"), username: str = Form(""),
     password_env: str = Form(""), folder: str = Form("[Gmail]/All Mail"),
+    app_password: str = Form(""), auto_sync: str = Form(""), clear_password: str = Form(""),
     session: Session = Depends(get_session),
 ):
     user = _require_user(request, session)
     account = _own_account(session, account_id, user.id)
-    for key, value in _account_fields(label, imap_host, username, password_env, folder).items():
+    if clear_password:
+        account.app_password = None
+    fields = _account_fields(
+        label, imap_host, username, password_env, folder, app_password, auto_sync, existing=account
+    )
+    for key, value in fields.items():
         setattr(account, key, value)
+    account.last_error = None
     session.add(account)
     session.commit()
-    return RedirectResponse("/settings/mail", status_code=303)
+    return RedirectResponse("/settings/account", status_code=303)
 
 
 @router.post("/settings/mail/{account_id}/delete")
@@ -647,7 +800,7 @@ def mail_delete(account_id: int, request: Request, session: Session = Depends(ge
     user = _require_user(request, session)
     session.delete(_own_account(session, account_id, user.id))
     session.commit()
-    return RedirectResponse("/settings/mail", status_code=303)
+    return RedirectResponse("/settings/account", status_code=303)
 
 
 @router.post("/settings/mail/{account_id}/test", response_class=HTMLResponse)
@@ -656,6 +809,22 @@ def mail_test(account_id: int, request: Request, session: Session = Depends(get_
     account = _own_account(session, account_id, user.id)
     ok, message = mail_imap.check_connection(account, settings.mail_timeout_sec)
     return _mail_page(request, session, user, message=message if ok else None, error=None if ok else message)
+
+
+@router.post("/settings/mail/{account_id}/sync", response_class=HTMLResponse)
+def mail_sync_account(account_id: int, request: Request, session: Session = Depends(get_session)):
+    """Synchronize all the user's contacts with this account now (background)."""
+    user = _require_user(request, session)
+    account = _own_account(session, account_id, user.id)
+    contact_ids = mail_imap.contacts_to_sync(session, user.id)
+    started = mail_imap.start_sync(
+        engine, account.id, contact_ids, user.id, timeout=settings.mail_timeout_sec
+    )
+    message = (
+        f"Synchronisation lancée pour {len(contact_ids)} contact(s)." if started
+        else "Une synchronisation est déjà en cours."
+    )
+    return _mail_page(request, session, user, message=message)
 
 
 # ------------------------------------------------------------------ mail sync
@@ -702,7 +871,7 @@ def mail_sync_property(
     user = _require_user(request, session)
     _member_property(session, property_id, user.id)
     account = _own_account(session, account_id, user.id)
-    contact_ids = [contact.id for contact in list_contacts_for_property(session, property_id)]
+    contact_ids = [contact.id for contact in list_contacts_for_property(session, property_id, user.id)]
     mail_imap.start_sync(
         engine, account.id, contact_ids, user.id,
         timeout=settings.mail_timeout_sec, start_date=_parse_start(start_date),

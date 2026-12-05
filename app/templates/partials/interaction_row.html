@@ -25,7 +25,7 @@
       hx-target="#interaction-{{ item.id }}" hx-swap="outerHTML">Modifier</button>
     {% if item.source == "gmail" and item.has_attachments and accounts %}
       <button type="button" class="compact secondary"
-        hx-get="/interactions/{{ item.id }}/attachments?account_id={{ accounts[0].id }}"
+        hx-get="/interactions/{{ item.id }}/attachments?account_id={{ item.mail_account_id or accounts[0].id }}"
         hx-target="#attachments-{{ item.id }}" hx-swap="innerHTML"
         hx-confirm="Lire ce message dans Gmail pour lister ses pièces jointes ?">Importer les pièces jointes</button>
     {% endif %}

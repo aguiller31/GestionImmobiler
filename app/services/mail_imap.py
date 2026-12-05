@@ -2,8 +2,13 @@
 
 Guarantees: the mailbox is opened with readonly=True; only SELECT, SEARCH, FETCH
 (BODY.PEEK / headers / structure) and LOGOUT are issued; no SMTP; message bodies
-are never stored; the password comes from an environment variable whose NAME is
-stored in the database; addresses and subjects are never logged (counts only).
+are never stored; the app password is either stored on the user's account (never
+displayed back, never logged) or read from an environment variable whose NAME is
+stored; addresses and subjects are never logged (counts only).
+
+Each user has their own accounts; a background thread (MAIL_SYNC_INTERVAL_MIN)
+synchronizes every account with auto_sync, one at a time, and an error on one
+account (bad password...) is recorded on that account only.
 """
 
 import base64
@@ -24,6 +29,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import quote
 
 from sqlmodel import Session, select
 
@@ -41,7 +47,7 @@ from app.services.contact_points import extract_emails, normalize_email
 
 logger = logging.getLogger(__name__)
 
-GMAIL_THREAD_URL = "https://mail.google.com/mail/u/{index}/#all/{thread}"
+GMAIL_BASE_URL = "https://mail.google.com/mail/u/{account}/"
 BATCH = 50
 OVERLAP_DAYS = 3
 FETCH_ITEMS = (
@@ -58,10 +64,36 @@ class MailError(Exception):
 # ----------------------------------------------------------------- pure helpers
 
 
+def gmail_message_url(
+    message_id: str | None,
+    thread_ref: str | None = None,
+    account_email: str | None = None,
+    index: int = 0,
+) -> str | None:
+    """Link that opens one e-mail in Gmail's web interface.
+
+    The account is addressed by its e-mail (``/mail/u/me@gmail.com/``): the numeric
+    ``/u/0/`` index depends on the order of the browser's sign-ins and often opened
+    the wrong mailbox. The message is found with an ``rfc822msgid:`` search on its
+    Message-ID, which works in the current Gmail UI, whereas the legacy
+    ``#all/<hex thread id>`` links no longer open reliably. The thread id is only a
+    fallback for messages without a Message-ID.
+    """
+    account = quote(account_email.strip(), safe="@.") if account_email and "@" in account_email else str(index)
+    base = GMAIL_BASE_URL.format(account=account)
+    message_id = (message_id or "").strip()
+    if message_id and not message_id.startswith("uid:"):
+        bare = message_id.strip("<>").strip()
+        if bare:
+            return f"{base}#search/rfc822msgid%3A{quote(bare, safe='')}"
+    if thread_ref and re.fullmatch(r"[0-9a-f]+", thread_ref):
+        return f"{base}#all/{thread_ref}"
+    return None
+
+
 def gmail_thread_url(thread_ref: str | None, index: int = 0) -> str | None:
-    if not thread_ref:
-        return None
-    return GMAIL_THREAD_URL.format(index=index, thread=thread_ref)
+    """Backward-compatible helper (thread only)."""
+    return gmail_message_url(None, thread_ref, None, index)
 
 
 def imap_date(value: datetime) -> str:
@@ -211,7 +243,7 @@ def friendly_error(exc: BaseException) -> str:
             return (
                 "Connexion refusée par Gmail. Activez la validation en deux étapes "
                 "sur votre compte Google, créez un « mot de passe d’application » "
-                "et placez-le dans la variable d’environnement indiquée."
+                "et saisissez-le dans « Mes réglages »."
             )
         return "Gmail a refusé la commande (dossier introuvable ?)."
     if isinstance(exc, (socket.timeout, TimeoutError)):
@@ -224,13 +256,25 @@ def friendly_error(exc: BaseException) -> str:
 # ----------------------------------------------------------------- IMAP session
 
 
+def account_password(account: MailAccount) -> str | None:
+    """The stored app password, else the value of the named environment variable."""
+    stored = (account.app_password or "").replace(" ", "")
+    if stored:
+        return stored
+    if account.password_env:
+        return os.environ.get(account.password_env) or None
+    return None
+
+
 def open_mailbox(account: MailAccount, timeout: int, imap_factory=None):
     """Connect, log in and SELECT the folder read-only. Returns the IMAP object."""
-    password = os.environ.get(account.password_env or "")
+    password = account_password(account)
     if not password:
-        raise MailError(
-            f"La variable d’environnement « {account.password_env} » est absente ou vide."
-        )
+        if account.password_env:
+            raise MailError(
+                f"La variable d’environnement « {account.password_env} » est absente ou vide."
+            )
+        raise MailError("Aucun mot de passe d’application n’est enregistré pour ce compte.")
     factory = imap_factory or imaplib.IMAP4_SSL
     if imap_factory is None:
         imap = factory(
@@ -366,11 +410,63 @@ def sync_contact(
                     external_id=external_id,
                     thread_ref=item["thread"],
                     has_attachments=item["attachments"],
+                    mail_account_id=account.id,
                     created_by=user_id,
                 )
             )
         session.commit()
     return summary
+
+
+def _record_error(session: Session, account: MailAccount, exc: BaseException) -> None:
+    """Keep a user-safe message on the account (no address, no password)."""
+    try:
+        account.last_error = friendly_error(exc)[:500]
+        account.last_error_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        session.add(account)
+        session.commit()
+    except Exception:  # never hide the original error
+        session.rollback()
+
+
+def contacts_to_sync(session: Session, user_id: int) -> list[int]:
+    """The account owner's contacts that have at least one e-mail address."""
+    return list(
+        session.exec(
+            select(Contact.id)
+            .join(ContactEmail, ContactEmail.contact_id == Contact.id)
+            .where(Contact.user_id == user_id)
+            .distinct()
+            .order_by(Contact.id)
+        ).all()
+    )
+
+
+def sync_all_accounts(session: Session, *, timeout: int, imap_factory=None) -> dict:
+    """Synchronize every auto-sync account in turn. A failing account (wrong
+    password, network...) is recorded and skipped; the others still run."""
+    report = {"accounts": 0, "ok": 0, "failed": 0, "new": 0}
+    accounts = session.exec(
+        select(MailAccount).where(MailAccount.auto_sync.is_(True)).order_by(MailAccount.id)
+    ).all()
+    for account in accounts:
+        account_id, user_id = account.id, account.user_id
+        contact_ids = contacts_to_sync(session, user_id)
+        if not contact_ids:
+            continue
+        report["accounts"] += 1
+        try:
+            result = run_sync(
+                session, account_id, contact_ids, user_id,
+                timeout=timeout, imap_factory=imap_factory,
+            )
+        except Exception as exc:
+            report["failed"] += 1
+            logger.warning("mail auto-sync: account %s failed (%s)", account_id, type(exc).__name__)
+            continue
+        report["ok"] += 1
+        report["new"] += result["new"]
+    return report
 
 
 _state_lock = threading.Lock()
@@ -403,7 +499,12 @@ def run_sync(
     if account is None:
         raise MailError("Compte de messagerie introuvable.")
     total = {"found": 0, "new": 0, "duplicates": 0, "unmatched": 0, "contacts": 0}
-    imap = open_mailbox(account, timeout, imap_factory)
+    try:
+        imap = open_mailbox(account, timeout, imap_factory)
+    except BaseException as exc:
+        if not isinstance(exc, (KeyboardInterrupt, SystemExit)):
+            _record_error(session, account, exc)
+        raise
     try:
         for index, contact_id in enumerate(contact_ids, start=1):
             default_start = session.exec(
@@ -427,9 +528,16 @@ def run_sync(
                 total[key] += result[key]
             total["contacts"] += 1
             _update(done=index)
+    except BaseException as exc:
+        if not isinstance(exc, (KeyboardInterrupt, SystemExit)):
+            session.rollback()
+            _record_error(session, account, exc)
+        raise
     finally:
         close_mailbox(imap)
     account.last_sync_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    account.last_error = None
+    account.last_error_at = None
     session.add(account)
     session.commit()
     logger.info(
@@ -477,6 +585,54 @@ def start_sync(
     if wait:
         thread.join()
     return True
+
+
+# ------------------------------------------------------------- auto-sync thread
+
+_auto_stop: threading.Event | None = None
+_auto_thread: threading.Thread | None = None
+
+
+def start_mail_scheduler(engine, config) -> None:
+    """Periodic synchronization of every account (off when the interval is 0).
+    The first run waits one interval so that startup stays light on the Pi."""
+    global _auto_stop, _auto_thread
+    interval = int(getattr(config, "mail_sync_interval_min", 0) or 0)
+    if interval <= 0:
+        return
+    if _auto_thread is not None and _auto_thread.is_alive():
+        return
+    _auto_stop = threading.Event()
+    stop = _auto_stop
+
+    def run() -> None:
+        while not stop.wait(interval * 60):
+            if not _run_lock.acquire(blocking=False):
+                continue  # a manual sync is running: try again next time
+            try:
+                with Session(engine) as session:
+                    report = sync_all_accounts(session, timeout=config.mail_timeout_sec)
+                logger.info(
+                    "mail auto-sync: accounts=%d ok=%d failed=%d new=%d",
+                    report["accounts"], report["ok"], report["failed"], report["new"],
+                )
+            except Exception:  # never crash the thread
+                logger.exception("mail auto-sync failed")
+            finally:
+                _run_lock.release()
+
+    _auto_thread = threading.Thread(target=run, name="mail-auto-sync", daemon=True)
+    _auto_thread.start()
+
+
+def stop_mail_scheduler() -> None:
+    global _auto_stop, _auto_thread
+    if _auto_stop is not None:
+        _auto_stop.set()
+    if _auto_thread is not None:
+        _auto_thread.join(timeout=2)
+    _auto_stop = None
+    _auto_thread = None
 
 
 # ------------------------------------------------------------------ attachments

@@ -2,8 +2,6 @@ import re
 import time
 from datetime import date
 
-from sqlalchemy import and_, or_
-from sqlalchemy.orm import aliased
 from sqlmodel import Session, select
 
 from app.models import (
@@ -22,7 +20,6 @@ from app.models import (
     Folder,
     Interaction,
     LoanApplication,
-    PropertyMember,
     Tenant,
 )
 from app.services.contact_points import normalize_email, normalize_phone
@@ -91,6 +88,28 @@ def refresh_primary_points(session: Session, contact: Contact) -> None:
     session.add(contact)
 
 
+def _replace_point(session: Session, model, contact_id: int, value_field: str, norm_field: str,
+                   old_norm: str, new_value: str | None, new_norm: str) -> None:
+    """Replace one email/phone row IN PLACE so that it keeps its position (the
+    first row is the one displayed on the contact)."""
+    rows = session.exec(
+        select(model).where(model.contact_id == contact_id).order_by(model.id)
+    ).all()
+    current = next((row for row in rows if getattr(row, norm_field) == old_norm), None) if old_norm else None
+    duplicate = next((row for row in rows if new_norm and getattr(row, norm_field) == new_norm), None)
+    if current is not None:
+        if not new_value or (duplicate is not None and duplicate is not current):
+            session.delete(current)
+        else:
+            setattr(current, value_field, new_value)
+            setattr(current, norm_field, new_norm)
+            session.add(current)
+        session.flush()
+    if new_value and new_norm and (current is None) and duplicate is None:
+        session.add(model(contact_id=contact_id, **{value_field: new_value, norm_field: new_norm}))
+        session.flush()
+
+
 def apply_primary_points(
     session: Session,
     contact: Contact,
@@ -98,36 +117,92 @@ def apply_primary_points(
     old_phone: str | None,
 ) -> None:
     """Called after the edit form changed Contact.email/phone: mirror the change
-    in the multi-value tables (the edited value replaces the previous primary)."""
-    new_email = contact.email
-    if normalize_email(old_email) != normalize_email(new_email):
-        old_norm = normalize_email(old_email)
-        if old_norm:
-            for row in session.exec(
-                select(ContactEmail).where(
-                    ContactEmail.contact_id == contact.id,
-                    ContactEmail.email_norm == old_norm,
-                )
-            ).all():
-                session.delete(row)
-            session.flush()
-        if new_email:
-            _add_email_row(session, contact.id, new_email)
-    new_phone = contact.phone
-    if normalize_phone(old_phone) != normalize_phone(new_phone):
-        old_norm = normalize_phone(old_phone)
-        if old_norm:
-            for row in session.exec(
-                select(ContactPhone).where(
-                    ContactPhone.contact_id == contact.id,
-                    ContactPhone.phone_norm == old_norm,
-                )
-            ).all():
-                session.delete(row)
-            session.flush()
-        if new_phone:
-            _add_phone_row(session, contact.id, new_phone)
+    in the multi-value tables (the edited value replaces the previous primary
+    one, at the same position)."""
+    if normalize_email(old_email) != normalize_email(contact.email):
+        _replace_point(
+            session, ContactEmail, contact.id, "email", "email_norm",
+            normalize_email(old_email), (contact.email or "").strip() or None,
+            normalize_email(contact.email),
+        )
+    if normalize_phone(old_phone) != normalize_phone(contact.phone) or (
+        (old_phone or "") != (contact.phone or "")
+    ):
+        _replace_point(
+            session, ContactPhone, contact.id, "phone", "phone_norm",
+            normalize_phone(old_phone), (contact.phone or "").strip() or None,
+            normalize_phone(contact.phone),
+        )
     refresh_primary_points(session, contact)
+
+
+def update_phone(session: Session, contact_id: int, phone_id: int, phone: str) -> ContactPhone:
+    """Edit one stored number (keeps its position)."""
+    phone = (phone or "").strip()
+    phone_norm = normalize_phone(phone)
+    if not phone or len(phone) > 50 or not phone_norm:
+        raise ValueError("Le numéro de téléphone est invalide.")
+    row = session.get(ContactPhone, phone_id)
+    contact = session.get(Contact, contact_id)
+    if row is None or contact is None or row.contact_id != contact_id:
+        raise LookupError("Numéro introuvable.")
+    other = session.exec(
+        select(ContactPhone.id).where(
+            ContactPhone.contact_id == contact_id,
+            ContactPhone.phone_norm == phone_norm,
+            ContactPhone.id != phone_id,
+        )
+    ).first()
+    if other is not None:
+        raise ValueError("Ce numéro est déjà enregistré pour ce contact.")
+    row.phone, row.phone_norm = phone, phone_norm
+    session.add(row)
+    session.flush()
+    refresh_primary_points(session, contact)
+    session.commit()
+    return row
+
+
+def update_email(session: Session, contact_id: int, email_id: int, email: str) -> ContactEmail:
+    email = (email or "").strip()
+    email_norm = normalize_email(email)
+    if not email or len(email) > 254 or "@" not in email:
+        raise ValueError("L’adresse e-mail est invalide.")
+    row = session.get(ContactEmail, email_id)
+    contact = session.get(Contact, contact_id)
+    if row is None or contact is None or row.contact_id != contact_id:
+        raise LookupError("Adresse introuvable.")
+    other = session.exec(
+        select(ContactEmail.id).where(
+            ContactEmail.contact_id == contact_id,
+            ContactEmail.email_norm == email_norm,
+            ContactEmail.id != email_id,
+        )
+    ).first()
+    if other is not None:
+        raise ValueError("Cette adresse est déjà enregistrée pour ce contact.")
+    row.email, row.email_norm = email, email_norm
+    session.add(row)
+    session.flush()
+    refresh_primary_points(session, contact)
+    session.commit()
+    return row
+
+
+def sync_tenant_points(session: Session, contact_id: int, phone: str | None, email: str | None) -> None:
+    """A tenant's phone/e-mail are also added to their linked contact, so that
+    calls and e-mails get matched (never removes anything)."""
+    contact = session.get(Contact, contact_id)
+    if contact is None:
+        return
+    changed = False
+    if phone and normalize_phone(phone):
+        changed |= _add_phone_row(session, contact_id, phone)
+    if email and "@" in email:
+        changed |= _add_email_row(session, contact_id, email)
+    if changed:
+        refresh_primary_points(session, contact)
+        session.commit()
 
 
 def add_email(session: Session, contact_id: int, email: str) -> ContactEmail:
@@ -209,44 +284,14 @@ def list_contact_points(
 
 
 def visible_contacts_query(session: Session, user_id: int):
-    document_member = aliased(PropertyMember)
-    return (
-        select(Contact)
-        .outerjoin(ContactProperty, ContactProperty.contact_id == Contact.id)
-        .outerjoin(
-            PropertyMember,
-            and_(
-                PropertyMember.property_id == ContactProperty.property_id,
-                PropertyMember.user_id == user_id,
-            ),
-        )
-        .outerjoin(
-            DocumentContact,
-            DocumentContact.contact_id == Contact.id,
-        )
-        .outerjoin(Document, Document.id == DocumentContact.document_id)
-        .outerjoin(
-            document_member,
-            and_(
-                document_member.property_id == Document.property_id,
-                document_member.user_id == user_id,
-            ),
-        )
-        .where(
-            or_(
-                Contact.created_by == user_id,
-                PropertyMember.user_id == user_id,
-                document_member.user_id == user_id,
-            )
-        )
-        .distinct()
-    )
+    """Contacts are private: a user only sees the contacts they own."""
+    return select(Contact).where(Contact.user_id == user_id)
 
 
 def contact_is_visible(session: Session, contact_id: int, user_id: int) -> bool:
     return (
         session.exec(
-            visible_contacts_query(session, user_id).where(Contact.id == contact_id)
+            select(Contact.id).where(Contact.id == contact_id, Contact.user_id == user_id)
         ).first()
         is not None
     )
@@ -255,37 +300,15 @@ def contact_is_visible(session: Session, contact_id: int, user_id: int) -> bool:
 def list_visible_document_contacts(
     session: Session, document_id: int, user_id: int
 ) -> list[tuple[DocumentContact, Contact]]:
-    document_member = aliased(PropertyMember)
     return list(
         session.exec(
             select(DocumentContact, Contact)
             .join(Contact, Contact.id == DocumentContact.contact_id)
-            .join(Document, Document.id == DocumentContact.document_id)
-            .outerjoin(ContactProperty, ContactProperty.contact_id == Contact.id)
-            .outerjoin(
-                PropertyMember,
-                and_(
-                    PropertyMember.property_id == ContactProperty.property_id,
-                    PropertyMember.user_id == user_id,
-                ),
-            )
-            .outerjoin(
-                document_member,
-                and_(
-                    document_member.property_id == Document.property_id,
-                    document_member.user_id == user_id,
-                ),
-            )
             .where(
                 DocumentContact.document_id == document_id,
                 DocumentContact.status != DocumentContactStatus.REJECTED,
-                or_(
-                    Contact.created_by == user_id,
-                    PropertyMember.user_id == user_id,
-                    document_member.user_id == user_id,
-                ),
+                Contact.user_id == user_id,
             )
-            .distinct()
             .order_by(Contact.display_name.collate("NOCASE"))
         ).all()
     )
@@ -300,7 +323,7 @@ def find_candidates(
     user_id: int | None = None,
 ) -> list[Contact]:
     """Return all matches at the strongest available matching level."""
-    base = select(Contact).distinct()
+    base = select(Contact)
     if user_id is not None:
         base = visible_contacts_query(session, user_id)
     contacts = list(session.exec(base).all())
@@ -482,6 +505,7 @@ def create_contact(
         phone=phone or None,
         address=address or None,
         notes=notes or None,
+        user_id=created_by,
         created_by=created_by,
     )
     session.add(contact)
@@ -842,24 +866,26 @@ def link_application_documents(
 
 
 def list_property_contacts(
-    session: Session, property_id: int
+    session: Session, property_id: int, user_id: int
 ) -> list[tuple[ContactProperty, Contact]]:
     return list(
         session.exec(
             select(ContactProperty, Contact)
             .join(Contact, Contact.id == ContactProperty.contact_id)
-            .where(ContactProperty.property_id == property_id)
+            .where(ContactProperty.property_id == property_id, Contact.user_id == user_id)
             .order_by(ContactProperty.role, Contact.display_name.collate("NOCASE"))
         ).all()
     )
 
 
-def list_contacts_for_property(session: Session, property_id: int) -> list[Contact]:
+def list_contacts_for_property(
+    session: Session, property_id: int, user_id: int
+) -> list[Contact]:
     return list(
         session.exec(
             select(Contact)
             .join(ContactProperty, ContactProperty.contact_id == Contact.id)
-            .where(ContactProperty.property_id == property_id)
+            .where(ContactProperty.property_id == property_id, Contact.user_id == user_id)
             .distinct()
             .order_by(Contact.display_name.collate("NOCASE"))
         ).all()

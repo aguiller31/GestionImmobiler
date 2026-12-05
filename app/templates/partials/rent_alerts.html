@@ -1,0 +1,17 @@
+{# Property-level overdue rent banner. Needs `tenants`, `rent`, `property`. #}
+<div id="rent-alerts"{% if oob %} hx-swap-oob="outerHTML"{% endif %}>
+  {% set late = [] %}
+  {% for tenant in tenants %}{% set status = rent.get(tenant.id) if rent is defined else none %}{% if status and status.overdue %}{% set _ = late.append((tenant, status)) %}{% endif %}{% endfor %}
+  {% if late %}
+    <article class="rent-alert" role="alert">
+      <strong>⚠️ Loyer en retard</strong>
+      <ul>
+        {% for tenant, status in late %}
+          {% for entry in status.overdue %}
+            <li><a href="#tenant-{{ tenant.id }}">{{ tenant.name }}</a> — {{ entry.label }} (attendu le {{ entry.due_date.strftime('%d/%m/%Y') }})</li>
+          {% endfor %}
+        {% endfor %}
+      </ul>
+    </article>
+  {% endif %}
+</div>

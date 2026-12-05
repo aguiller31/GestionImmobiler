@@ -14,12 +14,13 @@
       <nav aria-label="Navigation principale">
         <div class="primary-links">
           <a href="/" {% if request.url.path == '/' or request.url.path.startswith('/properties') %}aria-current="page"{% endif %}>Mes biens</a>
+          <a href="/documents" {% if request.url.path == '/documents' %}aria-current="page"{% endif %}>Documents</a>
           <a href="/contacts" {% if request.url.path.startswith('/contacts') %}aria-current="page"{% endif %}>Contacts</a>
           <a href="/imports" {% if request.url.path.startswith('/imports') %}aria-current="page"{% endif %}>Import JSON</a>
           <a href="/status" {% if request.url.path == '/status' %}aria-current="page"{% endif %}>État du service</a>
           <a href="/settings/library" {% if request.url.path.startswith('/settings/library') %}aria-current="page"{% endif %}>Bibliothèque</a>
-          <a href="/settings/mail" {% if request.url.path.startswith('/settings/mail') %}aria-current="page"{% endif %}>Messagerie</a>
-          <a href="/settings/calls" {% if request.url.path.startswith('/settings/calls') %}aria-current="page"{% endif %}>Appels</a>
+          <a href="/settings/account" {% if request.url.path.startswith('/settings/account') or request.url.path.startswith('/settings/mail') %}aria-current="page"{% endif %}>Mes réglages</a>
+          {% if current_user and current_user.call_import_dir %}<a href="/settings/calls" {% if request.url.path.startswith('/settings/calls') %}aria-current="page"{% endif %}>Appels</a>{% endif %}
           <a href="/users" {% if request.url.path.startswith('/users') %}aria-current="page"{% endif %}>Utilisateurs</a>
         </div>
         <form action="/search" method="get" role="search">

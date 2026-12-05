@@ -19,6 +19,7 @@ from app.models import (
     LoanApplication,
     Property,
     Tenant,
+    User,
 )
 from app.services.contacts import add_alias, create_contact, find_candidates, link_property
 from app.services.text import normalize
@@ -39,10 +40,10 @@ def _find_property(session: Session, property_key: str) -> Property:
     return matches[0]
 
 
-def _contact_for_entry(session: Session, entry: dict) -> Contact:
+def _contact_for_entry(session: Session, entry: dict, owner_id: int | None) -> Contact:
     name = str(entry.get("name", "")).strip()
     kind = str(entry.get("kind", ""))
-    candidates = find_candidates(session, name, None, None)
+    candidates = find_candidates(session, name, None, None, user_id=owner_id)
     if len(candidates) > 1:
         raise ValueError(
             f"Le nom « {name} » correspond à plusieurs contacts; résolvez le doublon avant l’import."
@@ -52,7 +53,7 @@ def _contact_for_entry(session: Session, entry: dict) -> Contact:
         if contact.kind != ContactKind(kind):
             raise ValueError(f"Le type du contact « {name} » ne correspond pas.")
     else:
-        contact = create_contact(session, kind, name, created_by=None)
+        contact = create_contact(session, kind, name, created_by=owner_id)
     for alias in entry.get("aliases", []):
         add_alias(session, contact.id, str(alias))
     return contact
@@ -89,7 +90,19 @@ def _link_existing_tenants(
     return roles
 
 
-def seed_contacts(input_path: Path) -> tuple[int, int]:
+def _resolve_owner(session: Session, user: str | None) -> int | None:
+    """Contacts are private: they belong to the given user (name or id), else to
+    the first user of the database."""
+    users = session.exec(select(User).order_by(User.id)).all()
+    if user:
+        for candidate in users:
+            if str(candidate.id) == user or normalize(candidate.name) == normalize(user):
+                return candidate.id
+        raise ValueError(f"Utilisateur « {user} » introuvable.")
+    return users[0].id if users else None
+
+
+def seed_contacts(input_path: Path, user: str | None = None) -> tuple[int, int]:
     with input_path.open("rb") as source:
         definition = tomllib.load(source)
     entries = definition.get("contacts")
@@ -99,6 +112,7 @@ def seed_contacts(input_path: Path) -> tuple[int, int]:
     linked_count = 0
     initialize_database(engine)
     with Session(engine) as session:
+        owner_id = _resolve_owner(session, user)
         for entry in entries:
             if not isinstance(entry, dict):
                 raise ValueError("Chaque entrée de contact doit être une table TOML.")
@@ -144,9 +158,9 @@ def seed_contacts(input_path: Path) -> tuple[int, int]:
             if not name:
                 raise ValueError("Chaque contact doit avoir un nom.")
             contact_before = len(
-                find_candidates(session, name, None, None)
+                find_candidates(session, name, None, None, user_id=owner_id)
             )
-            contact = _contact_for_entry(session, entry)
+            contact = _contact_for_entry(session, entry, owner_id)
             created_count += int(contact_before == 0)
             property_key = str(entry.get("property_key", "")).strip()
             if not property_key:
@@ -209,8 +223,13 @@ def main() -> None:
         required=True,
         help="Fichier TOML à appliquer; aucun nom de fichier de document n’est importé.",
     )
+    parser.add_argument(
+        "--user",
+        default=None,
+        help="Nom ou identifiant de l’utilisateur propriétaire des contacts (par défaut : le premier).",
+    )
     arguments = parser.parse_args()
-    created, linked = seed_contacts(arguments.input)
+    created, linked = seed_contacts(arguments.input, arguments.user)
     print(f"{created} contact(s) créé(s), {linked} rôle(s) lié(s) à un bien.")
 
 

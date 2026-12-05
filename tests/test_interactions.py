@@ -143,7 +143,7 @@ def test_migration_moves_legacy_contact_columns(database_engine):
     with database_engine.begin() as connection:
         assert connection.exec_driver_sql("SELECT email_norm FROM contact_emails").scalar_one() == "old@mail.fr"
         assert connection.exec_driver_sql("SELECT phone_norm FROM contact_phones").scalar_one() == "33612345678"
-        assert connection.exec_driver_sql("PRAGMA user_version").scalar_one() == 6
+        assert connection.exec_driver_sql("PRAGMA user_version").scalar_one() == 8
 
 
 # ----------------------------------------------------------------- call logs
@@ -516,15 +516,16 @@ def test_timeline_and_property_block_use_a_constant_number_of_queries(session, d
             event.remove(database_engine, "before_cursor_execute", count)
         return len(statements)
 
+    user_id, contact_id, property_id = user.id, contact.id, property_.id
     populate(3)
     small = (
-        measure(lambda: svc.timeline(session, user.id, contact.id)),
-        measure(lambda: svc.recent_for_property(session, property_.id)),
+        measure(lambda: svc.timeline(session, user_id, contact_id)),
+        measure(lambda: svc.recent_for_property(session, property_id, user_id=user_id)),
     )
     populate(40)
     large = (
-        measure(lambda: svc.timeline(session, user.id, contact.id)),
-        measure(lambda: svc.recent_for_property(session, property_.id)),
+        measure(lambda: svc.timeline(session, user_id, contact_id)),
+        measure(lambda: svc.recent_for_property(session, property_id, user_id=user_id)),
     )
     assert small == large
     assert large[0] <= 6 and large[1] == 1

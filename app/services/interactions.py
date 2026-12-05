@@ -16,6 +16,7 @@ from app.models import (
     InteractionSource,
     Property,
     PropertyMember,
+    Tenant,
 )
 from app.services.contacts import contact_is_visible
 
@@ -37,6 +38,20 @@ KIND_ICONS = {
     "letter": "📮",
     "note": "📝",
 }
+
+
+def kind_labels(calls_enabled: bool = True) -> dict[str, str]:
+    """Interaction kinds offered in forms/filters; calls are hidden for users
+    without a phone-calls folder."""
+    if calls_enabled:
+        return dict(KIND_LABELS)
+    return {key: label for key, label in KIND_LABELS.items() if key != "call"}
+
+
+def calls_enabled_for(user) -> bool:
+    return bool(user is not None and (getattr(user, "call_import_dir", None) or "").strip())
+
+
 DIRECTION_LABELS = {
     "incoming": "Reçu",
     "outgoing": "Émis",
@@ -261,11 +276,14 @@ def timeline(
     year: int | None = None,
     page: int = 1,
     page_size: int = PAGE_SIZE,
+    include_calls: bool = True,
 ) -> dict:
     """Paginated timeline of a contact. Always 4 queries at most, whatever the size."""
     if not contact_is_visible(session, contact_id, user_id):
         raise LookupError("Contact introuvable.")
     conditions = [Interaction.contact_id == contact_id, _visible_filter(session, user_id)]
+    if not include_calls:
+        conditions.append(Interaction.kind != "call")
     if kind:
         conditions.append(Interaction.kind == kind)
     if property_id:
@@ -309,33 +327,56 @@ def timeline(
     }
 
 
-def years_for_contact(session: Session, user_id: int, contact_id: int) -> list[int]:
+def years_for_contact(
+    session: Session, user_id: int, contact_id: int, include_calls: bool = True
+) -> list[int]:
+    conditions = [Interaction.contact_id == contact_id, _visible_filter(session, user_id)]
+    if not include_calls:
+        conditions.append(Interaction.kind != "call")
     values = session.exec(
-        select(extract("year", Interaction.occurred_at))
-        .where(Interaction.contact_id == contact_id, _visible_filter(session, user_id))
-        .distinct()
+        select(extract("year", Interaction.occurred_at)).where(*conditions).distinct()
     ).all()
     return sorted({int(value) for value in values if value is not None}, reverse=True)
 
 
-def recent_for_property(
-    session: Session, property_id: int, limit: int = 10
-) -> list[dict]:
-    """Latest interactions about a property: tagged with it, or untagged but
-    belonging to a contact linked to it. One query."""
+def property_interaction_filter(property_id: int):
+    """Interactions about a property: tagged with it, or untagged but belonging
+    to a contact linked to it (role or tenant)."""
     linked_contacts = select(ContactProperty.contact_id).where(
         ContactProperty.property_id == property_id
     )
+    tenant_contacts = select(Tenant.contact_id).where(
+        Tenant.property_id == property_id, Tenant.contact_id.is_not(None)
+    )
+    return or_(
+        Interaction.property_id == property_id,
+        (Interaction.property_id.is_(None))
+        & (
+            Interaction.contact_id.in_(linked_contacts)
+            | Interaction.contact_id.in_(tenant_contacts)
+        ),
+    )
+
+
+def recent_for_property(
+    session: Session,
+    property_id: int,
+    limit: int = 10,
+    *,
+    user_id: int | None = None,
+    include_calls: bool = True,
+) -> list[dict]:
+    """Latest interactions about a property, restricted to the user's own
+    contacts when ``user_id`` is given. One query."""
+    conditions = [property_interaction_filter(property_id)]
+    if user_id is not None:
+        conditions.append(Contact.user_id == user_id)
+    if not include_calls:
+        conditions.append(Interaction.kind != "call")
     rows = session.exec(
         select(Interaction, Contact.display_name)
         .join(Contact, Contact.id == Interaction.contact_id)
-        .where(
-            or_(
-                Interaction.property_id == property_id,
-                (Interaction.property_id.is_(None))
-                & Interaction.contact_id.in_(linked_contacts),
-            )
-        )
+        .where(*conditions)
         .order_by(Interaction.occurred_at.desc(), Interaction.id.desc())
         .limit(limit)
     ).all()
@@ -384,9 +425,22 @@ def duration_label(seconds: int | None) -> str:
 SOURCE_LABELS = {"manual": "Saisi à la main", "call_import": "Journal d’appels", "gmail": "Gmail"}
 
 
-def present(interaction: Interaction, gmail_index: int = 0) -> dict:
+def account_emails(accounts) -> dict:
+    """{account id: address} plus ``None`` -> the user's first address (fallback
+    for e-mails synchronized before the account was recorded on them)."""
+    mapping = {account.id: account.username for account in accounts}
+    mapping[None] = accounts[0].username if accounts else None
+    return mapping
+
+
+def present(
+    interaction: Interaction, gmail_index: int = 0, emails: dict | None = None
+) -> dict:
     """Everything a template needs to display one interaction."""
-    from app.services.mail_imap import gmail_thread_url
+    from app.services.mail_imap import gmail_message_url
+
+    emails = emails or {}
+    account_email = emails.get(interaction.mail_account_id) or emails.get(None)
 
     return {
         "id": interaction.id,
@@ -406,9 +460,12 @@ def present(interaction: Interaction, gmail_index: int = 0) -> dict:
         "source_label": SOURCE_LABELS.get(interaction.source, interaction.source),
         "property_id": interaction.property_id,
         "has_attachments": interaction.has_attachments,
-        "gmail_url": gmail_thread_url(interaction.thread_ref, gmail_index)
+        "gmail_url": gmail_message_url(
+            interaction.external_id, interaction.thread_ref, account_email, gmail_index
+        )
         if interaction.source == "gmail"
         else None,
         "editable": interaction.source == "manual",
+        "mail_account_id": interaction.mail_account_id,
         "message_id": interaction.external_id if interaction.source == "gmail" else None,
     }

@@ -3,7 +3,7 @@
   <form hx-post="/contacts/{{ contact.id }}/interactions" hx-target="#interaction-timeline" hx-swap="innerHTML"
         hx-on::after-request="if(event.detail.successful) this.reset()" class="form-grid">
     <label>Type <select name="kind">
-      <option value="call">📞 Appel</option><option value="visit">🚪 Visite</option><option value="note">📝 Note</option>
+      {% if calls_enabled %}<option value="call">📞 Appel</option>{% endif %}<option value="visit">🚪 Visite</option><option value="note" {% if not calls_enabled %}selected{% endif %}>📝 Note</option>
       <option value="sms">💬 SMS</option><option value="letter">📮 Courrier</option><option value="email">✉️ E-mail</option>
     </select></label>
     <label>Sens <select name="direction">
@@ -30,7 +30,7 @@
     <button class="compact secondary" type="submit">Synchroniser ce contact (Gmail)</button>
   </form>
 {% elif has_emails %}
-  <p class="muted">Pour importer les e-mails, <a href="/settings/mail">configurez un compte de messagerie</a>.</p>
+  <p class="muted">Pour importer les e-mails, <a href="/settings/account">configurez votre compte Gmail</a>.</p>
 {% endif %}
 {% include "partials/mail_sync_status.html" %}
 <div id="interaction-timeline">{% include "partials/interaction_timeline.html" %}</div>

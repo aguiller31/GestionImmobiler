@@ -2506,3 +2506,227 @@ summary:focus-visible {
     display: flex;
   }
 }
+
+/* Consistent control sizing: Pico's default buttons are tall and wide on a
+   management UI; keep one moderate size everywhere, and a smaller one for
+   in-row actions (.compact). Full-width buttons stay opt-in per component. */
+main button,
+main [role="button"],
+main input[type="submit"] {
+  width: auto;
+  padding: 0.45rem 0.9rem;
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+
+main button.compact,
+main [role="button"].compact,
+main .compact[type="submit"] {
+  min-height: 0;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.photo-card button,
+.quantity-stepper button {
+  width: 100%;
+}
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.25rem 0;
+}
+
+.inline-form input,
+.inline-form select,
+.inline-form button {
+  width: auto;
+  flex: 0 1 auto;
+  margin: 0;
+}
+
+.inline-form input {
+  flex: 1 1 12rem;
+}
+
+.point-list {
+  padding-left: 0;
+  list-style: none;
+}
+
+.point-list li {
+  margin-bottom: 0.4rem;
+  list-style: none;
+}
+
+.point-edit {
+  display: inline-block;
+  margin: 0 0 0 0.5rem;
+}
+
+.point-edit > summary {
+  display: inline;
+  font-size: 0.85rem;
+  color: var(--pico-muted-color);
+  cursor: pointer;
+}
+
+.point-edit[open] {
+  display: block;
+  margin: 0.35rem 0 0.6rem;
+}
+
+.photo-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.photo-card-actions form {
+  flex: 1 1 auto;
+  margin: 0;
+}
+
+.mail-account {
+  margin-block: 1rem;
+}
+
+.badge.error {
+  background: var(--pico-del-color);
+  color: #fff;
+}
+
+.timeline-list {
+  padding-left: 0;
+  list-style: none;
+}
+
+.timeline-list li {
+  display: grid;
+  grid-template-columns: 2rem 8.5rem 1fr;
+  gap: 0.5rem;
+  align-items: baseline;
+  padding-block: 0.35rem;
+  border-bottom: 1px solid var(--pico-muted-border-color);
+  list-style: none;
+}
+
+.timeline-icon {
+  text-align: center;
+}
+
+.timeline-date {
+  color: var(--pico-muted-color);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .timeline-list li {
+    grid-template-columns: 1.6rem 1fr;
+  }
+
+  .timeline-list .timeline-body {
+    grid-column: 2;
+  }
+}
+
+nav.timeline-filters {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+
+nav.timeline-filters button {
+  margin: 0;
+}
+
+.document-filters > button {
+  align-self: end;
+  justify-self: start;
+  margin-bottom: 0;
+}
+
+/* Rent payments */
+.rent-alert {
+  border-left: 0.35rem solid var(--pico-del-color);
+  background: color-mix(in srgb, var(--pico-del-color) 8%, var(--pico-card-background-color));
+}
+
+.rent-alert h2 {
+  margin-bottom: 0.5rem;
+  font-size: 1.15rem;
+}
+
+.rent-alert ul {
+  margin-bottom: 0;
+}
+
+.rent-alert-list {
+  padding-left: 0;
+}
+
+.rent-alert-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-block: 0.35rem;
+  border-bottom: 1px solid var(--pico-muted-border-color);
+  list-style: none;
+}
+
+.rent-alert-list form {
+  margin: 0;
+}
+
+.tenant-row.tenant-overdue {
+  border-left: 0.3rem solid var(--pico-del-color);
+}
+
+.rent-payments-title {
+  margin-bottom: 0.35rem;
+}
+
+.rent-months {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.5rem;
+}
+
+.rent-months form {
+  margin: 0;
+}
+
+main button.rent-month {
+  min-width: 5.5rem;
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.85rem;
+  border-width: 1px;
+}
+
+button.rent-month.paid {
+  background: var(--pico-ins-color);
+  border-color: var(--pico-ins-color);
+  color: #fff;
+}
+
+button.rent-month.overdue {
+  background: transparent;
+  border-color: var(--pico-del-color);
+  color: var(--pico-del-color);
+  font-weight: 600;
+}
+
+button.rent-month.pending {
+  background: transparent;
+  border-color: var(--pico-muted-border-color);
+  color: var(--pico-color);
+}
