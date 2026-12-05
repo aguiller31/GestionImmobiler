@@ -4529,3 +4529,21 @@ button.link-button {
 .calendar-status p { margin-bottom: 0.75rem; }
 .agenda-add-grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); align-items: start; margin-bottom: 1rem; }
 .agenda-add-grid details { margin: 0; }
+
+/* Expenses from invoices */
+.invoice-picker td { vertical-align: middle; }
+.invoice-picker input:not([type=checkbox]), .invoice-picker select { margin: 0; min-width: 7rem; }
+.invoice-picker td[data-label="Libellé"] input { min-width: 14rem; }
+.invoice-picker td[data-label="Montant (€)"] input { min-width: 6rem; max-width: 8rem; }
+.invoice-picker .select-col { width: 2.5rem; }
+.invoice-picker label { margin: 0; display: inline; }
+@media (max-width: 720px) {
+  .invoice-picker thead { display: none; }
+  .invoice-picker, .invoice-picker tbody, .invoice-picker tr, .invoice-picker td { display: block; width: 100%; }
+  .invoice-picker tr { box-sizing: border-box; position: relative; padding: 0.6rem 0 0.6rem 2.5rem; border-bottom: 1px solid var(--pico-muted-border-color); }
+  .invoice-picker td { border: 0; padding: 0.2rem 0; }
+  .invoice-picker td.select-col { position: absolute; left: 0; top: 0.6rem; width: auto; }
+  .invoice-picker td[data-label]:not([data-label="Facture"])::before { content: attr(data-label); display: block; font-size: 0.8rem; color: var(--pico-muted-color); }
+  .invoice-picker input:not([type=checkbox]), .invoice-picker select,
+  .invoice-picker td[data-label] input:not([type=checkbox]) { width: 100%; max-width: none; min-width: 0; }
+}

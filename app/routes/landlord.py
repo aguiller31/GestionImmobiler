@@ -233,6 +233,9 @@ def property_finances_page(
         property=property_, documents=documents, categories=finances_svc.CATEGORY_LABELS,
         today=date.today(), error=request.query_params.get("error"),
         regularisation=charges_svc.property_statements(session, property_, selected),
+        invoice_candidates=finances_svc.invoice_candidates(session, property_id, selected),
+        invoice_error=request.query_params.get("invoice_error"),
+        added_count=request.query_params.get("added"),
     )
 
 
@@ -254,6 +257,29 @@ async def add_expense(property_id: int, request: Request, session: Session = Dep
     )
     return RedirectResponse(
         f"/properties/{property_id}/finances?year={expense.spent_on.year}#expenses", status_code=303
+    )
+
+
+@router.post("/properties/{property_id}/expenses/from-invoices")
+async def add_expenses_from_invoices(property_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    form = await request.form()
+    year = _year(str(form.get("year", "")))
+    try:
+        expenses = finances_svc.add_expenses_from_invoices(session, property_id, user.id, year, form)
+    except ValueError as exc:
+        return RedirectResponse(
+            f"/properties/{property_id}/finances?year={year}&invoice_error={quote(str(exc))}#from-invoices",
+            status_code=303,
+        )
+    total = sum(expense.amount_cents for expense in expenses)
+    log_activity(
+        session, property_id, user.id, "expense_add",
+        f"{len(expenses)} dépense(s) ajoutée(s) depuis les factures ({euros(total)} €)", "expense", expenses[0].id,
+    )
+    return RedirectResponse(
+        f"/properties/{property_id}/finances?year={year}&added={len(expenses)}#expenses", status_code=303
     )
 
 
