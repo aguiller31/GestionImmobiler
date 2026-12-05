@@ -1,0 +1,5 @@
+# Never commit WireGuard keys or prepared packages.
+*.conf
+*.zip
+wireguard*.msi
+wireguard*.exe

@@ -252,6 +252,11 @@ restore. The application listens on port 8080 there and provides `/health` plus 
 page. Text search is optional (`FTS_ENABLED=0` disables it); sensitive documents are not indexed
 unless explicitly enabled with `FTS_INDEX_SENSITIVE=1`.
 
+**Access from a family member's Windows PC (outside home):** [deploy/windows-client](deploy/windows-client/LISEZ-MOI.md)
+is a double-click package that installs WireGuard, an always-on tunnel to the Freebox limited to
+the application server, the host name (hosts file, no DNS change) and a desktop icon. The
+WireGuard `.conf` is added by hand and never committed.
+
 ## Tests
 
 The pytest suite exercises user and property creation, per-user visibility, property access
