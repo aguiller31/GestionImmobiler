@@ -97,6 +97,7 @@
           <strong>{{ account.label }}</strong>
           {% if account.last_error %}<span class="badge error">Erreur</span>{% elif account.last_sync_at %}<span class="badge rented">OK</span>{% endif %}
         </div>
+        {% if account.folder|trim|lower in ['inbox', 'boîte de réception'] %}<p class="notice warning" role="status">Le dossier lu est la boîte de réception : les e-mails que <strong>vous envoyez</strong> n’y sont pas et ne seront pas récupérés. Indiquez « [Gmail]/All Mail » (ou « [Gmail]/Tous les messages ») dans les options avancées.</p>{% endif %}
         {% if account.last_error %}<p class="notice error" role="alert">{{ account.last_error }}{% if account.last_error_at %} <small>({{ account.last_error_at.strftime('%d/%m/%Y %H:%M') }} UTC)</small>{% endif %}</p>{% endif %}
         <form method="post" action="/settings/mail/{{ account.id }}" class="form-grid">
           <label>Nom <input name="label" maxlength="100" value="{{ account.label }}"></label>

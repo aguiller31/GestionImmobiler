@@ -544,3 +544,30 @@ def test_manual_interaction_edit_and_last_contact(session):
     assert svc.ago_label(datetime(2026, 1, 1), now=datetime(2026, 1, 11)) == "il y a 10 jours"
     svc.delete_interaction(session, interaction.id, user.id)
     assert session.exec(select(Interaction)).all() == []
+
+
+def test_gmail_all_mail_folder_is_found_whatever_the_language():
+    class FrenchGmail(FakeIMAP):
+        def select(self, folder, readonly=False):
+            self.commands.append(("SELECT", folder))
+            return ("OK", [b"2"]) if folder == '"[Gmail]/Tous les messages"' else ("NO", [b"unknown"])
+
+        def list(self):
+            return "OK", [
+                b'(\\HasNoChildren) "/" "INBOX"',
+                b'(\\HasNoChildren \\Sent) "/" "[Gmail]/Messages envoy&AOk-s"',
+                b'(\\All \\HasNoChildren) "/" "[Gmail]/Tous les messages"',
+            ]
+
+    account = MailAccount(user_id=1, label="x", username="moi@gmail.com", app_password="pw",
+                          folder="[Gmail]/All Mail")
+    imap = FrenchGmail()
+    assert mail_imap.open_mailbox(account, 5, lambda host, timeout: imap) is imap
+    assert imap.commands[-1] == ("SELECT", '"[Gmail]/Tous les messages"')
+
+    class NoAllMail(FrenchGmail):
+        def list(self):
+            return "OK", [b'(\\HasNoChildren) "/" "INBOX"']
+
+    with pytest.raises(mail_imap.MailError, match="Tous les messages"):
+        mail_imap.open_mailbox(account, 5, lambda host, timeout: NoAllMail())
