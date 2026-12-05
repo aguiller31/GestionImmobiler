@@ -2,7 +2,7 @@
 {% block title %}Mes réglages — Gestion immobilière{% endblock %}
 {% block content %}
   <h1>Mes réglages</h1>
-  <p class="muted">Ces réglages sont propres à <strong>{{ current_user.name }}</strong> : vos contacts, vos comptes Gmail et votre journal d’appels ne sont visibles que par vous.</p>
+  <p class="muted">Ces réglages sont propres à <strong>{{ current_user.name }}</strong> : vos contacts, vos comptes Gmail, votre agenda Nextcloud et votre journal d’appels ne sont visibles que par vous.</p>
   {% if message %}<p class="notice success" role="status">{{ message }}</p>{% endif %}
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
 
@@ -15,6 +15,56 @@
       </label>
       <div class="form-actions wide"><button type="submit" class="compact">Enregistrer l’adresse</button></div>
     </form>
+  </section>
+
+  {% set cal = calendar_account %}
+  <section aria-labelledby="calendar-title" id="calendar">
+    <h2 id="calendar-title">Agenda et tâches Nextcloud</h2>
+    <p class="muted">Retrouvez dans votre agenda Nextcloud (et sur votre téléphone) les événements de vos biens, les échéances calculées par l’application (fins de bail, révisions de loyer, restitution des dépôts de garantie) et vos tâches.
+      Chaque modification faite ici y est envoyée en quelques secondes. Les tâches cochées, renommées ou redatées dans Nextcloud sont reprises ici{% if calendar_interval %} (vérification toutes les {{ calendar_interval }} minutes){% endif %}.</p>
+    <details><summary>Comment obtenir un mot de passe d’application Nextcloud ?</summary>
+      <p>Dans Nextcloud : cliquez sur votre avatar → <strong>Paramètres personnels</strong> → <strong>Sécurité</strong> → en bas, « Créer un nouveau mot de passe d’application » (nommez-le par exemple « Gestion immobilière »). Copiez le mot de passe affiché : il est enregistré dans la base locale et n’est jamais réaffiché. Votre vrai mot de passe Nextcloud n’est pas nécessaire.</p>
+      <p>Si l’agenda ou la liste de tâches indiqués n’existent pas, ils sont créés automatiquement. Un même nom pour les deux convient : les tâches apparaîtront dans l’application Tâches de Nextcloud.</p>
+    </details>
+    {% if cal %}
+      <p>
+        {% if cal.last_error %}<span class="badge error">Erreur</span>{% elif cal.last_sync_at %}<span class="badge rented">Connecté</span>{% endif %}
+        {% if cal.last_sync_at %}<small class="muted">Dernière synchronisation : {{ cal.last_sync_at.strftime('%d/%m/%Y %H:%M') }} (UTC)</small>{% endif %}
+      </p>
+      {% if cal.last_error %}<p class="notice error" role="alert">{{ cal.last_error }}{% if cal.last_error_at %} <small>({{ cal.last_error_at.strftime('%d/%m/%Y %H:%M') }} UTC)</small>{% endif %}</p>{% endif %}
+    {% endif %}
+    <form method="post" action="/settings/calendar" class="form-grid">
+      <label class="wide">Adresse de votre Nextcloud
+        <input name="server_url" type="url" maxlength="500" required value="{{ cal.server_url if cal else '' }}" placeholder="https://cloud.exemple.fr" autocomplete="url">
+      </label>
+      <label>Identifiant Nextcloud
+        <input name="username" maxlength="254" required value="{{ cal.username if cal else '' }}" autocomplete="username">
+      </label>
+      <label>Mot de passe d’application
+        <input name="app_password" type="password" maxlength="200" autocomplete="new-password" {% if not cal or not cal.app_password %}required{% endif %}
+               placeholder="{{ '•••••••• (enregistré, laisser vide pour conserver)' if cal and cal.app_password else 'xxxxx-xxxxx-xxxxx-xxxxx-xxxxx' }}">
+      </label>
+      <label>Nom de l’agenda (événements et échéances)
+        <input name="events_calendar" maxlength="100" value="{{ cal.events_calendar if cal else 'Gestion immobilière' }}">
+      </label>
+      <label>Nom de la liste de tâches
+        <input name="tasks_calendar" maxlength="100" value="{{ cal.tasks_calendar if cal else 'Gestion immobilière' }}">
+      </label>
+      <fieldset class="wide">
+        <legend>Que synchroniser ?</legend>
+        <label class="inline-label"><input type="checkbox" name="sync_events" value="1" {% if not cal or cal.sync_events %}checked{% endif %}> Les événements de mes biens</label>
+        <label class="inline-label"><input type="checkbox" name="sync_deadlines" value="1" {% if not cal or cal.sync_deadlines %}checked{% endif %}> Les échéances automatiques (fins de bail, révisions de loyer, dépôts de garantie)</label>
+        <label class="inline-label"><input type="checkbox" name="sync_tasks" value="1" {% if not cal or cal.sync_tasks %}checked{% endif %}> Mes tâches (dans les deux sens)</label>
+      </fieldset>
+      <div class="row-actions wide"><button type="submit" class="compact">{{ 'Enregistrer et synchroniser' if cal else 'Connecter mon agenda' }}</button></div>
+    </form>
+    {% if cal %}
+      <div class="row-actions">
+        <form method="post" action="/settings/calendar/sync"><button class="compact" type="submit">Synchroniser maintenant</button></form>
+        <form method="post" action="/settings/calendar/test"><button class="compact secondary" type="submit">Tester la connexion</button></form>
+        <form method="post" action="/settings/calendar/delete" onsubmit="return confirm('Déconnecter l’agenda Nextcloud ? Rien ne sera supprimé dans Nextcloud.')"><button class="compact secondary outline" type="submit">Déconnecter</button></form>
+      </div>
+    {% endif %}
   </section>
 
   <section aria-labelledby="calls-folder-title">

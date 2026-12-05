@@ -121,7 +121,24 @@ exports everything as a CSV for a spreadsheet (semicolons, comma decimals).
 **Tasks and agenda.** Each property has an « À faire » list (optional due date). The **Agenda**
 page, and an « À venir » block on the dashboard, gather dated events, tasks, lease ends, the
 deadline to return a deposit (2 months after the lease end) and rent revision dates. « Ajouter à
-mon calendrier » downloads them as an `.ics` file for phone or desktop calendars.
+mon calendrier » downloads them as an `.ics` file for phone or desktop calendars. Events and
+tasks can also be added directly from the Agenda page.
+
+**Nextcloud agenda and tasks (CalDAV).** Each user connects their own Nextcloud account in
+« Mes réglages » → « Agenda et tâches Nextcloud »: server address (e.g. `https://cloud.example.fr`),
+user name, an **app password** (Nextcloud → Paramètres personnels → Sécurité → « Créer un nouveau
+mot de passe d’application »; stored in the database, never shown back) and the names of the
+calendar and of the task list (the same name by default: one calendar holding both). Missing
+calendars are created. What is synchronized:
+
+- events, and deadlines (lease ends, deposit returns, rent revisions) → one way, app → Nextcloud;
+- tasks → both ways: ticking, re-opening, renaming or changing the due date in Nextcloud
+  (phone, Thunderbird, Tasks app…) is applied in the app; a task deleted in Nextcloud is marked
+  done. Tasks created directly in Nextcloud are not imported.
+
+Changes are sent a few seconds after each edit, then every `CALDAV_SYNC_INTERVAL_MIN` minutes
+(default 15, `0` = only on edits and the « Synchroniser » button); `CALDAV_TIMEOUT_SEC` bounds
+each request. Disconnecting leaves the Nextcloud calendars untouched.
 
 ### Nextcloud setups
 

@@ -4524,3 +4524,8 @@ button.link-button {
   width: auto; margin: 0; padding: 0; border: 0; background: none; color: var(--pico-primary);
   font-weight: 600; text-decoration: underline; cursor: pointer;
 }
+
+/* Agenda: Nextcloud status and quick add */
+.calendar-status p { margin-bottom: 0.75rem; }
+.agenda-add-grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); align-items: start; margin-bottom: 1rem; }
+.agenda-add-grid details { margin: 0; }

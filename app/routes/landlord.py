@@ -10,8 +10,9 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlmodel import Session, select
 
 from app.db import get_session
-from app.models import Document, RentPayment
+from app.models import Document, EventKind, RentPayment
 from app.routes.web import (
+    EVENT_LABELS,
     _member_property,
     _member_tenant,
     _render,
@@ -21,12 +22,14 @@ from app.routes.web import (
     templates,
 )
 from app.services import agenda as agenda_svc
+from app.services import calendar_sync
 from app.services import charges as charges_svc
 from app.services import finances as finances_svc
 from app.services import rent as rent_svc
 from app.services import revisions as revisions_svc
 from app.services.activity import log_activity
 from app.services.properties import list_user_properties
+from app.services.tenancy import parse_event_form, save_event
 
 router = APIRouter()
 
@@ -458,11 +461,55 @@ def delete_task(property_id: int, task_id: int, request: Request, session: Sessi
 @router.get("/agenda", response_class=HTMLResponse)
 def agenda_page(request: Request, session: Session = Depends(get_session)):
     user = _require_user(request, session)
-    items = agenda_svc.upcoming(session, list_user_properties(session, user.id), horizon_days=90)
+    properties = list_user_properties(session, user.id)
+    items = agenda_svc.upcoming(session, properties, horizon_days=90)
     return _render(
         request, "agenda.html", session,
         items=items, kind_labels=agenda_svc.KIND_LABELS, today=date.today(),
+        properties=[item for item in properties if not item.archived],
+        event_kinds=list(EventKind), event_labels=EVENT_LABELS,
+        calendar_account=calendar_sync.get_account(session, user.id),
+        error=request.query_params.get("error"),
+        added=request.query_params.get("added"),
     )
+
+
+def _agenda_property(session, user_id: int, raw) -> int:
+    try:
+        property_id = int(str(raw))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Choisissez le bien concerné.") from exc
+    _member_property(session, property_id, user_id)
+    return property_id
+
+
+@router.post("/agenda/events")
+async def agenda_add_event(request: Request, session: Session = Depends(get_session)):
+    """Add an event to one of the user's properties from the agenda page."""
+    user = _require_user(request, session)
+    form = await request.form()
+    try:
+        property_id = _agenda_property(session, user.id, form.get("property_id"))
+        event = save_event(session, property_id, parse_event_form(form))
+    except ValueError as exc:
+        return RedirectResponse(f"/agenda?error={quote(str(exc))}#add", status_code=303)
+    log_activity(session, property_id, user.id, "event", f"Événement ajouté : {event.title}", "event", event.id)
+    return RedirectResponse("/agenda?added=event", status_code=303)
+
+
+@router.post("/agenda/tasks")
+async def agenda_add_task(request: Request, session: Session = Depends(get_session)):
+    """Add a task to one of the user's properties from the agenda page."""
+    user = _require_user(request, session)
+    form = await request.form()
+    try:
+        property_id = _agenda_property(session, user.id, form.get("property_id"))
+        values = agenda_svc.parse_task_form(form)
+    except ValueError as exc:
+        return RedirectResponse(f"/agenda?error={quote(str(exc))}#add", status_code=303)
+    task = agenda_svc.add_task(session, property_id, user.id, values)
+    log_activity(session, property_id, user.id, "task_add", f"Tâche ajoutée : {task.title}", "task", task.id)
+    return RedirectResponse("/agenda?added=task", status_code=303)
 
 
 @router.get("/agenda.ics")
