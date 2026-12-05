@@ -1,67 +1,60 @@
 {% extends "base.html" %}
 {% block title %}{{ property.name }} — Gestion immobilière{% endblock %}
 {% block content %}
-  <p><a href="/">← Retour aux biens</a></p>
-  <div class="page-heading">
-    <div>
-      <p id="property-kind" class="eyebrow">{{ {'apartment': 'Appartement', 'parking': 'Parking', 'cellar': 'Cave', 'other': 'Autre'}[property.kind.value] }}</p>
-      <h1 id="property-name">{{ property.name }}</h1>
-      <span id="property-archived" class="badge"{% if not property.archived %} hidden{% endif %}>Archivé</span>
+  <nav aria-label="Fil d’Ariane" class="breadcrumb"><a href="/">Mes biens</a> <span aria-hidden="true">›</span> <span aria-current="page">{{ property.name }}</span></nav>
+  <div class="page-heading property-heading">
+    <div class="property-identity">
+      {% if cover_photo %}
+        <img class="property-thumb" src="/properties/{{ property.id }}/photos/{{ cover_photo.id }}/thumbnail" alt="Photo de couverture de {{ property.name }}">
+      {% endif %}
+      <div>
+        <p id="property-kind" class="eyebrow">{{ {'apartment': 'Appartement', 'parking': 'Parking', 'cellar': 'Cave', 'other': 'Autre'}[property.kind.value] }}</p>
+        <h1 id="property-name">{{ property.name }}</h1>
+        <span id="property-archived" class="badge"{% if not property.archived %} hidden{% endif %}>Archivé</span>
+      </div>
     </div>
-    <nav aria-label="Actions du bien" class="document-nav">
-      <a role="button" class="secondary" href="/properties/{{ property.id }}/emergency">Fiche d’urgence</a>
-      <a role="button" href="/properties/{{ property.id }}/documents">Documents</a>
-      <a role="button" class="secondary" href="/properties/{{ property.id }}/photos">Photos</a>
-      <a role="button" class="secondary" href="/properties/{{ property.id }}/inventory">Inventaire</a>
-      <a role="button" class="secondary" href="/properties/{{ property.id }}/inspections">États des lieux</a>
-      <a role="button" class="secondary" href="/properties/{{ property.id }}/applications/compare">Comparer les prêts</a>
-      <a role="button" class="secondary" href="/properties/{{ property.id }}/invoices">Factures</a>
-      <a role="button" class="secondary" href="/properties/{{ property.id }}/edit">Modifier</a>
-      <a role="button" class="secondary" href="/imports?property_id={{ property.id }}&scope=bundle">Import JSON</a>
-    </nav>
+    <div class="heading-actions">
+      <a role="button" class="secondary outline" href="/properties/{{ property.id }}/edit">Modifier le bien</a>
+      <details class="dropdown action-menu">
+        <summary role="button" class="secondary outline">Plus</summary>
+        <div class="dropdown-menu">
+          <a href="/properties/{{ property.id }}/applications/compare">Comparer les prêts</a>
+          <a href="/imports?property_id={{ property.id }}&amp;scope=bundle">Import JSON</a>
+          <form method="post" action="/properties/{{ property.id }}/folders/apply-template" class="template-action">
+            <button class="menu-item" type="submit">Appliquer le modèle de dossiers</button>
+          </form>
+        </div>
+      </details>
+    </div>
   </div>
+  <nav aria-label="Espaces du bien" class="property-tabs document-nav">
+    <a href="/properties/{{ property.id }}/documents">📄 Documents</a>
+    <a href="/properties/{{ property.id }}/photos">🖼️ Photos</a>
+    <a href="/properties/{{ property.id }}/invoices">🧾 Factures</a>
+    <a href="/properties/{{ property.id }}/inventory">📦 Inventaire</a>
+    <a href="/properties/{{ property.id }}/inspections">📋 États des lieux</a>
+    <a href="/properties/{{ property.id }}/emergency">🚨 Fiche d’urgence</a>
+  </nav>
+  <nav aria-label="Sections de la page" class="section-nav">
+    <a href="#sec-overview">Aperçu</a>
+    <a href="#sec-tenants">Locataires</a>
+    <a href="#sec-exchanges">Échanges</a>
+    <a href="#sec-contacts">Contacts</a>
+    <a href="#sec-events">Événements</a>
+    <a href="#sec-history">Historique</a>
+    <a href="#sec-inspections">États des lieux</a>
+    <a href="#sec-finance">Prêts &amp; annonces</a>
+    <a href="#sec-documents">Documents</a>
+  </nav>
   {% include "partials/rent_alerts.html" %}
-  <section class="inspection-property-summary" aria-labelledby="inspections-summary-title">
-    <div class="card-title-row">
-      <h2 id="inspections-summary-title">États des lieux</h2>
-      <a href="/properties/{{ property.id }}/inspections">Tout voir</a>
-    </div>
-    <p>{{ open_inspection_issue_count }} problème{{ 's' if open_inspection_issue_count != 1 else '' }} ouvert{{ 's' if open_inspection_issue_count != 1 else '' }}</p>
-    <div class="inspection-latest">
-      <p>Entrée :
-        {% if latest_entry_inspection %}<a href="/properties/{{ property.id }}/inspections/{{ latest_entry_inspection.id }}">{{ latest_entry_inspection.inspection_date.strftime('%d/%m/%Y') }} — État des lieux d’entrée</a>
-        {% else %}<span class="muted">Aucun état d’entrée</span>{% endif %}
-      </p>
-      <p>Sortie :
-        {% if latest_exit_inspection %}<a href="/properties/{{ property.id }}/inspections/{{ latest_exit_inspection.id }}">{{ latest_exit_inspection.inspection_date.strftime('%d/%m/%Y') }}</a>
-        {% else %}<span class="muted">Aucun état de sortie</span>{% endif %}
-      </p>
-    </div>
-  </section>
-  <form method="post" action="/properties/{{ property.id }}/folders/apply-template" class="template-action">
-    <button class="secondary compact" type="submit">Appliquer le modèle de dossiers</button>
-  </form>
 
-  <div class="property-overview">
+  <div class="property-overview" id="sec-overview">
     {% include "partials/property_info.html" %}
 
     {% include "partials/rental_summary.html" %}
   </div>
-  <div hx-get="/properties/{{ property.id }}/interactions/recent" hx-trigger="load" hx-swap="innerHTML"></div>
-  <section aria-labelledby="timeline-title">
-    <h2 id="timeline-title">Historique du bien</h2>
-    <div id="property-timeline" hx-get="/properties/{{ property.id }}/timeline" hx-trigger="load" hx-swap="innerHTML">
-      <p class="muted">Chargement de l’historique…</p>
-    </div>
-  </section>
-  {% if cover_photo %}
-    <figure class="property-cover">
-      <img src="/properties/{{ property.id }}/photos/{{ cover_photo.id }}/thumbnail" alt="Photo de couverture de {{ property.name }}">
-      <figcaption>Photo de couverture</figcaption>
-    </figure>
-  {% endif %}
 
-  <div class="property-columns">
+  <div class="property-columns" id="sec-tenants">
     <section aria-labelledby="key-info-title" class="key-info-section">
       <h2 id="key-info-title">Informations pratiques</h2>
       <div id="key-info-list">
@@ -75,7 +68,9 @@
     </section>
   </div>
 
-  <section aria-labelledby="property-contacts-title">
+  <div id="sec-exchanges" hx-get="/properties/{{ property.id }}/interactions/recent" hx-trigger="load" hx-swap="innerHTML"></div>
+
+  <section id="sec-contacts" aria-labelledby="property-contacts-title">
     <div class="card-title-row">
       <h2 id="property-contacts-title">Contacts</h2>
       <a href="/contacts?property_id={{ property.id }}">Gérer les contacts</a>
@@ -96,14 +91,39 @@
     {% endif %}
   </section>
 
-  <section aria-labelledby="events-title" class="event-section">
+  <section id="sec-events" aria-labelledby="events-title" class="event-section">
     <h2 id="events-title">Journal des événements</h2>
     <div id="event-list">
       {% include "partials/event_list.html" %}
     </div>
   </section>
 
-  <section aria-labelledby="loan-applications-title">
+  <section id="sec-history" aria-labelledby="timeline-title">
+    <h2 id="timeline-title">Historique du bien</h2>
+    <div id="property-timeline" hx-get="/properties/{{ property.id }}/timeline" hx-trigger="load" hx-swap="innerHTML">
+      <p class="muted">Chargement de l’historique…</p>
+    </div>
+  </section>
+
+  <section id="sec-inspections" class="inspection-property-summary" aria-labelledby="inspections-summary-title">
+    <div class="card-title-row">
+      <h2 id="inspections-summary-title">États des lieux</h2>
+      <a href="/properties/{{ property.id }}/inspections">Tout voir</a>
+    </div>
+    <p>{{ open_inspection_issue_count }} problème{{ 's' if open_inspection_issue_count != 1 else '' }} ouvert{{ 's' if open_inspection_issue_count != 1 else '' }}</p>
+    <div class="inspection-latest">
+      <p>Entrée :
+        {% if latest_entry_inspection %}<a href="/properties/{{ property.id }}/inspections/{{ latest_entry_inspection.id }}">{{ latest_entry_inspection.inspection_date.strftime('%d/%m/%Y') }} — État des lieux d’entrée</a>
+        {% else %}<span class="muted">Aucun état d’entrée</span>{% endif %}
+      </p>
+      <p>Sortie :
+        {% if latest_exit_inspection %}<a href="/properties/{{ property.id }}/inspections/{{ latest_exit_inspection.id }}">{{ latest_exit_inspection.inspection_date.strftime('%d/%m/%Y') }}</a>
+        {% else %}<span class="muted">Aucun état de sortie</span>{% endif %}
+      </p>
+    </div>
+  </section>
+
+  <section id="sec-finance" aria-labelledby="loan-applications-title">
     <div class="card-title-row">
       <h2 id="loan-applications-title">Demandes de prêt</h2>
       <a role="button" class="secondary compact" href="/imports?property_id={{ property.id }}&amp;scope=loan_applications">Import JSON</a>
@@ -157,7 +177,7 @@
     {% endif %}
   </section>
 
-  <div class="property-columns recent-content">
+  <div class="property-columns recent-content" id="sec-documents">
     <section aria-labelledby="documents-title">
       <div class="card-title-row">
         <h2 id="documents-title">Derniers documents</h2>

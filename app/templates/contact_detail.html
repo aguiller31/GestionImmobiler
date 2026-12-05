@@ -1,12 +1,25 @@
 {% extends "base.html" %}
 {% block title %}{{ contact.display_name }} — Contacts{% endblock %}
 {% block content %}
-  <p><a href="/contacts">← Contacts</a></p>
-  <h1>{{ contact.display_name }}</h1>
+  <nav aria-label="Fil d’Ariane" class="breadcrumb"><a href="/contacts">Contacts</a> <span aria-hidden="true">›</span> <span aria-current="page">{{ contact.display_name }}</span></nav>
+  <div class="page-heading contact-heading">
+    <div>
+      <p class="eyebrow">{{ 'Organisation' if contact.kind.value == 'organization' else 'Personne' }}{% if contact.organization_name and contact.kind.value != 'organization' %} · {{ contact.organization_name }}{% endif %}</p>
+      <h1>{{ contact.display_name }}</h1>
+      {% if property_roles %}
+        <p class="contact-roles">{% for association, property in property_roles %}<a class="badge" href="/properties/{{ property.id }}">{{ role_labels[association.role] }} · {{ property.name }}</a> {% endfor %}</p>
+      {% endif %}
+    </div>
+    <div class="heading-actions">
+      {% if contact.phone %}<a role="button" href="tel:{{ contact.phone|replace(' ', '') }}">📞 Appeler</a>{% endif %}
+      {% if contact.email %}<a role="button" class="secondary outline" href="mailto:{{ contact.email }}">✉️ Écrire</a>{% endif %}
+    </div>
+  </div>
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+  {% if contact.notes %}<p class="preserve-lines contact-notes">{{ contact.notes }}</p>{% endif %}
 
-  <details open>
-    <summary>Identité</summary>
+  <details class="identity-edit"{% if error %} open{% endif %}>
+    <summary>Modifier l’identité, l’adresse et les notes</summary>
     <form method="post" action="/contacts/{{ contact.id }}/edit" class="form-grid">
       <label>Nom affiché <input name="display_name" maxlength="200" value="{{ contact.display_name }}" required></label>
       <label>Type <select name="kind">
@@ -20,7 +33,7 @@
       <label>Téléphone <input name="phone" maxlength="50" value="{{ contact.phone or '' }}"></label>
       <label class="wide">Adresse <input name="address" maxlength="500" value="{{ contact.address or '' }}"></label>
       <label class="wide">Notes <textarea name="notes" rows="3">{{ contact.notes or '' }}</textarea></label>
-      <button class="wide" type="submit">Enregistrer</button>
+      <div class="wide row-actions"><button type="submit">Enregistrer</button></div>
     </form>
   </details>
 
@@ -36,30 +49,31 @@
 
   <section>
     <h2>Alias</h2>
-    <ul>{% for alias in aliases %}
-      <li>{{ alias.alias }}
+    <p class="muted">Autres noms sous lesquels ce contact apparaît dans les documents.</p>
+    <ul class="item-list">{% for alias in aliases %}
+      <li><span>{{ alias.alias }}</span>
         <form method="post" action="/contacts/{{ contact.id }}/aliases/{{ alias.id }}/delete">
-          <button type="submit" class="compact secondary">Retirer</button>
+          <button type="submit" class="compact secondary outline">Retirer</button>
         </form>
       </li>
     {% else %}<li class="muted">Aucun alias.</li>{% endfor %}</ul>
-    <form method="post" action="/contacts/{{ contact.id }}/aliases" class="form-grid">
-      <label>Ajouter un alias <input name="alias" maxlength="200" required></label>
-      <button class="compact" type="submit">Ajouter</button>
+    <form method="post" action="/contacts/{{ contact.id }}/aliases" class="inline-form">
+      <input name="alias" maxlength="200" required placeholder="Ex. M. Dupont" aria-label="Nouvel alias">
+      <button class="compact" type="submit">Ajouter l’alias</button>
     </form>
   </section>
 
   <section>
     <h2>Rôles par bien</h2>
-    <ul>{% for association, property in property_roles %}
+    <ul class="item-list">{% for association, property in property_roles %}
       <li>
-        <strong><a href="/properties/{{ property.id }}">{{ property.name }}</a></strong>
+        <span><strong><a href="/properties/{{ property.id }}">{{ property.name }}</a></strong>
         — {{ role_labels[association.role] }}
         {% if association.start_date %} · depuis le {{ association.start_date.strftime('%d/%m/%Y') }}{% endif %}
         {% if association.end_date %} · jusqu’au {{ association.end_date.strftime('%d/%m/%Y') }}{% endif %}
-        {% if association.notes %}<p>{{ association.notes }}</p>{% endif %}
+        {% if association.notes %}<br><small class="muted">{{ association.notes }}</small>{% endif %}</span>
         <form method="post" action="/contacts/{{ contact.id }}/properties/{{ association.id }}/delete">
-          <button type="submit" class="compact secondary">Retirer ce rôle</button>
+          <button type="submit" class="compact secondary outline">Retirer ce rôle</button>
         </form>
       </li>
     {% else %}<li class="muted">Aucun rôle attribué.</li>{% endfor %}</ul>
@@ -85,7 +99,7 @@
     {% if linked is not none %}<p class="notice">{{ linked }} document(s) lié(s).</p>{% endif %}
     {% if text_search_enabled %}
       <form method="post" action="/contacts/{{ contact.id }}/search-documents">
-        <button type="submit">Chercher dans les documents</button>
+        <button type="submit" class="secondary">🔎 Chercher ce contact dans les documents</button>
       </form>
       {% if scan_duration_ms is not none %}<p class="muted">{{ suggested }} suggestion(s) ajoutée(s) · recherche terminée en {{ scan_duration_ms }} ms.</p>{% endif %}
     {% endif %}
@@ -132,8 +146,8 @@
     {% endfor %}
   </section>
 
-  <section>
-    <h2>Lier aux documents du dossier…</h2>
+  <details class="bulk-link">
+    <summary>Lier en une fois tous les documents d’un dossier ou d’une demande de prêt</summary>
     <form method="post" action="/contacts/{{ contact.id }}/link-folder" class="form-grid">
       <label>Dossier <select name="folder_id" required>
         {% for folder in folders %}<option value="{{ folder.id }}">{{ folder.name }}</option>{% endfor %}
@@ -152,7 +166,7 @@
       </select></label>
       <button class="compact" type="submit">Lier les documents de la demande</button>
     </form>
-  </section>
+  </details>
 
   <details>
     <summary>Fusionner un doublon avec ce contact</summary>
