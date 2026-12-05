@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Régularisation des charges {{ year }} — {{ tenant.name }}{% endblock %}
+{% block content %}
+  {% set share = settlement.charges_share_cents if settlement else statement.share_cents %}
+  {% set provisions = settlement.provisions_cents if settlement else statement.provisions_cents %}
+  {% set balance = share - provisions %}
+  <nav class="breadcrumb no-print" aria-label="Fil d’Ariane">
+    <a href="/">Mes biens</a> <span aria-hidden="true">›</span>
+    <a href="/properties/{{ property.id }}">{{ property.name }}</a> <span aria-hidden="true">›</span>
+    <a href="/properties/{{ property.id }}/finances?year={{ year }}#regularisation">Finances {{ year }}</a> <span aria-hidden="true">›</span>
+    <span aria-current="page">Charges {{ year }} — {{ tenant.name }}</span>
+  </nav>
+
+  <div class="receipt-toolbar no-print">
+    {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+    {% if request.query_params.get('provision') %}<p class="notice success" role="status">La nouvelle provision mensuelle est enregistrée ; elle s’applique aux prochains loyers.</p>{% endif %}
+
+    <section class="settlement-panel" aria-labelledby="settlement-title">
+      <h2 id="settlement-title">Où en est cette régularisation ?</h2>
+      <ol class="settlement-steps">
+        <li class="{{ 'done' if settlement else 'current' }}"><strong>Vérifier</strong> les montants ci-dessous (dépenses « récupérables » saisies pour {{ year }}).</li>
+        <li class="{{ 'done' if settlement and settlement.settled_at else ('current' if settlement else '') }}"><strong>Enregistrer</strong> puis imprimer ou envoyer ce décompte au locataire.</li>
+        <li class="{{ 'done' if settlement and settlement.settled_at else '' }}"><strong>Marquer comme réglée</strong> une fois la somme payée ou remboursée.</li>
+      </ol>
+
+      {% if settlement and settlement.settled_at %}
+        <p class="notice success">{{ icon('check') }} Réglée le {{ settlement.settled_at.strftime('%d/%m/%Y') }}.</p>
+        <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/charges/{{ year }}/settle" class="inline-form">
+          <input type="hidden" name="settled" value="0">
+          <button type="submit" class="compact secondary outline">Annuler le règlement</button>
+        </form>
+      {% else %}
+        <details class="form-section" {% if not settlement %}open{% endif %}>
+          <summary>{{ 'Modifier les montants' if settlement else 'Enregistrer la régularisation' }}</summary>
+          <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/charges/{{ year }}" class="form-grid">
+            <label>Quote-part des charges (€)
+              <input name="share" inputmode="decimal" value="{{ share|euros|replace(' ', '') }}" required>
+              <small>Calculée : {{ statement.share_cents|euros }} €</small>
+            </label>
+            <label>Provisions payées sur l’année (€)
+              <input name="provisions" inputmode="decimal" value="{{ provisions|euros|replace(' ', '') }}" required>
+              <small>Calculées : {{ statement.provisions_cents|euros }} € ({{ statement.months }} mois)</small>
+            </label>
+            <div class="form-actions wide">
+              <button type="submit">{{ 'Mettre à jour' if settlement else 'Enregistrer' }}</button>
+            </div>
+          </form>
+          <p class="muted"><small>Vous pouvez corriger les montants (par exemple si une provision a été remise au locataire). Les dépenses se modifient dans la page Finances du bien.</small></p>
+        </details>
+        {% if settlement %}
+          <div class="settlement-actions">
+            <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/charges/{{ year }}/settle">
+              <input type="hidden" name="settled" value="1">
+              <button type="submit">{{ icon('check') }} {% if balance > 0 %}Le locataire a payé{% elif balance < 0 %}J’ai remboursé le locataire{% else %}Marquer comme réglée{% endif %}</button>
+            </form>
+            <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/charges/{{ year }}/delete" onsubmit="return confirm('Supprimer cette régularisation ?')">
+              <button type="submit" class="secondary outline">{{ icon('trash') }} Supprimer</button>
+            </form>
+          </div>
+        {% endif %}
+      {% endif %}
+
+      {% if settlement and statement.days and tenant.lease_end is none %}
+        <details class="form-section">
+          <summary>Ajuster la provision mensuelle pour l’avenir</summary>
+          <p>Provision actuelle : <strong>{{ tenant.charges_cents|euros }} €</strong> par mois.
+            D’après les charges réelles de {{ year }}, une provision de <strong>{{ statement.suggested_provision_cents|euros }} €</strong> par mois couvrirait l’année.</p>
+          <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/charges/{{ year }}/provision" class="inline-form">
+            <label>Nouvelle provision (€ par mois)
+              <input name="provision" inputmode="decimal" value="{{ statement.suggested_provision_cents|euros|replace(' ', '') }}" required>
+            </label>
+            <button type="submit">Appliquer aux prochains loyers</button>
+          </form>
+          <p class="muted"><small>Les mois déjà payés gardent leur montant. Pensez à prévenir le locataire du nouveau montant.</small></p>
+        </details>
+      {% endif %}
+    </section>
+
+    <div class="receipt-toolbar-actions">
+      <button type="button" onclick="window.print()">Imprimer ou enregistrer en PDF</button>
+      <a role="button" class="secondary outline" href="/properties/{{ property.id }}/finances?year={{ year }}#regularisation">Retour aux finances</a>
+    </div>
+    {% if not landlord.postal_address %}
+      <p class="notice warning">Votre adresse n’est pas renseignée. <a href="/settings/account#landlord-title">Ajoutez-la dans Mes réglages</a> pour qu’elle figure sur le décompte.</p>
+    {% endif %}
+  </div>
+
+  <article class="rent-receipt charge-statement">
+    <header>
+      <h1>Régularisation des charges locatives {{ year }}</h1>
+      <p class="receipt-period">Période d’occupation : du {{ statement.period_start.strftime('%d/%m/%Y') }} au {{ statement.period_end.strftime('%d/%m/%Y') }} ({{ statement.days }} jours)</p>
+    </header>
+    <div class="receipt-parties">
+      <section>
+        <h2>Bailleur</h2>
+        <p><strong>{{ landlord.name }}</strong><br>
+          {% if landlord.postal_address %}<span class="preserve-lines">{{ landlord.postal_address }}</span>{% else %}<span class="muted no-print">(adresse à compléter)</span>{% endif %}</p>
+      </section>
+      <section>
+        <h2>Locataire</h2>
+        <p><strong>{{ tenant.name }}</strong><br>{{ property.address }}{% if property.lot %} — lot {{ property.lot }}{% endif %}</p>
+      </section>
+    </div>
+
+    <section>
+      <h2>Charges récupérables de l’année</h2>
+      {% if statement.categories %}
+        <div class="table-wrap">
+          <table class="receipt-amounts statement-table">
+            <thead><tr><th scope="col">Nature</th><th scope="col">Montant de l’année</th><th scope="col">Part du locataire</th></tr></thead>
+            <tbody>
+              {% for item in statement.categories %}
+                <tr><th scope="row">{{ item.label }}</th><td>{{ item.total|euros }} €</td><td>{{ item.share|euros }} €</td></tr>
+              {% endfor %}
+            </tbody>
+            <tfoot><tr><th scope="row">Total</th><td>{{ data.total_cents|euros }} €</td><td>{{ statement.share_cents|euros }} €</td></tr></tfoot>
+          </table>
+        </div>
+        <p class="muted"><small>
+          Part du locataire calculée au prorata de sa durée d’occupation ({{ statement.days }} jours sur {{ statement.days_in_year }}){% if statement.shared_days > statement.days_in_year %}, les dépenses étant réparties entre les locataires présents sur la même période{% endif %}.
+        </small></p>
+      {% else %}
+        <p class="notice warning no-print">Aucune dépense « récupérable » n’est saisie pour {{ year }}. Ajoutez-les dans la <a href="/properties/{{ property.id }}/finances?year={{ year }}#expense-form">page Finances du bien</a> en cochant « Charge récupérable ».</p>
+        <p class="print-only">Aucune charge récupérable pour cette année.</p>
+      {% endif %}
+    </section>
+
+    <table class="receipt-amounts">
+      <tbody>
+        <tr><th scope="row">Charges réelles à la charge du locataire</th><td>{{ share|euros }} €</td></tr>
+        <tr><th scope="row">Provisions pour charges versées ({{ statement.months }} mois)</th><td>− {{ provisions|euros }} €</td></tr>
+      </tbody>
+      <tfoot>
+        <tr class="{{ 'negative' if balance > 0 else 'positive' }}">
+          <th scope="row">{% if balance > 0 %}Reste dû par le locataire{% elif balance < 0 %}Trop-perçu remboursé au locataire{% else %}Solde{% endif %}</th>
+          <td>{{ (balance if balance >= 0 else -balance)|euros }} €</td>
+        </tr>
+      </tfoot>
+    </table>
+
+    <p>
+      {% if balance > 0 %}
+        Les provisions versées en {{ year }} ne couvrent pas les charges réelles : <strong>{{ balance|euros }} €</strong> restent à régler par le locataire.
+      {% elif balance < 0 %}
+        Les provisions versées en {{ year }} dépassent les charges réelles : <strong>{{ (-balance)|euros }} €</strong> seront remboursés au locataire (ou déduits d’un prochain loyer).
+      {% else %}
+        Les provisions versées en {{ year }} couvrent exactement les charges réelles : aucune somme n’est due.
+      {% endif %}
+    </p>
+
+    {% if data.expenses %}
+      <details class="statement-details" open>
+        <summary>Détail des dépenses</summary>
+        <div class="table-wrap">
+          <table class="finance-table">
+            <thead><tr><th scope="col">Date</th><th scope="col">Libellé</th><th scope="col">Montant</th></tr></thead>
+            <tbody>
+              {% for expense in data.expenses %}
+                <tr><td>{{ expense.spent_on.strftime('%d/%m/%Y') }}</td><td>{{ expense.label }}</td><td>{{ expense.amount_cents|euros }} €</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    {% endif %}
+
+    <p class="receipt-legal">Les pièces justificatives sont tenues à la disposition du locataire pendant six mois à compter de l’envoi de ce décompte (article 23 de la loi n° 89-462 du 6 juillet 1989).</p>
+    <footer class="receipt-signature">
+      <p>Fait le {{ issued_on.strftime('%d/%m/%Y') }}</p>
+      <p>Signature du bailleur :</p>
+      <div class="signature-box" aria-hidden="true"></div>
+    </footer>
+  </article>
+{% endblock %}

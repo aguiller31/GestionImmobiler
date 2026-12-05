@@ -8,7 +8,7 @@
       <ul>
         {% for tenant, status in late %}
           {% for entry in status.overdue %}
-            <li><a href="#tenant-{{ tenant.id }}">{{ tenant.name }}</a> — {{ entry.label }} (attendu le {{ entry.due_date.strftime('%d/%m/%Y') }})</li>
+            <li><a href="#tenant-{{ tenant.id }}">{{ tenant.name }}</a> — {{ entry.label }} (attendu le {{ entry.due_date.strftime('%d/%m/%Y') }}{% if entry.partial %} · payé en partie, reste {{ entry.remaining_cents|euros }} €{% else %} · {{ entry.due_cents|euros }} €{% endif %})</li>
           {% endfor %}
         {% endfor %}
       </ul>

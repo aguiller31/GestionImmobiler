@@ -51,16 +51,26 @@
             <li>
               <span><strong>{{ alert.tenant_name }}</strong> · <a href="/properties/{{ alert.property_id }}#tenant-{{ alert.tenant_id }}">{{ alert.property_name }}</a>
                 — {{ alert.month_label }}, attendu le {{ alert.due_date.strftime('%d/%m/%Y') }}
-                <small class="muted">({{ alert.days_late }} j de retard · {{ '%.2f'|format(alert.amount_cents / 100) }} €)</small></span>
+                <small class="muted">({{ alert.days_late }} j de retard · {% if alert.partial %}payé en partie, reste {{ alert.amount_cents|euros }} € sur {{ alert.due_cents|euros }} €{% else %}{{ alert.amount_cents|euros }} €{% endif %})</small></span>
               <form method="post" action="/properties/{{ alert.property_id }}/tenants/{{ alert.tenant_id }}/rent/{{ alert.month }}">
                 <input type="hidden" name="is_paid" value="1">
                 <input type="hidden" name="next" value="/">
-                <button type="submit" class="compact">{{ icon('check') }} Marquer payé</button>
+                <button type="submit" class="compact">{{ icon('check') }} {{ 'Solde reçu' if alert.partial else 'Marquer payé' }}</button>
               </form>
             </li>
           {% endfor %}
         </ul>
       </article>
+    {% endif %}
+
+    {% if upcoming %}
+      <section class="dashboard-upcoming" aria-labelledby="upcoming-title">
+        <div class="card-title-row">
+          <h2 id="upcoming-title">{{ icon('calendar') }} À venir</h2>
+          <a href="/agenda">Voir tout l’agenda</a>
+        </div>
+        {% with items=upcoming, compact=true %}{% include "partials/agenda_list.html" %}{% endwith %}
+      </section>
     {% endif %}
 
     {% if getting_started and not getting_started.complete %}

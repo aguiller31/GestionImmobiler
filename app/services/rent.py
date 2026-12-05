@@ -93,13 +93,44 @@ def _payments_by_tenant(session: Session, tenant_ids: list[int]) -> dict[int, di
     return result
 
 
+def due_amounts(row: RentPayment | None, tenant: Tenant) -> tuple[int, int]:
+    """(rent, charges) due for a month: the amounts recorded with its first
+    payment, else the current lease amounts."""
+    if row is not None and row.rent_cents is not None and row.charges_cents is not None:
+        return row.rent_cents, row.charges_cents
+    return tenant.rent_cents, tenant.charges_cents
+
+
+def received_amount(row: RentPayment | None, tenant: Tenant) -> int:
+    """Total received for a month (rows from before v10: all or nothing)."""
+    if row is None:
+        return 0
+    if row.received_cents is not None:
+        return row.received_cents
+    return sum(due_amounts(row, tenant)) if row.is_paid else 0
+
+
+def paid_amounts(payment: RentPayment, tenant: Tenant) -> tuple[int, int]:
+    """(rent, charges) parts of what was received for a month. A partial
+    payment is split in proportion of rent and charges."""
+    rent, charges = due_amounts(payment, tenant)
+    received = received_amount(payment, tenant)
+    total = rent + charges
+    if received >= total or total == 0:
+        return rent, charges
+    charges_part = (received * charges + total // 2) // total
+    return received - charges_part, charges_part
+
+
 def _tenant_status(tenant: Tenant, payments: dict[str, RentPayment], today: date) -> dict:
     months = tracked_months(tenant, today)
     entries = []
     for month in months:
         key = month_key(month)
         row = payments.get(key)
-        paid = bool(row and row.is_paid)
+        due_total = sum(due_amounts(row, tenant))
+        received = received_amount(row, tenant)
+        paid = received >= due_total
         due = due_date(month, tenant.rent_due_day)
         entries.append({
             "month": key,
@@ -107,7 +138,12 @@ def _tenant_status(tenant: Tenant, payments: dict[str, RentPayment], today: date
             "short_label": short_month_label(month),
             "due_date": due,
             "is_paid": paid,
-            "paid_at": row.paid_at if paid and row else None,
+            "partial": 0 < received < due_total,
+            "received_cents": received,
+            "due_cents": due_total,
+            "remaining_cents": max(0, due_total - received),
+            "paid_at": row.paid_at if row and received else None,
+            "payment_id": row.id if row and received else None,
             "overdue": is_overdue(month, tenant.rent_due_day, paid, today),
             "pending": not paid and today <= due,
         })
@@ -118,6 +154,7 @@ def _tenant_status(tenant: Tenant, payments: dict[str, RentPayment], today: date
         "months": list(reversed(entries)),  # newest first; templates show GRID_MONTHS
         "grid_size": GRID_MONTHS,
         "overdue": overdue,
+        "overdue_cents": sum(entry["remaining_cents"] for entry in overdue),
     }
 
 
@@ -161,23 +198,21 @@ def overdue_rents(
                 "month_label": entry["label"],
                 "due_date": entry["due_date"],
                 "days_late": (today - entry["due_date"]).days,
-                "amount_cents": tenant.rent_cents + tenant.charges_cents,
+                "amount_cents": entry["remaining_cents"],
+                "due_cents": entry["due_cents"],
+                "partial": entry["partial"],
             })
     alerts.sort(key=lambda alert: (alert["due_date"], alert["property_name"], alert["tenant_name"]))
     return alerts
 
 
-def set_payment(
-    session: Session,
-    tenant: Tenant,
-    month_value: str,
-    paid: bool,
-    user_id: int | None,
-    today: date | None = None,
-) -> RentPayment:
-    """Check or uncheck one month. Only months of the lease, up to next month
-    (advance payment), can be set."""
-    today = today or date.today()
+def _fr(cents: int) -> str:
+    return f"{cents / 100:.2f}".replace(".", ",")
+
+
+def _month_row(session: Session, tenant: Tenant, month_value: str, today: date) -> RentPayment:
+    """Existing or new row of a month of the lease. Only months of the lease,
+    up to next month (advance payment), can be set."""
     month = parse_month(month_value)
     lease_start = date(tenant.lease_start.year, tenant.lease_start.month, 1)
     latest = _next_month(date(today.year, today.month, 1))
@@ -189,15 +224,67 @@ def set_payment(
     row = session.exec(
         select(RentPayment).where(RentPayment.tenant_id == tenant.id, RentPayment.month == key)
     ).first()
-    if row is None:
-        row = RentPayment(tenant_id=tenant.id, month=key)
-    row.is_paid = paid
-    row.paid_at = datetime.now(timezone.utc).replace(tzinfo=None) if paid else None
+    return row if row is not None else RentPayment(tenant_id=tenant.id, month=key)
+
+
+def _store(session: Session, tenant: Tenant, row: RentPayment, received: int, user_id: int | None) -> RentPayment:
+    if received > 0:
+        if row.rent_cents is None or row.charges_cents is None or not row.received_cents:
+            # First money for this month: freeze the amounts due.
+            row.rent_cents, row.charges_cents = tenant.rent_cents, tenant.charges_cents
+        row.received_cents = received
+        row.is_paid = received >= row.rent_cents + row.charges_cents
+        row.paid_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    else:
+        row.received_cents = 0
+        row.is_paid = False
+        row.paid_at = None
+        row.rent_cents = row.charges_cents = None
     row.marked_by = user_id
     session.add(row)
     session.commit()
     session.refresh(row)
     return row
+
+
+def set_payment(
+    session: Session,
+    tenant: Tenant,
+    month_value: str,
+    paid: bool,
+    user_id: int | None,
+    today: date | None = None,
+) -> RentPayment:
+    """Check (fully received) or uncheck (nothing received) one month."""
+    row = _month_row(session, tenant, month_value, today or date.today())
+    due_total = sum(due_amounts(row if row.received_cents else None, tenant))
+    return _store(session, tenant, row, due_total if paid else 0, user_id)
+
+
+def set_received(
+    session: Session,
+    tenant: Tenant,
+    month_value: str,
+    amount_cents: int,
+    user_id: int | None,
+    *,
+    add: bool = False,
+    today: date | None = None,
+) -> RentPayment:
+    """Record the amount received for a month: the new total, or with ``add``
+    one more transfer added to what was already received. A total equal to
+    rent + charges makes the month paid; more than that is refused."""
+    if amount_cents < 0:
+        raise ValueError("Le montant reçu ne peut pas être négatif.")
+    row = _month_row(session, tenant, month_value, today or date.today())
+    already = received_amount(row, tenant) if row.id is not None else 0
+    total = already + amount_cents if add else amount_cents
+    due_total = sum(due_amounts(row if already else None, tenant))
+    if total > due_total:
+        raise ValueError(
+            f"Le total reçu ({_fr(total)} €) dépasse le montant dû pour ce mois ({_fr(due_total)} €)."
+        )
+    return _store(session, tenant, row, total, user_id)
 
 
 def parse_due_fields(form, lease_start: date | None) -> dict:

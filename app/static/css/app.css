@@ -4019,3 +4019,494 @@ form.contact-filters label[for="contact-query"] {
   display: block;
   margin-bottom: 0.35rem;
 }
+
+/* ------------------------------------------------------------------ */
+/* Landlord tools: receipts, revisions, finances, tasks, agenda.      */
+
+.badge.info {
+  border-color: #b7d3e8;
+  background: #e8f2fa;
+  color: #1d4f73;
+}
+
+details.tenant-receipts,
+details.tenant-revision {
+  margin: 0.6rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: 0.6rem;
+  background: rgba(255, 255, 255, 0.5);
+}
+
+details.tenant-receipts > summary,
+details.tenant-revision > summary {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.receipt-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1rem;
+  margin: 0.3rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.receipt-links li {
+  margin: 0;
+  list-style: none;
+}
+
+.irl-preview {
+  margin: 0;
+  font-weight: 600;
+  color: #234b3b;
+}
+
+.revision-history {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+/* Rent receipt: reads like a letter, prints on one A4 page. */
+.receipt-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.receipt-toolbar > button,
+.receipt-toolbar > a {
+  width: auto;
+  margin: 0;
+}
+
+.receipt-toolbar > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.rent-receipt {
+  max-width: 46rem;
+  padding: 2rem 2.25rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: 0.5rem;
+  background: #fff;
+  box-shadow: none;
+  color: #111;
+}
+
+.rent-receipt h1 {
+  margin-bottom: 0.25rem;
+  font-size: 1.8rem;
+}
+
+.rent-receipt h2 {
+  margin-bottom: 0.25rem;
+  color: #555;
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.receipt-parties {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+  margin: 1.5rem 0 1rem;
+}
+
+.receipt-amounts {
+  width: 100%;
+  margin: 1rem 0 1.25rem;
+}
+
+.receipt-amounts td {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.receipt-amounts tfoot th,
+.receipt-amounts tfoot td {
+  font-weight: 700;
+  border-top: 2px solid #333;
+}
+
+.receipt-legal {
+  color: #555;
+  font-size: 0.85rem;
+}
+
+.receipt-signature {
+  margin-top: 2rem;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.signature-box {
+  width: 16rem;
+  height: 5rem;
+  border-bottom: 1px solid #333;
+}
+
+@media (max-width: 600px) {
+  .receipt-parties {
+    grid-template-columns: 1fr;
+  }
+
+  .rent-receipt {
+    padding: 1.25rem;
+  }
+}
+
+@media print {
+  .rent-receipt {
+    max-width: none;
+    padding: 0;
+    border: 0;
+    font-size: 11pt;
+  }
+
+  .breadcrumb {
+    display: none !important;
+  }
+}
+
+/* Finances */
+.year-picker {
+  align-items: center;
+}
+
+.year-picker select {
+  width: auto;
+  margin: 0;
+}
+
+.finance-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.9rem;
+  margin-bottom: 1.5rem;
+}
+
+.finance-cards article {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0;
+  padding: 1rem 1.1rem;
+}
+
+.finance-cards span {
+  color: var(--pico-muted-color);
+  font-size: 0.9rem;
+}
+
+.finance-cards strong {
+  color: #203b31;
+  font-size: 1.45rem;
+  white-space: nowrap;
+}
+
+.finance-cards small {
+  color: var(--pico-muted-color);
+  font-size: 0.8rem;
+}
+
+.finance-cards .positive strong,
+.finance-table .positive {
+  color: #1e6b43;
+}
+
+.finance-cards .negative strong,
+.finance-table .negative {
+  color: #9b2c16;
+}
+
+.finance-table td {
+  white-space: nowrap;
+}
+
+.category-bars {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.category-bars li {
+  display: grid;
+  grid-template-columns: minmax(10rem, 16rem) 1fr auto;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  list-style: none;
+}
+
+.category-bars .bar {
+  height: 0.6rem;
+  border-radius: 1rem;
+  background: rgba(47, 111, 80, 0.12);
+  overflow: hidden;
+}
+
+.category-bars .bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 1rem;
+  background: #2f6f50;
+}
+
+@media (max-width: 600px) {
+  .category-bars li {
+    grid-template-columns: 1fr auto;
+  }
+
+  .category-bars .bar {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+/* Tasks */
+.task-list {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.task-list .task {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid rgba(72, 91, 80, 0.1);
+  list-style: none;
+}
+
+.task-list form {
+  margin: 0;
+}
+
+.task-title {
+  flex: 1;
+}
+
+.task-due {
+  color: var(--pico-muted-color);
+  white-space: nowrap;
+}
+
+.task-late .task-due {
+  color: #9b2c16;
+  font-weight: 600;
+}
+
+.task-done .task-title {
+  color: var(--pico-muted-color);
+  text-decoration: line-through;
+}
+
+button.task-check {
+  width: 1.6rem;
+  height: 1.6rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 2px solid #2f6f50;
+  border-radius: 0.4rem;
+  background: #fff;
+}
+
+button.task-check:hover {
+  background: rgba(47, 111, 80, 0.12);
+}
+
+button.task-check.checked {
+  background: #2f6f50;
+}
+
+button.task-delete {
+  width: 2rem;
+  min-height: 2rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pico-muted-color);
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+button.task-delete:hover {
+  color: #9b2c16;
+}
+
+.task-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.task-add input[name="title"] {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
+.task-add input[type="date"] {
+  flex: 0 0 auto;
+  width: auto;
+  margin: 0;
+}
+
+.task-add button {
+  margin: 0;
+}
+
+/* Agenda */
+.dashboard-upcoming {
+  margin-bottom: 1.5rem;
+}
+
+.dashboard-upcoming h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 1.25rem;
+}
+
+.agenda-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agenda-item {
+  display: grid;
+  grid-template-columns: 5.5rem 1.6rem 1fr;
+  align-items: start;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.6rem 0.4rem;
+  border-bottom: 1px solid rgba(72, 91, 80, 0.12);
+  list-style: none;
+}
+
+.agenda-item > div small {
+  display: block;
+}
+
+.agenda-date {
+  display: grid;
+  line-height: 1.2;
+}
+
+.agenda-date small {
+  color: var(--pico-muted-color);
+  font-size: 0.78rem;
+}
+
+.agenda-icon {
+  color: #2f6f50;
+}
+
+.agenda-detail {
+  margin-top: 0.15rem;
+  color: var(--pico-muted-color);
+}
+
+.agenda-overdue .agenda-icon,
+.agenda-overdue .late {
+  color: #9b2c16;
+  font-weight: 600;
+}
+
+.task-list button.task-check {
+  flex: none;
+  width: 1.6rem;
+  min-width: 1.6rem;
+  height: 1.6rem;
+  min-height: 1.6rem;
+  padding: 0;
+}
+
+.task-list button.task-check.checked {
+  background: #2f6f50 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3'%3E%3Cpath d='m5 12 5 5 9-10'/%3E%3C/svg%3E") center / 80% no-repeat;
+}
+
+.task-list > li > form {
+  flex: none;
+}
+
+.task-add button {
+  width: auto;
+  padding: 0.55rem 1.1rem;
+}
+
+details.tasks-done {
+  margin-top: 0.9rem;
+}
+
+/* Partial rent payments */
+main button.rent-month.partial { background: #fff4d6; border-color: #b7791f; color: #6b4300; font-weight: 600; }
+.rent-month .rent-month-rest { margin-left: .4rem; font-size: .75rem; font-weight: 400; }
+details.rent-partial { margin: .5rem 0 0; }
+details.rent-partial > summary { font-size: .9rem; }
+.rent-partial-form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-end; margin: .5rem 0 .25rem; }
+.rent-partial-form label { flex: 1 1 12rem; margin: 0; }
+.rent-partial-form select, .rent-partial-form input { margin-bottom: 0; }
+.rent-partial-form button { flex: 0 0 auto; margin-bottom: 0; min-height: 2.75rem; padding-inline: 1rem; }
+
+/* Charge regularisation */
+.badge.success { border-color: #a9d8b8; background: #e6f5eb; color: #1d5c33; }
+.badge.warning { border-color: #ead39a; background: #fff4d6; color: #6b4300; }
+.receipt-toolbar > .settlement-panel,
+.receipt-toolbar > .receipt-toolbar-actions { flex-basis: 100%; }
+.settlement-panel {
+  max-width: 46rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: var(--pico-border-radius);
+  background: var(--pico-card-background-color);
+}
+.settlement-panel h2 { font-size: 1.1rem; margin-bottom: 0.5rem; }
+.settlement-steps { margin: 0 0 0.75rem; padding-left: 1.25rem; }
+.settlement-steps li { margin-bottom: 0.25rem; color: var(--pico-muted-color); }
+.settlement-steps li.current { color: var(--pico-color); }
+.settlement-steps li.done { color: var(--pico-ins-color); }
+.settlement-steps li.done::after { content: " ✓"; }
+.settlement-actions, .receipt-toolbar-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.settlement-actions form, .settlement-actions button,
+.receipt-toolbar-actions button, .receipt-toolbar-actions a { width: auto; margin: 0; }
+.settlement-panel .inline-form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; }
+.settlement-panel .inline-form label { flex: 1 1 14rem; margin: 0; }
+.settlement-panel .inline-form input, .settlement-panel .inline-form button { margin: 0; width: auto; }
+.charge-statement .statement-table thead th { font-size: 0.85rem; }
+.charge-statement tr.negative td, .charge-statement tr.negative th { color: var(--pico-del-color); }
+.print-only { display: none; }
+@media print {
+  .print-only { display: block; }
+  .charge-statement details > summary { display: none; }
+}
+.settlement-actions { margin: 0.75rem 0; }
+
+/* Property merge */
+.merge-step h2 { font-size: 1.15rem; }
+.merge-counts { columns: 2 14rem; margin-bottom: 0; }
+.merge-rules li { margin-bottom: 0.4rem; }
+.merge-rules .merge-warning { color: #6b4300; }
+.merge-choices td label { margin-bottom: 0.25rem; }
+.merge-confirm .inline-label { display: flex; gap: 0.6rem; align-items: flex-start; }
+.merge-confirm .inline-label input { flex: 0 0 auto; margin-top: 0.2rem; }
+@media (max-width: 640px) {
+  .merge-choices thead { display: none; }
+  .merge-choices, .merge-choices tbody, .merge-choices tr, .merge-choices th, .merge-choices td { display: block; width: 100%; }
+  .merge-choices tr { padding: 0.5rem 0; border-bottom: 1px solid var(--pico-muted-border-color); }
+  .merge-choices th, .merge-choices td { border: 0; padding: 0.2rem 0; }
+  .merge-choices td::before { content: attr(data-label); display: block; font-size: 0.8rem; color: var(--pico-muted-color); }
+}

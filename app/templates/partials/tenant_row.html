@@ -1,8 +1,12 @@
 {% set status = rent.get(tenant.id) if rent is defined else none %}
+{% set revision_date = revision_dates.get(tenant.id) if revision_dates is defined else none %}
+{% set revision_history = revisions.get(tenant.id, []) if revisions is defined else [] %}
+{% set tenant_active = is_tenant_current(tenant) %}
 <article class="tenant-row{% if status and status.overdue %} tenant-overdue{% endif %}" id="tenant-{{ tenant.id }}">
   <div class="card-title-row">
     <strong>{% if tenant.contact_id %}<a href="/contacts/{{ tenant.contact_id }}">{{ tenant.name }}</a>{% else %}{{ tenant.name }}{% endif %}</strong>
     {% if is_tenant_current(tenant) %}<span class="badge rented">Loué actuellement</span>{% else %}<span class="badge">Ancien bail</span>{% endif %}
+    {% if tenant_active and revision_date and today is defined and revision_date <= today %}<span class="badge info" title="Possible depuis le {{ revision_date.strftime('%d/%m/%Y') }}">Révision du loyer possible</span>{% endif %}
     {% if status and status.overdue %}<span class="badge error" title="{{ status.overdue|map(attribute='label')|join(', ') }}">Loyer en retard{% if status.overdue|length > 1 %} ({{ status.overdue|length }} mois){% endif %}</span>{% endif %}
   </div>
   <p class="tenant-meta">
@@ -17,7 +21,46 @@
     {% if tenant.notice_date %}<div><dt>Préavis</dt><dd>{{ tenant.notice_date.strftime('%d/%m/%Y') }}</dd></div>{% endif %}
     <div><dt>Échéance</dt><dd>{% if tenant.rent_due_day %}le {{ tenant.rent_due_day }} du mois{% else %}<span class="muted">non suivie</span>{% endif %}</dd></div>
   </dl>
-  {% if status and status.tracked %}{% include "partials/rent_payments.html" %}{% endif %}
+  {% if status and status.tracked %}
+    {% include "partials/rent_payments.html" %}
+    {% set paid_months = status.months|selectattr('received_cents')|list %}
+    {% if paid_months %}
+      <details class="tenant-receipts">
+        <summary>Quittances et reçus ({{ paid_months|length }})</summary>
+        <p class="muted"><small>Une quittance pour chaque mois entièrement payé ; un reçu pour un mois payé en partie.</small></p>
+        <ul class="receipt-links">
+          {% for entry in paid_months[:24] %}
+            <li><a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/receipts/{{ entry.month }}" target="_blank" rel="noopener">{{ entry.label|capitalize }}</a>{% if entry.partial %} <small class="muted">(reçu partiel)</small>{% endif %}</li>
+          {% endfor %}
+        </ul>
+      </details>
+    {% endif %}
+  {% endif %}
+  {% if tenant_active %}
+    <details class="tenant-revision">
+      <summary>Réviser le loyer (IRL){% if revision_date %} <small class="muted">— {% if today is defined and revision_date <= today %}possible depuis le{% else %}prochaine date :{% endif %} {{ revision_date.strftime('%d/%m/%Y') }}</small>{% endif %}</summary>
+      <p class="muted"><small>Une fois par an, à la date anniversaire du bail, le loyer peut suivre l’indice de référence des loyers (IRL) publié chaque trimestre par l’INSEE. Prenez l’indice du trimestre indiqué dans le bail, et celui du même trimestre un an plus tôt.</small></p>
+      <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/revision"
+            hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/revision"
+            hx-target="#tenant-list" hx-swap="innerHTML"
+            hx-confirm="Appliquer le nouveau loyer à ce bail ?"
+            class="form-grid" data-irl-form data-rent-cents="{{ tenant.rent_cents }}">
+        <label>Ancien indice IRL <input name="irl_old" inputmode="decimal" required placeholder="Ex. : 142,06"></label>
+        <label>Nouvel indice IRL <input name="irl_new" inputmode="decimal" required placeholder="Ex. : 145,47"></label>
+        <label>Appliqué à partir du <input type="date" name="effective_date" value="{{ (revision_date if revision_date and today is defined and revision_date <= today else today).isoformat() if today is defined else '' }}"></label>
+        <p class="wide irl-preview" aria-live="polite">Loyer actuel : {{ tenant.rent_cents|euros }} € hors charges.</p>
+        <div class="form-actions wide"><button type="submit" class="compact">Appliquer la révision</button></div>
+      </form>
+      {% if revision_history %}
+        <p><strong>Historique</strong></p>
+        <ul class="revision-history">
+          {% for revision in revision_history %}
+            <li>{{ revision.effective_date.strftime('%d/%m/%Y') }} : {{ revision.old_rent_cents|euros }} € → {{ revision.new_rent_cents|euros }} €{% if revision.irl_old %} <small class="muted">(IRL {{ revision.irl_old }} → {{ revision.irl_new }})</small>{% endif %}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </details>
+  {% endif %}
   {% if tenant.notes %}<p class="preserve-lines">{{ tenant.notes }}</p>{% endif %}
   <div class="row-actions">
     <a role="button" class="secondary compact" href="/properties/{{ property.id }}/inspections?tenant_id={{ tenant.id }}">États des lieux</a>

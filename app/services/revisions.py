@@ -1,0 +1,129 @@
+"""Annual rent revision based on the IRL index (Indice de référence des loyers).
+
+The rent of a residential lease may be revised once a year, on the lease
+anniversary (or the date set in the lease), with:
+
+    new rent = current rent x new IRL / IRL of the same quarter one year earlier
+
+The indices are published by INSEE each quarter; the user types them in, the
+application never fetches anything.
+"""
+
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
+
+from sqlmodel import Session, select
+
+from app.models import RentRevision, Tenant
+
+IRL_MIN = 50.0
+IRL_MAX = 1000.0
+
+
+def _anniversary(start: date, year: int) -> date:
+    try:
+        return start.replace(year=year)
+    except ValueError:  # 29 February
+        return date(year, 2, 28)
+
+
+def next_revision_date(tenant: Tenant, today: date) -> date | None:
+    """Lease anniversary on which the rent can (or could) be revised.
+
+    The latest anniversary already passed and not used by a revision; if
+    there is none, the next one. A revision cannot be backdated beyond a
+    year, so an older missed anniversary is replaced by the newer one.
+    None for a lease that has ended.
+    """
+    if tenant.lease_end is not None and tenant.lease_end < today:
+        return None
+    reference = tenant.last_rent_revision or tenant.lease_start
+    year = max(reference.year, tenant.lease_start.year + 1)
+    candidate = _anniversary(tenant.lease_start, year)
+    while candidate <= reference:
+        year += 1
+        candidate = _anniversary(tenant.lease_start, year)
+    if candidate > today:
+        return candidate
+    # Move forward to the latest anniversary that is not in the future.
+    while _anniversary(tenant.lease_start, year + 1) <= today:
+        year += 1
+    return _anniversary(tenant.lease_start, year)
+
+
+def revision_due(tenant: Tenant, today: date) -> bool:
+    due = next_revision_date(tenant, today)
+    return due is not None and due <= today
+
+
+def parse_index(value: str, label: str) -> float:
+    raw = (value or "").strip().replace(",", ".")
+    try:
+        number = float(raw)
+    except ValueError as exc:
+        raise ValueError(f"{label} : saisissez un nombre, par exemple 145,47.") from exc
+    if not IRL_MIN <= number <= IRL_MAX:
+        raise ValueError(f"{label} : la valeur {raw} ne ressemble pas à un indice IRL (entre 50 et 1000).")
+    return number
+
+
+def compute_new_rent(rent_cents: int, irl_old: float, irl_new: float) -> int:
+    """Rounded to the cent (half up), computed in decimal to avoid float drift."""
+    value = Decimal(rent_cents) * Decimal(str(irl_new)) / Decimal(str(irl_old))
+    return int(value.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
+def apply_revision(
+    session: Session,
+    tenant: Tenant,
+    *,
+    irl_old: float,
+    irl_new: float,
+    effective_date: date,
+    user_id: int | None,
+) -> RentRevision:
+    """Update the lease rent and keep the history. A lower index lowers the rent."""
+    if tenant.lease_start > effective_date:
+        raise ValueError("La révision ne peut pas précéder le début du bail.")
+    new_rent = compute_new_rent(tenant.rent_cents, irl_old, irl_new)
+    revision = RentRevision(
+        tenant_id=tenant.id,
+        effective_date=effective_date,
+        old_rent_cents=tenant.rent_cents,
+        new_rent_cents=new_rent,
+        irl_old=irl_old,
+        irl_new=irl_new,
+        created_by=user_id,
+    )
+    tenant.rent_cents = new_rent
+    tenant.last_rent_revision = effective_date
+    session.add(revision)
+    session.add(tenant)
+    session.commit()
+    session.refresh(revision)
+    return revision
+
+
+def revisions_by_tenant(session: Session, tenant_ids: list[int]) -> dict[int, list[RentRevision]]:
+    """History of the given tenants, newest first (one query)."""
+    if not tenant_ids:
+        return {}
+    rows = session.exec(
+        select(RentRevision)
+        .where(RentRevision.tenant_id.in_(tenant_ids))
+        .order_by(RentRevision.effective_date.desc(), RentRevision.id.desc())
+    ).all()
+    result: dict[int, list[RentRevision]] = {}
+    for row in rows:
+        result.setdefault(row.tenant_id, []).append(row)
+    return result
+
+
+def tenant_extras(session: Session, tenants: list[Tenant], today: date | None = None) -> dict:
+    """Template context for tenant rows: revision history and next revision date."""
+    today = today or date.today()
+    return {
+        "revisions": revisions_by_tenant(session, [tenant.id for tenant in tenants]),
+        "revision_dates": {tenant.id: next_revision_date(tenant, today) for tenant in tenants},
+        "today": today,
+    }

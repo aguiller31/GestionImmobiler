@@ -1,0 +1,248 @@
+"""To-do tasks per property and the agenda of upcoming deadlines.
+
+The agenda gathers, for the properties of a user:
+- dated events (works, general assemblies...),
+- tasks with a due date,
+- lease ends, the deadline to return the deposit after a departure,
+- annual rent revisions (IRL) that are possible or coming up.
+
+It costs three queries whatever the number of properties, and is also exported
+as an iCalendar (.ics) file that phone and desktop calendars can import.
+"""
+
+import calendar
+from datetime import date, datetime, timedelta, timezone
+
+from sqlmodel import Session, select
+
+from app.models import Event, Property, Task, Tenant
+from app.services.revisions import next_revision_date
+
+HORIZON_DAYS = 60
+LEASE_END_HORIZON_DAYS = 90
+DEPOSIT_RETURN_MONTHS = 2  # legal maximum when the inventories differ
+MAX_TITLE = 200
+DONE_SHOWN = 10
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+# --------------------------------------------------------------------- tasks
+
+
+def parse_task_form(form) -> dict:
+    title = str(form.get("title", "")).strip()
+    if not title or len(title) > MAX_TITLE:
+        raise ValueError("Décrivez la tâche (200 caractères maximum).")
+    raw_due = str(form.get("due_date", "")).strip()
+    try:
+        due_date = date.fromisoformat(raw_due) if raw_due else None
+    except ValueError as exc:
+        raise ValueError("La date d’échéance est invalide.") from exc
+    return {"title": title, "due_date": due_date}
+
+
+def add_task(session: Session, property_id: int, user_id: int | None, values: dict) -> Task:
+    task = Task(property_id=property_id, created_by=user_id, **values)
+    session.add(task)
+    session.commit()
+    session.refresh(task)
+    return task
+
+
+def get_task(session: Session, property_id: int, task_id: int) -> Task:
+    task = session.get(Task, task_id)
+    if task is None or task.property_id != property_id:
+        raise LookupError("Tâche introuvable")
+    return task
+
+
+def set_task_done(session: Session, task: Task, done: bool) -> Task:
+    task.done_at = _utcnow() if done else None
+    session.add(task)
+    session.commit()
+    session.refresh(task)
+    return task
+
+
+def delete_task(session: Session, task: Task) -> None:
+    session.delete(task)
+    session.commit()
+
+
+def list_tasks(session: Session, property_id: int) -> dict:
+    """``{"open": [...], "done": [...]}``: open tasks by due date (undated last),
+    then the latest completed ones."""
+    open_tasks = list(
+        session.exec(
+            select(Task)
+            .where(Task.property_id == property_id, Task.done_at.is_(None))
+            .order_by(Task.due_date.is_(None), Task.due_date, Task.id)
+        ).all()
+    )
+    done_tasks = list(
+        session.exec(
+            select(Task)
+            .where(Task.property_id == property_id, Task.done_at.is_not(None))
+            .order_by(Task.done_at.desc())
+            .limit(DONE_SHOWN)
+        ).all()
+    )
+    return {"open": open_tasks, "done": done_tasks}
+
+
+# -------------------------------------------------------------------- agenda
+
+
+def _add_months(day: date, months: int) -> date:
+    index = day.year * 12 + day.month - 1 + months
+    year, month = divmod(index, 12)
+    last = calendar.monthrange(year, month + 1)[1]
+    return date(year, month + 1, min(day.day, last))
+
+
+def upcoming(
+    session: Session,
+    properties: list[Property],
+    today: date | None = None,
+    horizon_days: int = HORIZON_DAYS,
+) -> list[dict]:
+    """Deadlines from overdue ones up to ``today + horizon_days``, by date.
+
+    Each item: ``{date, kind, title, detail, property_id, property_name, url,
+    overdue, uid}``.
+    """
+    today = today or date.today()
+    limit = today + timedelta(days=horizon_days)
+    names = {item.id: item.name for item in properties}
+    property_ids = list(names)
+    if not property_ids:
+        return []
+    items: list[dict] = []
+
+    def add(day, kind, title, property_id, url, uid, detail=None, overdue=False):
+        items.append({
+            "date": day,
+            "kind": kind,
+            "title": title,
+            "detail": detail,
+            "property_id": property_id,
+            "property_name": names[property_id],
+            "url": url,
+            "overdue": overdue,
+            "uid": uid,
+        })
+
+    for event in session.exec(
+        select(Event)
+        .where(Event.property_id.in_(property_ids), Event.date >= today, Event.date <= limit)
+        .order_by(Event.date)
+    ).all():
+        add(event.date, "event", event.title, event.property_id,
+            f"/properties/{event.property_id}#sec-events", f"event-{event.id}", event.description)
+
+    for task in session.exec(
+        select(Task)
+        .where(Task.property_id.in_(property_ids), Task.done_at.is_(None),
+               Task.due_date.is_not(None), Task.due_date <= limit)
+        .order_by(Task.due_date)
+    ).all():
+        add(task.due_date, "task", task.title, task.property_id,
+            f"/properties/{task.property_id}#sec-tasks", f"task-{task.id}",
+            overdue=task.due_date < today)
+
+    recent = today - timedelta(days=31 * DEPOSIT_RETURN_MONTHS)
+    for tenant in session.exec(
+        select(Tenant).where(
+            Tenant.property_id.in_(property_ids),
+            (Tenant.lease_end.is_(None)) | (Tenant.lease_end >= recent),
+        )
+    ).all():
+        url = f"/properties/{tenant.property_id}#tenant-{tenant.id}"
+        if tenant.lease_end is not None:
+            if today <= tenant.lease_end <= today + timedelta(days=LEASE_END_HORIZON_DAYS):
+                add(tenant.lease_end, "lease_end", f"Fin du bail de {tenant.name}",
+                    tenant.property_id, url, f"lease-end-{tenant.id}",
+                    "Prévoir l’état des lieux de sortie et la remise des clés.")
+            deadline = _add_months(tenant.lease_end, DEPOSIT_RETURN_MONTHS)
+            if tenant.lease_end < today <= deadline:
+                add(deadline, "deposit", f"Restituer le dépôt de garantie de {tenant.name}",
+                    tenant.property_id, url, f"deposit-{tenant.id}",
+                    "Au plus tard 1 mois après la remise des clés si l’état des lieux de sortie "
+                    "est conforme, 2 mois sinon.")
+        if tenant.lease_start > today:
+            continue
+        revision = next_revision_date(tenant, today)
+        if revision is not None and revision <= limit:
+            add(revision, "revision", f"Révision annuelle du loyer de {tenant.name}",
+                tenant.property_id, url, f"revision-{tenant.id}-{revision.isoformat()}",
+                "Possible à partir de cette date, avec l’indice IRL publié par l’INSEE.",
+                overdue=revision < today)
+
+    items.sort(key=lambda item: (item["date"], item["property_name"], item["title"]))
+    return items
+
+
+KIND_LABELS = {
+    "event": "Événement",
+    "task": "Tâche",
+    "lease_end": "Fin de bail",
+    "deposit": "Dépôt de garantie",
+    "revision": "Révision du loyer",
+}
+
+
+# ---------------------------------------------------------------------- ICS
+
+
+def _ics_escape(value: str) -> str:
+    return (
+        value.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
+        .replace("\r\n", "\\n").replace("\n", "\\n").replace("\r", "\\n")
+    )
+
+
+def _fold(line: str) -> str:
+    """Fold lines longer than 75 octets (RFC 5545 §3.1)."""
+    data = line.encode("utf-8")
+    if len(data) <= 75:
+        return line
+    parts, current = [], b""
+    for char in line:
+        encoded = char.encode("utf-8")
+        if len(current) + len(encoded) > (75 if not parts else 74):
+            parts.append(current.decode("utf-8"))
+            current = b""
+        current += encoded
+    parts.append(current.decode("utf-8"))
+    return "\r\n ".join(parts)
+
+
+def to_ics(items: list[dict], base_url: str = "") -> str:
+    stamp = _utcnow().strftime("%Y%m%dT%H%M%SZ")
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Gestion immobiliere//Echeances//FR",
+        "CALSCALE:GREGORIAN",
+        "X-WR-CALNAME:Échéances immobilières",
+    ]
+    for item in items:
+        description = item["detail"] or ""
+        if base_url:
+            description = (description + "\n" if description else "") + base_url.rstrip("/") + item["url"]
+        lines += [
+            "BEGIN:VEVENT",
+            f"UID:{item['uid']}@gestion-immobiliere",
+            f"DTSTAMP:{stamp}",
+            f"DTSTART;VALUE=DATE:{item['date'].strftime('%Y%m%d')}",
+            f"DTEND;VALUE=DATE:{(item['date'] + timedelta(days=1)).strftime('%Y%m%d')}",
+            f"SUMMARY:{_ics_escape(item['title'] + ' — ' + item['property_name'])}",
+        ]
+        if description:
+            lines.append(f"DESCRIPTION:{_ics_escape(description)}")
+        lines.append("END:VEVENT")
+    lines.append("END:VCALENDAR")
+    return "\r\n".join(_fold(line) for line in lines) + "\r\n"

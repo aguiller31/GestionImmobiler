@@ -1,0 +1,494 @@
+"""Landlord tools: rent receipts, partial payments, rent revisions, expenses,
+yearly summary, charge regularisation, tasks and the agenda of deadlines (with an .ics export)."""
+
+import calendar
+from datetime import date
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from sqlmodel import Session, select
+
+from app.db import get_session
+from app.models import Document, RentPayment
+from app.routes.web import (
+    _member_property,
+    _member_tenant,
+    _render,
+    _render_tenant_list_update,
+    _require_user,
+    euros,
+    templates,
+)
+from app.services import agenda as agenda_svc
+from app.services import charges as charges_svc
+from app.services import finances as finances_svc
+from app.services import rent as rent_svc
+from app.services import revisions as revisions_svc
+from app.services.activity import log_activity
+from app.services.properties import list_user_properties
+
+router = APIRouter()
+
+MIN_YEAR = 1990
+MAX_YEAR = 2100
+
+
+def _year(raw: str | None) -> int:
+    today = date.today()
+    if raw and raw.isdigit() and MIN_YEAR <= int(raw) <= MAX_YEAR:
+        return int(raw)
+    return today.year
+
+
+def _safe_next(raw, default: str) -> str:
+    target = str(raw or "").strip()
+    if not target.startswith("/") or target.startswith("//") or "\\" in target:
+        return default
+    return target
+
+
+# ------------------------------------------------------------- rent receipts
+
+
+@router.get("/properties/{property_id}/tenants/{tenant_id}/receipts/{month}", response_class=HTMLResponse)
+def rent_receipt(
+    property_id: int, tenant_id: int, month: str, request: Request,
+    session: Session = Depends(get_session),
+):
+    """Printable rent receipt (quittance) for a month checked as paid."""
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    try:
+        first_day = rent_svc.parse_month(month)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    payment = session.exec(
+        select(RentPayment).where(RentPayment.tenant_id == tenant.id, RentPayment.month == month)
+    ).first()
+    received = rent_svc.received_amount(payment, tenant)
+    if payment is None or received == 0:
+        raise HTTPException(
+            status_code=404,
+            detail="Aucun paiement n’est enregistré pour ce mois : cochez-le ou saisissez le montant reçu d’abord.",
+        )
+    rent_cents, charges_cents = rent_svc.paid_amounts(payment, tenant)
+    due_rent, due_charges = rent_svc.due_amounts(payment, tenant)
+    # A receipt (quittance) is only for a fully paid month; otherwise a "reçu".
+    partial = received < due_rent + due_charges
+    last_day = date(first_day.year, first_day.month, calendar.monthrange(first_day.year, first_day.month)[1])
+    return _render(
+        request, "rent_receipt.html", session,
+        property=property_, tenant=tenant, payment=payment, landlord=user,
+        month_label=rent_svc.month_label(first_day), first_day=first_day, last_day=last_day,
+        rent_cents=rent_cents, charges_cents=charges_cents,
+        partial=partial, due_cents=due_rent + due_charges,
+        remaining_cents=due_rent + due_charges - received,
+        issued_on=date.today(),
+    )
+
+
+# ------------------------------------------------------- partial payments
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/rent-received")
+async def record_rent_amount_form(
+    property_id: int, tenant_id: int, request: Request,
+    session: Session = Depends(get_session),
+):
+    """Same as below, with the month chosen in the form (``month`` field)."""
+    form = await request.form()
+    return _record_amount(property_id, tenant_id, str(form.get("month", "")), request, session, form)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/rent/{month}/amount")
+async def record_rent_amount(
+    property_id: int, tenant_id: int, month: str, request: Request,
+    session: Session = Depends(get_session),
+):
+    """Record money received for a month: ``mode=add`` (default) adds one more
+    transfer, ``mode=total`` sets the total received (0 clears the month)."""
+    form = await request.form()
+    return _record_amount(property_id, tenant_id, month, request, session, form)
+
+
+def _record_amount(property_id, tenant_id, month, request, session, form):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    add = str(form.get("mode", "add")) != "total"
+    try:
+        amount = charges_svc.parse_amount(form.get("amount"), "montant reçu")
+        if add and amount == 0:
+            raise ValueError("Indiquez le montant reçu (supérieur à zéro).")
+        row = rent_svc.set_received(session, tenant, month, amount, user.id, add=add)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    label = rent_svc.month_label(rent_svc.parse_month(month))
+    due = sum(rent_svc.due_amounts(row, tenant))
+    state = "complet" if row.is_paid else f"{euros(row.received_cents or 0)} € reçus sur {euros(due)} €"
+    log_activity(
+        session, property_id, user.id, "rent_payment",
+        f"Paiement de {label} enregistré ({state}) : {tenant.name}", "tenant", tenant.id,
+    )
+    if request.headers.get("HX-Request"):
+        return _render_tenant_list_update(request, property_, session, user.id)
+    return RedirectResponse(
+        _safe_next(form.get("next"), f"/properties/{property_id}#tenant-{tenant.id}"), status_code=303
+    )
+
+
+# ------------------------------------------------------------ rent revision
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/revision")
+async def revise_rent(
+    property_id: int, tenant_id: int, request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    form = await request.form()
+    try:
+        irl_old = revisions_svc.parse_index(str(form.get("irl_old", "")), "Ancien indice")
+        irl_new = revisions_svc.parse_index(str(form.get("irl_new", "")), "Nouvel indice")
+        raw_date = str(form.get("effective_date", "")).strip()
+        try:
+            effective = date.fromisoformat(raw_date) if raw_date else date.today()
+        except ValueError as exc:
+            raise ValueError("La date d’application est invalide.") from exc
+        old_rent = tenant.rent_cents
+        revision = revisions_svc.apply_revision(
+            session, tenant, irl_old=irl_old, irl_new=irl_new,
+            effective_date=effective, user_id=user.id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    log_activity(
+        session, property_id, user.id, "rent_revision",
+        f"Loyer révisé pour {tenant.name} : {euros(old_rent)} € → {euros(revision.new_rent_cents)} €",
+        "tenant", tenant.id,
+    )
+    if request.headers.get("HX-Request"):
+        return _render_tenant_list_update(request, property_, session, user.id)
+    return RedirectResponse(f"/properties/{property_id}#tenant-{tenant.id}", status_code=303)
+
+
+# --------------------------------------------------------- finances/expenses
+
+
+def _summary_for(session: Session, user_id: int, year: int, property_id: int | None = None):
+    properties = list_user_properties(session, user_id)
+    if property_id is not None:
+        properties = [item for item in properties if item.id == property_id]
+    return finances_svc.yearly_summary(session, properties, year)
+
+
+@router.get("/finances", response_class=HTMLResponse)
+def finances_page(request: Request, year: str | None = None, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    selected = _year(year)
+    summary = _summary_for(session, user.id, selected)
+    return _render(
+        request, "finances.html", session,
+        summary=summary, year=selected, years=range(date.today().year, date.today().year - 8, -1),
+        property=None,
+    )
+
+
+@router.get("/finances.csv")
+def finances_csv(request: Request, year: str | None = None, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    selected = _year(year)
+    content = "﻿" + finances_svc.summary_csv(_summary_for(session, user.id, selected))
+    return Response(
+        content, media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="bilan-{selected}.csv"'},
+    )
+
+
+@router.get("/properties/{property_id}/finances", response_class=HTMLResponse)
+def property_finances_page(
+    property_id: int, request: Request, year: str | None = None,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    selected = _year(year)
+    summary = finances_svc.yearly_summary(session, [property_], selected)
+    documents = session.exec(
+        select(Document)
+        .where(Document.property_id == property_id, Document.trashed_at.is_(None))
+        .order_by(Document.doc_date.desc(), Document.id.desc())
+        .limit(200)
+    ).all()
+    return _render(
+        request, "finances.html", session,
+        summary=summary, year=selected, years=range(date.today().year, date.today().year - 8, -1),
+        property=property_, documents=documents, categories=finances_svc.CATEGORY_LABELS,
+        today=date.today(), error=request.query_params.get("error"),
+        regularisation=charges_svc.property_statements(session, property_, selected),
+    )
+
+
+@router.post("/properties/{property_id}/expenses")
+async def add_expense(property_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    form = await request.form()
+    try:
+        values = finances_svc.parse_expense_form(form, session, property_id)
+    except ValueError as exc:
+        return RedirectResponse(
+            f"/properties/{property_id}/finances?error={quote(str(exc))}#expense-form", status_code=303
+        )
+    expense = finances_svc.add_expense(session, property_id, user.id, values)
+    log_activity(
+        session, property_id, user.id, "expense_add",
+        f"Dépense ajoutée : {expense.label} ({euros(expense.amount_cents)} €)", "expense", expense.id,
+    )
+    return RedirectResponse(
+        f"/properties/{property_id}/finances?year={expense.spent_on.year}#expenses", status_code=303
+    )
+
+
+@router.post("/properties/{property_id}/expenses/{expense_id}/delete")
+def delete_expense(property_id: int, expense_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    try:
+        expense = finances_svc.get_expense(session, property_id, expense_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    year, label = expense.spent_on.year, expense.label
+    finances_svc.delete_expense(session, expense)
+    log_activity(session, property_id, user.id, "expense_delete", f"Dépense supprimée : {label}", "expense", expense_id)
+    return RedirectResponse(f"/properties/{property_id}/finances?year={year}#expenses", status_code=303)
+
+
+# ------------------------------------------------- charge regularisation
+
+
+def _statement(session, property_, tenant, year: int) -> dict:
+    data = charges_svc.statement_for(session, property_, tenant.id, year)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Ce locataire n’occupait pas le logement cette année-là.")
+    return data
+
+
+def _charges_url(property_id: int, tenant_id: int, year: int) -> str:
+    return f"/properties/{property_id}/tenants/{tenant_id}/charges/{year}"
+
+
+@router.get("/properties/{property_id}/tenants/{tenant_id}/charges/{year}", response_class=HTMLResponse)
+def charge_statement(
+    property_id: int, tenant_id: int, year: int, request: Request,
+    session: Session = Depends(get_session),
+):
+    """Printable yearly statement of the recoverable charges of one lease."""
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    if not MIN_YEAR <= year <= MAX_YEAR:
+        raise HTTPException(status_code=400, detail="Année invalide.")
+    data = _statement(session, property_, tenant, year)
+    return _render(
+        request, "charge_statement.html", session,
+        property=property_, tenant=tenant, landlord=user, year=year, data=data,
+        statement=data["statement"], settlement=data["statement"]["settlement"],
+        issued_on=date.today(), error=request.query_params.get("error"),
+    )
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/charges/{year}")
+async def record_charge_settlement(
+    property_id: int, tenant_id: int, year: int, request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    if not MIN_YEAR <= year <= MAX_YEAR:
+        raise HTTPException(status_code=400, detail="Année invalide.")
+    statement = _statement(session, property_, tenant, year)["statement"]
+    form = await request.form()
+    url = _charges_url(property_id, tenant_id, year)
+    try:
+        share, provisions = charges_svc.parse_settlement_form(form, statement)
+        row = charges_svc.record_settlement(session, tenant, year, share, provisions, user.id)
+    except ValueError as exc:
+        return RedirectResponse(f"{url}?error={quote(str(exc))}", status_code=303)
+    balance = row.balance_cents
+    outcome = (f"le locataire doit {euros(balance)} €" if balance > 0
+               else f"à rembourser {euros(-balance)} €" if balance < 0 else "aucun solde")
+    log_activity(
+        session, property_id, user.id, "charge_settlement",
+        f"Régularisation des charges {year} de {tenant.name} : {outcome}", "tenant", tenant.id,
+    )
+    return RedirectResponse(url, status_code=303)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/charges/{year}/settle")
+async def settle_charge_settlement(
+    property_id: int, tenant_id: int, year: int, request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    row = charges_svc.get_settlement(session, tenant.id, year)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Enregistrez d’abord la régularisation.")
+    form = await request.form()
+    settled = str(form.get("settled", "1")) == "1"
+    charges_svc.set_settled(session, row, settled)
+    if settled:
+        log_activity(
+            session, property_id, user.id, "charge_settlement",
+            f"Régularisation des charges {year} réglée : {tenant.name}", "tenant", tenant.id,
+        )
+    return RedirectResponse(
+        _safe_next(form.get("next"), _charges_url(property_id, tenant_id, year)), status_code=303
+    )
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/charges/{year}/delete")
+def delete_charge_settlement(
+    property_id: int, tenant_id: int, year: int, request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    row = charges_svc.get_settlement(session, tenant.id, year)
+    if row is not None:
+        charges_svc.delete_settlement(session, row)
+    return RedirectResponse(_charges_url(property_id, tenant_id, year), status_code=303)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/charges/{year}/provision")
+async def apply_charge_provision(
+    property_id: int, tenant_id: int, year: int, request: Request,
+    session: Session = Depends(get_session),
+):
+    """Set the tenant's monthly charge provision (suggested from the statement)."""
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    form = await request.form()
+    url = _charges_url(property_id, tenant_id, year)
+    try:
+        amount = charges_svc.parse_amount(form.get("provision"), "provision mensuelle")
+        old = tenant.charges_cents
+        charges_svc.apply_provision(session, tenant, amount)
+    except ValueError as exc:
+        return RedirectResponse(f"{url}?error={quote(str(exc))}", status_code=303)
+    log_activity(
+        session, property_id, user.id, "tenant_edit",
+        f"Provision pour charges de {tenant.name} : {euros(old)} € → {euros(amount)} € par mois",
+        "tenant", tenant.id,
+    )
+    return RedirectResponse(f"{url}?provision=1", status_code=303)
+
+
+# --------------------------------------------------------------------- tasks
+
+
+def _task_list(request: Request, session: Session, property_):
+    return templates.TemplateResponse(
+        request=request, name="partials/task_list.html",
+        context={"property": property_, "tasks": agenda_svc.list_tasks(session, property_.id),
+                 "today": date.today()},
+    )
+
+
+def _task_response(request: Request, session: Session, property_):
+    if request.headers.get("HX-Request"):
+        return _task_list(request, session, property_)
+    return RedirectResponse(f"/properties/{property_.id}#sec-tasks", status_code=303)
+
+
+@router.post("/properties/{property_id}/tasks")
+async def add_task(property_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    form = await request.form()
+    try:
+        values = agenda_svc.parse_task_form(form)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    task = agenda_svc.add_task(session, property_id, user.id, values)
+    log_activity(session, property_id, user.id, "task_add", f"Tâche ajoutée : {task.title}", "task", task.id)
+    return _task_response(request, session, property_)
+
+
+@router.post("/properties/{property_id}/tasks/{task_id}/done")
+async def toggle_task(property_id: int, task_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    try:
+        task = agenda_svc.get_task(session, property_id, task_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    form = await request.form()
+    done = str(form.get("done", "1")) in {"1", "true", "on"}
+    agenda_svc.set_task_done(session, task, done)
+    if done:
+        log_activity(session, property_id, user.id, "task_done", f"Tâche terminée : {task.title}", "task", task.id)
+    return _task_response(request, session, property_)
+
+
+@router.post("/properties/{property_id}/tasks/{task_id}/delete")
+def delete_task(property_id: int, task_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    try:
+        task = agenda_svc.get_task(session, property_id, task_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    agenda_svc.delete_task(session, task)
+    return _task_response(request, session, property_)
+
+
+# -------------------------------------------------------------------- agenda
+
+
+@router.get("/agenda", response_class=HTMLResponse)
+def agenda_page(request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    items = agenda_svc.upcoming(session, list_user_properties(session, user.id), horizon_days=90)
+    return _render(
+        request, "agenda.html", session,
+        items=items, kind_labels=agenda_svc.KIND_LABELS, today=date.today(),
+    )
+
+
+@router.get("/agenda.ics")
+def agenda_ics(request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    items = agenda_svc.upcoming(session, list_user_properties(session, user.id), horizon_days=365)
+    return Response(
+        agenda_svc.to_ics(items, str(request.base_url)),
+        media_type="text/calendar; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="echeances.ics"'},
+    )
+
+
+# ------------------------------------------------------ landlord address
+
+
+@router.post("/settings/account/address")
+async def save_landlord_address(request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    form = await request.form()
+    address = str(form.get("postal_address", "")).strip()
+    if len(address) > 300:
+        raise HTTPException(status_code=400, detail="L’adresse ne peut pas dépasser 300 caractères.")
+    user.postal_address = address or None
+    session.add(user)
+    session.commit()
+    return RedirectResponse(
+        _safe_next(form.get("next"), "/settings/account#landlord-title"), status_code=303
+    )

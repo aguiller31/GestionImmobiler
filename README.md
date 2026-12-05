@@ -75,6 +75,51 @@ not checked: the dashboard lists every overdue month with a **Marquer payé** bu
 property page shows a banner and a « Loyer en retard » badge on the tenant. Payments appear in
 the property timeline.
 
+**Rent receipts (quittances).** Each month checked as paid has a printable receipt (tenant card →
+« Quittances et reçus »); print it or save it as PDF from the browser. The amounts are the ones
+of the lease when the month was checked, so a later revision does not change old receipts. Enter
+your postal address once in **Plus → Mes réglages** (required on a receipt).
+
+**Merging properties.** When the same property was created twice, « Plus → Fusionner avec un
+autre bien… » (owners of both only) shows what will move and lets you choose, field by field,
+which information of the property card to keep (empty fields are filled from the other one,
+notes can be combined). Then everything is re-attached to the kept property and the other one is
+deleted. Conflicts: folders and inventory rooms with the same name are merged, a file name
+already taken gets a « (2) » suffix (files added by hand in the folder on disk move too),
+identical contacts links and key infos are not duplicated, members keep their highest role, and
+identical files are kept and listed so you can tidy them up. Files are moved first and put back
+if the database update fails.
+
+**Partial payments.** A month can be paid in several transfers: « J’ai reçu un montant » under
+the month grid adds the amount received. The month shows ½ with what remains until the total
+reaches rent + charges, then it turns paid. Overdue alerts show the remaining amount, a partially
+paid month gets a « reçu » (not a quittance, as the law requires), and the finances count what
+was actually received (split between rent and charges in proportion). Clicking a month still
+marks it fully paid; more than the amount due is refused.
+
+**Charge regularisation.** In a property's **Finances** tab, « Régularisation des charges »
+compares, per lease and year, the recoverable expenses (those ticked « récupérable ») with the
+charge provisions called over the year. The tenant's share is prorated by days of occupation,
+and split between leases that overlap (flat share); vacant days stay with the landlord. Each
+lease opens a printable statement by category where you can adjust the amounts, record it, mark
+it as paid or refunded, and apply the suggested new monthly provision to the lease.
+
+**Rent revision (IRL).** On a current lease, « Réviser le loyer (IRL) » takes the old and new INSEE
+indices, shows the new rent while you type, then updates the lease and keeps the history. A
+badge tells when the lease anniversary has passed without a revision. Indices are typed in by
+hand: the application never contacts INSEE.
+
+**Finances.** Per property (**Finances** tab) you record expenses (works, property tax, condo
+fees, insurance, loan interest, management fees), optionally linked to the invoice document. The
+**Finances** page sums, per calendar year, the rent and charges received (from the checked
+months), the expenses by category, the result and the gross yield (rent / purchase price), and
+exports everything as a CSV for a spreadsheet (semicolons, comma decimals).
+
+**Tasks and agenda.** Each property has an « À faire » list (optional due date). The **Agenda**
+page, and an « À venir » block on the dashboard, gather dated events, tasks, lease ends, the
+deadline to return a deposit (2 months after the lease end) and rent revision dates. « Ajouter à
+mon calendrier » downloads them as an `.ics` file for phone or desktop calendars.
+
 ### Nextcloud setups
 
 1. **Synced folder:** point `APP_LIBRARY_DIR` to a folder synchronized by a Nextcloud client.
