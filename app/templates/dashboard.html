@@ -63,6 +63,16 @@
       </article>
     {% endif %}
 
+    {% if upcoming %}
+      <section class="dashboard-upcoming" aria-labelledby="upcoming-title">
+        <div class="card-title-row">
+          <h2 id="upcoming-title">{{ icon('calendar') }} À venir</h2>
+          <a href="/agenda">Voir tout l’agenda</a>
+        </div>
+        {% with items=upcoming, compact=true %}{% include "partials/agenda_list.html" %}{% endwith %}
+      </section>
+    {% endif %}
+
     {% if getting_started and not getting_started.complete %}
       <details class="getting-started" {% if getting_started.done < 4 %}open{% endif %}>
         <summary>

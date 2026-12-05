@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Agenda — Gestion immobilière{% endblock %}
+{% block content %}
+  <div class="page-heading">
+    <div><p class="eyebrow">Les 3 prochains mois</p><h1>Agenda</h1></div>
+    <div class="heading-actions">
+      <a role="button" class="secondary outline" href="/agenda.ics" download>{{ icon('calendar') }} Ajouter à mon calendrier (.ics)</a>
+    </div>
+  </div>
+  <p class="page-intro">Tout ce qui arrive à échéance sur vos biens : événements, tâches à faire, fins de bail, restitution des dépôts de garantie et révisions annuelles des loyers. Le fichier .ics s’importe dans le calendrier de votre téléphone ou de votre ordinateur (Google Agenda, Outlook, Calendrier Apple…).</p>
+  {% include "partials/agenda_list.html" %}
+{% endblock %}

@@ -143,6 +143,8 @@ class User(SQLModel, table=True):
     name: str = Field(min_length=1, max_length=100)
     # Per-user phone-calls folder (synced from the phone). Empty = call features hidden.
     call_import_dir: str | None = Field(default=None, max_length=500)
+    # Landlord postal address printed on rent receipts (quittances).
+    postal_address: str | None = Field(default=None, max_length=300)
 
 
 class Contact(SQLModel, table=True):
@@ -950,6 +952,8 @@ class Tenant(SQLModel, table=True):
     rent_due_day: int | None = Field(default=None, ge=1, le=31)
     # First tracked month (first day of it): months before are never flagged.
     rent_tracking_since: date | None = Field(default=None)
+    # Date of the last rent revision (IRL); None = never revised since lease start.
+    last_rent_revision: date | None = Field(default=None)
 
 
 class RentPayment(SQLModel, table=True):
@@ -973,6 +977,10 @@ class RentPayment(SQLModel, table=True):
         default=None,
         sa_column=Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
     )
+    # Amounts received, copied from the lease when checked (receipts and yearly
+    # totals stay right after a rent revision). None on rows from before v9.
+    rent_cents: int | None = Field(default=None)
+    charges_cents: int | None = Field(default=None)
 
 
 class Event(SQLModel, table=True):
@@ -1488,3 +1496,79 @@ class ActivityLog(SQLModel, table=True):
     label: str = Field(max_length=300)
     target_type: str | None = Field(default=None, max_length=20)
     target_id: int | None = Field(default=None)
+
+
+class RentRevision(SQLModel, table=True):
+    """Annual rent revision of a lease, based on the IRL index (INSEE)."""
+
+    __tablename__ = "rent_revisions"
+
+    id: int | None = Field(default=None, primary_key=True)
+    tenant_id: int = Field(sa_column=_fk("tenants.id", "CASCADE", nullable=False))
+    effective_date: date
+    old_rent_cents: int
+    new_rent_cents: int
+    irl_old: float | None = Field(default=None)
+    irl_new: float | None = Field(default=None)
+    created_by: int | None = Field(
+        default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False)
+    )
+
+
+class ExpenseCategory(str, Enum):
+    WORKS = "works"
+    CONDO_FEES = "condo_fees"
+    PROPERTY_TAX = "property_tax"
+    INSURANCE = "insurance"
+    LOAN_INTEREST = "loan_interest"
+    MANAGEMENT = "management"
+    OTHER = "other"
+
+
+class Expense(SQLModel, table=True):
+    """Money spent on a property (works, condo fees, taxes...), for the yearly summary."""
+
+    __tablename__ = "expenses"
+    __table_args__ = (Index("ix_expenses_property_date", "property_id", "spent_on"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(sa_column=_fk("properties.id", "CASCADE", nullable=False, index=False))
+    spent_on: date
+    category: ExpenseCategory = Field(
+        sa_column=Column(
+            SAEnum(
+                ExpenseCategory,
+                values_callable=lambda enum: [item.value for item in enum],
+                name="expense_category",
+            ),
+            nullable=False,
+        )
+    )
+    label: str = Field(max_length=200)
+    amount_cents: int = Field(ge=0)
+    # Charges the landlord can ask back from the tenant (charges récupérables).
+    recoverable: bool = Field(default=False)
+    document_id: int | None = Field(
+        default=None, sa_column=_fk("documents.id", "SET NULL", nullable=True, index=False)
+    )
+    created_by: int | None = Field(
+        default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False)
+    )
+
+
+class Task(SQLModel, table=True):
+    """Something to do about a property ("faire ramoner", "relancer le syndic"...)."""
+
+    __tablename__ = "tasks"
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(sa_column=_fk("properties.id", "CASCADE", nullable=False))
+    title: str = Field(max_length=200)
+    due_date: date | None = Field(default=None)
+    done_at: datetime | None = Field(default=None)  # naive UTC
+    created_at: datetime = Field(
+        default_factory=datetime.utcnow, sa_column=Column(DateTime, nullable=False)
+    )
+    created_by: int | None = Field(
+        default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False)
+    )

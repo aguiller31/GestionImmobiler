@@ -145,13 +145,27 @@ from app.services.text_index import (
 )
 from app.services.listings import property_listing_cards
 from app.services.activity import log_activity
+from app.services import agenda as agenda_svc
 from app.services import onboarding as onboarding_svc
 from app.services import rent as rent_svc
+from app.services import revisions as revisions_svc
 
 
 APP_DIR = Path(__file__).parent.parent
 templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
 templates.env.globals["is_tenant_current"] = is_tenant_current
+
+
+def euros(cents: int | None) -> str:
+    """1234567 -> "12 345,67" (French formatting, narrow no-break space)."""
+    if cents is None:
+        return "—"
+    sign = "-" if cents < 0 else ""
+    units, rest = divmod(abs(cents), 100)
+    return f"{sign}{units:,}".replace(",", "\u202f") + f",{rest:02d}"
+
+
+templates.env.filters["euros"] = euros
 router = APIRouter()
 
 EVENT_LABELS = {
@@ -223,6 +237,7 @@ def _tenant_context(
         "property": property_,
         "tenants": tenants,
         "rent": rent_svc.rent_status_for_tenants(session, tenants),
+        **revisions_svc.tenant_extras(session, tenants),
         "current_tenant": current_tenant(tenants),
         "contacts": list_contacts_for_property(session, property_.id, user_id),
         "error": error,
@@ -715,6 +730,12 @@ def dashboard(request: Request, session: Session = Depends(get_session)):
         current_tenants=current_by_property,
         cover_photos=cover_photos,
         rent_alerts=rent_svc.overdue_rents(session, [item.id for item in property_cards]),
+        today=date.today(),
+        upcoming=(
+            agenda_svc.upcoming(session, property_cards, horizon_days=30)[:6]
+            if user is not None
+            else []
+        ),
         getting_started=(
             onboarding_svc.getting_started(session, user.id, [item.id for item in property_cards])
             if user is not None
@@ -1201,8 +1222,10 @@ def property_page(
         key_info_groups=_group_key_infos(key_infos),
         tenants=tenants,
         rent=rent_svc.rent_status_for_tenants(session, tenants),
+        **revisions_svc.tenant_extras(session, tenants),
         current_tenant=current_tenant(tenants),
         events=list_events(session, property_id),
+        tasks=agenda_svc.list_tasks(session, property_id),
         recent_documents=documents,
         recent_invoices=invoices,
         loan_application_cards=application_cards,

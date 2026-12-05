@@ -143,7 +143,7 @@ def test_migration_moves_legacy_contact_columns(database_engine):
     with database_engine.begin() as connection:
         assert connection.exec_driver_sql("SELECT email_norm FROM contact_emails").scalar_one() == "old@mail.fr"
         assert connection.exec_driver_sql("SELECT phone_norm FROM contact_phones").scalar_one() == "33612345678"
-        assert connection.exec_driver_sql("PRAGMA user_version").scalar_one() == 8
+        assert connection.exec_driver_sql("PRAGMA user_version").scalar_one() == 9
 
 
 # ----------------------------------------------------------------- call logs

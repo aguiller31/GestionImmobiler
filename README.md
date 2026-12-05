@@ -75,6 +75,27 @@ not checked: the dashboard lists every overdue month with a **Marquer payé** bu
 property page shows a banner and a « Loyer en retard » badge on the tenant. Payments appear in
 the property timeline.
 
+**Rent receipts (quittances).** Each month checked as paid has a printable receipt (tenant card →
+« Quittances de loyer »); print it or save it as PDF from the browser. The amounts are the ones
+of the lease when the month was checked, so a later revision does not change old receipts. Enter
+your postal address once in **Plus → Mes réglages** (required on a receipt).
+
+**Rent revision (IRL).** On a current lease, « Réviser le loyer (IRL) » takes the old and new INSEE
+indices, shows the new rent while you type, then updates the lease and keeps the history. A
+badge tells when the lease anniversary has passed without a revision. Indices are typed in by
+hand: the application never contacts INSEE.
+
+**Finances.** Per property (**Finances** tab) you record expenses (works, property tax, condo
+fees, insurance, loan interest, management fees), optionally linked to the invoice document. The
+**Finances** page sums, per calendar year, the rent and charges received (from the checked
+months), the expenses by category, the result and the gross yield (rent / purchase price), and
+exports everything as a CSV for a spreadsheet (semicolons, comma decimals).
+
+**Tasks and agenda.** Each property has an « À faire » list (optional due date). The **Agenda**
+page, and an « À venir » block on the dashboard, gather dated events, tasks, lease ends, the
+deadline to return a deposit (2 months after the lease end) and rent revision dates. « Ajouter à
+mon calendrier » downloads them as an `.ics` file for phone or desktop calendars.
+
 ### Nextcloud setups
 
 1. **Synced folder:** point `APP_LIBRARY_DIR` to a folder synchronized by a Nextcloud client.

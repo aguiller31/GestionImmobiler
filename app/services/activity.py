@@ -23,6 +23,11 @@ ACTION_ICONS = {
     "property_edit": "home",
     "event": "calendar",
     "rent_payment": "euro",
+    "rent_revision": "euro",
+    "expense_add": "receipt",
+    "expense_delete": "trash",
+    "task_add": "check",
+    "task_done": "check",
 }
 
 

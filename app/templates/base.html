@@ -13,7 +13,7 @@
   <body>
     <a class="skip-link" href="#main-content">Aller au contenu</a>
     {% set path = request.url.path %}
-    {% set admin_active = path.startswith('/imports') or path == '/status' or path.startswith('/settings/library') or path.startswith('/users') %}
+    {% set admin_active = path.startswith('/settings/account') or path.startswith('/settings/mail') or path.startswith('/imports') or path == '/status' or path.startswith('/settings/library') or path.startswith('/users') %}
     <header class="container site-header">
       <a class="brand" href="/">Gestion immobilière</a>
       <button type="button" class="nav-toggle secondary outline" aria-controls="site-nav" aria-expanded="false" hidden>
@@ -24,11 +24,13 @@
           <a href="/" {% if path == '/' or path.startswith('/properties') %}aria-current="page"{% endif %}>Mes biens</a>
           <a href="/documents" {% if path == '/documents' %}aria-current="page"{% endif %}>Documents</a>
           <a href="/contacts" {% if path.startswith('/contacts') %}aria-current="page"{% endif %}>Contacts</a>
+          <a href="/agenda" {% if path == '/agenda' %}aria-current="page"{% endif %}>Agenda</a>
+          <a href="/finances" {% if path == '/finances' %}aria-current="page"{% endif %}>Finances</a>
           {% if current_user and current_user.call_import_dir %}<a href="/settings/calls" {% if path.startswith('/settings/calls') %}aria-current="page"{% endif %}>Appels</a>{% endif %}
-          <a href="/settings/account" {% if path.startswith('/settings/account') or path.startswith('/settings/mail') %}aria-current="page"{% endif %}>Mes réglages</a>
           <details class="nav-more">
             <summary {% if admin_active %}class="active"{% endif %}>Plus</summary>
             <div class="nav-more-menu">
+              <a href="/settings/account" {% if path.startswith('/settings/account') or path.startswith('/settings/mail') %}aria-current="page"{% endif %}>Mes réglages<small>Adresse de bailleur, e-mails, appels</small></a>
               <a href="/imports" {% if path.startswith('/imports') %}aria-current="page"{% endif %}>Importer des données<small>Remplir l’application à partir d’un fichier JSON</small></a>
               <a href="/settings/library" {% if path.startswith('/settings/library') %}aria-current="page"{% endif %}>Bibliothèque de fichiers<small>Où sont rangés vos fichiers, corbeille</small></a>
               <a href="/users" {% if path.startswith('/users') %}aria-current="page"{% endif %}>Utilisateurs<small>Personnes qui utilisent l’application</small></a>

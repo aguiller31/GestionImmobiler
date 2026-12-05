@@ -1,0 +1,50 @@
+{# To-do list of a property. Needs `property`, `tasks` ({open, done}) and `today`. #}
+{% if tasks.open %}
+  <ul class="task-list">
+    {% for task in tasks.open %}
+      <li class="task{% if task.due_date and task.due_date < today %} task-late{% endif %}">
+        <form method="post" action="/properties/{{ property.id }}/tasks/{{ task.id }}/done"
+              hx-post="/properties/{{ property.id }}/tasks/{{ task.id }}/done" hx-target="#task-list" hx-swap="innerHTML">
+          <input type="hidden" name="done" value="1">
+          <button type="submit" class="task-check" aria-label="Marquer « {{ task.title }} » comme faite"></button>
+        </form>
+        <span class="task-title">{{ task.title }}</span>
+        {% if task.due_date %}<small class="task-due">{% if task.due_date < today %}en retard · {% endif %}pour le {{ task.due_date.strftime('%d/%m/%Y') }}</small>{% endif %}
+        <form method="post" action="/properties/{{ property.id }}/tasks/{{ task.id }}/delete"
+              hx-post="/properties/{{ property.id }}/tasks/{{ task.id }}/delete" hx-target="#task-list" hx-swap="innerHTML"
+              hx-confirm="Supprimer cette tâche ?">
+          <button type="submit" class="task-delete" aria-label="Supprimer « {{ task.title }} »">×</button>
+        </form>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p class="muted">Rien à faire pour l’instant. Notez ici ce qu’il ne faut pas oublier : faire ramoner, relancer le syndic, changer un joint…</p>
+{% endif %}
+<form method="post" action="/properties/{{ property.id }}/tasks"
+      hx-post="/properties/{{ property.id }}/tasks" hx-target="#task-list" hx-swap="innerHTML"
+      class="task-add">
+  <label for="task-title-{{ property.id }}" class="sr-only">Nouvelle tâche</label>
+  <input id="task-title-{{ property.id }}" name="title" maxlength="200" required placeholder="Nouvelle tâche…">
+  <label for="task-due-{{ property.id }}" class="sr-only">À faire pour le (facultatif)</label>
+  <input id="task-due-{{ property.id }}" type="date" name="due_date" title="À faire pour le (facultatif)">
+  <button type="submit">Ajouter</button>
+</form>
+{% if tasks.done %}
+  <details class="tasks-done">
+    <summary>Tâches terminées récemment ({{ tasks.done|length }})</summary>
+    <ul class="task-list">
+      {% for task in tasks.done %}
+        <li class="task task-done">
+          <form method="post" action="/properties/{{ property.id }}/tasks/{{ task.id }}/done"
+                hx-post="/properties/{{ property.id }}/tasks/{{ task.id }}/done" hx-target="#task-list" hx-swap="innerHTML">
+            <input type="hidden" name="done" value="0">
+            <button type="submit" class="task-check checked" aria-label="Rouvrir « {{ task.title }} »"></button>
+          </form>
+          <span class="task-title">{{ task.title }}</span>
+          <small class="task-due">faite le {{ task.done_at.strftime('%d/%m/%Y') }}</small>
+        </li>
+      {% endfor %}
+    </ul>
+  </details>
+{% endif %}

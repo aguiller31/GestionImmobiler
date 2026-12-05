@@ -162,6 +162,25 @@
     refreshBulk();
   });
 
+  // Rent revision (IRL): show the new rent while the indices are typed.
+  document.addEventListener("input", (event) => {
+    const form = event.target.closest && event.target.closest("form[data-irl-form]");
+    if (!form) return;
+    const preview = form.querySelector(".irl-preview");
+    const rent = Number(form.dataset.rentCents) / 100;
+    const read = (name) => parseFloat(String(form.elements[name].value).replace(",", "."));
+    const oldIndex = read("irl_old");
+    const newIndex = read("irl_new");
+    const fmt = (value) => value.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (oldIndex > 0 && newIndex > 0) {
+      const next = Math.round(rent * 100 * newIndex / oldIndex) / 100;
+      const change = ((newIndex / oldIndex - 1) * 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+      preview.textContent = "Nouveau loyer : " + fmt(next) + " € hors charges (actuel " + fmt(rent) + " €, " + (newIndex >= oldIndex ? "+" : "") + change + " %).";
+    } else {
+      preview.textContent = "Loyer actuel : " + fmt(rent) + " € hors charges.";
+    }
+  });
+
   // In-page section navigation: highlight the section currently on screen.
   const sectionNav = document.querySelector(".section-nav");
   if (sectionNav && "IntersectionObserver" in window) {

@@ -32,6 +32,7 @@
     <a href="/properties/{{ property.id }}/documents">{{ icon('file') }} Documents</a>
     <a href="/properties/{{ property.id }}/photos">{{ icon('image') }} Photos</a>
     <a href="/properties/{{ property.id }}/invoices">{{ icon('receipt') }} Factures</a>
+    <a href="/properties/{{ property.id }}/finances">{{ icon('euro') }} Finances</a>
     <a href="/properties/{{ property.id }}/inventory">{{ icon('box') }} Inventaire</a>
     <a href="/properties/{{ property.id }}/inspections">{{ icon('clipboard') }} États des lieux</a>
     <a href="/properties/{{ property.id }}/emergency">{{ icon('alert') }} Fiche d’urgence</a>
@@ -41,6 +42,7 @@
     <a href="#sec-tenants">Locataires</a>
     <a href="#sec-exchanges">Échanges</a>
     <a href="#sec-contacts">Contacts</a>
+    <a href="#sec-tasks">À faire</a>
     <a href="#sec-events">Événements</a>
     <a href="#sec-history">Historique</a>
     <a href="#sec-inspections">États des lieux</a>
@@ -90,6 +92,13 @@
     {% else %}
       <p class="muted">Aucun contact associé à ce bien.</p>
     {% endif %}
+  </section>
+
+  <section id="sec-tasks" aria-labelledby="tasks-title" class="event-section">
+    <h2 id="tasks-title">À faire</h2>
+    <div id="task-list">
+      {% include "partials/task_list.html" %}
+    </div>
   </section>
 
   <section id="sec-events" aria-labelledby="events-title" class="event-section">

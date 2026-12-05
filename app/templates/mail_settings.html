@@ -6,6 +6,17 @@
   {% if message %}<p class="notice success" role="status">{{ message }}</p>{% endif %}
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
 
+  <section aria-labelledby="landlord-title" id="landlord">
+    <h2 id="landlord-title">Vos coordonnées de bailleur</h2>
+    <p class="muted">Imprimées sur les quittances de loyer, qui doivent mentionner le nom et l’adresse du bailleur.</p>
+    <form method="post" action="/settings/account/address" class="form-grid">
+      <label class="wide">Adresse postale
+        <textarea name="postal_address" rows="3" maxlength="300" placeholder="Ex. : 4 avenue des Pins&#10;31000 Toulouse">{{ current_user.postal_address or '' }}</textarea>
+      </label>
+      <div class="form-actions wide"><button type="submit" class="compact">Enregistrer l’adresse</button></div>
+    </form>
+  </section>
+
   <section aria-labelledby="calls-folder-title">
     <h2 id="calls-folder-title">Dossier des appels</h2>
     <p class="muted">Dossier du serveur où votre téléphone dépose ses journaux d’appels (Nextcloud, Tasker…). Les fichiers sont <strong>supprimés après un import réussi</strong>. Laissez vide pour masquer toutes les fonctions liées aux appels.</p>

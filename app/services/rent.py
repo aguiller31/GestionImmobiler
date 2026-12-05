@@ -108,6 +108,7 @@ def _tenant_status(tenant: Tenant, payments: dict[str, RentPayment], today: date
             "due_date": due,
             "is_paid": paid,
             "paid_at": row.paid_at if paid and row else None,
+            "payment_id": row.id if paid and row else None,
             "overdue": is_overdue(month, tenant.rent_due_day, paid, today),
             "pending": not paid and today <= due,
         })
@@ -194,6 +195,9 @@ def set_payment(
     row.is_paid = paid
     row.paid_at = datetime.now(timezone.utc).replace(tzinfo=None) if paid else None
     row.marked_by = user_id
+    # Snapshot of the amounts at the time of payment (receipts, yearly totals).
+    row.rent_cents = tenant.rent_cents if paid else None
+    row.charges_cents = tenant.charges_cents if paid else None
     session.add(row)
     session.commit()
     session.refresh(row)
@@ -215,3 +219,11 @@ def parse_due_fields(form, lease_start: date | None) -> dict:
         if lease_start is not None and lease_start > since:
             since = date(lease_start.year, lease_start.month, 1)
     return {"rent_due_day": int(raw_day), "rent_tracking_since": since}
+
+
+def paid_amounts(payment: RentPayment, tenant: Tenant) -> tuple[int, int]:
+    """(rent, charges) received for a paid month; rows from before the amounts
+    were recorded fall back to the lease amounts."""
+    rent = payment.rent_cents if payment.rent_cents is not None else tenant.rent_cents
+    charges = payment.charges_cents if payment.charges_cents is not None else tenant.charges_cents
+    return rent, charges
