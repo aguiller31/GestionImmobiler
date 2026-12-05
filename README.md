@@ -110,7 +110,8 @@ it as paid or refunded, and apply the suggested new monthly provision to the lea
 **Rent revision (IRL).** On a current lease, « Réviser le loyer (IRL) » takes the old and new INSEE
 indices, shows the new rent while you type, then updates the lease and keeps the history. A
 badge tells when the lease anniversary has passed without a revision. Indices are typed in by
-hand: the application never contacts INSEE.
+hand: the application never contacts INSEE. « Ne pas réviser » (on the lease, or « Ignorer » in the
+Agenda) skips one anniversary: the next one is suggested a year later; « Annuler » undoes it.
 
 **Finances.** Per property (**Finances** tab) you record expenses (works, property tax, condo
 fees, insurance, loan interest, management fees), optionally linked to the invoice document. The

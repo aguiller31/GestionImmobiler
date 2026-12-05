@@ -179,6 +179,38 @@ async def revise_rent(
     return RedirectResponse(f"/properties/{property_id}#tenant-{tenant.id}", status_code=303)
 
 
+@router.post("/properties/{property_id}/tenants/{tenant_id}/revision/skip")
+async def skip_revision(
+    property_id: int, tenant_id: int, request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    form = await request.form()
+    undo = str(form.get("undo", "")) == "1"
+    if undo:
+        if tenant.revision_skipped_on is None:
+            raise HTTPException(status_code=400, detail="Aucune révision ignorée pour ce bail.")
+        skipped = tenant.revision_skipped_on
+        revisions_svc.undo_skip_revision(session, tenant)
+        message = f"Révision du loyer du {skipped.strftime('%d/%m/%Y')} à nouveau proposée pour {tenant.name}"
+    else:
+        try:
+            anniversary = date.fromisoformat(str(form.get("anniversary", "")).strip())
+            revisions_svc.skip_revision(session, tenant, anniversary)
+        except ValueError as exc:
+            message = str(exc) if "révision" in str(exc) else "Date de révision invalide."
+            raise HTTPException(status_code=400, detail=message) from exc
+        message = f"Révision du loyer du {anniversary.strftime('%d/%m/%Y')} ignorée pour {tenant.name}"
+    log_activity(session, property_id, user.id, "rent_revision_skip", message, "tenant", tenant.id)
+    if request.headers.get("HX-Request"):
+        return _render_tenant_list_update(request, property_, session, user.id)
+    return RedirectResponse(
+        _safe_next(form.get("next"), f"/properties/{property_id}#tenant-{tenant.id}"), status_code=303
+    )
+
+
 # --------------------------------------------------------- finances/expenses
 
 

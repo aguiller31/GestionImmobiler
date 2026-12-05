@@ -180,6 +180,7 @@ def upcoming(
                 tenant.property_id, url, f"revision-{tenant.id}-{revision.isoformat()}",
                 "Possible à partir de cette date, avec l’indice IRL publié par l’INSEE.",
                 overdue=revision < today)
+            items[-1]["skip_url"] = f"/properties/{tenant.property_id}/tenants/{tenant.id}/revision/skip"
 
     items.sort(key=lambda item: (item["date"], item["property_name"], item["title"]))
     return items

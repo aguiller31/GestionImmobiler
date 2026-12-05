@@ -311,6 +311,11 @@ def _migration_calendar_insecure_tls(connection) -> None:
     _add_column(connection, "calendar_accounts", "allow_insecure_tls", "BOOLEAN NOT NULL DEFAULT 0")
 
 
+def _migration_revision_skip(connection) -> None:
+    """Annual rent revision the landlord chose to skip."""
+    _add_column(connection, "tenants", "revision_skipped_on", "DATE")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -323,6 +328,7 @@ MIGRATIONS = [
     (9, _migration_landlord_tools),
     (10, _migration_partial_payments),
     (11, _migration_calendar_insecure_tls),
+    (12, _migration_revision_skip),
 ]
 
 

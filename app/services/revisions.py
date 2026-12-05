@@ -37,7 +37,10 @@ def next_revision_date(tenant: Tenant, today: date) -> date | None:
     """
     if tenant.lease_end is not None and tenant.lease_end < today:
         return None
-    reference = tenant.last_rent_revision or tenant.lease_start
+    # A skipped anniversary counts as used: the next one is suggested.
+    reference = max(
+        day for day in (tenant.lease_start, tenant.last_rent_revision, tenant.revision_skipped_on) if day
+    )
     year = max(reference.year, tenant.lease_start.year + 1)
     candidate = _anniversary(tenant.lease_start, year)
     while candidate <= reference:
@@ -54,6 +57,22 @@ def next_revision_date(tenant: Tenant, today: date) -> date | None:
 def revision_due(tenant: Tenant, today: date) -> bool:
     due = next_revision_date(tenant, today)
     return due is not None and due <= today
+
+
+def skip_revision(session: Session, tenant: Tenant, anniversary: date, today: date | None = None) -> None:
+    """Do not revise the rent on this anniversary (the suggestion moves to the next one)."""
+    expected = next_revision_date(tenant, today or date.today())
+    if expected is None or anniversary != expected:
+        raise ValueError("Cette révision n’est plus proposée : rechargez la page.")
+    tenant.revision_skipped_on = anniversary
+    session.add(tenant)
+    session.commit()
+
+
+def undo_skip_revision(session: Session, tenant: Tenant) -> None:
+    tenant.revision_skipped_on = None
+    session.add(tenant)
+    session.commit()
 
 
 def parse_index(value: str, label: str) -> float:

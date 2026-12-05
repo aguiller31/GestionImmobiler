@@ -954,6 +954,8 @@ class Tenant(SQLModel, table=True):
     rent_tracking_since: date | None = Field(default=None)
     # Date of the last rent revision (IRL); None = never revised since lease start.
     last_rent_revision: date | None = Field(default=None)
+    # Anniversary on which the landlord chose not to revise the rent.
+    revision_skipped_on: date | None = Field(default=None)
 
 
 class RentPayment(SQLModel, table=True):

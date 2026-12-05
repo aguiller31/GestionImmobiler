@@ -4547,3 +4547,14 @@ button.link-button {
   .invoice-picker input:not([type=checkbox]), .invoice-picker select,
   .invoice-picker td[data-label] input:not([type=checkbox]) { width: 100%; max-width: none; min-width: 0; }
 }
+
+/* Skip an annual rent revision */
+.revision-skip { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.5rem 0 0; }
+.revision-skip button { margin: 0; }
+.agenda-item:has(.agenda-skip) { grid-template-columns: 5.5rem 1.6rem 1fr auto; }
+.agenda-skip { margin: 0; align-self: center; }
+.agenda-skip button { margin: 0; white-space: nowrap; }
+@media (max-width: 640px) {
+  .agenda-item:has(.agenda-skip) { grid-template-columns: 5.5rem 1.6rem 1fr; }
+  .agenda-skip { grid-column: 3; justify-self: start; }
+}

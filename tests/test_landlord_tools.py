@@ -243,6 +243,58 @@ def test_revision_route_updates_rent_and_history(session, client):
     assert early.status_code == 400
 
 
+
+def test_skipping_a_revision_moves_the_suggestion_to_next_year(session):
+    tenant = Tenant(property_id=1, name="T", rent_cents=80000, charges_cents=0, deposit_cents=0,
+                    lease_start=date(2021, 9, 1))
+    today = date(2026, 12, 5)
+    with pytest.raises(ValueError):
+        revisions.skip_revision(session, tenant, date(2025, 9, 1), today)  # not the one offered
+    tenant.revision_skipped_on = date(2026, 9, 1)
+    assert revisions.next_revision_date(tenant, today) == date(2027, 9, 1)
+    assert not revisions.revision_due(tenant, today)
+    # A year later, the next anniversary is offered again.
+    assert revisions.next_revision_date(tenant, date(2027, 10, 1)) == date(2027, 9, 1)
+    assert revisions.revision_due(tenant, date(2027, 10, 1))
+
+
+def test_skip_revision_routes_and_agenda(session, client):
+    user = create_user(session, "Alice")
+    home = _property(session, user, "Appart")
+    tenant = _tenant(session, home.id, rent_cents=80000, lease_start=date(2024, 1, 10))
+    due = revisions.next_revision_date(tenant, date.today())
+    client.cookies.set("current_user_id", str(user.id))
+    agenda_page = client.get("/agenda")
+    assert f"/tenants/{tenant.id}/revision/skip" in agenda_page.text
+
+    response = client.post(f"/properties/{home.id}/tenants/{tenant.id}/revision/skip",
+                           data={"anniversary": due.isoformat(), "next": "/agenda"}, follow_redirects=False)
+    assert response.headers["location"] == "/agenda"
+    session.refresh(tenant)
+    assert tenant.revision_skipped_on == due
+    assert f"revision-{tenant.id}-{due.isoformat()}" not in str(agenda.upcoming(session, [home], date.today(), 400))
+    page = client.get(f"/properties/{home.id}").text
+    assert "Révision du loyer possible" not in page and "ignorée" in page
+    assert session.exec(select(ActivityLog).where(ActivityLog.action == "rent_revision_skip")).one()
+
+    # Skipping a date that is not offered any more is refused.
+    stale = client.post(f"/properties/{home.id}/tenants/{tenant.id}/revision/skip",
+                        data={"anniversary": due.isoformat()}, headers={"HX-Request": "true"})
+    assert stale.status_code == 400 and "plus proposée" in stale.json()["detail"]
+
+    # Undo brings the suggestion back.
+    response = client.post(f"/properties/{home.id}/tenants/{tenant.id}/revision/skip",
+                           data={"undo": "1"}, headers={"HX-Request": "true"})
+    assert response.status_code == 200 and "Révision du loyer possible" in response.text
+    session.refresh(tenant)
+    assert tenant.revision_skipped_on is None
+
+    other = create_user(session, "Bob")
+    client.cookies.set("current_user_id", str(other.id))
+    assert client.post(f"/properties/{home.id}/tenants/{tenant.id}/revision/skip",
+                       data={"anniversary": due.isoformat()}).status_code == 404
+
+
 # ---------------------------------------------------------------- finances
 
 
