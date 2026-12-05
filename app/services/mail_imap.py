@@ -266,6 +266,27 @@ def account_password(account: MailAccount) -> str | None:
     return None
 
 
+_LIST_LINE = re.compile(rb'^\((?P<flags>[^)]*)\) (?:"[^"]*"|NIL) (?P<name>.+)$')
+
+
+def find_all_mail_folder(imap) -> str | bytes | None:
+    """Name (as the server spells it) of the special-use \\All mailbox, if any."""
+    try:
+        status, data = imap.list()
+    except Exception:  # noqa: BLE001 - optional discovery
+        return None
+    if status != "OK" or not data:
+        return None
+    for line in data:
+        if not isinstance(line, bytes):
+            continue
+        match = _LIST_LINE.match(line.strip())
+        if match and b"\\all" in match.group("flags").lower().split():
+            name = match.group("name").strip()
+            return name.decode("ascii", "replace") if name.startswith(b'"') else f'"{name.decode("ascii", "replace")}"'
+    return None
+
+
 def open_mailbox(account: MailAccount, timeout: int, imap_factory=None):
     """Connect, log in and SELECT the folder read-only. Returns the IMAP object."""
     password = account_password(account)
@@ -286,7 +307,17 @@ def open_mailbox(account: MailAccount, timeout: int, imap_factory=None):
         imap.login(account.username, password)
         status, _ = imap.select(encode_folder(account.folder), readonly=True)
         if status != "OK":
-            raise MailError("Dossier IMAP introuvable (en français : « [Gmail]/Tous les messages »).")
+            # The name depends on the Gmail language ("[Gmail]/Tous les messages"
+            # in French): use the mailbox flagged \All by the server instead.
+            all_mail = find_all_mail_folder(imap)
+            if all_mail is None:
+                raise MailError(
+                    f"Dossier IMAP « {account.folder} » introuvable. Pour Gmail, indiquez "
+                    "« [Gmail]/Tous les messages » (ou « [Gmail]/All Mail » en anglais)."
+                )
+            status, _ = imap.select(all_mail, readonly=True)
+            if status != "OK":
+                raise MailError("Impossible d’ouvrir le dossier « Tous les messages » de Gmail.")
     except BaseException:
         close_mailbox(imap)
         raise
