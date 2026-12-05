@@ -12,9 +12,22 @@ from datetime import date
 
 from sqlmodel import Session, select
 
-from app.models import Document, Expense, ExpenseCategory, Property, RentPayment, Tenant
+from pathlib import PurePath
+
+from app.models import (
+    Document,
+    DocumentCategory,
+    DocumentTag,
+    Expense,
+    ExpenseCategory,
+    Property,
+    RentPayment,
+    Tag,
+    Tenant,
+)
 from app.services.rent import paid_amounts
 from app.services.tenancy import _parse_money
+from app.services.text import normalize
 
 CATEGORY_LABELS = {
     ExpenseCategory.WORKS: "Travaux et entretien",
@@ -42,7 +55,7 @@ def parse_expense_form(form, session: Session, property_id: int) -> dict:
         category = ExpenseCategory(str(form.get("category", "")).strip())
     except ValueError as exc:
         raise ValueError("La catégorie de la dépense est invalide.") from exc
-    raw_amount = str(form.get("amount", "")).replace(" ", "").replace(" ", "").replace("€", "")
+    raw_amount = str(form.get("amount", "")).replace(" ", "").replace(" ", "").replace(" ", "").replace("€", "")
     amount_cents = _parse_money(raw_amount, "montant")
     if amount_cents == 0:
         raise ValueError("Le montant de la dépense doit être supérieur à zéro.")
@@ -83,6 +96,143 @@ def get_expense(session: Session, property_id: int, expense_id: int) -> Expense:
 def delete_expense(session: Session, expense: Expense) -> None:
     session.delete(expense)
     session.commit()
+
+
+# ------------------------------------------------ expenses from invoices
+
+# Invoices with this tag are part of the purchase, not of the yearly expenses.
+EXCLUDED_INVOICE_TAG = "avant achat"
+MAX_INVOICE_CANDIDATES = 300
+
+# First matching keywords (normalized) give the suggested category.
+_CATEGORY_KEYWORDS = [
+    (ExpenseCategory.PROPERTY_TAX, ("taxe fonciere", "impots fonciers", "avis d imposition")),
+    (ExpenseCategory.CONDO_FEES, ("copropriete", "syndic", "appel de fonds", "charges de copro")),
+    (ExpenseCategory.INSURANCE, ("assurance", "pno ", "loyers impayes")),
+    (ExpenseCategory.LOAN_INTEREST, ("interets", "emprunt", "echeancier", "pret immobilier")),
+    (ExpenseCategory.MANAGEMENT, ("agence", "gestion locative", "honoraires", "frais de gestion")),
+]
+
+
+def suggest_category(*texts: str | None) -> ExpenseCategory:
+    words = " " + " ".join(normalize(text or "") for text in texts) + " "
+    for category, keywords in _CATEGORY_KEYWORDS:
+        if any(f" {keyword}" in words for keyword in keywords):  # word start
+            return category
+    return ExpenseCategory.WORKS
+
+
+def _invoice_label(document: Document) -> str:
+    name = document.display_name or document.original_name
+    suffix = PurePath(name).suffix
+    if suffix and len(suffix) <= 6 and suffix[1:].isalnum():
+        name = name[: -len(suffix)]
+    name = name.replace("_", " ").strip() or document.original_name
+    if document.supplier and normalize(document.supplier) not in normalize(name):
+        name = f"{document.supplier} — {name}"
+    return name[:MAX_LABEL]
+
+
+def invoice_candidates(session: Session, property_id: int, year: int) -> list[dict]:
+    """Invoices of the property that can become expenses of ``year``: dated
+    that year (or undated), not in the trash, without the « Avant achat » tag
+    and not already linked to an expense of that year (any expense for an
+    undated invoice). One query for the tags, one for the documents."""
+    excluded_tags = [
+        tag_id
+        for tag_id, name in session.exec(select(Tag.id, Tag.name)).all()
+        if normalize(name) == EXCLUDED_INVOICE_TAG
+    ]
+    start, end = _year_bounds(year)
+    added_this_year = select(Expense.document_id).where(
+        Expense.property_id == property_id,
+        Expense.document_id.is_not(None),
+        Expense.spent_on >= start,
+        Expense.spent_on <= end,
+    )
+    added_ever = select(Expense.document_id).where(
+        Expense.property_id == property_id, Expense.document_id.is_not(None)
+    )
+    query = select(Document).where(
+        Document.property_id == property_id,
+        Document.trashed_at.is_(None),
+        Document.category == DocumentCategory.INVOICES_WORKS,
+        (
+            (Document.doc_date >= start) & (Document.doc_date <= end)
+            & Document.id.not_in(added_this_year)
+        )
+        | (Document.doc_date.is_(None) & Document.id.not_in(added_ever)),
+    )
+    if excluded_tags:
+        query = query.where(
+            Document.id.not_in(
+                select(DocumentTag.document_id).where(DocumentTag.tag_id.in_(excluded_tags))
+            )
+        )
+    documents = session.exec(
+        query.order_by(Document.doc_date.is_(None), Document.doc_date, Document.id)
+        .limit(MAX_INVOICE_CANDIDATES)
+    ).all()
+    return [
+        {
+            "document": document,
+            "label": _invoice_label(document),
+            "category": suggest_category(document.display_name, document.supplier, document.notes),
+        }
+        for document in documents
+    ]
+
+
+def add_expenses_from_invoices(
+    session: Session, property_id: int, user_id: int | None, year: int, form
+) -> list[Expense]:
+    """Create one expense per selected invoice; all or nothing.
+
+    The form carries ``document_ids`` (the ticked invoices) and, per invoice,
+    ``label_<id>``, ``amount_<id>``, ``spent_on_<id>``, ``category_<id>`` and
+    ``recoverable_<id>``. ValueError (in French, naming the invoice) otherwise.
+    """
+    raw_ids = form.getlist("document_ids") if hasattr(form, "getlist") else form.get("document_ids", [])
+    ids: list[int] = []
+    for raw in raw_ids:
+        if not str(raw).isdigit():
+            raise ValueError("Sélection de factures invalide.")
+        if int(raw) not in ids:
+            ids.append(int(raw))
+    if not ids:
+        raise ValueError("Cochez au moins une facture à ajouter.")
+    candidates = {item["document"].id: item["document"] for item in invoice_candidates(session, property_id, year)}
+    expenses = []
+    for document_id in ids:
+        document = candidates.get(document_id)
+        if document is None:
+            raise ValueError(
+                "Une des factures choisies n’est plus disponible (déjà ajoutée, supprimée ou d’un autre bien). "
+                "Rechargez la page."
+            )
+        values_form = {
+            "label": form.get(f"label_{document_id}", ""),
+            "amount": form.get(f"amount_{document_id}", ""),
+            "spent_on": form.get(f"spent_on_{document_id}", ""),
+            "category": form.get(f"category_{document_id}", ""),
+            "recoverable": form.get(f"recoverable_{document_id}", ""),
+            "document_id": str(document_id),
+        }
+        try:
+            values = parse_expense_form(values_form, session, property_id)
+        except ValueError as exc:
+            raise ValueError(f"Facture « {document.display_name} » : {exc}") from exc
+        if values["spent_on"].year != year:
+            raise ValueError(
+                f"Facture « {document.display_name} » : la date doit être en {year} "
+                "(changez d’année en haut de la page pour une autre année)."
+            )
+        expenses.append(Expense(property_id=property_id, created_by=user_id, **values))
+    session.add_all(expenses)
+    session.commit()
+    for expense in expenses:
+        session.refresh(expense)
+    return expenses
 
 
 def _year_bounds(year: int) -> tuple[date, date]:

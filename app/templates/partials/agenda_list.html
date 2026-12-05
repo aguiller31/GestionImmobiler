@@ -15,6 +15,14 @@
           <small class="muted">{{ kind_labels.get(item.kind, '') }} · {{ item.property_name }}{% if item.overdue %} · <span class="late">à faire</span>{% endif %}</small>
           {% if item.detail and not compact %}<small class="agenda-detail">{{ item.detail }}</small>{% endif %}
         </div>
+        {% if item.skip_url %}
+          <form method="post" action="{{ item.skip_url }}" class="agenda-skip"
+                onsubmit="return confirm('Ne pas réviser le loyer à cette date ? La prochaine révision sera proposée l’an prochain.')">
+            <input type="hidden" name="anniversary" value="{{ item.date.isoformat() }}">
+            <input type="hidden" name="next" value="{{ request.url.path if request is defined else '/agenda' }}">
+            <button type="submit" class="compact secondary outline" title="Ne pas réviser le loyer cette année">Ignorer</button>
+          </form>
+        {% endif %}
       </li>
     {% endfor %}
   </ul>

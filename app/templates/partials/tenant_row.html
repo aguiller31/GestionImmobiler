@@ -51,6 +51,25 @@
         <p class="wide irl-preview" aria-live="polite">Loyer actuel : {{ tenant.rent_cents|euros }} € hors charges.</p>
         <div class="form-actions wide"><button type="submit" class="compact">Appliquer la révision</button></div>
       </form>
+      {% if revision_date %}
+        <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/revision/skip"
+              hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/revision/skip"
+              hx-target="#tenant-list" hx-swap="innerHTML"
+              hx-confirm="Ne pas réviser le loyer au {{ revision_date.strftime('%d/%m/%Y') }} ? La révision suivante sera proposée l’année d’après."
+              class="revision-skip">
+          <input type="hidden" name="anniversary" value="{{ revision_date.isoformat() }}">
+          <button type="submit" class="compact secondary outline">Ne pas réviser au {{ revision_date.strftime('%d/%m/%Y') }}</button>
+        </form>
+      {% endif %}
+      {% if tenant.revision_skipped_on and (not tenant.last_rent_revision or tenant.revision_skipped_on > tenant.last_rent_revision) %}
+        <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/revision/skip"
+              hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/revision/skip"
+              hx-target="#tenant-list" hx-swap="innerHTML" class="revision-skip">
+          <input type="hidden" name="undo" value="1">
+          <small class="muted">Révision du {{ tenant.revision_skipped_on.strftime('%d/%m/%Y') }} ignorée.</small>
+          <button type="submit" class="compact secondary outline">Annuler</button>
+        </form>
+      {% endif %}
       {% if revision_history %}
         <p><strong>Historique</strong></p>
         <ul class="revision-history">

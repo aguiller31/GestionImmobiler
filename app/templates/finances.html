@@ -81,7 +81,7 @@
             </tbody>
           </table>
         </div>
-        <p class="muted"><small>Cliquez sur un bien pour saisir ses dépenses.</small></p>
+        <p class="muted"><small>Cliquez sur un bien pour saisir ses dépenses, à la main ou en cochant ses factures.</small></p>
       {% else %}
         <p class="empty-state">Ajoutez d’abord un bien depuis « Mes biens ».</p>
       {% endif %}
@@ -89,6 +89,7 @@
   {% else %}
     <section id="expenses" aria-labelledby="expenses-title">
       <h2 id="expenses-title">Dépenses {{ year }}</h2>
+      {% if added_count %}<p class="notice success" role="status">{{ added_count }} dépense{{ 's' if added_count != '1' else '' }} ajoutée{{ 's' if added_count != '1' else '' }} depuis les factures.</p>{% endif %}
       {% if summary.expenses %}
         <div class="table-wrap">
           <table class="finance-table">
@@ -117,7 +118,53 @@
         <p class="muted">Aucune dépense saisie pour {{ year }}.</p>
       {% endif %}
 
-      <details class="form-section" id="expense-form" {% if error or not summary.expenses %}open{% endif %}>
+      {% set default_day = today.isoformat() if year == today.year else year ~ '-12-31' %}
+      <details class="form-section" id="from-invoices" {% if invoice_error or (invoice_candidates and not summary.expenses) %}open{% endif %}>
+        <summary>{{ icon('file') }} Ajouter depuis les factures du bien
+          <span class="badge">{{ invoice_candidates|length }}</span></summary>
+        {% if invoice_error %}<p class="notice error" role="alert">{{ invoice_error }}</p>{% endif %}
+        {% if invoice_candidates %}
+          <p class="muted"><small>Les factures de la page <a href="/properties/{{ property.id }}/invoices">Factures</a> datées de {{ year }} (ou sans date). Celles déjà ajoutées en dépense cette année et celles marquées « Avant achat » ne sont pas proposées. Vérifiez le montant et la catégorie, cochez, puis ajoutez.</small></p>
+          <form method="post" action="/properties/{{ property.id }}/expenses/from-invoices">
+            <input type="hidden" name="year" value="{{ year }}">
+            <div class="table-wrap">
+              <table class="invoice-picker">
+                <thead><tr>
+                  <th scope="col" class="select-col"><input type="checkbox" data-select-all="document_ids" aria-label="Tout sélectionner"></th>
+                  <th scope="col">Facture</th><th scope="col">Date</th><th scope="col">Libellé de la dépense</th>
+                  <th scope="col">Montant (€)</th><th scope="col">Catégorie</th><th scope="col">Récupérable</th>
+                </tr></thead>
+                <tbody>
+                  {% for item in invoice_candidates %}
+                    {% set doc = item.document %}
+                    <tr>
+                      <td class="select-col"><input type="checkbox" name="document_ids" value="{{ doc.id }}" id="invoice-{{ doc.id }}" aria-label="Ajouter {{ doc.display_name }}"></td>
+                      <td data-label="Facture"><label for="invoice-{{ doc.id }}">{{ doc.display_name }}</label>
+                        <a href="/properties/{{ property.id }}/documents/{{ doc.id }}/download" class="muted" target="_blank" rel="noopener"><small>{{ icon('file') }} ouvrir</small></a>
+                        {% if not doc.doc_date %}<br><small class="muted">sans date</small>{% endif %}</td>
+                      <td data-label="Date"><input type="date" name="spent_on_{{ doc.id }}" value="{{ doc.doc_date.isoformat() if doc.doc_date else default_day }}" min="{{ year }}-01-01" max="{{ year }}-12-31" aria-label="Date"></td>
+                      <td data-label="Libellé"><input name="label_{{ doc.id }}" maxlength="200" value="{{ item.label }}" aria-label="Libellé"></td>
+                      <td data-label="Montant (€)"><input name="amount_{{ doc.id }}" inputmode="decimal" value="{{ doc.amount_cents|euros if doc.amount_cents else '' }}" placeholder="à saisir" aria-label="Montant en euros"></td>
+                      <td data-label="Catégorie"><select name="category_{{ doc.id }}" aria-label="Catégorie">
+                        {% for value, label in categories.items() %}<option value="{{ value.value }}" {% if value == item.category %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                      </select></td>
+                      <td data-label="Récupérable"><input type="checkbox" name="recoverable_{{ doc.id }}" value="1" aria-label="Charge récupérable sur le locataire"></td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            <div class="form-actions">
+              <button type="submit">Ajouter les factures cochées</button>
+              <span data-bulk-for="document_ids"><span class="muted" data-bulk-count></span></span>
+            </div>
+          </form>
+        {% else %}
+          <p class="muted">Aucune facture à ajouter pour {{ year }} : elles sont toutes déjà en dépenses, marquées « Avant achat », ou il n’y en a pas dans la page <a href="/properties/{{ property.id }}/invoices">Factures</a>.</p>
+        {% endif %}
+      </details>
+
+      <details class="form-section" id="expense-form" {% if error or (not summary.expenses and not invoice_candidates) %}open{% endif %}>
         <summary>{{ icon('plus') }} Ajouter une dépense</summary>
         {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
         <form method="post" action="/properties/{{ property.id }}/expenses" class="form-grid">

@@ -954,6 +954,8 @@ class Tenant(SQLModel, table=True):
     rent_tracking_since: date | None = Field(default=None)
     # Date of the last rent revision (IRL); None = never revised since lease start.
     last_rent_revision: date | None = Field(default=None)
+    # Anniversary on which the landlord chose not to revise the rent.
+    revision_skipped_on: date | None = Field(default=None)
 
 
 class RentPayment(SQLModel, table=True):
@@ -1619,6 +1621,8 @@ class CalendarAccount(SQLModel, table=True):
     sync_events: bool = Field(default=True)
     sync_deadlines: bool = Field(default=True)
     sync_tasks: bool = Field(default=True)
+    # Accept a self-signed / unknown HTTPS certificate (local servers).
+    allow_insecure_tls: bool = Field(default=False)
     app_url: str | None = Field(default=None, max_length=500)  # links back to the app
     last_sync_at: datetime | None = Field(default=None)
     last_error: str | None = Field(default=None, max_length=500)

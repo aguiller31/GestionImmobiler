@@ -179,6 +179,38 @@ async def revise_rent(
     return RedirectResponse(f"/properties/{property_id}#tenant-{tenant.id}", status_code=303)
 
 
+@router.post("/properties/{property_id}/tenants/{tenant_id}/revision/skip")
+async def skip_revision(
+    property_id: int, tenant_id: int, request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    form = await request.form()
+    undo = str(form.get("undo", "")) == "1"
+    if undo:
+        if tenant.revision_skipped_on is None:
+            raise HTTPException(status_code=400, detail="Aucune révision ignorée pour ce bail.")
+        skipped = tenant.revision_skipped_on
+        revisions_svc.undo_skip_revision(session, tenant)
+        message = f"Révision du loyer du {skipped.strftime('%d/%m/%Y')} à nouveau proposée pour {tenant.name}"
+    else:
+        try:
+            anniversary = date.fromisoformat(str(form.get("anniversary", "")).strip())
+            revisions_svc.skip_revision(session, tenant, anniversary)
+        except ValueError as exc:
+            message = str(exc) if "révision" in str(exc) else "Date de révision invalide."
+            raise HTTPException(status_code=400, detail=message) from exc
+        message = f"Révision du loyer du {anniversary.strftime('%d/%m/%Y')} ignorée pour {tenant.name}"
+    log_activity(session, property_id, user.id, "rent_revision_skip", message, "tenant", tenant.id)
+    if request.headers.get("HX-Request"):
+        return _render_tenant_list_update(request, property_, session, user.id)
+    return RedirectResponse(
+        _safe_next(form.get("next"), f"/properties/{property_id}#tenant-{tenant.id}"), status_code=303
+    )
+
+
 # --------------------------------------------------------- finances/expenses
 
 
@@ -233,6 +265,9 @@ def property_finances_page(
         property=property_, documents=documents, categories=finances_svc.CATEGORY_LABELS,
         today=date.today(), error=request.query_params.get("error"),
         regularisation=charges_svc.property_statements(session, property_, selected),
+        invoice_candidates=finances_svc.invoice_candidates(session, property_id, selected),
+        invoice_error=request.query_params.get("invoice_error"),
+        added_count=request.query_params.get("added"),
     )
 
 
@@ -254,6 +289,29 @@ async def add_expense(property_id: int, request: Request, session: Session = Dep
     )
     return RedirectResponse(
         f"/properties/{property_id}/finances?year={expense.spent_on.year}#expenses", status_code=303
+    )
+
+
+@router.post("/properties/{property_id}/expenses/from-invoices")
+async def add_expenses_from_invoices(property_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    form = await request.form()
+    year = _year(str(form.get("year", "")))
+    try:
+        expenses = finances_svc.add_expenses_from_invoices(session, property_id, user.id, year, form)
+    except ValueError as exc:
+        return RedirectResponse(
+            f"/properties/{property_id}/finances?year={year}&invoice_error={quote(str(exc))}#from-invoices",
+            status_code=303,
+        )
+    total = sum(expense.amount_cents for expense in expenses)
+    log_activity(
+        session, property_id, user.id, "expense_add",
+        f"{len(expenses)} dépense(s) ajoutée(s) depuis les factures ({euros(total)} €)", "expense", expenses[0].id,
+    )
+    return RedirectResponse(
+        f"/properties/{property_id}/finances?year={year}&added={len(expenses)}#expenses", status_code=303
     )
 
 

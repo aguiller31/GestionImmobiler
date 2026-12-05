@@ -22,6 +22,8 @@ import base64
 import hashlib
 import logging
 import re
+import socket
+import ssl
 import threading
 import time
 import xml.etree.ElementTree as ET
@@ -84,6 +86,7 @@ def parse_account_form(form, existing: CalendarAccount | None = None) -> dict:
         "sync_events": form.get("sync_events") == "1",
         "sync_deadlines": form.get("sync_deadlines") == "1",
         "sync_tasks": form.get("sync_tasks") == "1",
+        "allow_insecure_tls": form.get("allow_insecure_tls") == "1",
     }
     if not values["username"] or len(values["username"]) > 254:
         raise ValueError("Indiquez votre identifiant Nextcloud.")
@@ -116,14 +119,44 @@ def get_account(session: Session, user_id: int) -> CalendarAccount | None:
 # ---------------------------------------------------------------- transport
 
 
-def http_transport(method: str, url: str, headers: dict, body: bytes | None, timeout: int):
-    """(status, headers, body) of one HTTP request; HTTP errors are returned too."""
+def http_transport(method: str, url: str, headers: dict, body: bytes | None, timeout: int,
+                   verify: bool = True):
+    """(status, headers, body) of one HTTP request; HTTP errors are returned too.
+    verify=False accepts any HTTPS certificate (self-signed local servers)."""
     request = Request(url, data=body, method=method, headers=headers)
+    context = None
+    if not verify and url.startswith("https:"):
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
     try:
-        with urlopen(request, timeout=timeout) as response:  # noqa: S310 (user's own server)
+        with urlopen(request, timeout=timeout, context=context) as response:  # noqa: S310 (user's own server)
             return response.status, dict(response.headers.items()), response.read()
     except HTTPError as exc:
         return exc.code, dict(exc.headers.items()) if exc.headers else {}, exc.read() if exc.fp else b""
+
+
+def network_error_message(exc: BaseException, host: str) -> str:
+    """Explain in French why the Nextcloud server could not be reached."""
+    reason = exc.reason if isinstance(exc, URLError) and isinstance(exc.reason, BaseException) else exc
+    if isinstance(reason, socket.gaierror):
+        return (f"Le nom « {host} » n’est pas reconnu par la machine qui fait tourner l’application "
+                "(problème DNS). Vérifiez qu’elle utilise bien votre serveur DNS local (Pi-hole), "
+                "ou indiquez l’adresse IP du serveur Nextcloud.")
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        return (f"Le certificat HTTPS de « {host} » n’est pas reconnu ({reason.verify_message or 'certificat refusé'}). "
+                "Un certificat auto-signé n’est pas accepté : utilisez un certificat valide (par exemple "
+                "Let’s Encrypt), ajoutez votre autorité de certification à la machine de l’application, ou cochez "
+                "« Accepter un certificat non vérifié » dans les réglages de l’agenda.")
+    if isinstance(reason, ssl.SSLError):
+        return f"La connexion HTTPS avec « {host} » a échoué ({reason}). Essayez l’adresse en http:// ?"
+    if isinstance(reason, ConnectionRefusedError):
+        return (f"« {host} » refuse la connexion : le serveur est arrêté, ou le port n’est pas le bon "
+                "(précisez-le dans l’adresse, par exemple https://serveur:8443).")
+    if isinstance(reason, (TimeoutError, socket.timeout)):
+        return (f"« {host} » ne répond pas (délai dépassé) : serveur arrêté, pare-feu, ou machine "
+                "de l’application sur un autre réseau.")
+    return f"Le serveur Nextcloud « {host} » est injoignable ({reason})."
 
 
 class Client:
@@ -151,11 +184,11 @@ class Client:
         all_headers = {"Authorization": f"Basic {token}", "User-Agent": "GestionImmobiliere-CalDAV"}
         all_headers.update(headers or {})
         try:
-            status, response_headers, data = self.transport(method, url, all_headers, body, self.timeout)
+            extra = {"verify": False} if self.account.allow_insecure_tls else {}
+            status, response_headers, data = self.transport(method, url, all_headers, body, self.timeout, **extra)
         except (URLError, OSError, TimeoutError) as exc:
-            raise CalDavError(
-                "Le serveur Nextcloud est injoignable (adresse incorrecte, serveur arrêté ou pas de réseau)."
-            ) from exc
+            logger.warning("CalDAV %s %s failed: %r", method, url, exc)
+            raise CalDavError(network_error_message(exc, urlsplit(url).hostname or "")) from exc
         if status in (401, 403):
             raise CalDavError(
                 "Nextcloud refuse la connexion : vérifiez l’identifiant et le mot de passe d’application."
@@ -435,7 +468,9 @@ def _resolve_calendars(client: Client, session: Session, account: CalendarAccoun
 
     def find(name: str, component: str) -> str | None:
         for item in calendars:
-            if normalize(item["name"]) == normalize(name):
+            slug = unquote(item["href"].rstrip("/").rsplit("/", 1)[-1])
+            # Match the displayed name, or the last part of the calendar's URL.
+            if normalize(name) in (normalize(item["name"]), normalize(slug)):
                 if component not in item["components"]:
                     kind = "les événements" if component == "VEVENT" else "les tâches"
                     raise CalDavError(f"L’agenda « {item['name']} » de Nextcloud n’accepte pas {kind} : "

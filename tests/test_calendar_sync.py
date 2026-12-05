@@ -32,7 +32,8 @@ class FakeCalDav:
         self.counter = 0
         self.down = False
 
-    def __call__(self, method, url, headers, body, timeout):
+    def __call__(self, method, url, headers, body, timeout, verify=True):
+        self.verify = verify
         if self.down:
             raise OSError("unreachable")
         path = unquote(urlsplit(url).path)
@@ -340,3 +341,74 @@ def test_changes_that_trigger_a_sync():
         assert _CALENDAR_CHANGES.match(path), path
     for path in ("/documents/upload", "/properties/3/photos", "/settings/mail"):
         assert not _CALENDAR_CHANGES.match(path), path
+
+
+def test_calendar_found_by_the_name_in_its_url(session):
+    _user, home, account = _setup(session, events_calendar="gestion-locative", tasks_calendar="gestion-locative")
+    _fill(session, home)
+    server = FakeCalDav({f"{HOME}gestion-locative/": {"name": "Locations 🏠", "comps": ["VEVENT", "VTODO"],
+                                                     "items": {}}})
+    calendar_sync.sync_account(session, account, transport=server, today=TODAY)
+    assert account.events_href == account.tasks_href == f"{HOME}gestion-locative/"
+    assert len(server.calendars) == 1 and server.items(f"{HOME}gestion-locative/")
+
+
+def test_network_errors_are_explained():
+    import socket
+    import ssl
+    from urllib.error import URLError
+
+    message = calendar_sync.network_error_message
+    assert "DNS" in message(URLError(socket.gaierror(-2, "Name or service not known")), "nextcloud.lan")
+    cert = ssl.SSLCertVerificationError(1, "certificate verify failed")
+    cert.verify_message = "self-signed certificate"
+    assert "auto-signé" in message(URLError(cert), "nextcloud.lan")
+    assert "refuse la connexion" in message(URLError(ConnectionRefusedError(111, "refused")), "nextcloud.lan")
+    assert "délai dépassé" in message(TimeoutError("timed out"), "nextcloud.lan")
+
+
+
+def test_self_signed_certificate_can_be_accepted(session):
+    _user, home, account = _setup(session)
+    server = FakeCalDav()
+    calendar_sync.check_connection(account, transport=server)
+    assert server.verify is True  # checked by default
+    values = calendar_sync.parse_account_form({"server_url": "https://nextcloud.lan", "username": "alice",
+                                               "allow_insecure_tls": "1"}, account)
+    assert values["allow_insecure_tls"] is True
+    account.allow_insecure_tls = True
+    calendar_sync.check_connection(account, transport=server)
+    assert server.verify is False
+
+    import ssl
+    from urllib.error import URLError
+
+    cert = ssl.SSLCertVerificationError(1, "certificate verify failed")
+    cert.verify_message = "self-signed certificate"
+    assert "Accepter un certificat non vérifié" in calendar_sync.network_error_message(URLError(cert), "nextcloud.lan")
+
+
+def test_http_transport_skips_verification_only_when_asked(monkeypatch):
+    seen = {}
+
+    class Response:
+        status, headers = 207, {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return b""
+
+    def fake_urlopen(request, timeout, context):
+        seen["context"] = context
+        return Response()
+
+    monkeypatch.setattr(calendar_sync, "urlopen", fake_urlopen)
+    calendar_sync.http_transport("PROPFIND", "https://nextcloud.lan/", {}, None, 5)
+    assert seen["context"] is None
+    calendar_sync.http_transport("PROPFIND", "https://nextcloud.lan/", {}, None, 5, verify=False)
+    assert seen["context"].verify_mode == __import__("ssl").CERT_NONE and not seen["context"].check_hostname

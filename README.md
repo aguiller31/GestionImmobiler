@@ -110,13 +110,19 @@ it as paid or refunded, and apply the suggested new monthly provision to the lea
 **Rent revision (IRL).** On a current lease, « Réviser le loyer (IRL) » takes the old and new INSEE
 indices, shows the new rent while you type, then updates the lease and keeps the history. A
 badge tells when the lease anniversary has passed without a revision. Indices are typed in by
-hand: the application never contacts INSEE.
+hand: the application never contacts INSEE. « Ne pas réviser » (on the lease, or « Ignorer » in the
+Agenda) skips one anniversary: the next one is suggested a year later; « Annuler » undoes it.
 
 **Finances.** Per property (**Finances** tab) you record expenses (works, property tax, condo
 fees, insurance, loan interest, management fees), optionally linked to the invoice document. The
 **Finances** page sums, per calendar year, the rent and charges received (from the checked
 months), the expenses by category, the result and the gross yield (rent / purchase price), and
 exports everything as a CSV for a spreadsheet (semicolons, comma decimals).
+On a property's Finances page, « Ajouter depuis les factures du bien » lists the property's
+invoices (« Factures & travaux ») dated in the selected year or undated, with the amount, a
+label and a suggested category prefilled: tick some and they become expenses linked to the
+invoice. Invoices already turned into an expense that year, and those tagged « Avant achat »,
+are not offered.
 
 **Tasks and agenda.** Each property has an « À faire » list (optional due date). The **Agenda**
 page, and an « À venir » block on the dashboard, gather dated events, tasks, lease ends, the
@@ -129,7 +135,9 @@ tasks can also be added directly from the Agenda page.
 user name, an **app password** (Nextcloud → Paramètres personnels → Sécurité → « Créer un nouveau
 mot de passe d’application »; stored in the database, never shown back) and the names of the
 calendar and of the task list (the same name by default: one calendar holding both). Missing
-calendars are created. What is synchronized:
+calendars are created. For a local server with a self-signed certificate, tick « Accepter un
+certificat HTTPS non vérifié » (per account; traffic stays encrypted but the server identity is
+not checked). What is synchronized:
 
 - events, and deadlines (lease ends, deposit returns, rent revisions) → one way, app → Nextcloud;
 - tasks → both ways: ticking, re-opening, renaming or changing the due date in Nextcloud
