@@ -676,6 +676,7 @@ def calls_directory(
 
 
 def _mail_page(request, session, user, message=None, error=None, status_code=200):
+    from app.services import calendar_sync
     from app.services.users import list_users
 
     return templates.TemplateResponse(
@@ -688,6 +689,8 @@ def _mail_page(request, session, user, message=None, error=None, status_code=200
             "message": message,
             "error": error,
             "auto_interval": settings.mail_sync_interval_min,
+            "calendar_account": calendar_sync.get_account(session, user.id),
+            "calendar_interval": settings.caldav_sync_interval_min,
         },
         status_code=status_code,
     )

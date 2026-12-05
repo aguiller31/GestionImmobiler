@@ -39,6 +39,9 @@ uvicorn app.main:app --host $env:APP_HOST --port $env:APP_PORT --reload
 Open <http://127.0.0.1:8000>. The first time, create a user from **Utilisateurs**.
 On a property page, use **Documents** to browse the virtual folder tree, apply its suggested
 folder template, upload into the selected folder, and manage sensitive-document flags.
+The checkbox in the list header selects every document of the page; when the list has several
+pages, a banner then offers to select every document matching the current filters (folder,
+search, category, tags…, up to 2 000 at a time) for the bulk actions (move, tag, zip, delete…).
 The SQLite database, thumbnails, general temporary files, and trash are stored in `APP_DATA_DIR`.
 The original files are stored in `APP_LIBRARY_DIR` (default: `.\data\library`); it can instead
 point to a folder synchronized by the Nextcloud desktop/mobile client. Do not synchronize the
@@ -118,7 +121,24 @@ exports everything as a CSV for a spreadsheet (semicolons, comma decimals).
 **Tasks and agenda.** Each property has an « À faire » list (optional due date). The **Agenda**
 page, and an « À venir » block on the dashboard, gather dated events, tasks, lease ends, the
 deadline to return a deposit (2 months after the lease end) and rent revision dates. « Ajouter à
-mon calendrier » downloads them as an `.ics` file for phone or desktop calendars.
+mon calendrier » downloads them as an `.ics` file for phone or desktop calendars. Events and
+tasks can also be added directly from the Agenda page.
+
+**Nextcloud agenda and tasks (CalDAV).** Each user connects their own Nextcloud account in
+« Mes réglages » → « Agenda et tâches Nextcloud »: server address (e.g. `https://cloud.example.fr`),
+user name, an **app password** (Nextcloud → Paramètres personnels → Sécurité → « Créer un nouveau
+mot de passe d’application »; stored in the database, never shown back) and the names of the
+calendar and of the task list (the same name by default: one calendar holding both). Missing
+calendars are created. What is synchronized:
+
+- events, and deadlines (lease ends, deposit returns, rent revisions) → one way, app → Nextcloud;
+- tasks → both ways: ticking, re-opening, renaming or changing the due date in Nextcloud
+  (phone, Thunderbird, Tasks app…) is applied in the app; a task deleted in Nextcloud is marked
+  done. Tasks created directly in Nextcloud are not imported.
+
+Changes are sent a few seconds after each edit, then every `CALDAV_SYNC_INTERVAL_MIN` minutes
+(default 15, `0` = only on edits and the « Synchroniser » button); `CALDAV_TIMEOUT_SEC` bounds
+each request. Disconnecting leaves the Nextcloud calendars untouched.
 
 ### Nextcloud setups
 

@@ -5,9 +5,75 @@
   <div class="page-heading">
     <div><p class="eyebrow">Les 3 prochains mois</p><h1>Agenda</h1></div>
     <div class="heading-actions">
-      <a role="button" class="secondary outline" href="/agenda.ics" download>{{ icon('calendar') }} Ajouter à mon calendrier (.ics)</a>
+      {% if calendar_account %}
+        <form method="post" action="/settings/calendar/sync" class="inline-form">
+          <input type="hidden" name="next" value="/agenda">
+          <button type="submit" class="secondary outline">{{ icon('calendar') }} Synchroniser avec Nextcloud</button>
+        </form>
+      {% endif %}
+      <a role="button" class="secondary outline" href="/agenda.ics" download>{{ icon('download') }} Fichier .ics</a>
     </div>
   </div>
-  <p class="page-intro">Tout ce qui arrive à échéance sur vos biens : événements, tâches à faire, fins de bail, restitution des dépôts de garantie et révisions annuelles des loyers. Le fichier .ics s’importe dans le calendrier de votre téléphone ou de votre ordinateur (Google Agenda, Outlook, Calendrier Apple…).</p>
+  <p class="page-intro">Tout ce qui arrive à échéance sur vos biens : événements, tâches à faire, fins de bail, restitution des dépôts de garantie et révisions annuelles des loyers.</p>
+
+  {% if request.query_params.get('synced') %}<p class="notice success" role="status">Agenda Nextcloud synchronisé.</p>{% endif %}
+  {% if request.query_params.get('sync_error') %}<p class="notice error" role="alert">La synchronisation avec Nextcloud a échoué : le détail est dans <a href="/settings/account#calendar">Mes réglages</a>.</p>{% endif %}
+  {% if added %}<p class="notice success" role="status">{{ 'Événement ajouté' if added == 'event' else 'Tâche ajoutée' }}{% if calendar_account and not calendar_account.last_error %} ; il sera envoyé sur votre agenda Nextcloud dans quelques secondes{% endif %}.</p>{% endif %}
+
+  <aside class="calendar-status">
+    {% if calendar_account %}
+      {% if calendar_account.last_error %}
+        <p class="notice error">{{ icon('alert') }} Agenda Nextcloud : {{ calendar_account.last_error }} <a href="/settings/account#calendar">Corriger dans Mes réglages</a></p>
+      {% else %}
+        <p class="muted">{{ icon('check') }} Synchronisé avec votre agenda Nextcloud « {{ calendar_account.events_calendar }} »{% if calendar_account.sync_tasks %} et la liste de tâches « {{ calendar_account.tasks_calendar }} »{% endif %}{% if calendar_account.last_sync_at %} (dernière synchronisation le {{ calendar_account.last_sync_at.strftime('%d/%m/%Y à %H:%M') }} UTC){% endif %}.</p>
+      {% endif %}
+    {% else %}
+      <p class="muted">{{ icon('info') }} Vous utilisez Nextcloud ? <a href="/settings/account#calendar">Connectez votre agenda</a> pour y retrouver automatiquement ces échéances et vos tâches. Sinon, le fichier .ics s’importe dans n’importe quel calendrier (Google Agenda, Outlook, Calendrier Apple…).</p>
+    {% endif %}
+  </aside>
+
+  {% if properties %}
+    <section id="add" aria-labelledby="add-title" class="agenda-add">
+      <h2 id="add-title" class="sr-only">Ajouter</h2>
+      {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+      <div class="agenda-add-grid">
+        <details class="form-section" {% if error %}open{% endif %}>
+          <summary>{{ icon('calendar') }} Ajouter un événement</summary>
+          <form method="post" action="/agenda/events" class="form-grid">
+            <label>Bien
+              <select name="property_id" required>
+                {% if properties|length > 1 %}<option value="">Choisir…</option>{% endif %}
+                {% for item in properties %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}
+              </select>
+            </label>
+            <label>Date <input type="date" name="date" required value="{{ today.isoformat() }}"></label>
+            <label class="wide">Titre <input name="title" maxlength="150" required placeholder="Ex. : Passage du chauffagiste"></label>
+            <label>Type
+              <select name="kind">
+                {% for kind in event_kinds %}<option value="{{ kind.value }}" {% if kind.value == 'other' %}selected{% endif %}>{{ event_labels[kind.value] }}</option>{% endfor %}
+              </select>
+            </label>
+            <label class="wide">Détails (facultatif) <textarea name="description" rows="2" maxlength="5000"></textarea></label>
+            <div class="form-actions wide"><button type="submit">Ajouter l’événement</button></div>
+          </form>
+        </details>
+        <details class="form-section">
+          <summary>{{ icon('check') }} Ajouter une tâche</summary>
+          <form method="post" action="/agenda/tasks" class="form-grid">
+            <label>Bien
+              <select name="property_id" required>
+                {% if properties|length > 1 %}<option value="">Choisir…</option>{% endif %}
+                {% for item in properties %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}
+              </select>
+            </label>
+            <label>À faire pour le (facultatif) <input type="date" name="due_date"></label>
+            <label class="wide">Tâche <input name="title" maxlength="200" required placeholder="Ex. : Relancer le syndic pour la fuite"></label>
+            <div class="form-actions wide"><button type="submit">Ajouter la tâche</button></div>
+          </form>
+        </details>
+      </div>
+    </section>
+  {% endif %}
+
   {% include "partials/agenda_list.html" %}
 {% endblock %}

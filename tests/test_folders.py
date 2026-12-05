@@ -288,7 +288,10 @@ def test_bulk_move_and_documents_page_query_count_is_constant(session, tmp_path)
     assert response.status_code == 200
     assert small_response.status_code == 200
     assert "Documents" in response.text
-    assert len(query_count) == len(small_query_count) == 12
+    # One extra query when the list has several pages: the ids of every
+    # matching document, for "select all".
+    assert len(small_query_count) == 12
+    assert len(query_count) == len(small_query_count) + 1
     print(
         "Documents page SQL queries: "
         f"{len(query_count)} with 500 documents and {len(folders) + 21} folders; "

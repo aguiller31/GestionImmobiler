@@ -52,6 +52,8 @@ class Settings:
     mail_timeout_sec: int = 30
     gmail_account_index: int = 0
     mail_sync_interval_min: int = 0
+    caldav_sync_interval_min: int = 0
+    caldav_timeout_sec: int = 20
 
     @property
     def database_path(self) -> Path:
@@ -132,13 +134,20 @@ def load_settings() -> Settings:
         mail_timeout_sec = int(os.getenv("MAIL_TIMEOUT_SEC", "30"))
         gmail_account_index = int(os.getenv("GMAIL_ACCOUNT_INDEX", "0"))
         mail_sync_interval_min = int(os.getenv("MAIL_SYNC_INTERVAL_MIN", "60"))
+        caldav_sync_interval_min = int(os.getenv("CALDAV_SYNC_INTERVAL_MIN", "15"))
+        caldav_timeout_sec = int(os.getenv("CALDAV_TIMEOUT_SEC", "20"))
     except ValueError as exc:
         raise ValueError(
             "CALL_IMPORT_MAX_MB, CALL_IMPORT_POLL_SEC, MAIL_ATTACHMENT_MAX_MB, "
-            "MAIL_TIMEOUT_SEC, GMAIL_ACCOUNT_INDEX and MAIL_SYNC_INTERVAL_MIN must be integers"
+            "MAIL_TIMEOUT_SEC, GMAIL_ACCOUNT_INDEX, MAIL_SYNC_INTERVAL_MIN, CALDAV_SYNC_INTERVAL_MIN "
+            "and CALDAV_TIMEOUT_SEC must be integers"
         ) from exc
     if mail_sync_interval_min != 0 and not 5 <= mail_sync_interval_min <= 1440:
         raise ValueError("MAIL_SYNC_INTERVAL_MIN must be 0 (off) or between 5 and 1440")
+    if caldav_sync_interval_min != 0 and not 5 <= caldav_sync_interval_min <= 1440:
+        raise ValueError("CALDAV_SYNC_INTERVAL_MIN must be 0 (off) or between 5 and 1440")
+    if not 5 <= caldav_timeout_sec <= 120:
+        raise ValueError("CALDAV_TIMEOUT_SEC must be between 5 and 120")
     if not 1 <= call_import_max_mb <= 500 or not 1 <= mail_attachment_max_mb <= 200:
         raise ValueError("CALL_IMPORT_MAX_MB / MAIL_ATTACHMENT_MAX_MB are out of range")
     if call_import_poll_sec < 10 or mail_timeout_sec < 5 or gmail_account_index < 0:
@@ -178,6 +187,8 @@ def load_settings() -> Settings:
         mail_timeout_sec=mail_timeout_sec,
         gmail_account_index=gmail_account_index,
         mail_sync_interval_min=mail_sync_interval_min,
+        caldav_sync_interval_min=caldav_sync_interval_min,
+        caldav_timeout_sec=caldav_timeout_sec,
     )
 
 

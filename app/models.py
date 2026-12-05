@@ -1597,3 +1597,46 @@ class ChargeSettlement(SQLModel, table=True):
     created_by: int | None = Field(
         default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False)
     )
+
+
+class CalendarAccount(SQLModel, table=True):
+    """Nextcloud (CalDAV) calendar of one user: events, deadlines and tasks of
+    the user's properties are copied there. The app password is never shown
+    back once saved."""
+
+    __tablename__ = "calendar_accounts"
+    __table_args__ = (UniqueConstraint("user_id", name="uq_calendar_account_user"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    server_url: str = Field(max_length=500)
+    username: str = Field(max_length=254)
+    app_password: str | None = Field(default=None, max_length=200)
+    events_calendar: str = Field(default="Gestion immobilière", max_length=100)
+    tasks_calendar: str = Field(default="Gestion immobilière", max_length=100)
+    events_href: str | None = Field(default=None, max_length=1000)  # resolved by the sync
+    tasks_href: str | None = Field(default=None, max_length=1000)
+    sync_events: bool = Field(default=True)
+    sync_deadlines: bool = Field(default=True)
+    sync_tasks: bool = Field(default=True)
+    app_url: str | None = Field(default=None, max_length=500)  # links back to the app
+    last_sync_at: datetime | None = Field(default=None)
+    last_error: str | None = Field(default=None, max_length=500)
+    last_error_at: datetime | None = Field(default=None)
+
+
+class CalendarItem(SQLModel, table=True):
+    """One event or task copied to a user's Nextcloud calendar, to update or
+    remove it later and to notice changes made in Nextcloud (etag)."""
+
+    __tablename__ = "calendar_items"
+    __table_args__ = (UniqueConstraint("account_id", "uid", name="uq_calendar_item_uid"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    account_id: int = Field(sa_column=_fk("calendar_accounts.id", "CASCADE", nullable=False))
+    uid: str = Field(max_length=200)
+    kind: str = Field(max_length=20)  # event, deadline, task
+    href: str = Field(max_length=1000)
+    etag: str | None = Field(default=None, max_length=200)
+    content_hash: str = Field(max_length=64)
+    synced_at: datetime | None = Field(default=None)

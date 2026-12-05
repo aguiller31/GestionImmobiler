@@ -222,7 +222,7 @@
           </div>
           <form id="bulk-selection" action="/properties/{{ property.id }}/documents/bulk" method="post"
                 onsubmit="return this.elements.action.value !== 'delete' || confirm('Supprimer les documents sélectionnés ?')">
-            <p class="bulk-hint muted">Astuce : cochez des documents dans la liste pour les déplacer, les télécharger ou les supprimer en une fois.</p>
+            <p class="bulk-hint muted">Astuce : cochez des documents dans la liste (ou la case en tête du tableau pour tout cocher) pour les déplacer, les télécharger ou les supprimer en une fois.</p>
             <div class="bulk-bar" data-bulk-for="document_ids">
               <strong data-bulk-count></strong>
               <label>Que faire de la sélection ?

@@ -3,11 +3,23 @@
   <p class="notice" role="status">{{ message }}</p>
 {% endfor %}
 {% if documents %}
+  {% if all_matching_ids|length > documents|length %}
+    {% set form_id = 'zip-selection' if invoices_only else 'bulk-selection' %}
+    {% set extra_ids = all_matching_ids|reject('in', documents|map(attribute='id')|list)|list %}
+    <div class="select-all-banner" data-select-all-banner="document_ids" data-form="{{ form_id }}"
+         data-extra-ids="{{ extra_ids|join(',') }}" hidden>
+      <span data-banner-page>Les {{ documents|length }} documents de cette page sont sélectionnés.</span>
+      <button type="button" class="link-button" data-select-matching>Sélectionner les {{ all_matching_ids|length }} documents {% if search or category_filter or year_filter or tag_filters or sensitive_filter or folder_filter or invoices_only %}correspondant aux filtres{% else %}de la liste{% endif %}</button>
+      <span data-banner-all hidden>Les {{ all_matching_ids|length }} documents sont sélectionnés{% if total > all_matching_ids|length %} (limite de {{ select_all_limit }} à la fois){% endif %}.</span>
+      <button type="button" class="link-button" data-clear-selection hidden>Tout désélectionner</button>
+    </div>
+  {% endif %}
   <div class="table-wrap">
     <table class="document-table">
       <thead>
         <tr>
-          <th scope="col"><span class="sr-only">Sélection</span></th>
+          <th scope="col" class="select-col"><input type="checkbox" data-select-all="document_ids"
+            aria-label="Tout sélectionner sur cette page" title="Tout sélectionner{% if page_count > 1 %} sur cette page{% endif %}"></th>
           <th scope="col">Document</th>
           <th scope="col">Catégorie</th>
           <th scope="col">Date</th>

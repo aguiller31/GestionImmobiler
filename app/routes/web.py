@@ -1,3 +1,4 @@
+import hashlib
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -50,6 +51,8 @@ from app.services.documents import (
     invoices_by_year,
     list_document_tags,
     list_documents,
+    matching_document_ids,
+    SELECT_ALL_LIMIT,
     list_property_tags,
     list_user_documents,
     PAGE_SIZE as DOCUMENT_PAGE_SIZE,
@@ -154,6 +157,20 @@ from app.services import revisions as revisions_svc
 APP_DIR = Path(__file__).parent.parent
 templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
 templates.env.globals["is_tenant_current"] = is_tenant_current
+
+
+def _asset_version() -> str:
+    """Changes whenever a stylesheet or script changes, so that browsers
+    fetch the new file after an update instead of a cached copy."""
+    digest = hashlib.sha256()
+    for name in ("css/app.css", "js/ui.js"):
+        path = APP_DIR / "static" / name
+        if path.is_file():
+            digest.update(path.read_bytes())
+    return digest.hexdigest()[:10]
+
+
+templates.env.globals["asset_version"] = _asset_version()
 
 
 def euros(cents: int | None) -> str:
@@ -499,21 +516,21 @@ def _document_list_context(
         folder_ids = [selected_folder.id]
         if include_subfolders:
             folder_ids.extend(_descendant_folder_ids(tree, selected_folder.id))
-    elif folder == "unclassified":
-        folder_ids = []
-    documents, total = list_documents(
-        session,
-        property_.id,
+    filters = dict(
         category=category,
         tag=tag,
         year=year,
         search=search,
-        sort=sort,
-        page=page,
         invoices_only=invoices_only,
         tags=tags,
         folder_ids=folder_ids,
         sensitive_only=sensitive,
+        unclassified=folder == "unclassified",
+    )
+    documents, total = list_documents(session, property_.id, sort=sort, page=page, **filters)
+    # Ids of the matching documents on other pages, for "select all" (one query).
+    all_matching_ids = (
+        matching_document_ids(session, property_.id, **filters) if total > len(documents) else []
     )
     document_tags = {document.id: [] for document in documents}
     if document_tags:
@@ -553,6 +570,8 @@ def _document_list_context(
     return {
         "property": property_,
         "documents": documents,
+        "all_matching_ids": all_matching_ids,
+        "select_all_limit": SELECT_ALL_LIMIT,
         "duplicate_hashes": duplicate_hashes,
         "document_tags": document_tags,
         "categories": list(DocumentCategory),

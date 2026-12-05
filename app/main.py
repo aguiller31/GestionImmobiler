@@ -1,3 +1,4 @@
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -16,9 +17,11 @@ from app.services.text_index import start_text_indexer, stop_text_indexer
 from app.services.library import start_library_scanner, stop_library_scanner
 from app.services.call_import import start_call_watcher, stop_call_watcher
 from app.services.mail_imap import start_mail_scheduler, stop_mail_scheduler
+from app.services.calendar_sync import request_sync, start_calendar_sync, stop_calendar_sync
 from app.routes.interactions import router as interactions_router
 from app.routes.landlord import router as landlord_router
 from app.routes.property_merge import router as property_merge_router
+from app.routes.calendar import router as calendar_router
 
 
 APP_DIR = Path(__file__).parent
@@ -31,9 +34,11 @@ async def lifespan(_app: FastAPI):
     start_library_scanner(engine, settings)
     start_call_watcher(engine, settings)
     start_mail_scheduler(engine, settings)
+    start_calendar_sync(engine, settings)
     try:
         yield
     finally:
+        stop_calendar_sync()
         stop_mail_scheduler()
         stop_call_watcher()
         stop_library_scanner()
@@ -41,6 +46,43 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Gestion immobilière", lifespan=lifespan)
+
+# Changes that can modify what the Nextcloud calendars show.
+_CALENDAR_CHANGES = re.compile(
+    r"^/(properties/new|properties/\d+/(edit|events|tasks|tenants|merge)|agenda|settings/calendar)"
+)
+
+
+class CalendarChangesMiddleware:
+    """After a successful POST that may change events, tasks or deadlines,
+    ask the Nextcloud calendar worker to synchronize (pure ASGI: responses,
+    downloads included, pass through untouched)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if (
+            scope["type"] != "http"
+            or scope["method"] != "POST"
+            or not _CALENDAR_CHANGES.match(scope["path"])
+        ):
+            await self.app(scope, receive, send)
+            return
+        status = {"code": 500}
+
+        async def watch(message):
+            if message["type"] == "http.response.start":
+                status["code"] = message["status"]
+            await send(message)
+
+        await self.app(scope, receive, watch)
+        if status["code"] < 400:
+            request_sync()
+
+
+app.add_middleware(CalendarChangesMiddleware)
+
 app.include_router(router)
 app.include_router(contacts_router)
 app.include_router(imports_router)
@@ -50,4 +92,5 @@ app.include_router(listings_router)
 app.include_router(interactions_router)
 app.include_router(landlord_router)
 app.include_router(property_merge_router)
+app.include_router(calendar_router)
 app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
