@@ -571,3 +571,54 @@ def test_gmail_all_mail_folder_is_found_whatever_the_language():
 
     with pytest.raises(mail_imap.MailError, match="Tous les messages"):
         mail_imap.open_mailbox(account, 5, lambda host, timeout: NoAllMail())
+
+
+def test_sent_folder_is_read_too(session, monkeypatch):
+    """Accounts where the configured folder lacks sent mail (inbox, All Mail
+    hidden from IMAP): the Sent folder brings the outgoing messages."""
+    monkeypatch.setenv("FAKE_MAIL_PW", "pw")
+    user, _, contact = _setup(session)
+    account = _account(session, user)
+
+    class WithSentFolder(FakeIMAP):
+        selected = None
+
+        def select(self, folder, readonly=False):
+            self.selected = folder
+            return super().select(folder, readonly)
+
+        def list(self):
+            self.commands.append(("LIST",))
+            return "OK", [
+                b'(\\HasNoChildren) "/" "INBOX"',
+                b'(\\HasNoChildren \\Sent) "/" "[Gmail]/Messages envoy&AOk-s"',
+            ]
+
+        def uid(self, command, *args):
+            if command == "SEARCH" and args[0] == "X-GM-RAW":
+                self.commands.append((command, *args))
+                return "OK", [b"12"] if "envoy" in self.selected else [b"11"]
+            if command == "FETCH" and self.selected and "envoy" in self.selected:
+                self.commands.append((command, *args))
+                return "OK", [(b'2 (UID 12 X-GM-THRID 1815000000000000002 INTERNALDATE "04-Dec-2024 08:00:01 +0100" '
+                               + PLAIN + b" BODY[HEADER.FIELDS (DATE FROM TO CC SUBJECT MESSAGE-ID)] {99}",
+                               HEADERS_OUT), b")"]
+            if command == "FETCH":
+                self.commands.append((command, *args))
+                return "OK", [(b'1 (UID 11 X-GM-THRID 1815000000000000001 INTERNALDATE "03-Dec-2024 10:15:02 +0100" '
+                               + PLAIN + b" BODY[HEADER.FIELDS (DATE FROM TO CC SUBJECT MESSAGE-ID)] {99}",
+                               HEADERS_IN), b")"]
+            return super().uid(command, *args)
+
+    fake = WithSentFolder()
+    result = mail_imap.run_sync(session, account.id, [contact.id], user.id, timeout=5,
+                                imap_factory=lambda host, timeout: fake)
+    assert result["new"] == 2
+    directions = sorted(row.direction for row in session.exec(select(Interaction)).all())
+    assert directions == ["incoming", "outgoing"]
+    assert ("SELECT", '"[Gmail]/Messages envoy&AOk-s"') in fake.commands and fake.readonly is True
+    assert {command[0] for command in fake.commands} <= {"LOGIN", "LIST", "SELECT", "SEARCH", "FETCH", "LOGOUT"}
+    # Again: nothing new, nothing duplicated.
+    again = mail_imap.run_sync(session, account.id, [contact.id], user.id, timeout=5,
+                               imap_factory=lambda host, timeout: WithSentFolder())
+    assert again["new"] == 0 and len(session.exec(select(Interaction)).all()) == 2

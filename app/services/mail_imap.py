@@ -1,7 +1,7 @@
 """Read-only Gmail access over IMAP (stdlib only).
 
-Guarantees: the mailbox is opened with readonly=True; only SELECT, SEARCH, FETCH
-(BODY.PEEK / headers / structure) and LOGOUT are issued; no SMTP; message bodies
+Guarantees: mailboxes are opened with readonly=True; only LIST, SELECT, SEARCH,
+FETCH (BODY.PEEK / headers / structure) and LOGOUT are issued; no SMTP; message bodies
 are never stored; the app password is either stored on the user's account (never
 displayed back, never logged) or read from an environment variable whose NAME is
 stored; addresses and subjects are never logged (counts only).
@@ -9,6 +9,9 @@ stored; addresses and subjects are never logged (counts only).
 Each user has their own accounts; a background thread (MAIL_SYNC_INTERVAL_MIN)
 synchronizes every account with auto_sync, one at a time, and an error on one
 account (bad password...) is recorded on that account only.
+
+A sync reads the configured folder (All Mail), then the Sent folder found by
+its special-use flag, so sent mail is found even when All Mail is not readable.
 """
 
 import base64
@@ -269,8 +272,18 @@ def account_password(account: MailAccount) -> str | None:
 _LIST_LINE = re.compile(rb'^\((?P<flags>[^)]*)\) (?:"[^"]*"|NIL) (?P<name>.+)$')
 
 
-def find_all_mail_folder(imap) -> str | bytes | None:
+def find_all_mail_folder(imap) -> str | None:
     """Name (as the server spells it) of the special-use \\All mailbox, if any."""
+    return find_special_folder(imap, b"\\all")
+
+
+def find_sent_folder(imap) -> str | None:
+    """Name of the special-use \\Sent mailbox ("[Gmail]/Messages envoyés"), if any."""
+    return find_special_folder(imap, b"\\sent")
+
+
+def find_special_folder(imap, flag: bytes) -> str | None:
+    """Quoted name of the mailbox carrying a special-use ``flag`` (lowercase)."""
     try:
         status, data = imap.list()
     except Exception:  # noqa: BLE001 - optional discovery
@@ -281,7 +294,7 @@ def find_all_mail_folder(imap) -> str | bytes | None:
         if not isinstance(line, bytes):
             continue
         match = _LIST_LINE.match(line.strip())
-        if match and b"\\all" in match.group("flags").lower().split():
+        if match and flag in match.group("flags").lower().split():
             name = match.group("name").strip()
             return name.decode("ascii", "replace") if name.startswith(b'"') else f'"{name.decode("ascii", "replace")}"'
     return None
@@ -378,8 +391,12 @@ def sync_contact(
     *,
     start_date: datetime | None = None,
     default_start: datetime | None = None,
+    sent_only: bool = False,
 ) -> dict:
-    """Store header-only interactions for one contact. Returns counters."""
+    """Store header-only interactions for one contact. Returns counters.
+
+    ``sent_only``: the selected mailbox is the Sent folder, so the incremental
+    start is the newest message *sent* to the contact."""
     summary = {"found": 0, "new": 0, "duplicates": 0, "unmatched": 0}
     contact_emails = [
         row for row in session.exec(
@@ -394,6 +411,7 @@ def sync_contact(
         .where(
             Interaction.contact_id == contact_id,
             Interaction.source == InteractionSource.GMAIL.value,
+            *([Interaction.direction == "outgoing"] if sent_only else []),
         )
         .order_by(Interaction.occurred_at.desc())
         .limit(1)
@@ -537,28 +555,39 @@ def run_sync(
             _record_error(session, account, exc)
         raise
     try:
-        for index, contact_id in enumerate(contact_ids, start=1):
-            default_start = session.exec(
+        # Main folder (All Mail), then the Sent folder: some accounts hide
+        # All Mail from IMAP or point to the inbox, which lacks sent mail.
+        # Messages seen in both are stored once (Message-ID).
+        sent_folder = find_sent_folder(imap)
+        passes = [False, True] if sent_folder else [False]
+        _update(total=len(contact_ids) * len(passes))
+        starts = {}
+        for contact_id in contact_ids:
+            first = session.exec(
                 select(ContactProperty.start_date)
                 .where(ContactProperty.contact_id == contact_id, ContactProperty.start_date.is_not(None))
                 .order_by(ContactProperty.start_date)
                 .limit(1)
             ).first()
-            result = sync_contact(
-                session,
-                imap,
-                account,
-                contact_id,
-                user_id,
-                start_date=start_date,
-                default_start=datetime(default_start.year, default_start.month, default_start.day)
-                if default_start
-                else None,
-            )
-            for key in ("found", "new", "duplicates", "unmatched"):
-                total[key] += result[key]
-            total["contacts"] += 1
-            _update(done=index)
+            starts[contact_id] = datetime(first.year, first.month, first.day) if first else None
+        done = 0
+        for sent_only in passes:
+            if sent_only:
+                status, _ = imap.select(sent_folder, readonly=True)
+                if status != "OK":
+                    logger.warning("mail sync: sent folder %s could not be opened", sent_folder)
+                    break
+            for contact_id in contact_ids:
+                result = sync_contact(
+                    session, imap, account, contact_id, user_id,
+                    start_date=start_date, default_start=starts[contact_id], sent_only=sent_only,
+                )
+                for key in ("found", "new", "duplicates", "unmatched"):
+                    total[key] += result[key]
+                done += 1
+                _update(done=done)
+        total["contacts"] = len(contact_ids)
+        total["sent_folder"] = bool(sent_folder)
     except BaseException as exc:
         if not isinstance(exc, (KeyboardInterrupt, SystemExit)):
             session.rollback()
