@@ -25,6 +25,7 @@ ACTION_ICONS = {
     "rent_payment": "euro",
     "rent_revision": "euro",
     "charge_settlement": "receipt",
+    "property_merge": "move",
     "expense_add": "receipt",
     "expense_delete": "trash",
     "task_add": "check",

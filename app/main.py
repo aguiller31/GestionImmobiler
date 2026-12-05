@@ -18,6 +18,7 @@ from app.services.call_import import start_call_watcher, stop_call_watcher
 from app.services.mail_imap import start_mail_scheduler, stop_mail_scheduler
 from app.routes.interactions import router as interactions_router
 from app.routes.landlord import router as landlord_router
+from app.routes.property_merge import router as property_merge_router
 
 
 APP_DIR = Path(__file__).parent
@@ -48,4 +49,5 @@ app.include_router(inspections_router)
 app.include_router(listings_router)
 app.include_router(interactions_router)
 app.include_router(landlord_router)
+app.include_router(property_merge_router)
 app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")

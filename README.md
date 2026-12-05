@@ -80,6 +80,16 @@ the property timeline.
 of the lease when the month was checked, so a later revision does not change old receipts. Enter
 your postal address once in **Plus → Mes réglages** (required on a receipt).
 
+**Merging properties.** When the same property was created twice, « Plus → Fusionner avec un
+autre bien… » (owners of both only) shows what will move and lets you choose, field by field,
+which information of the property card to keep (empty fields are filled from the other one,
+notes can be combined). Then everything is re-attached to the kept property and the other one is
+deleted. Conflicts: folders and inventory rooms with the same name are merged, a file name
+already taken gets a « (2) » suffix (files added by hand in the folder on disk move too),
+identical contacts links and key infos are not duplicated, members keep their highest role, and
+identical files are kept and listed so you can tidy them up. Files are moved first and put back
+if the database update fails.
+
 **Partial payments.** A month can be paid in several transfers: « J’ai reçu un montant » under
 the month grid adds the amount received. The month shows ½ with what remains until the total
 reaches rent + charges, then it turns paid. Overdue alerts show the remaining amount, a partially

@@ -24,6 +24,7 @@
           <form method="post" action="/properties/{{ property.id }}/folders/apply-template" class="template-action">
             <button class="menu-item" type="submit">Appliquer le modèle de dossiers</button>
           </form>
+          <a href="/properties/{{ property.id }}/merge">Fusionner avec un autre bien…</a>
         </div>
       </details>
     </div>
@@ -49,6 +50,9 @@
     <a href="#sec-finance">Prêts &amp; annonces</a>
     <a href="#sec-documents">Documents</a>
   </nav>
+  {% if request.query_params.get('merged') %}
+    <p class="notice success" role="status">{{ icon('check') }} Fusion terminée : tout le contenu de l’autre bien est maintenant ici. Le détail est dans l’<a href="#sec-history">historique</a>.</p>
+  {% endif %}
   {% include "partials/rent_alerts.html" %}
 
   <div class="property-overview" id="sec-overview">

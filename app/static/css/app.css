@@ -4494,3 +4494,19 @@ details.rent-partial > summary { font-size: .9rem; }
   .charge-statement details > summary { display: none; }
 }
 .settlement-actions { margin: 0.75rem 0; }
+
+/* Property merge */
+.merge-step h2 { font-size: 1.15rem; }
+.merge-counts { columns: 2 14rem; margin-bottom: 0; }
+.merge-rules li { margin-bottom: 0.4rem; }
+.merge-rules .merge-warning { color: #6b4300; }
+.merge-choices td label { margin-bottom: 0.25rem; }
+.merge-confirm .inline-label { display: flex; gap: 0.6rem; align-items: flex-start; }
+.merge-confirm .inline-label input { flex: 0 0 auto; margin-top: 0.2rem; }
+@media (max-width: 640px) {
+  .merge-choices thead { display: none; }
+  .merge-choices, .merge-choices tbody, .merge-choices tr, .merge-choices th, .merge-choices td { display: block; width: 100%; }
+  .merge-choices tr { padding: 0.5rem 0; border-bottom: 1px solid var(--pico-muted-border-color); }
+  .merge-choices th, .merge-choices td { border: 0; padding: 0.2rem 0; }
+  .merge-choices td::before { content: attr(data-label); display: block; font-size: 0.8rem; color: var(--pico-muted-color); }
+}

@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Fusionner des biens — {{ property.name }}{% endblock %}
+{% block content %}
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="/">Mes biens</a> <span aria-hidden="true">›</span>
+    <a href="/properties/{{ property.id }}">{{ property.name }}</a> <span aria-hidden="true">›</span>
+    <span aria-current="page">Fusionner</span>
+  </nav>
+  <div class="page-heading">
+    <div><p class="eyebrow">{{ property.address }}</p><h1>Fusionner avec un autre bien</h1></div>
+  </div>
+  <p class="page-intro">Utile quand un même bien a été créé deux fois (par exemple par deux personnes, ou par un import).
+    Tout le contenu des deux biens est réuni dans un seul : documents, photos, locataires, échanges, dépenses, historique… Rien n’est supprimé ; seul le second bien disparaît une fois vide.</p>
+
+  <form method="get" class="merge-step form-section" data-autosubmit>
+    <h2>1. Avec quel bien ?</h2>
+    {% if candidates %}
+      <label for="with">Bien à réunir avec « {{ property.name }} »
+        <select id="with" name="with" required>
+          <option value="">Choisir…</option>
+          {% for item in candidates %}
+            <option value="{{ item.id }}" {% if other and other.id == item.id %}selected{% endif %}>{{ item.name }} — {{ item.address }}{% if item.archived %} (archivé){% endif %}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% if other %}
+        <fieldset>
+          <legend>Quel bien conserver ?</legend>
+          <small class="muted">Le bien conservé garde son adresse web et son dossier de fichiers ; l’autre est vidé dans celui-ci puis supprimé.</small>
+          {% for item in [property, other] %}
+            <label class="inline-label"><input type="radio" name="keep" value="{{ item.id }}" {% if target.id == item.id %}checked{% endif %}> Conserver « {{ item.name }} »</label>
+          {% endfor %}
+        </fieldset>
+      {% endif %}
+      <noscript><button type="submit">Afficher l’aperçu</button></noscript>
+    {% else %}
+      <p class="empty-state">Vous n’êtes propriétaire d’aucun autre bien : il n’y a rien à fusionner.</p>
+    {% endif %}
+  </form>
+
+  {% if other %}
+    {% set p = preview %}
+    <form method="post" action="/properties/{{ property.id }}/merge" class="merge-step">
+      <input type="hidden" name="with" value="{{ other.id }}">
+      <input type="hidden" name="keep" value="{{ target.id }}">
+
+      <section class="form-section" aria-labelledby="moved-title">
+        <h2 id="moved-title">2. Ce qui sera transféré de « {{ source.name }} » vers « {{ target.name }} »</h2>
+        {% if p.counts %}
+          <ul class="merge-counts">
+            {% for item in p.counts %}<li><strong>{{ item.count }}</strong> {{ item.label }}</li>{% endfor %}
+          </ul>
+        {% else %}
+          <p class="muted">« {{ source.name }} » est vide : seule sa fiche sera reprise.</p>
+        {% endif %}
+      </section>
+
+      {% if p.conflicts %}
+        <section class="form-section" aria-labelledby="conflicts-title">
+          <h2 id="conflicts-title">3. Fiche du bien : quelles informations garder ?</h2>
+          <p class="muted">Seules les informations différentes sont listées. Par défaut, celles du bien conservé sont gardées, et les champs vides sont complétés par l’autre bien.</p>
+          <div class="table-wrap">
+            <table class="merge-choices">
+              <thead><tr><th scope="col">Information</th><th scope="col">{{ target.name }} <small>(conservé)</small></th><th scope="col">{{ source.name }}</th></tr></thead>
+              <tbody>
+                {% for conflict in p.conflicts %}
+                  <tr>
+                    <th scope="row">{{ conflict.label }}</th>
+                    <td data-label="{{ target.name }} (conservé)"><label class="inline-label"><input type="radio" name="choice_{{ conflict.field }}" value="target" {% if conflict.default == 'target' %}checked{% endif %}> <span class="preserve-lines">{{ conflict.target }}</span></label></td>
+                    <td data-label="{{ source.name }}"><label class="inline-label"><input type="radio" name="choice_{{ conflict.field }}" value="source" {% if conflict.default == 'source' %}checked{% endif %}> <span class="preserve-lines">{{ conflict.source }}</span></label>
+                      {% if conflict.can_combine %}<label class="inline-label"><input type="radio" name="choice_{{ conflict.field }}" value="both" {% if conflict.default == 'both' %}checked{% endif %}> Garder les deux, l’une après l’autre</label>{% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      {% endif %}
+
+      <section class="form-section" aria-labelledby="rules-title">
+        <h2 id="rules-title">{{ '4' if p.conflicts else '3' }}. Comment les doublons sont gérés</h2>
+        <ul class="merge-rules">
+          <li><strong>Dossiers :</strong> {% if p.merged_folders %}les dossiers portant le même nom sont réunis ({{ p.merged_folders|length }} en commun, dont {{ p.merged_top_folders|join(', ') }}){% else %}aucun dossier en commun ; ceux de « {{ source.name }} » sont ajoutés tels quels{% endif %}.</li>
+          <li><strong>Fichiers :</strong> chaque fichier garde sa place ; si un nom est déjà pris, il est suffixé « (2) ». Les fichiers ajoutés directement dans le dossier du disque sont déplacés aussi.</li>
+          {% if p.duplicate_count %}
+            <li class="merge-warning"><strong>{{ p.duplicate_count }} fichier(s) identique(s)</strong> existent dans les deux biens ({{ p.duplicates|join(', ') }}{% if p.duplicate_count > p.duplicates|length %}…{% endif %}). Ils sont tous conservés : vous pourrez supprimer les doublons ensuite.</li>
+          {% endif %}
+          {% if p.merged_rooms %}<li><strong>Inventaire :</strong> les pièces de même nom sont réunies ({{ p.merged_rooms|join(', ') }}).</li>{% endif %}
+          <li><strong>Contacts et informations clés :</strong> un contact lié aux deux biens avec le même rôle, ou une information identique (même libellé, même valeur), n’apparaît qu’une fois.</li>
+          <li><strong>Locataires, événements, dépenses, échanges, historique…</strong> sont tous rattachés au bien conservé.</li>
+          {% if p.attached_lots %}<li><strong>Lots rattachés :</strong> {{ p.attached_lots|map(attribute='name')|join(', ') }} seront rattachés à « {{ target.name }} ».</li>{% endif %}
+          {% if p.new_access %}
+            <li class="merge-warning"><strong>Accès :</strong> {{ p.new_access|join(', ') }} {{ 'aura' if p.new_access|length == 1 else 'auront' }} accès au bien fusionné, donc au contenu des deux biens. Une personne présente sur les deux garde son rôle le plus élevé.</li>
+          {% endif %}
+        </ul>
+      </section>
+
+      <div class="form-section merge-confirm">
+        <label class="inline-label"><input type="checkbox" name="confirmed" value="1" required> Je confirme : « {{ source.name }} » sera vidé dans « {{ target.name }} » puis supprimé. Cette opération ne peut pas être annulée.</label>
+        <div class="form-actions">
+          <button type="submit">{{ icon('move') }} Fusionner dans « {{ target.name }} »</button>
+          <a role="button" class="secondary outline" href="/properties/{{ property.id }}">Annuler</a>
+        </div>
+      </div>
+    </form>
+  {% endif %}
+{% endblock %}
