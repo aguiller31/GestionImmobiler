@@ -1,0 +1,3 @@
+-r requirements.txt
+# Test-only: FastAPI/Starlette TestClient needs httpx. Not installed on the Pi.
+httpx==0.29.0

@@ -153,9 +153,11 @@ application links in the configured `APP_DATA_DIR`. The importer copies files wi
 names into the library and never changes the source. It refuses to apply an import from inside
 `data/`.
 
-Run the tests with:
+Run the tests with (`requirements-dev.txt` adds `httpx`, needed by FastAPI's test client;
+without it most test modules fail at import):
 
 ```powershell
+python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
 
