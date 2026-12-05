@@ -350,3 +350,18 @@ def test_calendar_found_by_the_name_in_its_url(session):
     calendar_sync.sync_account(session, account, transport=server, today=TODAY)
     assert account.events_href == account.tasks_href == f"{HOME}gestion-locative/"
     assert len(server.calendars) == 1 and server.items(f"{HOME}gestion-locative/")
+
+
+def test_network_errors_are_explained():
+    import socket
+    import ssl
+    from urllib.error import URLError
+
+    message = calendar_sync.network_error_message
+    assert "DNS" in message(URLError(socket.gaierror(-2, "Name or service not known")), "nextcloud.lan")
+    cert = ssl.SSLCertVerificationError(1, "certificate verify failed")
+    cert.verify_message = "self-signed certificate"
+    assert "auto-signé" in message(URLError(cert), "nextcloud.lan")
+    assert "refuse la connexion" in message(URLError(ConnectionRefusedError(111, "refused")), "nextcloud.lan")
+    assert "délai dépassé" in message(TimeoutError("timed out"), "nextcloud.lan")
+

@@ -22,6 +22,8 @@ import base64
 import hashlib
 import logging
 import re
+import socket
+import ssl
 import threading
 import time
 import xml.etree.ElementTree as ET
@@ -126,6 +128,28 @@ def http_transport(method: str, url: str, headers: dict, body: bytes | None, tim
         return exc.code, dict(exc.headers.items()) if exc.headers else {}, exc.read() if exc.fp else b""
 
 
+def network_error_message(exc: BaseException, host: str) -> str:
+    """Explain in French why the Nextcloud server could not be reached."""
+    reason = exc.reason if isinstance(exc, URLError) and isinstance(exc.reason, BaseException) else exc
+    if isinstance(reason, socket.gaierror):
+        return (f"Le nom « {host} » n’est pas reconnu par la machine qui fait tourner l’application "
+                "(problème DNS). Vérifiez qu’elle utilise bien votre serveur DNS local (Pi-hole), "
+                "ou indiquez l’adresse IP du serveur Nextcloud.")
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        return (f"Le certificat HTTPS de « {host} » n’est pas reconnu ({reason.verify_message or 'certificat refusé'}). "
+                "Un certificat auto-signé n’est pas accepté : utilisez un certificat valide (par exemple "
+                "Let’s Encrypt) ou ajoutez votre autorité de certification à la machine de l’application.")
+    if isinstance(reason, ssl.SSLError):
+        return f"La connexion HTTPS avec « {host} » a échoué ({reason}). Essayez l’adresse en http:// ?"
+    if isinstance(reason, ConnectionRefusedError):
+        return (f"« {host} » refuse la connexion : le serveur est arrêté, ou le port n’est pas le bon "
+                "(précisez-le dans l’adresse, par exemple https://serveur:8443).")
+    if isinstance(reason, (TimeoutError, socket.timeout)):
+        return (f"« {host} » ne répond pas (délai dépassé) : serveur arrêté, pare-feu, ou machine "
+                "de l’application sur un autre réseau.")
+    return f"Le serveur Nextcloud « {host} » est injoignable ({reason})."
+
+
 class Client:
     def __init__(self, account: CalendarAccount, *, timeout: int = 20, transport=None):
         self.account = account
@@ -153,9 +177,8 @@ class Client:
         try:
             status, response_headers, data = self.transport(method, url, all_headers, body, self.timeout)
         except (URLError, OSError, TimeoutError) as exc:
-            raise CalDavError(
-                "Le serveur Nextcloud est injoignable (adresse incorrecte, serveur arrêté ou pas de réseau)."
-            ) from exc
+            logger.warning("CalDAV %s %s failed: %r", method, url, exc)
+            raise CalDavError(network_error_message(exc, urlsplit(url).hostname or "")) from exc
         if status in (401, 403):
             raise CalDavError(
                 "Nextcloud refuse la connexion : vérifiez l’identifiant et le mot de passe d’application."
