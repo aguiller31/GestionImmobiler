@@ -1,21 +1,39 @@
 {% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
 {% block title %}{% if invoices_only %}Factures{% else %}Documents{% endif %} — {{ property.name }}{% endblock %}
 {% block content %}
-  <p><a href="/properties/{{ property.id }}">← {{ property.name }}</a></p>
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="/">Mes biens</a> <span aria-hidden="true">›</span>
+    <a href="/properties/{{ property.id }}">{{ property.name }}</a> <span aria-hidden="true">›</span>
+    <span aria-current="page">{% if invoices_only %}Factures{% else %}Documents{% endif %}</span>
+  </nav>
   <div class="page-heading">
     <div>
       <p class="eyebrow">{{ property.address }}</p>
       <h1>{% if invoices_only %}Factures & travaux{% else %}Documents{% endif %}</h1>
     </div>
-    {% if not invoices_only %}
-      <a role="button" class="secondary" href="/imports?property_id={{ property.id }}&amp;scope=documents">Import JSON des métadonnées</a>
-    {% endif %}
-    {% if invoices_only %}
-      <a role="button" class="secondary" href="/properties/{{ property.id }}/documents">Tous les documents</a>
-    {% else %}
-      <a role="button" class="secondary" href="/properties/{{ property.id }}/invoices">Voir les factures</a>
-    {% endif %}
+    <div class="heading-actions">
+      {% if invoices_only %}
+        <a role="button" class="secondary outline" href="/properties/{{ property.id }}/documents">{{ icon('file') }} Tous les documents</a>
+      {% else %}
+        <a role="button" class="secondary outline" href="/properties/{{ property.id }}/invoices">{{ icon('receipt') }} Voir les factures</a>
+        <details class="dropdown action-menu">
+          <summary role="button" class="secondary outline">Plus</summary>
+          <div class="dropdown-menu">
+            <a href="/imports?property_id={{ property.id }}&amp;scope=documents">Importer les informations des documents (JSON)</a>
+            <form method="post" action="/properties/{{ property.id }}/folders/apply-template">
+              <button class="menu-item" type="submit">Créer les dossiers de classement conseillés</button>
+            </form>
+          </div>
+        </details>
+      {% endif %}
+    </div>
   </div>
+  {% if invoices_only %}
+    <p class="page-intro">Toutes les factures et dépenses de travaux de ce bien, avec le total par année : pratique pour la déclaration de revenus fonciers.</p>
+  {% else %}
+    <p class="page-intro">Rangez ici tout ce qui concerne ce bien : acte d’achat, bail, diagnostics, factures, assurance… Les fichiers sont rangés dans des dossiers de classement ; sur ordinateur, vous pouvez glisser un document sur un dossier pour l’y ranger.</p>
+  {% endif %}
 
   {% if invoices_only and invoices_by_year %}
     <section aria-labelledby="year-totals">
@@ -36,15 +54,20 @@
             hx-post="/properties/{{ property.id }}/documents/upload"
             hx-encoding="multipart/form-data" hx-target="#document-list" hx-swap="innerHTML">
         <input type="hidden" name="folder_id" value="{{ selected_folder.id if selected_folder else '' }}">
-        <label class="inline-label"><input type="checkbox" name="add_duplicate"> Ajouter quand même un doublon détecté</label>
         <label id="drop-zone" class="drop-zone" for="upload-files">
-          Déposez plusieurs fichiers ici ou cliquez pour les choisir
+          {{ icon('upload', size='lg') }}
+          <strong>Glissez vos fichiers ici</strong>
+          <span>ou cliquez pour les choisir sur votre ordinateur</span>
+          <small class="muted">PDF, photos, Word, Excel… plusieurs fichiers à la fois{% if selected_folder %} · ils iront dans « {{ folder_paths[selected_folder.id] }} »{% endif %}</small>
           <input id="upload-files" type="file" name="files" multiple
                  accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.bmp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.txt,.csv">
         </label>
         <p id="upload-file-names" class="muted" aria-live="polite"></p>
         <progress id="upload-progress" value="0" max="100" hidden></progress>
-        <button type="submit">Envoyer</button>
+        <div class="form-actions">
+          <button type="submit">{{ icon('upload') }} Envoyer les fichiers</button>
+          <label class="inline-label"><input type="checkbox" name="add_duplicate"> Ajouter même si le fichier existe déjà</label>
+        </div>
       </form>
     </section>
   {% endif %}
@@ -59,16 +82,22 @@
             <a class="{% if folder_filter == 'unclassified' %}selected{% endif %}" data-folder-id="" href="{{ list_path }}?folder=unclassified">Non classés <span>{{ unclassified_count }}</span></a>
             {% macro folder_nodes(nodes) %}
               {% for node in nodes %}
-                <details {% if folder_filter == node.folder.id|string or node.folder.id in open_folder_ids %}open{% endif %}>
-                  <summary>
-                    <a class="{% if folder_filter == node.folder.id|string %}selected{% endif %}"
-                       data-folder-id="{{ node.folder.id }}"
-                       href="{{ list_path }}?folder={{ node.folder.id }}&amp;include_subfolders={{ 'true' if include_subfolders else 'false' }}">
-                      {{ node.folder.name }} <span>{{ node.count }}</span>
-                    </a>
-                  </summary>
-                  {% if node.children %}{{ folder_nodes(node.children) }}{% endif %}
-                </details>
+                {% set folder_link %}
+                  <a class="{% if folder_filter == node.folder.id|string %}selected{% endif %}"
+                     data-folder-id="{{ node.folder.id }}"
+                     {% if folder_filter == node.folder.id|string %}aria-current="page"{% endif %}
+                     href="{{ list_path }}?folder={{ node.folder.id }}&amp;include_subfolders={{ 'true' if include_subfolders else 'false' }}">
+                    {{ icon('folder') }} <span class="folder-name">{{ node.folder.name }}</span> <span class="folder-count">{{ node.count }}</span>
+                  </a>
+                {% endset %}
+                {% if node.children %}
+                  <details {% if folder_filter == node.folder.id|string or node.folder.id in open_folder_ids %}open{% endif %}>
+                    <summary>{{ folder_link }}</summary>
+                    {{ folder_nodes(node.children) }}
+                  </details>
+                {% else %}
+                  <div class="folder-leaf">{{ folder_link }}</div>
+                {% endif %}
               {% endfor %}
             {% endmacro %}
             {{ folder_nodes(folder_tree) }}
@@ -121,63 +150,68 @@
         </details>
       </aside>
       <div class="document-content">
-        <section aria-labelledby="text-search-title">
-          <h2 id="text-search-title">Recherche dans le texte des PDF</h2>
-          {% if text_index_status.enabled %}
-            <form action="/properties/{{ property.id }}/documents" method="get" role="search">
-              <label>Texte à rechercher
-                <input type="search" name="text_query" value="{{ text_query }}" maxlength="200">
-              </label>
-              <button type="submit">Rechercher dans les PDF</button>
-            </form>
-            {% if text_query %}
-              <h3>{{ text_results|length }} résultat(s)</h3>
-              <ul>
-                {% for result in text_results %}
-                  <li>
-                    <a href="/properties/{{ property.id }}/documents/{{ result.document_id }}/preview">{{ result.display_name }}</a>
-                    <p class="muted">{{ result.snippet }}</p>
-                  </li>
-                {% else %}
-                  <li class="muted">Aucun résultat dans les documents indexés.</li>
-                {% endfor %}
-              </ul>
-            {% endif %}
-          {% else %}
-            <p class="muted">La recherche dans le texte est désactivée sur ce serveur.</p>
-          {% endif %}
-        </section>
-        <section aria-labelledby="filter-title">
-          <h2 id="filter-title">Rechercher et filtrer</h2>
-          <form method="get" class="document-filters">
+        <section aria-labelledby="filter-title" class="document-search">
+          <h2 id="filter-title" class="sr-only">Rechercher et filtrer</h2>
+          <form method="get" class="document-filters" data-autosubmit>
             <input type="hidden" name="folder" value="{{ folder_filter }}">
-            <label>Nom <input type="search" name="search" value="{{ search }}" maxlength="100"></label>
-            <label>Catégorie
-              <select name="category"><option value="">Toutes</option>
-                {% for item in categories %}<option value="{{ item.value }}" {% if category_filter == item.value %}selected{% endif %}>{{ item.value }}</option>{% endfor %}
-              </select>
-            </label>
-            {% if tags %}
-              <fieldset class="tag-chips">
-                <legend>Tags (tous sélectionnés)</legend>
-                {% for item in tags %}
-                  <label class="tag-chip"><input type="checkbox" name="tags" value="{{ item }}" {% if item in tag_filters %}checked{% endif %}> {{ item }}</label>
-                {% endfor %}
-              </fieldset>
-            {% endif %}
-            <label>Année <input type="number" name="year" min="1900" max="9999" value="{{ year_filter }}"></label>
-            <label>Tri
-              <select name="sort">
-                {% for value, label in [('date_desc', 'Date récente'), ('date_asc', 'Date ancienne'), ('name', 'Nom'), ('amount_desc', 'Montant'), ('category', 'Catégorie')] %}
-                  <option value="{{ value }}" {% if sort == value %}selected{% endif %}>{{ label }}</option>
-                {% endfor %}
-              </select>
-            </label>
-            <input type="hidden" name="include_subfolders" value="false">
-            <label class="inline-label"><input type="checkbox" name="include_subfolders" value="true" {% if include_subfolders %}checked{% endif %}> Inclure les sous-dossiers</label>
-            <label class="inline-label"><input type="checkbox" name="sensitive" value="true" {% if sensitive_filter %}checked{% endif %}> Sensibles</label>
-            <button type="submit">Filtrer</button>
+            <div class="search-row">
+              <label for="doc-search">Chercher par nom</label>
+              <input id="doc-search" type="search" name="search" value="{{ search }}" maxlength="100" placeholder="Ex. : bail, taxe foncière…">
+              <button type="submit">{{ icon('search') }} Rechercher</button>
+            </div>
+            <details class="more-filters" {% if category_filter or year_filter or tag_filters or sensitive_filter or sort != 'date_desc' %}open{% endif %}>
+              <summary>Plus de filtres (catégorie, année, tags, tri)</summary>
+              <div class="filter-grid">
+                <label>Catégorie
+                  <select name="category"><option value="">Toutes</option>
+                    {% for item in categories %}<option value="{{ item.value }}" {% if category_filter == item.value %}selected{% endif %}>{{ item.value }}</option>{% endfor %}
+                  </select>
+                </label>
+                <label>Année <input type="number" name="year" min="1900" max="9999" value="{{ year_filter }}" placeholder="Ex. : 2026"></label>
+                <label>Trier par
+                  <select name="sort">
+                    {% for value, label in [('date_desc', 'Plus récents d’abord'), ('date_asc', 'Plus anciens d’abord'), ('name', 'Nom'), ('amount_desc', 'Montant'), ('category', 'Catégorie')] %}
+                      <option value="{{ value }}" {% if sort == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                </label>
+              </div>
+              {% if tags %}
+                <fieldset class="tag-chips">
+                  <legend>Tags (le document doit avoir tous ceux cochés)</legend>
+                  {% for item in tags %}
+                    <label class="tag-chip"><input type="checkbox" name="tags" value="{{ item }}" {% if item in tag_filters %}checked{% endif %}> {{ item }}</label>
+                  {% endfor %}
+                </fieldset>
+              {% endif %}
+              <input type="hidden" name="include_subfolders" value="false">
+              <label class="inline-label"><input type="checkbox" name="include_subfolders" value="true" {% if include_subfolders %}checked{% endif %}> Inclure les sous-dossiers</label>
+              <label class="inline-label"><input type="checkbox" name="sensitive" value="true" {% if sensitive_filter %}checked{% endif %}> Seulement les documents sensibles</label>
+            </details>
           </form>
+          {% if text_index_status.enabled %}
+            <details class="text-search" {% if text_query %}open{% endif %}>
+              <summary>Chercher un mot à l’intérieur des PDF</summary>
+              <form action="/properties/{{ property.id }}/documents" method="get" role="search" class="inline-form">
+                <label for="text-query">Mot ou phrase contenu dans le document</label>
+                <input id="text-query" type="search" name="text_query" value="{{ text_query }}" maxlength="200" placeholder="Ex. : dégât des eaux">
+                <button type="submit">Chercher</button>
+              </form>
+              {% if text_query %}
+                <h3>{{ text_results|length }} résultat(s) pour « {{ text_query }} »</h3>
+                <ul>
+                  {% for result in text_results %}
+                    <li>
+                      <a href="/properties/{{ property.id }}/documents/{{ result.document_id }}/preview">{{ result.display_name }}</a>
+                      <p class="muted">{{ result.snippet }}</p>
+                    </li>
+                  {% else %}
+                    <li class="muted">Aucun document ne contient ce texte.</li>
+                  {% endfor %}
+                </ul>
+              {% endif %}
+            </details>
+          {% endif %}
         </section>
         <section aria-labelledby="list-title">
           <div class="card-title-row">
@@ -188,8 +222,10 @@
           </div>
           <form id="bulk-selection" action="/properties/{{ property.id }}/documents/bulk" method="post"
                 onsubmit="return this.elements.action.value !== 'delete' || confirm('Supprimer les documents sélectionnés ?')">
-            <div class="bulk-bar">
-              <label>Action
+            <p class="bulk-hint muted">Astuce : cochez des documents dans la liste pour les déplacer, les télécharger ou les supprimer en une fois.</p>
+            <div class="bulk-bar" data-bulk-for="document_ids">
+              <strong data-bulk-count></strong>
+              <label>Que faire de la sélection ?
                 <select name="action" required>
                   <option value="">Sélectionner…</option><option value="move">Déplacer</option>
                   <option value="application">Ajouter à une demande</option>
@@ -197,14 +233,14 @@
                   <option value="tag">Ajouter un tag</option><option value="zip">Télécharger (.zip)</option><option value="delete">Supprimer</option>
                 </select>
               </label>
-              <label>Dossier de destination
+              <label data-show-for="move">Dossier de destination
                 <select name="folder_id"><option value="">Non classés</option>
                   {% for folder in folders %}<option value="{{ folder.id }}">{{ folder_paths[folder.id] }}</option>{% endfor %}
                 </select>
               </label>
-              <label>Tag <input name="tag_name" maxlength="100"></label>
-              <label>Identifiant de demande <input name="application_id" type="number" min="1"></label>
-              <button class="compact" type="submit">Appliquer</button>
+              <label data-show-for="tag">Tag à ajouter <input name="tag_name" maxlength="100"></label>
+              <label data-show-for="application">Numéro de la demande de prêt <input name="application_id" type="number" min="1"></label>
+              <button type="submit">Appliquer</button>
             </div>
           </form>
           <div id="document-list">{% include "partials/document_list.html" %}</div>
@@ -237,7 +273,7 @@
         const button = event.target.closest("[data-copy-path]");
         if (!button) return;
         await navigator.clipboard.writeText(button.dataset.copyPath);
-        button.textContent = "Chemin copié";
+        button.textContent = "Emplacement copié";
       });
       if (input) {
         const zone = document.getElementById("drop-zone");
@@ -264,6 +300,25 @@
           if (event.detail.elt.id === "document-upload") progress.hidden = true;
         });
       }
+      // Rows can be dragged onto a folder of the tree to file them.
+      const enableRowDrag = () => document.querySelectorAll(".document-table tbody tr[id^='document-']").forEach((row) => {
+        if (row.draggable) return;
+        row.draggable = true;
+        row.addEventListener("dragstart", (event) => {
+          event.dataTransfer.setData("text/document-id", row.id.replace("document-", ""));
+        });
+      });
+      enableRowDrag();
+      document.body.addEventListener("htmx:afterSettle", enableRowDrag);
+      // Bulk action: only show the fields the chosen action needs.
+      const bulkForm = document.getElementById("bulk-selection");
+      if (bulkForm) {
+        const syncBulkFields = () => bulkForm.querySelectorAll("[data-show-for]").forEach((field) => {
+          field.hidden = field.dataset.showFor !== bulkForm.elements.action.value;
+        });
+        bulkForm.elements.action.addEventListener("change", syncBulkFields);
+        syncBulkFields();
+      }
       document.querySelectorAll(".folder-tree [data-folder-id]").forEach((node) => {
         node.addEventListener("dragover", (event) => event.preventDefault());
         node.addEventListener("drop", async (event) => {
@@ -273,12 +328,6 @@
           const body = new URLSearchParams({folder_id: node.dataset.folderId});
           const response = await fetch(`/properties/{{ property.id }}/documents/${documentId}/move`, {
             method: "POST", headers: {"Content-Type": "application/x-www-form-urlencoded"}, body
-          });
-          document.querySelectorAll(".document-table tbody tr[id^='document-']").forEach((row) => {
-            row.draggable = true;
-            row.addEventListener("dragstart", (event) => {
-              event.dataTransfer.setData("text/document-id", row.id.replace("document-", ""));
-            });
           });
           if (!response.ok) alert("Impossible de déplacer le document.");
           else location.reload();

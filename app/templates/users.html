@@ -2,14 +2,14 @@
 {% block title %}Utilisateurs — Gestion immobilière{% endblock %}
 {% block content %}
   <h1>Utilisateurs</h1>
-  <p>Chaque utilisateur dispose de sa propre liste de biens. Il n’y a pas de mot de passe sur cette installation.</p>
+  <p class="page-intro">Chaque personne qui utilise l’application a ses propres biens, contacts et réglages. Il n’y a pas de mot de passe : on change d’utilisateur avec le menu « Utilisateur » en haut de la page. Un bien peut être partagé entre plusieurs utilisateurs.</p>
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
 
   <article>
     <h2>Créer un utilisateur</h2>
     <form action="/users" method="post">
-      <label for="new-user-name">Nom</label>
-      <input id="new-user-name" name="name" maxlength="100" required>
+      <label for="new-user-name">Prénom ou nom</label>
+      <input id="new-user-name" name="name" maxlength="100" required placeholder="Ex. : Marie">
       <button type="submit">Créer et sélectionner</button>
     </form>
   </article>

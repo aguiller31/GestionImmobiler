@@ -29,10 +29,10 @@
           <details class="nav-more">
             <summary {% if admin_active %}class="active"{% endif %}>Plus</summary>
             <div class="nav-more-menu">
-              <a href="/imports" {% if path.startswith('/imports') %}aria-current="page"{% endif %}>Import JSON</a>
-              <a href="/settings/library" {% if path.startswith('/settings/library') %}aria-current="page"{% endif %}>Bibliothèque</a>
-              <a href="/users" {% if path.startswith('/users') %}aria-current="page"{% endif %}>Utilisateurs</a>
-              <a href="/status" {% if path == '/status' %}aria-current="page"{% endif %}>État du service</a>
+              <a href="/imports" {% if path.startswith('/imports') %}aria-current="page"{% endif %}>Importer des données<small>Remplir l’application à partir d’un fichier JSON</small></a>
+              <a href="/settings/library" {% if path.startswith('/settings/library') %}aria-current="page"{% endif %}>Bibliothèque de fichiers<small>Où sont rangés vos fichiers, corbeille</small></a>
+              <a href="/users" {% if path.startswith('/users') %}aria-current="page"{% endif %}>Utilisateurs<small>Personnes qui utilisent l’application</small></a>
+              <a href="/status" {% if path == '/status' %}aria-current="page"{% endif %}>État du service<small>Santé du serveur et sauvegardes</small></a>
             </div>
           </details>
         </div>

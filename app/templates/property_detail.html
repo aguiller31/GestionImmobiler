@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ property.name }} — Gestion immobilière{% endblock %}
 {% block content %}
+  {% from "partials/icons.html" import icon %}
   <nav aria-label="Fil d’Ariane" class="breadcrumb"><a href="/">Mes biens</a> <span aria-hidden="true">›</span> <span aria-current="page">{{ property.name }}</span></nav>
   <div class="page-heading property-heading">
     <div class="property-identity">
@@ -28,12 +29,12 @@
     </div>
   </div>
   <nav aria-label="Espaces du bien" class="property-tabs document-nav">
-    <a href="/properties/{{ property.id }}/documents">📄 Documents</a>
-    <a href="/properties/{{ property.id }}/photos">🖼️ Photos</a>
-    <a href="/properties/{{ property.id }}/invoices">🧾 Factures</a>
-    <a href="/properties/{{ property.id }}/inventory">📦 Inventaire</a>
-    <a href="/properties/{{ property.id }}/inspections">📋 États des lieux</a>
-    <a href="/properties/{{ property.id }}/emergency">🚨 Fiche d’urgence</a>
+    <a href="/properties/{{ property.id }}/documents">{{ icon('file') }} Documents</a>
+    <a href="/properties/{{ property.id }}/photos">{{ icon('image') }} Photos</a>
+    <a href="/properties/{{ property.id }}/invoices">{{ icon('receipt') }} Factures</a>
+    <a href="/properties/{{ property.id }}/inventory">{{ icon('box') }} Inventaire</a>
+    <a href="/properties/{{ property.id }}/inspections">{{ icon('clipboard') }} États des lieux</a>
+    <a href="/properties/{{ property.id }}/emergency">{{ icon('alert') }} Fiche d’urgence</a>
   </nav>
   <nav aria-label="Sections de la page" class="section-nav">
     <a href="#sec-overview">Aperçu</a>

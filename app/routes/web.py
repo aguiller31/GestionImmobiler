@@ -145,6 +145,7 @@ from app.services.text_index import (
 )
 from app.services.listings import property_listing_cards
 from app.services.activity import log_activity
+from app.services import onboarding as onboarding_svc
 from app.services import rent as rent_svc
 
 
@@ -714,6 +715,11 @@ def dashboard(request: Request, session: Session = Depends(get_session)):
         current_tenants=current_by_property,
         cover_photos=cover_photos,
         rent_alerts=rent_svc.overdue_rents(session, [item.id for item in property_cards]),
+        getting_started=(
+            onboarding_svc.getting_started(session, user.id, [item.id for item in property_cards])
+            if user is not None
+            else None
+        ),
         monthly_rent_cents=sum(
             tenant.rent_cents
             for tenant in current_by_property.values()

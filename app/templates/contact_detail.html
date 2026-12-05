@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ contact.display_name }} — Contacts{% endblock %}
 {% block content %}
+  {% from "partials/icons.html" import icon %}
   <nav aria-label="Fil d’Ariane" class="breadcrumb"><a href="/contacts">Contacts</a> <span aria-hidden="true">›</span> <span aria-current="page">{{ contact.display_name }}</span></nav>
   <div class="page-heading contact-heading">
     <div>
@@ -11,8 +12,8 @@
       {% endif %}
     </div>
     <div class="heading-actions">
-      {% if contact.phone %}<a role="button" href="tel:{{ contact.phone|replace(' ', '') }}">📞 Appeler</a>{% endif %}
-      {% if contact.email %}<a role="button" class="secondary outline" href="mailto:{{ contact.email }}">✉️ Écrire</a>{% endif %}
+      {% if contact.phone %}<a role="button" href="tel:{{ contact.phone|replace(' ', '') }}">{{ icon('phone') }} Appeler</a>{% endif %}
+      {% if contact.email %}<a role="button" class="secondary outline" href="mailto:{{ contact.email }}">{{ icon('mail') }} Écrire</a>{% endif %}
     </div>
   </div>
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
@@ -99,7 +100,7 @@
     {% if linked is not none %}<p class="notice">{{ linked }} document(s) lié(s).</p>{% endif %}
     {% if text_search_enabled %}
       <form method="post" action="/contacts/{{ contact.id }}/search-documents">
-        <button type="submit" class="secondary">🔎 Chercher ce contact dans les documents</button>
+        <button type="submit" class="secondary">{{ icon('search') }} Chercher ce contact dans les documents</button>
       </form>
       {% if scan_duration_ms is not none %}<p class="muted">{{ suggested }} suggestion(s) ajoutée(s) · recherche terminée en {{ scan_duration_ms }} ms.</p>{% endif %}
     {% endif %}

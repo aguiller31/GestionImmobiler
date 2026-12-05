@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Bibliothèque — Gestion immobilière{% endblock %}
 {% block content %}
-  <p><a href="/">← Retour aux biens</a></p>
-  <h1>Bibliothèque</h1>
+  <h1>Bibliothèque de fichiers</h1>
+  <p class="page-intro">Vos documents et photos sont de simples fichiers rangés dans un dossier du serveur, un sous-dossier par bien. Vous pouvez donc aussi y déposer des fichiers directement (par le réseau ou une clé USB) : le bouton « Scanner maintenant » les fait apparaître dans l’application.</p>
   <section>
     <h2>Stockage</h2>
     <p><strong>Chemin :</strong> <code>{{ library_path }}</code></p>
-    <p><strong>Espace disque libre :</strong> {{ '%.1f'|format(free_bytes / 1073741824) }} Gio</p>
+    <p><strong>Espace disque libre :</strong> {{ '%.1f'|format(free_bytes / 1073741824) }} Go</p>
     <form method="post" action="/settings/library/scan"
           hx-post="/settings/library/scan" hx-target="#library-scan-status" hx-swap="outerHTML">
       <button type="submit">Scanner maintenant</button>
@@ -18,6 +18,7 @@
 
   <section>
     <h2>Fichiers introuvables</h2>
+    <p class="muted">Fichiers connus de l’application mais qui ont disparu du disque (déplacés ou supprimés en dehors de l’application).</p>
     {% if missing_items %}
       <ul>
         {% for item in missing_items %}
@@ -38,6 +39,7 @@
 
   <section>
     <h2>Cas ambigus</h2>
+    <p class="muted">Fichiers que le scan n’a pas su rattacher avec certitude : vérifiez-les un par un.</p>
     {% set ambiguous = scan_status.summary.ambiguous_cases if scan_status.summary else [] %}
     {% if ambiguous %}
       <ul>
@@ -54,6 +56,7 @@
 
   <section>
     <h2>Corbeille</h2>
+    <p class="muted">Les documents et photos supprimés arrivent ici : vous pouvez encore les restaurer.</p>
     {% if trash_items %}
       <ul>
         {% for item in trash_items %}

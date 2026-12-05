@@ -1,79 +1,99 @@
 {% extends "base.html" %}
 {% block title %}{% if property %}Modifier{% else %}Nouveau bien{% endif %} — Gestion immobilière{% endblock %}
 {% block content %}
-  <p><a href="/">← Retour aux biens</a></p>
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="/">Mes biens</a> <span aria-hidden="true">›</span>
+    {% if property %}<a href="/properties/{{ property.id }}">{{ property.name }}</a> <span aria-hidden="true">›</span> <span aria-current="page">Modifier</span>
+    {% else %}<span aria-current="page">Nouveau bien</span>{% endif %}
+  </nav>
   <h1>{% if property %}Modifier {{ property.name }}{% else %}Ajouter un bien{% endif %}</h1>
-  <p><a role="button" class="secondary compact" href="/imports?scope=property{% if property %}&property_id={{ property.id }}{% endif %}">Import JSON du bien</a></p>
+  {% if not property %}
+    <p class="page-intro">Seuls le type, le nom et l’adresse sont obligatoires (<abbr class="req" title="obligatoire">*</abbr>). Tout le reste pourra être complété plus tard depuis la fiche du bien.</p>
+  {% endif %}
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
-  <form method="post" action="{% if property %}/properties/{{ property.id }}/edit{% else %}/properties/new{% endif %}">
-    <div class="form-grid">
-      <label for="kind">Type
-        <select id="kind" name="kind" required>
-          {% for kind, label in [('apartment', 'Appartement'), ('parking', 'Parking'), ('cellar', 'Cave'), ('other', 'Autre')] %}
-            <option value="{{ kind }}" {% if values.kind == kind %}selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label for="name">Nom
-        <input id="name" name="name" value="{{ values.name }}" maxlength="150" required>
-      </label>
-      {% if property %}
-        <label class="inline-label wide">
-          <input type="checkbox" name="rename_library_dir">
-          Renommer aussi le dossier de la bibliothèque (actuellement {{ property.library_dir }})
+  <form method="post" action="{% if property %}/properties/{{ property.id }}/edit{% else %}/properties/new{% endif %}" class="stacked-form">
+    <fieldset class="form-section">
+      <legend>L’essentiel</legend>
+      <div class="form-grid">
+        <label for="kind">Type de bien
+          <select id="kind" name="kind" required>
+            {% for kind, label in [('apartment', 'Appartement / maison'), ('parking', 'Parking / garage'), ('cellar', 'Cave'), ('other', 'Autre')] %}
+              <option value="{{ kind }}" {% if values.kind == kind %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
         </label>
-      {% endif %}
-      <label for="address" class="wide">Adresse
-        <input id="address" name="address" value="{{ values.address }}" maxlength="300" required>
-      </label>
-      <label for="lot">Lot
-        <input id="lot" name="lot" value="{{ values.lot }}" maxlength="100">
-      </label>
-      <label for="surface_m2">Surface (m²)
-        <input id="surface_m2" name="surface_m2" type="number" step="0.01" min="0" value="{{ values.surface_m2 }}">
-      </label>
-      <label for="floor">Étage
-        <input id="floor" name="floor" value="{{ values.floor }}" maxlength="50">
-      </label>
-      <label for="purchase_price">Prix d’achat (€)
-        <input id="purchase_price" name="purchase_price" inputmode="decimal" value="{{ values.purchase_price }}">
-      </label>
-      <label for="purchase_date">Date d’achat
-        <input id="purchase_date" name="purchase_date" type="date" value="{{ values.purchase_date }}">
-      </label>
-      <label for="parent_id" class="wide">Appartement associé (pour les parkings uniquement)
-        <select id="parent_id" name="parent_id">
-          <option value="">Aucun</option>
-          {% for apartment in apartments %}
-            <option value="{{ apartment.id }}" {% if values.parent_id == apartment.id|string %}selected{% endif %}>{{ apartment.name }} — {{ apartment.address }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label for="notes" class="wide">Notes
-        <textarea id="notes" name="notes" rows="4">{{ values.notes }}</textarea>
-      </label>
-    </div>
-    <details class="field-suggestions">
-      <summary>Informations pratiques suggérées pour ce type de bien</summary>
-      {% if values.kind == 'apartment' %}
-        <p>Après création, complétez dans la fiche : syndic et contacts, assurance habitation, taxe foncière, numéros des compteurs d’eau / électricité / gaz, DPE, surface Carrez et codes d’accès.</p>
-      {% elif values.kind == 'parking' %}
-        <p>Après création, complétez dans la fiche : numéro de lot, gestionnaire, code de portail et consignes d’accès.</p>
-      {% else %}
-        <p>Après création, ajoutez les contacts, contrats, consignes d’accès et numéros utiles propres à ce bien.</p>
-      {% endif %}
+        <label for="name">Nom du bien
+          <input id="name" name="name" value="{{ values.name }}" maxlength="150" required placeholder="Ex. : Appartement Capitole" aria-describedby="name-help">
+          <small id="name-help">Un nom court pour le reconnaître facilement.</small>
+        </label>
+        <label for="address" class="wide">Adresse
+          <input id="address" name="address" value="{{ values.address }}" maxlength="300" required placeholder="Ex. : 12 rue des Lilas, 31000 Toulouse" autocomplete="street-address">
+        </label>
+        {% if property %}
+          <label class="inline-label wide">
+            <input type="checkbox" name="rename_library_dir">
+            Renommer aussi le dossier des fichiers sur le disque (actuellement « {{ property.library_dir }} »)
+          </label>
+        {% endif %}
+      </div>
+    </fieldset>
+
+    <details class="form-section" {% if property or values.lot or values.surface_m2 or values.purchase_price or values.notes %}open{% endif %}>
+      <summary>Détails (facultatif) : surface, étage, achat, notes…</summary>
+      <div class="form-grid">
+        <label for="surface_m2">Surface (m²)
+          <input id="surface_m2" name="surface_m2" type="number" step="0.01" min="0" value="{{ values.surface_m2 }}" inputmode="decimal">
+        </label>
+        <label for="floor">Étage
+          <input id="floor" name="floor" value="{{ values.floor }}" maxlength="50" placeholder="Ex. : 3e">
+        </label>
+        <label for="lot">Numéro de lot
+          <input id="lot" name="lot" value="{{ values.lot }}" maxlength="100" aria-describedby="lot-help">
+          <small id="lot-help">Indiqué sur l’acte de vente ou les documents de copropriété.</small>
+        </label>
+        <label for="purchase_price">Prix d’achat (€)
+          <input id="purchase_price" name="purchase_price" inputmode="decimal" value="{{ values.purchase_price }}" placeholder="Ex. : 185000">
+        </label>
+        <label for="purchase_date">Date d’achat
+          <input id="purchase_date" name="purchase_date" type="date" value="{{ values.purchase_date }}">
+        </label>
+        <label for="parent_id">Rattaché à l’appartement
+          <select id="parent_id" name="parent_id" aria-describedby="parent-help">
+            <option value="">Aucun</option>
+            {% for apartment in apartments %}
+              <option value="{{ apartment.id }}" {% if values.parent_id == apartment.id|string %}selected{% endif %}>{{ apartment.name }} — {{ apartment.address }}</option>
+            {% endfor %}
+          </select>
+          <small id="parent-help">Pour un parking ou une cave vendu avec un appartement.</small>
+        </label>
+        <label for="notes" class="wide">Notes
+          <textarea id="notes" name="notes" rows="4" placeholder="Tout ce qui peut être utile : particularités, historique…">{{ values.notes }}</textarea>
+        </label>
+        <label class="inline-label">
+          <input type="checkbox" name="is_furnished" {% if values.is_furnished %}checked{% endif %}>
+          Loué meublé
+        </label>
+        <label class="inline-label">
+          <input type="checkbox" name="archived" {% if values.archived %}checked{% endif %} aria-describedby="archived-help">
+          Archiver ce bien
+        </label>
+        <small id="archived-help" class="wide muted">Un bien archivé (vendu par exemple) reste consultable et porte la mention « Archivé ».</small>
+      </div>
     </details>
-    <label class="inline-label">
-      <input type="checkbox" name="archived" {% if values.archived %}checked{% endif %}>
-      Archiver ce bien
-    </label>
-    <label class="inline-label">
-      <input type="checkbox" name="is_furnished" {% if values.is_furnished %}checked{% endif %}>
-      Meublé
-    </label>
+
+    <details class="help">
+      <summary>Que pourrai-je ajouter ensuite ?</summary>
+      {% if values.kind == 'parking' %}
+        <p>Depuis la fiche du bien : numéro de lot, gestionnaire, code de portail et consignes d’accès, locataire et documents.</p>
+      {% else %}
+        <p>Depuis la fiche du bien : locataires et loyers, syndic et contacts, assurance, taxe foncière, numéros des compteurs, DPE, codes d’accès, documents et photos.</p>
+      {% endif %}
+      <p>Vous avez déjà un fichier JSON décrivant le bien ? <a href="/imports?scope=property{% if property %}&amp;property_id={{ property.id }}{% endif %}">Importez-le</a>.</p>
+    </details>
+
     <div class="form-actions">
-      <button type="submit">Enregistrer</button>
-      <a role="button" class="secondary" href="{% if property %}/properties/{{ property.id }}{% else %}/{% endif %}">Annuler</a>
+      <button type="submit">{% if property %}Enregistrer les modifications{% else %}Créer le bien{% endif %}</button>
+      <a role="button" class="secondary outline" href="{% if property %}/properties/{{ property.id }}{% else %}/{% endif %}">Annuler</a>
     </div>
   </form>
 {% endblock %}

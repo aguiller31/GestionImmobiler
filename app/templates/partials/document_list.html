@@ -7,7 +7,7 @@
     <table class="document-table">
       <thead>
         <tr>
-          <th scope="col">Sélection</th>
+          <th scope="col"><span class="sr-only">Sélection</span></th>
           <th scope="col">Document</th>
           <th scope="col">Catégorie</th>
           <th scope="col">Date</th>
@@ -30,6 +30,8 @@
     {% if page > 1 %}<a href="{{ list_path }}?page={{ page - 1 }}&amp;category={{ category_filter|urlencode }}&amp;tag={{ tag_filter|urlencode }}&amp;year={{ year_filter|urlencode }}&amp;search={{ search|urlencode }}&amp;sort={{ sort|urlencode }}&amp;folder={{ folder_filter|urlencode }}&amp;include_subfolders={{ 'true' if include_subfolders else 'false' }}&amp;sensitive={{ 'true' if sensitive_filter else 'false' }}{% for item in tag_filters %}&amp;tags={{ item|urlencode }}{% endfor %}">Précédent</a>{% endif %}
     {% if page < page_count %}<a href="{{ list_path }}?page={{ page + 1 }}&amp;category={{ category_filter|urlencode }}&amp;tag={{ tag_filter|urlencode }}&amp;year={{ year_filter|urlencode }}&amp;search={{ search|urlencode }}&amp;sort={{ sort|urlencode }}&amp;folder={{ folder_filter|urlencode }}&amp;include_subfolders={{ 'true' if include_subfolders else 'false' }}&amp;sensitive={{ 'true' if sensitive_filter else 'false' }}{% for item in tag_filters %}&amp;tags={{ item|urlencode }}{% endfor %}">Suivant</a>{% endif %}
   </nav>
+{% elif search or category_filter or year_filter or tag_filters or sensitive_filter %}
+  <p class="empty-state">Aucun document ne correspond à ces critères. <a href="{{ list_path }}">Effacer les filtres</a></p>
 {% else %}
-  <p class="muted">Aucun document ne correspond à ces critères.</p>
+  <p class="empty-state">Aucun document ici pour l’instant. {% if not invoices_only %}Utilisez la zone « Ajouter des documents » ci-dessus : vous pouvez y glisser plusieurs fichiers à la fois.{% else %}Les factures sont les documents de catégorie « Factures &amp; travaux » ; changez la catégorie d’un document pour qu’il apparaisse ici.{% endif %}</p>
 {% endif %}

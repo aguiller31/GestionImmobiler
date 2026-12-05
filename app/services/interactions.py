@@ -30,13 +30,14 @@ KIND_LABELS = {
     "letter": "Courrier",
     "note": "Note",
 }
+# Names of SVG icons (app/static/icons.svg), rendered by partials/icons.html.
 KIND_ICONS = {
-    "call": "📞",
-    "email": "✉️",
-    "sms": "💬",
-    "visit": "🚪",
-    "letter": "📮",
-    "note": "📝",
+    "call": "phone",
+    "email": "mail",
+    "sms": "chat",
+    "visit": "home",
+    "letter": "mail",
+    "note": "note",
 }
 
 
@@ -446,7 +447,7 @@ def present(
         "id": interaction.id,
         "contact_id": interaction.contact_id,
         "kind": interaction.kind,
-        "icon": KIND_ICONS.get(interaction.kind, ""),
+        "icon": KIND_ICONS.get(interaction.kind, "note"),
         "kind_label": KIND_LABELS.get(interaction.kind, interaction.kind),
         "direction": interaction.direction,
         "direction_label": DIRECTION_LABELS.get(interaction.direction, ""),

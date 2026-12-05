@@ -1,40 +1,70 @@
 {% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
 {% block title %}Import JSON — Gestion immobilière{% endblock %}
 {% block content %}
-  <h1>Import JSON</h1>
-  <p>Les données restent sur votre serveur. L’application n’appelle aucun service d’IA.</p>
-  <p class="warning">Les documents envoyés à une IA externe quittent votre serveur: évitez pièces d'identité et relevés bancaires.</p>
-  <form action="/imports/preview" method="post" enctype="multipart/form-data">
-    <label for="scope">Contenu à importer</label>
-    <select id="scope" name="scope">
-      <option value="bundle" {% if scope == 'bundle' %}selected{% endif %}>Lot complet</option>
-      {% for key, label in scopes.items() %}
-        <option value="{{ key }}" {% if scope == key %}selected{% endif %}>{{ label }}</option>
-      {% endfor %}
-    </select>
-    <label for="property_id">Bien existant (facultatif pour un nouveau bien)</label>
-    <select id="property_id" name="property_id">
-      <option value="">Aucun</option>
-      {% for property in properties %}
-        <option value="{{ property.id }}" {% if property_id == property.id %}selected{% endif %}>{{ property.name }}</option>
-      {% endfor %}
-    </select>
-    <div class="grid">
-      <p><a id="template-link" role="button" class="secondary" href="/import/template?scope={{ scope }}{% if property_id %}&property_id={{ property_id }}&prefill=1{% endif %}">Télécharger le modèle JSON</a></p>
-      <p><a id="ai-prompt-link" role="button" class="secondary" href="/import/ai-prompt?scope={{ scope }}{% if property_id %}&property_id={{ property_id }}{% endif %}">Afficher le prompt IA</a></p>
+  <h1>Importer des données</h1>
+  <p class="page-intro">Pour remplir l’application rapidement : téléchargez un modèle, complétez-le (à la main ou avec l’aide d’une IA comme ChatGPT à partir de vos documents), puis renvoyez-le ici. Rien n’est enregistré avant que vous ayez vérifié l’aperçu, et chaque import peut être annulé.</p>
+  <form action="/imports/preview" method="post" enctype="multipart/form-data" class="import-steps">
+    <fieldset class="form-section">
+      <legend><span class="step-mark" aria-hidden="true">1</span> Que voulez-vous importer ?</legend>
+      <div class="form-grid">
+        <label for="scope">Contenu
+          <select id="scope" name="scope">
+            <option value="bundle" {% if scope == 'bundle' %}selected{% endif %}>Tout (bien, locataires, contacts, documents…)</option>
+            {% for key, label in scopes.items() %}
+              <option value="{{ key }}" {% if scope == key %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label for="property_id">Pour quel bien ?
+          <select id="property_id" name="property_id" aria-describedby="property-help">
+            <option value="">Un nouveau bien</option>
+            {% for property in properties %}
+              <option value="{{ property.id }}" {% if property_id == property.id %}selected{% endif %}>{{ property.name }}</option>
+            {% endfor %}
+          </select>
+          <small id="property-help">Choisissez un bien existant pour le compléter ; le modèle sera pré-rempli avec ce que l’application connaît déjà.</small>
+        </label>
+      </div>
+    </fieldset>
+
+    <fieldset class="form-section">
+      <legend><span class="step-mark" aria-hidden="true">2</span> Préparez le fichier</legend>
+      <p>Deux possibilités :</p>
+      <ul>
+        <li><strong>À la main</strong> : téléchargez le modèle et remplissez-le avec un éditeur de texte.</li>
+        <li><strong>Avec une IA</strong> : copiez le texte d’instructions dans votre assistant IA, joignez vos documents (bail, acte…), et récupérez le JSON qu’il produit.</li>
+      </ul>
+      <div class="form-actions">
+        <a id="template-link" role="button" class="secondary" href="/import/template?scope={{ scope }}{% if property_id %}&property_id={{ property_id }}&prefill=1{% endif %}">{{ icon('download') }} Télécharger le modèle</a>
+        <a id="ai-prompt-link" role="button" class="secondary outline" href="/import/ai-prompt?scope={{ scope }}{% if property_id %}&property_id={{ property_id }}{% endif %}">Afficher les instructions pour l’IA</a>
+      </div>
+      <p class="notice warning">Ce que vous envoyez à une IA externe quitte votre serveur : évitez les pièces d’identité et les relevés bancaires. L’application, elle, n’appelle aucun service d’IA.</p>
+      <label class="inline-label"><input type="checkbox" name="include_sensitive" value="1"> Mentionner aussi les documents sensibles dans les instructions (déconseillé)</label>
+    </fieldset>
+
+    <fieldset class="form-section">
+      <legend><span class="step-mark" aria-hidden="true">3</span> Envoyez le résultat</legend>
+      <label for="file">Fichier .json (maximum {{ max_import_mb }} Mio)</label>
+      <input id="file" name="file" type="file" accept=".json,application/json">
+      <details>
+        <summary>Ou coller le texte JSON directement</summary>
+        <label for="raw_json" class="sr-only">Texte JSON</label>
+        <textarea id="raw_json" name="raw_json" rows="10" maxlength="5242880" placeholder='{"schema":"gestion-locative/1"}'></textarea>
+      </details>
+      <label for="policy">Si une information existe déjà dans l’application
+        <select id="policy" name="policy">
+          <option value="fill_empty_only">Ne compléter que les champs vides (recommandé)</option>
+          <option value="overwrite">Remplacer par les nouvelles valeurs</option>
+          <option value="skip_existing">Ne rien changer aux éléments existants</option>
+        </select>
+      </label>
+    </fieldset>
+
+    <div class="form-actions">
+      <button type="submit"><span class="step-mark step-mark-inverse" aria-hidden="true">4</span> Voir l’aperçu avant d’importer</button>
+      <small class="muted">Aucune donnée n’est modifiée à cette étape.</small>
     </div>
-    <label for="policy">Gestion des conflits</label>
-    <select id="policy" name="policy">
-      <option value="fill_empty_only">Compléter uniquement les champs vides</option>
-      <option value="overwrite">Remplacer les valeurs existantes</option>
-      <option value="skip_existing">Ignorer les éléments existants</option>
-    </select>
-    <label><input type="checkbox" name="include_sensitive" value="1"> Inclure les documents sensibles dans le prompt (déconseillé)</label>
-    <label for="raw_json">Coller le JSON</label>
-    <textarea id="raw_json" name="raw_json" rows="12" maxlength="5242880" placeholder='{"schema":"gestion-locative/1"}'></textarea>
-    <label for="file">ou choisir un fichier .json (maximum {{ max_import_mb }} MiB)</label>
-    <input id="file" name="file" type="file" accept=".json,application/json">
-    <button type="submit">Étape 3 : vérifier l’aperçu</button>
   </form>
   <script>
     const scopeSelect = document.getElementById("scope");
@@ -67,9 +97,10 @@
   </script>
 
   <section>
-    <h2>Historique et annulation</h2>
+    <h2>Imports déjà faits</h2>
+    <p class="muted">Un import peut être annulé : les éléments qu’il a ajoutés ou modifiés reviennent à leur état précédent.</p>
     {% if batches %}
-      <table>
+      <div class="table-wrap"><table>
         <thead><tr><th>Date</th><th>Bien</th><th>Contenu</th><th>Résumé</th><th></th></tr></thead>
         <tbody>
           {% for batch in batches %}
@@ -81,16 +112,16 @@
               <td>
                 {% if batch.status == 'applied' %}
                   <form action="/imports/{{ batch.id }}/undo" method="post">
-                    <button class="secondary" type="submit">Annuler</button>
+                    <button class="secondary compact" type="submit">Annuler cet import</button>
                   </form>
                 {% endif %}
               </td>
             </tr>
           {% endfor %}
         </tbody>
-      </table>
+      </table></div>
     {% else %}
-      <p class="muted">Aucun import appliqué.</p>
+      <p class="muted">Aucun import pour l’instant.</p>
     {% endif %}
   </section>
 {% endblock %}

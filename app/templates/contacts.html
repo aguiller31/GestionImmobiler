@@ -1,17 +1,26 @@
 {% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
 {% block title %}Contacts — Gestion immobilière{% endblock %}
 {% block content %}
   <div class="page-heading">
     <div><p class="eyebrow">Personnes et organisations</p><h1>Contacts</h1></div>
-    <a role="button" class="secondary" href="/imports?scope=contacts{% if property_id %}&amp;property_id={{ property_id }}{% endif %}">Import JSON des contacts</a>
+    <div class="heading-actions">
+      <a role="button" href="#new-contact" onclick="document.getElementById('new-contact').open = true">{{ icon('plus') }} Nouveau contact</a>
+      <details class="dropdown action-menu">
+        <summary role="button" class="secondary outline">Plus</summary>
+        <div class="dropdown-menu">
+          <a href="/imports?scope=contacts{% if property_id %}&amp;property_id={{ property_id }}{% endif %}">Importer des contacts (JSON)</a>
+        </div>
+      </details>
+    </div>
   </div>
-  <form method="get" action="/contacts" role="search" hx-get="/contacts"
+  <p class="page-intro">Vos contacts sont privés : agence, syndic, artisans, locataires… Associez-les à un bien avec un rôle pour les retrouver depuis sa fiche, avec l’historique de vos échanges.</p>
+  <form method="get" action="/contacts" role="search" class="contact-filters" hx-get="/contacts"
         hx-trigger="input changed delay:300ms, change" hx-target="#contacts-results"
         hx-select="#contacts-results" hx-swap="outerHTML">
-    <label>Rechercher un nom, alias, e-mail ou téléphone
-      <input type="search" name="query" value="{{ query }}" maxlength="200">
-    </label>
-    <div class="form-grid">
+    <label for="contact-query">Rechercher un contact</label>
+    <input id="contact-query" type="search" name="query" value="{{ query }}" maxlength="200" placeholder="Nom, surnom, e-mail ou téléphone…">
+    <div class="filter-grid">
       <label>Rôle
         <select name="role"><option value="">Tous les rôles</option>
           {% for item in roles %}<option value="{{ item.value }}" {% if selected_role == item %}selected{% endif %}>{{ role_labels[item] }}</option>{% endfor %}
@@ -23,14 +32,15 @@
         </select>
       </label>
     </div>
-    <button class="compact" type="submit">Filtrer</button>
+    <noscript><button type="submit">Filtrer</button></noscript>
   </form>
 
-  <details class="inline-add">
-    <summary>Ajouter rapidement un contact</summary>
+  <details class="inline-add form-section" id="new-contact">
+    <summary>{{ icon('plus') }} Ajouter un contact</summary>
+    <p class="muted">Seul le nom affiché est obligatoire. Vous pourrez compléter la fiche ensuite.</p>
     <form method="post" action="/contacts" class="form-grid"
           hx-post="/contacts" hx-swap="none">
-      <label>Nom affiché <input name="display_name" maxlength="200" required></label>
+      <label>Nom affiché <input name="display_name" maxlength="200" required placeholder="Ex. : Agence du Centre, Mme Durand"></label>
       <label>Type <select name="kind"><option value="person">Personne</option><option value="organization">Organisation</option></select></label>
       <label>Prénom <input name="first_name" maxlength="100"></label>
       <label>Nom de famille <input name="last_name" maxlength="100"></label>
@@ -45,7 +55,7 @@
       <label>Rôle sur le bien
         <select name="role">{% for item in roles %}<option value="{{ item.value }}">{{ role_labels[item] }}</option>{% endfor %}</select>
       </label>
-      <button class="wide" type="submit">Créer le contact</button>
+      <div class="form-actions wide"><button type="submit">Créer le contact</button></div>
     </form>
   </details>
 
@@ -69,7 +79,15 @@
         <small>{{ document_counts.get(contact.id, 0) }} document(s)</small>
       </article>
     {% else %}
-      <p class="muted">Aucun contact trouvé.</p>
+      {% if query or selected_role or property_id %}
+        <p class="empty-state">Aucun contact ne correspond à cette recherche. <a href="/contacts">Voir tous les contacts</a></p>
+      {% else %}
+        <div class="empty-state">
+          {{ icon('users', size='xl') }}
+          <strong>Aucun contact pour l’instant</strong>
+          <p>Ajoutez l’agence, le syndic ou un artisan avec le bouton « Nouveau contact ».</p>
+        </div>
+      {% endif %}
     {% endfor %}
   </section>
 {% endblock %}

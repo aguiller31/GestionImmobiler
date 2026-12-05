@@ -1,0 +1,5 @@
+{# Usage: {% from "partials/icons.html" import icon %} … {{ icon('file') }}
+   Decorative by default (aria-hidden); pass a label to make it meaningful. #}
+{% macro icon(name, label=none, size=none) -%}
+<svg class="icon{% if size %} icon-{{ size }}{% endif %}"{% if label %} role="img" aria-label="{{ label }}"{% else %} aria-hidden="true" focusable="false"{% endif %}><use href="/static/icons.svg#i-{{ name }}"></use></svg>
+{%- endmacro %}
