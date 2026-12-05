@@ -340,3 +340,13 @@ def test_changes_that_trigger_a_sync():
         assert _CALENDAR_CHANGES.match(path), path
     for path in ("/documents/upload", "/properties/3/photos", "/settings/mail"):
         assert not _CALENDAR_CHANGES.match(path), path
+
+
+def test_calendar_found_by_the_name_in_its_url(session):
+    _user, home, account = _setup(session, events_calendar="gestion-locative", tasks_calendar="gestion-locative")
+    _fill(session, home)
+    server = FakeCalDav({f"{HOME}gestion-locative/": {"name": "Locations 🏠", "comps": ["VEVENT", "VTODO"],
+                                                     "items": {}}})
+    calendar_sync.sync_account(session, account, transport=server, today=TODAY)
+    assert account.events_href == account.tasks_href == f"{HOME}gestion-locative/"
+    assert len(server.calendars) == 1 and server.items(f"{HOME}gestion-locative/")

@@ -435,7 +435,9 @@ def _resolve_calendars(client: Client, session: Session, account: CalendarAccoun
 
     def find(name: str, component: str) -> str | None:
         for item in calendars:
-            if normalize(item["name"]) == normalize(name):
+            slug = unquote(item["href"].rstrip("/").rsplit("/", 1)[-1])
+            # Match the displayed name, or the last part of the calendar's URL.
+            if normalize(name) in (normalize(item["name"]), normalize(slug)):
                 if component not in item["components"]:
                     kind = "les événements" if component == "VEVENT" else "les tâches"
                     raise CalDavError(f"L’agenda « {item['name']} » de Nextcloud n’accepte pas {kind} : "
