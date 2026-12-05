@@ -1,4 +1,4 @@
-<form class="form-grid" hx-get="/contacts/{{ contact_id }}/interactions" hx-target="#interaction-timeline" hx-trigger="change">
+<form class="filter-bar" aria-label="Filtrer les échanges" hx-get="/contacts/{{ contact_id }}/interactions" hx-target="#interaction-timeline" hx-trigger="change">
   <label>Type <select name="kind">
     <option value="">Tous</option>
     {% for value, label in kinds.items() %}<option value="{{ value }}" {% if value == kind %}selected{% endif %}>{{ label }}</option>{% endfor %}

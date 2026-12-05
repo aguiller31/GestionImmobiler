@@ -6,26 +6,39 @@
     <title>{% block title %}Gestion immobilière{% endblock %}</title>
     <link rel="stylesheet" href="{{ url_for('static', path='vendor/pico.min.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">
+    <link rel="icon" href="{{ url_for('static', path='favicon.svg') }}" type="image/svg+xml">
     <script defer src="{{ url_for('static', path='vendor/htmx.min.js') }}"></script>
+    <script defer src="{{ url_for('static', path='js/ui.js') }}"></script>
   </head>
   <body>
+    <a class="skip-link" href="#main-content">Aller au contenu</a>
+    {% set path = request.url.path %}
+    {% set admin_active = path.startswith('/imports') or path == '/status' or path.startswith('/settings/library') or path.startswith('/users') %}
     <header class="container site-header">
       <a class="brand" href="/">Gestion immobilière</a>
-      <nav aria-label="Navigation principale">
+      <button type="button" class="nav-toggle secondary outline" aria-controls="site-nav" aria-expanded="false" hidden>
+        <span aria-hidden="true">☰</span> Menu
+      </button>
+      <nav id="site-nav" aria-label="Navigation principale">
         <div class="primary-links">
-          <a href="/" {% if request.url.path == '/' or request.url.path.startswith('/properties') %}aria-current="page"{% endif %}>Mes biens</a>
-          <a href="/documents" {% if request.url.path == '/documents' %}aria-current="page"{% endif %}>Documents</a>
-          <a href="/contacts" {% if request.url.path.startswith('/contacts') %}aria-current="page"{% endif %}>Contacts</a>
-          <a href="/imports" {% if request.url.path.startswith('/imports') %}aria-current="page"{% endif %}>Import JSON</a>
-          <a href="/status" {% if request.url.path == '/status' %}aria-current="page"{% endif %}>État du service</a>
-          <a href="/settings/library" {% if request.url.path.startswith('/settings/library') %}aria-current="page"{% endif %}>Bibliothèque</a>
-          <a href="/settings/account" {% if request.url.path.startswith('/settings/account') or request.url.path.startswith('/settings/mail') %}aria-current="page"{% endif %}>Mes réglages</a>
-          {% if current_user and current_user.call_import_dir %}<a href="/settings/calls" {% if request.url.path.startswith('/settings/calls') %}aria-current="page"{% endif %}>Appels</a>{% endif %}
-          <a href="/users" {% if request.url.path.startswith('/users') %}aria-current="page"{% endif %}>Utilisateurs</a>
+          <a href="/" {% if path == '/' or path.startswith('/properties') %}aria-current="page"{% endif %}>Mes biens</a>
+          <a href="/documents" {% if path == '/documents' %}aria-current="page"{% endif %}>Documents</a>
+          <a href="/contacts" {% if path.startswith('/contacts') %}aria-current="page"{% endif %}>Contacts</a>
+          {% if current_user and current_user.call_import_dir %}<a href="/settings/calls" {% if path.startswith('/settings/calls') %}aria-current="page"{% endif %}>Appels</a>{% endif %}
+          <a href="/settings/account" {% if path.startswith('/settings/account') or path.startswith('/settings/mail') %}aria-current="page"{% endif %}>Mes réglages</a>
+          <details class="nav-more">
+            <summary {% if admin_active %}class="active"{% endif %}>Plus</summary>
+            <div class="nav-more-menu">
+              <a href="/imports" {% if path.startswith('/imports') %}aria-current="page"{% endif %}>Import JSON</a>
+              <a href="/settings/library" {% if path.startswith('/settings/library') %}aria-current="page"{% endif %}>Bibliothèque</a>
+              <a href="/users" {% if path.startswith('/users') %}aria-current="page"{% endif %}>Utilisateurs</a>
+              <a href="/status" {% if path == '/status' %}aria-current="page"{% endif %}>État du service</a>
+            </div>
+          </details>
         </div>
         <form action="/search" method="get" role="search">
           <label for="global-search">Recherche texte</label>
-          <input id="global-search" type="search" name="query" maxlength="200" placeholder="Rechercher dans les PDF">
+          <input id="global-search" type="search" name="query" maxlength="200" placeholder="Rechercher dans les documents">
         </form>
         {% if users %}
           <form action="/users/select" method="post" class="user-selector">
@@ -33,14 +46,13 @@
             <select id="user_id" name="user_id" onchange="this.form.submit()">
               {% if not current_user %}<option value="" selected disabled>Choisir…</option>{% endif %}
               {% for user in users %}
-                <option value="{{ user.id }}" {% if user.id == current_user.id %}selected{% endif %}>{{ user.name }}</option>
+                <option value="{{ user.id }}" {% if current_user and user.id == current_user.id %}selected{% endif %}>{{ user.name }}</option>
               {% endfor %}
             </select>
           </form>
         {% endif %}
       </nav>
     </header>
-    <a class="skip-link" href="#main-content">Aller au contenu</a>
     <main id="main-content" class="container">
       {% block content %}{% endblock %}
     </main>

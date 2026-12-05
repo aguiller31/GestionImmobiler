@@ -238,21 +238,22 @@ def parse_csv(path: Path) -> Iterator[CallRecord]:
     """CSV with a header (any column order, French or English names, delimiter
     ``;`` ``,`` tab or ``|``), or headerless ``date;number;direction;duration``."""
     with path.open("r", encoding="utf-8-sig", errors="replace", newline="") as handle:
-        first = ""
-        for line in handle:
-            if line.strip():
-                first = line
-                break
-        delimiter = _sniff_delimiter(first)
-        handle.seek(0)
-        reader = csv.reader(handle, delimiter=delimiter)
         mapping = {"date": 0, "number": 1, "type": 2, "duration": 3}
-        for row in reader:
-            if not row or not any(cell.strip() for cell in row):
+        # The header and the data rows may use different separators (Tasker
+        # writes "number,date,..." then "0612...;1796...;..."): the header's is
+        # sniffed on its own line, the data's once on the first data row.
+        data_delimiter = None
+        for line in handle:
+            if not line.strip():
                 continue
-            header = _header_mapping(row)
+            header = _header_mapping(next(csv.reader([line], delimiter=_sniff_delimiter(line)), []))
             if header is not None:
                 mapping = header
+                continue
+            if data_delimiter is None:
+                data_delimiter = _sniff_delimiter(line)
+            row = next(csv.reader([line], delimiter=data_delimiter), [])
+            if not row or not any(cell.strip() for cell in row):
                 continue
             if max(mapping.get("date", 0), mapping.get("number", 0)) >= len(row):
                 continue

@@ -370,3 +370,34 @@ def test_migration_7_assigns_contact_owners_and_renormalizes_phones(tmp_path, mo
     assert norm == "33612345678"
     assert folder == "/srv/calls"
     assert version == 8
+
+
+def test_tasker_file_with_comma_header_and_semicolon_rows_is_imported(session, tmp_path):
+    """Regression: a "number,date,..." header followed by ";"-separated rows used
+    to yield zero calls, so known contacts were never matched."""
+    import os
+
+    user = create_user(session, "Alice")
+    contact = create_contact(
+        session, ContactKind.PERSON, "Aurelia Tosi", user.id,
+        email="atosi@example.com", phone="+33619941641",
+    )
+    folder = tmp_path / "calls"
+    folder.mkdir()
+    path = folder / "calls.csv"
+    path.write_text(
+        "number,date,duration,type,name\n"
+        "0652619944;1796430238114;0;2;Antoine\n"
+        "+33665441477;1796303724089;20;1;\n"
+        "+33619941641;1796140316120;220;1;Aurélia Tosi\n",
+        encoding="utf-8",
+    )
+    os.utime(path, (1_000_000_000, 1_000_000_000))  # settled
+    assert len(list(call_import.parse_call_file(path))) == 3
+    result = call_import.process_directory(
+        session, folder, max_bytes=10**6, contact_ids=[contact.id], user_id=user.id,
+        columns=("number", "date", "duration", "type", "name"),
+    )
+    assert result["new"] == 1 and result["unmatched"] == 2 and result["deleted"] == 1
+    call = session.exec(select(Interaction).where(Interaction.contact_id == contact.id)).one()
+    assert (call.kind, call.direction, call.duration_seconds) == ("call", "incoming", 220)
