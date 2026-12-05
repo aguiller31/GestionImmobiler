@@ -76,9 +76,23 @@ property page shows a banner and a « Loyer en retard » badge on the tenant. Pa
 the property timeline.
 
 **Rent receipts (quittances).** Each month checked as paid has a printable receipt (tenant card →
-« Quittances de loyer »); print it or save it as PDF from the browser. The amounts are the ones
+« Quittances et reçus »); print it or save it as PDF from the browser. The amounts are the ones
 of the lease when the month was checked, so a later revision does not change old receipts. Enter
 your postal address once in **Plus → Mes réglages** (required on a receipt).
+
+**Partial payments.** A month can be paid in several transfers: « J’ai reçu un montant » under
+the month grid adds the amount received. The month shows ½ with what remains until the total
+reaches rent + charges, then it turns paid. Overdue alerts show the remaining amount, a partially
+paid month gets a « reçu » (not a quittance, as the law requires), and the finances count what
+was actually received (split between rent and charges in proportion). Clicking a month still
+marks it fully paid; more than the amount due is refused.
+
+**Charge regularisation.** In a property's **Finances** tab, « Régularisation des charges »
+compares, per lease and year, the recoverable expenses (those ticked « récupérable ») with the
+charge provisions called over the year. The tenant's share is prorated by days of occupation,
+and split between leases that overlap (flat share); vacant days stay with the landlord. Each
+lease opens a printable statement by category where you can adjust the amounts, record it, mark
+it as paid or refunded, and apply the suggested new monthly provision to the lease.
 
 **Rent revision (IRL).** On a current lease, « Réviser le loyer (IRL) » takes the old and new INSEE
 indices, shows the new rent while you type, then updates the lease and keeps the history. A

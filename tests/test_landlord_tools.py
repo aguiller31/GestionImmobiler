@@ -114,10 +114,80 @@ def test_receipt_only_for_paid_months_of_own_properties(session, client):
     assert client.get(f"{url}/2026-01").status_code == 404  # not paid
     assert client.get(f"{url}/2026-13").status_code == 400
     property_page = client.get(f"/properties/{home.id}")
-    assert f"{url}/2026-02" in property_page.text and "Quittances de loyer (1)" in property_page.text
+    assert f"{url}/2026-02" in property_page.text and "Quittances et reçus (1)" in property_page.text
 
     client.cookies.set("current_user_id", str(bob.id))
     assert client.get(f"{url}/2026-02").status_code == 404
+
+
+def test_partial_payments_add_up_until_the_month_is_paid(session):
+    user = create_user(session, "Alice")
+    home = _property(session, user, "Appart")
+    tenant = _tenant(session, home.id)
+    today = date(2026, 3, 20)
+    row = rent.set_received(session, tenant, "2026-02", 20000, user.id, add=True, today=today)
+    assert (row.received_cents, row.is_paid, row.rent_cents, row.charges_cents) == (20000, False, 50000, 5000)
+    status = rent.rent_status_for_tenants(session, [tenant], today=today)[tenant.id]
+    feb = next(entry for entry in status["months"] if entry["month"] == "2026-02")
+    assert feb["partial"] and not feb["is_paid"] and feb["remaining_cents"] == 35000 and feb["overdue"]
+    alerts = rent.overdue_rents(session, [home.id], today=today)
+    feb_alert = next(alert for alert in alerts if alert["month"] == "2026-02")
+    assert feb_alert["partial"] and feb_alert["amount_cents"] == 35000 and feb_alert["due_cents"] == 55000
+    assert rent.paid_amounts(row, tenant) == (18182, 1818)  # split in proportion of rent/charges
+
+    with pytest.raises(ValueError, match="dépasse"):
+        rent.set_received(session, tenant, "2026-02", 40000, user.id, add=True, today=today)
+    row = rent.set_received(session, tenant, "2026-02", 35000, user.id, add=True, today=today)
+    assert row.is_paid and row.received_cents == 55000
+    row = rent.set_received(session, tenant, "2026-02", 0, user.id, today=today)
+    assert not row.is_paid and not row.received_cents and row.rent_cents is None
+    with pytest.raises(ValueError):
+        rent.set_received(session, tenant, "2024-01", 100, user.id, today=today)  # before the lease
+    row = rent.set_payment(session, tenant, "2026-01", True, user.id, today=today)
+    assert row.received_cents == 55000
+
+
+def test_partial_payment_routes_and_receipt(session, client):
+    alice, bob = create_user(session, "Alice"), create_user(session, "Bob")
+    home = _property(session, alice, "Appart")
+    tenant = _tenant(session, home.id)
+    base = f"/properties/{home.id}/tenants/{tenant.id}"
+    client.cookies.set("current_user_id", str(alice.id))
+
+    response = client.post(f"{base}/rent-received", data={"month": "2026-01", "amount": "200,50"},
+                           follow_redirects=False)
+    assert response.status_code == 303
+    row = session.exec(select(RentPayment).where(RentPayment.month == "2026-01")).one()
+    assert row.received_cents == 20050 and not row.is_paid
+    response = client.post(f"{base}/rent/2026-01/amount", data={"amount": "100"}, headers={"HX-Request": "true"})
+    assert response.status_code == 200 and "reste 249,50" in response.text.replace("\u202f", " ")
+    assert client.post(f"{base}/rent/2026-01/amount", data={"amount": "0"}).status_code == 400
+    assert client.post(f"{base}/rent/2026-01/amount", data={"amount": "abc"}).status_code == 400
+    assert client.post(f"{base}/rent/2026-01/amount", data={"amount": "999"}).status_code == 400
+
+    receipt = client.get(f"{base}/receipts/2026-01")
+    assert receipt.status_code == 200
+    assert "Reçu de paiement partiel" in receipt.text and "ne vaut pas quittance" in receipt.text
+    assert "Quittance de loyer</h1>" not in receipt.text
+
+    # Clicking the month marks it fully paid: the receipt becomes a quittance.
+    client.post(f"{base}/rent/2026-01", data={"is_paid": "1"}, follow_redirects=False)
+    session.refresh(row)
+    assert row.is_paid and row.received_cents == 55000
+    assert "Quittance de loyer" in client.get(f"{base}/receipts/2026-01").text
+
+    client.cookies.set("current_user_id", str(bob.id))
+    assert client.post(f"{base}/rent-received", data={"month": "2026-02", "amount": "10"}).status_code == 404
+
+
+def test_finances_count_partial_payments(session):
+    user = create_user(session, "Alice")
+    home = _property(session, user, "Appart")
+    tenant = _tenant(session, home.id)
+    rent.set_received(session, tenant, "2026-02", 11000, user.id, today=date(2026, 3, 1))
+    rent.set_payment(session, tenant, "2026-01", True, user.id, today=date(2026, 3, 1))
+    row = finances.yearly_summary(session, [home], 2026)["rows"][0]
+    assert row["rent"] == 50000 + 10000 and row["charges"] == 5000 + 1000
 
 
 # --------------------------------------------------------------- revisions
@@ -338,3 +408,99 @@ def test_ics_export_is_valid_icalendar(session, client):
     assert page.status_code == 200 and "Vérifier; la chaudière" in page.text
     dashboard = client.get("/")
     assert "À venir" in dashboard.text and "Voir tout l’agenda" in dashboard.text
+
+
+# ---------------------------------------------------- charge regularisation
+
+
+def _recoverable(session, property_id, spent_on, amount, category=ExpenseCategory.CONDO_FEES, recoverable=True):
+    session.add(Expense(property_id=property_id, spent_on=spent_on, category=category, label="Charges",
+                        amount_cents=amount, recoverable=recoverable))
+    session.commit()
+
+
+def test_charge_statement_prorates_by_days_and_compares_provisions(session, database_engine):
+    from app.services import charges
+
+    user = create_user(session, "Alice")
+    home = _property(session, user, "Appart")
+    tenant = _tenant(session, home.id, lease_start=date(2025, 3, 15), rent_tracking_since=date(2025, 3, 1))
+    _recoverable(session, home.id, date(2025, 4, 1), 73000)
+    _recoverable(session, home.id, date(2025, 9, 1), 36500, category=ExpenseCategory.OTHER)
+    _recoverable(session, home.id, date(2025, 9, 1), 99999, recoverable=False)  # landlord's
+    _recoverable(session, home.id, date(2024, 9, 1), 99999)  # other year
+    # March paid before a provision change: its snapshot (5 000) is kept.
+    rent.set_payment(session, tenant, "2025-03", True, user.id, today=date(2025, 4, 1))
+    tenant.charges_cents = 6000
+    session.add(tenant)
+    session.commit()
+    session.refresh(home)
+
+    data, queries = _count_queries(database_engine, lambda: charges.property_statements(session, home, 2025))
+    assert queries == 4
+    statement = data["statements"][0]
+    assert statement["days"] == 292 and statement["months"] == 10
+    assert statement["share_cents"] == 58400 + 29200
+    assert statement["provisions_cents"] == 5000 + 9 * 6000
+    assert statement["balance_cents"] == 87600 - 59000
+    assert statement["suggested_provision_cents"] == 9125  # 876 € * 365/292 / 12
+
+    # A flat-mate for the whole year: the expenses are shared by days of occupation.
+    other = _tenant(session, home.id, name="Durand", lease_start=date(2025, 1, 1), lease_end=date(2025, 12, 31))
+    statements = {item["tenant"].name: item for item in charges.property_statements(session, home, 2025)["statements"]}
+    assert statements["Durand"]["share_cents"] == 40556 + 20278  # 365 days of 657
+    assert statements["Martin"]["share_cents"] == 32444 + 16222  # 292 days of 657
+    assert charges.statement_for(session, home, other.id, 2026) is None  # lease ended
+
+
+def test_charge_settlement_routes(session, client):
+    from app.models import ChargeSettlement
+
+    alice, bob = create_user(session, "Alice"), create_user(session, "Bob")
+    home = _property(session, alice, "Appart")
+    tenant = _tenant(session, home.id, lease_start=date(2025, 1, 1), charges_cents=5000)
+    _recoverable(session, home.id, date(2025, 6, 1), 72000)
+    url = f"/properties/{home.id}/tenants/{tenant.id}/charges/2025"
+    client.cookies.set("current_user_id", str(alice.id))
+
+    finances_page = client.get(f"/properties/{home.id}/finances?year=2025")
+    assert "Régularisation des charges 2025" in finances_page.text and url in finances_page.text
+    page = client.get(url)
+    assert page.status_code == 200
+    assert "Reste dû par le locataire" in page.text and "Enregistrer la régularisation" in page.text
+
+    assert client.post(url, data={"share": "abc"}, follow_redirects=False).headers["location"].startswith(url + "?error=")
+    response = client.post(url, data={"share": "720,00", "provisions": "600,00"}, follow_redirects=False)
+    assert response.status_code == 303
+    row = session.exec(select(ChargeSettlement)).one()
+    assert (row.charges_share_cents, row.provisions_cents, row.balance_cents) == (72000, 60000, 12000)
+    # Values shown by the page (narrow no-break space as thousands separator) parse back.
+    client.post(url, data={"share": "1 200,00", "provisions": "600,00"})
+    session.refresh(row)
+    assert row.balance_cents == 60000
+
+    client.post(f"{url}/provision", data={"provision": "100,00"})
+    session.refresh(tenant)
+    assert tenant.charges_cents == 10000
+    assert client.post(f"{url}/provision", data={"provision": "-1"}, follow_redirects=False).status_code == 303
+    session.refresh(tenant)
+    assert tenant.charges_cents == 10000
+
+    client.post(f"{url}/settle", data={"settled": "1"})
+    session.refresh(row)
+    assert row.settled_at is not None
+    response = client.post(url, data={"share": "1,00", "provisions": "0"}, follow_redirects=False)
+    assert "error=" in response.headers["location"]  # settled: locked
+    assert "réglée" in client.get(f"/properties/{home.id}/finances?year=2025").text
+    client.post(f"{url}/settle", data={"settled": "0"})
+    client.post(f"{url}/delete")
+    assert session.exec(select(ChargeSettlement)).first() is None
+
+    assert client.get(f"/properties/{home.id}/tenants/{tenant.id}/charges/2024").status_code == 404
+    assert client.post(f"/properties/{home.id}/tenants/{tenant.id}/charges/2025/settle").status_code == 404
+    log = session.exec(select(ActivityLog).where(ActivityLog.action == "charge_settlement")).all()
+    assert log
+
+    client.cookies.set("current_user_id", str(bob.id))
+    assert client.get(url).status_code == 404
+    assert client.post(url, data={"share": "1"}).status_code == 404

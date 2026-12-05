@@ -98,7 +98,7 @@
                 <tr>
                   <td>{{ expense.spent_on.strftime('%d/%m/%Y') }}</td>
                   <td>{{ expense.label }}
-                    {% if expense.recoverable %}<span class="badge" title="Charge que vous pouvez refacturer au locataire">récupérable</span>{% endif %}
+                    {% if expense.recoverable %}<span class="badge" title="Charge que vous pouvez refacturer au locataire (comptée dans la régularisation)">récupérable</span>{% endif %}
                     {% if expense.document_id %}<a href="/properties/{{ property.id }}/documents/{{ expense.document_id }}/download" class="muted">{{ icon('file') }} justificatif</a>{% endif %}
                   </td>
                   <td>{{ labels[expense.category] }}</td>
@@ -140,6 +140,38 @@
           <div class="form-actions wide"><button type="submit">Enregistrer la dépense</button></div>
         </form>
       </details>
+    </section>
+
+    {% set reg = regularisation %}
+    <section id="regularisation" aria-labelledby="regularisation-title">
+      <h2 id="regularisation-title">Régularisation des charges {{ year }}</h2>
+      <p class="muted">Chaque année, on compare les <strong>charges réelles récupérables</strong> (dépenses cochées « récupérable » ci-dessus : {{ reg.total_cents|euros }} € en {{ year }}) aux <strong>provisions</strong> payées chaque mois par le locataire. La différence est due par le locataire ou lui est remboursée.</p>
+      {% if reg.statements %}
+        <div class="table-wrap">
+          <table class="finance-table">
+            <thead><tr><th scope="col">Locataire</th><th scope="col">Charges réelles</th><th scope="col">Provisions</th><th scope="col">Solde</th><th scope="col">État</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              {% for item in reg.statements %}
+                {% set settlement = item.settlement %}
+                {% set balance = settlement.balance_cents if settlement else item.balance_cents %}
+                <tr>
+                  <th scope="row">{{ item.tenant.name }}<br><small class="muted">{{ item.period_start.strftime('%d/%m') }} → {{ item.period_end.strftime('%d/%m') }}</small></th>
+                  <td>{{ (settlement.charges_share_cents if settlement else item.share_cents)|euros }} €</td>
+                  <td>{{ (settlement.provisions_cents if settlement else item.provisions_cents)|euros }} €</td>
+                  <td class="{{ 'negative' if balance > 0 else 'positive' }}">
+                    {% if balance > 0 %}{{ balance|euros }} € <small>dus par le locataire</small>{% elif balance < 0 %}{{ (-balance)|euros }} € <small>à rembourser</small>{% else %}0,00 €{% endif %}
+                  </td>
+                  <td>{% if settlement and settlement.settled_at %}<span class="badge success">réglée</span>{% elif settlement %}<span class="badge warning">à régler</span>{% else %}<span class="badge">à faire</span>{% endif %}</td>
+                  <td><a role="button" class="compact {{ '' if not settlement else 'secondary outline' }}" href="/properties/{{ property.id }}/tenants/{{ item.tenant.id }}/charges/{{ year }}">{{ 'Ouvrir le décompte' if settlement else 'Régulariser' }}</a></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if year == today.year %}<p class="muted"><small>L’année n’est pas terminée : ces montants sont provisoires. La régularisation se fait en général une fois toutes les factures de l’année reçues.</small></p>{% endif %}
+      {% else %}
+        <p class="empty-state">Aucun locataire n’occupait ce bien en {{ year }} : rien à régulariser.</p>
+      {% endif %}
     </section>
   {% endif %}
 {% endblock %}

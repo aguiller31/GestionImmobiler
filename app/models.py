@@ -977,10 +977,15 @@ class RentPayment(SQLModel, table=True):
         default=None,
         sa_column=Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
     )
-    # Amounts received, copied from the lease when checked (receipts and yearly
-    # totals stay right after a rent revision). None on rows from before v9.
+    # Amounts due for the month, copied from the lease when a payment is
+    # recorded (receipts and yearly totals stay right after a rent revision).
+    # None on rows from before v9: the lease amounts are used.
     rent_cents: int | None = Field(default=None)
     charges_cents: int | None = Field(default=None)
+    # Total received for the month (several transfers add up). The month is
+    # paid (is_paid) once it reaches rent + charges. None on rows from before
+    # v10: a paid month counts as fully received.
+    received_cents: int | None = Field(default=None, ge=0)
 
 
 class Event(SQLModel, table=True):
@@ -1569,6 +1574,26 @@ class Task(SQLModel, table=True):
     created_at: datetime = Field(
         default_factory=datetime.utcnow, sa_column=Column(DateTime, nullable=False)
     )
+    created_by: int | None = Field(
+        default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False)
+    )
+
+
+class ChargeSettlement(SQLModel, table=True):
+    """Yearly regularisation of the recoverable charges of one lease: the
+    tenant's share of the actual charges minus the provisions paid.
+    Positive balance: the tenant owes it; negative: the landlord refunds it."""
+
+    __tablename__ = "charge_settlements"
+    __table_args__ = (UniqueConstraint("tenant_id", "year", name="uq_charge_settlement_year"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    tenant_id: int = Field(sa_column=_fk("tenants.id", "CASCADE", nullable=False))
+    year: int
+    charges_share_cents: int
+    provisions_cents: int
+    balance_cents: int
+    settled_at: datetime | None = Field(default=None)  # naive UTC, when paid/refunded
     created_by: int | None = Field(
         default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False)
     )

@@ -24,6 +24,7 @@ ACTION_ICONS = {
     "event": "calendar",
     "rent_payment": "euro",
     "rent_revision": "euro",
+    "charge_settlement": "receipt",
     "expense_add": "receipt",
     "expense_delete": "trash",
     "task_add": "check",

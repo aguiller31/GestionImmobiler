@@ -294,6 +294,18 @@ def _migration_landlord_tools(connection) -> None:
     _add_column(connection, "users", "postal_address", "VARCHAR(300)")
 
 
+def _migration_partial_payments(connection) -> None:
+    """Amount received per month (partial payments); the charge_settlements
+    table comes from create_all. Months already paid with recorded amounts are
+    marked as fully received."""
+    _add_column(connection, "rent_payments", "received_cents", "INTEGER")
+    connection.exec_driver_sql(
+        "UPDATE rent_payments SET received_cents = rent_cents + charges_cents "
+        "WHERE is_paid = 1 AND received_cents IS NULL "
+        "AND rent_cents IS NOT NULL AND charges_cents IS NOT NULL"
+    )
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -304,6 +316,7 @@ MIGRATIONS = [
     (7, _migration_multi_user),
     (8, _migration_rent_tracking),
     (9, _migration_landlord_tools),
+    (10, _migration_partial_payments),
 ]
 
 

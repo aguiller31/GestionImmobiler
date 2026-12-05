@@ -23,14 +23,14 @@
   </dl>
   {% if status and status.tracked %}
     {% include "partials/rent_payments.html" %}
-    {% set paid_months = status.months|selectattr('is_paid')|list %}
+    {% set paid_months = status.months|selectattr('received_cents')|list %}
     {% if paid_months %}
       <details class="tenant-receipts">
-        <summary>Quittances de loyer ({{ paid_months|length }})</summary>
-        <p class="muted"><small>Une quittance peut être éditée pour chaque mois coché comme payé.</small></p>
+        <summary>Quittances et reçus ({{ paid_months|length }})</summary>
+        <p class="muted"><small>Une quittance pour chaque mois entièrement payé ; un reçu pour un mois payé en partie.</small></p>
         <ul class="receipt-links">
           {% for entry in paid_months[:24] %}
-            <li><a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/receipts/{{ entry.month }}" target="_blank" rel="noopener">{{ entry.label|capitalize }}</a></li>
+            <li><a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/receipts/{{ entry.month }}" target="_blank" rel="noopener">{{ entry.label|capitalize }}</a>{% if entry.partial %} <small class="muted">(reçu partiel)</small>{% endif %}</li>
           {% endfor %}
         </ul>
       </details>

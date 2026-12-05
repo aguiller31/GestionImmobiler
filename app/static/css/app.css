@@ -4451,3 +4451,46 @@ button.task-delete:hover {
 details.tasks-done {
   margin-top: 0.9rem;
 }
+
+/* Partial rent payments */
+main button.rent-month.partial { background: #fff4d6; border-color: #b7791f; color: #6b4300; font-weight: 600; }
+.rent-month .rent-month-rest { margin-left: .4rem; font-size: .75rem; font-weight: 400; }
+details.rent-partial { margin: .5rem 0 0; }
+details.rent-partial > summary { font-size: .9rem; }
+.rent-partial-form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-end; margin: .5rem 0 .25rem; }
+.rent-partial-form label { flex: 1 1 12rem; margin: 0; }
+.rent-partial-form select, .rent-partial-form input { margin-bottom: 0; }
+.rent-partial-form button { flex: 0 0 auto; margin-bottom: 0; min-height: 2.75rem; padding-inline: 1rem; }
+
+/* Charge regularisation */
+.badge.success { border-color: #a9d8b8; background: #e6f5eb; color: #1d5c33; }
+.badge.warning { border-color: #ead39a; background: #fff4d6; color: #6b4300; }
+.receipt-toolbar > .settlement-panel,
+.receipt-toolbar > .receipt-toolbar-actions { flex-basis: 100%; }
+.settlement-panel {
+  max-width: 46rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: var(--pico-border-radius);
+  background: var(--pico-card-background-color);
+}
+.settlement-panel h2 { font-size: 1.1rem; margin-bottom: 0.5rem; }
+.settlement-steps { margin: 0 0 0.75rem; padding-left: 1.25rem; }
+.settlement-steps li { margin-bottom: 0.25rem; color: var(--pico-muted-color); }
+.settlement-steps li.current { color: var(--pico-color); }
+.settlement-steps li.done { color: var(--pico-ins-color); }
+.settlement-steps li.done::after { content: " ✓"; }
+.settlement-actions, .receipt-toolbar-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.settlement-actions form, .settlement-actions button,
+.receipt-toolbar-actions button, .receipt-toolbar-actions a { width: auto; margin: 0; }
+.settlement-panel .inline-form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; }
+.settlement-panel .inline-form label { flex: 1 1 14rem; margin: 0; }
+.settlement-panel .inline-form input, .settlement-panel .inline-form button { margin: 0; width: auto; }
+.charge-statement .statement-table thead th { font-size: 0.85rem; }
+.charge-statement tr.negative td, .charge-statement tr.negative th { color: var(--pico-del-color); }
+.print-only { display: none; }
+@media print {
+  .print-only { display: block; }
+  .charge-statement details > summary { display: none; }
+}
+.settlement-actions { margin: 0.75rem 0; }

@@ -117,7 +117,7 @@ def yearly_summary(session: Session, properties: list[Property], year: int) -> d
             .join(Tenant, Tenant.id == RentPayment.tenant_id)
             .where(
                 Tenant.property_id.in_(property_ids),
-                RentPayment.is_paid.is_(True),
+                (RentPayment.is_paid.is_(True)) | (RentPayment.received_cents > 0),
                 RentPayment.month >= f"{year:04d}-01",
                 RentPayment.month <= f"{year:04d}-12",
             )
@@ -127,7 +127,8 @@ def yearly_summary(session: Session, properties: list[Property], year: int) -> d
             row = rows[tenant.property_id]
             row["rent"] += rent
             row["charges"] += charges
-            row["months_paid"] += 1
+            if payment.is_paid:
+                row["months_paid"] += 1
         expenses = list(
             session.exec(
                 select(Expense)
