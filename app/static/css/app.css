@@ -4822,3 +4822,17 @@ body {
     padding-top: calc(1rem + env(safe-area-inset-top, 0px));
   }
 }
+
+/* Row an action just applied to (ui.js, keep the reader's place). */
+.place-flash {
+  animation: place-flash 1.6s ease-out;
+}
+
+@keyframes place-flash {
+  from { background-color: var(--pico-mark-background-color, #fff3b0); }
+  to { background-color: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .place-flash { animation: none; outline: 2px solid var(--pico-primary-border, #1095c1); }
+}

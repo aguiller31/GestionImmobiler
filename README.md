@@ -9,6 +9,12 @@ la fiche avec HTMX. La fiche d’urgence est accessible depuis le bien et dispos
 page imprimable. Les contacts peuvent être associés à plusieurs biens, demandes de prêt et
 documents; leur fiche regroupe les documents accessibles et leurs éventuelles suggestions.
 
+Toutes les actions de l’inventaire (modifier, quantité, ajouter, déplacer, dupliquer, supprimer,
+photos, état groupé, filtres) se font sans recharger la page et conservent les filtres affichés.
+Après une action, l’application garde la position à l’écran, les panneaux ouverts et le champ actif,
+et surligne brièvement la ligne concernée. Les formulaires classiques des autres pages qui
+reviennent sur la même page retrouvent aussi la position (via `sessionStorage`).
+
 L’import JSON versionné (`gestion-locative/1`) propose un modèle, un prompt à transmettre
 manuellement à une IA externe, une prévisualisation et une application transactionnelle. Le
 serveur n’appelle jamais une IA. Les exports et manifestes excluent les documents sensibles.

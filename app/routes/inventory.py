@@ -3,7 +3,7 @@ from datetime import date
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -186,6 +186,36 @@ def _render_inventory(
             include_photos=include_photos,
         ),
     )
+
+
+INVENTORY_FILTERS = ("condition", "category", "query", "documents_query")
+
+
+def _filters_from(url: str, property_id: int) -> dict[str, str]:
+    """Filters of the inventory page the action was made from, so they survive the refresh."""
+    parsed = urlsplit(url or "")
+    if parsed.path.rstrip("/") != f"/properties/{property_id}/inventory":
+        return {}
+    values = parse_qs(parsed.query)
+    return {name: values[name][0][:100] for name in INVENTORY_FILTERS if values.get(name) and values[name][0]}
+
+
+def _after_change(request: Request, session: Session, property_, message: str = ""):
+    """Answer an inventory action without leaving the page.
+
+    HTMX requests get the inventory block only (same filters as on screen) and a
+    toast message; ui.js keeps the scroll position, the open panels and the
+    focus. Without JavaScript, a redirect back to the page with its filters.
+    """
+    if request.headers.get("HX-Request"):
+        filters = _filters_from(request.headers.get("HX-Current-URL", ""), property_.id)
+        response = _render_inventory(request, session, property_, partial=True, **filters)
+        if message:
+            response.headers["HX-Trigger"] = json.dumps({"app-toast": message})  # ASCII-escaped
+        return response
+    filters = _filters_from(request.headers.get("referer", ""), property_.id)
+    suffix = f"?{urlencode(filters)}" if filters else ""
+    return RedirectResponse(f"/properties/{property_.id}/inventory{suffix}", status_code=303)
 
 
 def _service_error(exc: Exception) -> HTTPException:
@@ -412,7 +442,7 @@ async def inventory_rename_room(
         rename_room(session, property_.id, room_id, str(form.get("name", "")))
     except (ValueError, LookupError) as exc:
         raise _service_error(exc) from exc
-    return RedirectResponse(f"/properties/{property_id}/inventory", status_code=303)
+    return _after_change(request, session, property_, "Pièce renommée.")
 
 
 @router.post("/properties/{property_id}/inventory/rooms/{room_id}/reorder/{direction}")
@@ -428,7 +458,7 @@ def inventory_reorder_room(
         reorder_room(session, property_.id, room_id, direction)
     except (ValueError, LookupError) as exc:
         raise _service_error(exc) from exc
-    return RedirectResponse(f"/properties/{property_id}/inventory", status_code=303)
+    return _after_change(request, session, property_)
 
 
 @router.post("/properties/{property_id}/inventory/items/{item_id}/reorder/{direction}")
@@ -444,7 +474,7 @@ def inventory_reorder_item(
         reorder_item(session, property_.id, item_id, direction)
     except (ValueError, LookupError) as exc:
         raise _service_error(exc) from exc
-    return RedirectResponse(f"/properties/{property_id}/inventory", status_code=303)
+    return _after_change(request, session, property_)
 
 
 @router.post("/properties/{property_id}/inventory/rooms/{room_id}/delete")
@@ -459,7 +489,7 @@ def inventory_delete_room(
         delete_room(session, property_.id, room_id)
     except (ValueError, LookupError) as exc:
         raise _service_error(exc) from exc
-    return RedirectResponse(f"/properties/{property_id}/inventory", status_code=303)
+    return _after_change(request, session, property_, "Pièce supprimée.")
 
 
 @router.post("/properties/{property_id}/inventory/rooms/{room_id}/items")
@@ -480,9 +510,7 @@ async def inventory_create_item(
         )
     except (ValueError, LookupError) as exc:
         raise _service_error(exc) from exc
-    if request.headers.get("HX-Request"):
-        return _render_inventory(request, session, property_, partial=True)
-    return RedirectResponse(f"/properties/{property_id}/inventory", status_code=303)
+    return _after_change(request, session, property_, "Objet ajouté.")
 
 
 @router.post("/properties/{property_id}/inventory/items/{item_id}/edit")
@@ -512,9 +540,7 @@ async def inventory_edit_item(
         )
     except (ValueError, LookupError) as exc:
         raise _service_error(exc) from exc
-    if request.headers.get("HX-Request"):
-        return _render_inventory(request, session, property_, partial=True)
-    return RedirectResponse(f"/properties/{property_id}/inventory", status_code=303)
+    return _after_change(request, session, property_, "Modifications enregistrées.")
 
 
 @router.post("/properties/{property_id}/inventory/items/{item_id}/quantity")
@@ -544,9 +570,7 @@ async def inventory_change_quantity(
         )
     except (ValueError, LookupError) as exc:
         raise _service_error(exc) from exc
-    if request.headers.get("HX-Request"):
-        return _render_inventory(request, session, property_, partial=True)
-    return RedirectResponse(f"/properties/{property_id}/inventory", status_code=303)
+    return _after_change(request, session, property_)
 
 
 @router.post("/properties/{property_id}/inventory/items/{item_id}/duplicate")
@@ -568,7 +592,7 @@ async def inventory_duplicate_item(
         )
     except (ValueError, LookupError) as exc:
         raise _service_error(exc) from exc
-    return RedirectResponse(f"/properties/{property_id}/inventory", status_code=303)
+    return _after_change(request, session, property_, "Objet dupliqué.")
 
 
 @router.post("/properties/{property_id}/inventory/items/{item_id}/move")
@@ -584,7 +608,7 @@ async def inventory_move_item(
         move_item(session, property_.id, item_id, int(form.get("room_id", "")))
     except (ValueError, LookupError) as exc:
         raise _service_error(exc) from exc
-    return RedirectResponse(f"/properties/{property_id}/inventory", status_code=303)
+    return _after_change(request, session, property_, "Objet déplacé.")
 
 
 @router.post("/properties/{property_id}/inventory/items/{item_id}/delete")
@@ -599,7 +623,7 @@ def inventory_delete_item(
         delete_item(session, property_.id, item_id)
     except (ValueError, LookupError) as exc:
         raise _service_error(exc) from exc
-    return RedirectResponse(f"/properties/{property_id}/inventory", status_code=303)
+    return _after_change(request, session, property_, "Objet supprimé.")
 
 
 @router.post("/properties/{property_id}/inventory/conditions")
@@ -617,7 +641,7 @@ async def inventory_bulk_condition(
         )
     except (ValueError, LookupError) as exc:
         raise _service_error(exc) from exc
-    return RedirectResponse(f"/properties/{property_id}/inventory", status_code=303)
+    return _after_change(request, session, property_, "État appliqué aux objets cochés.")
 
 
 @router.post("/properties/{property_id}/inventory/items/{item_id}/photos")
@@ -670,7 +694,7 @@ async def inventory_upload_photos(
             await uploaded.close()
     if errors:
         raise HTTPException(status_code=400, detail=" ".join(errors))
-    return RedirectResponse(f"/properties/{property_id}/inventory", status_code=303)
+    return _after_change(request, session, property_, "Photo(s) ajoutée(s).")
 
 
 @router.post("/properties/{property_id}/inventory/items/{item_id}/photos/{photo_id}/delete")
@@ -683,7 +707,7 @@ def inventory_detach_photo(
 ):
     _user, property_ = _property(request, session, property_id)
     detach_photo(session, property_.id, item_id, photo_id)
-    return RedirectResponse(f"/properties/{property_id}/inventory", status_code=303)
+    return _after_change(request, session, property_, "Photo déliée.")
 
 
 @router.post("/properties/{property_id}/inventory/items/{item_id}/purchase-document")
@@ -705,4 +729,4 @@ async def inventory_set_purchase_document(
             unlink_purchase_document(session, property_.id, item_id)
     except (ValueError, LookupError) as exc:
         raise _service_error(exc) from exc
-    return RedirectResponse(f"/properties/{property_id}/inventory", status_code=303)
+    return _after_change(request, session, property_, "Justificatif enregistré.")
