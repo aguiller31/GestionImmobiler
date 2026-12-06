@@ -3,3 +3,5 @@
 *.zip
 wireguard*.msi
 wireguard*.exe
+*.crt
+*.key

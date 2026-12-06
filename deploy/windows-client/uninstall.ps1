@@ -1,4 +1,4 @@
-﻿# Removes what install.ps1 set up (tunnel, host name, icons). WireGuard itself
+﻿# Removes what install.ps1 set up (tunnel, host name, icons, home certificate). WireGuard itself
 # stays installed; remove it from the Windows settings if it is not needed.
 
 $ErrorActionPreference = "Continue"
@@ -22,6 +22,13 @@ foreach ($place in [Environment]::GetFolderPath("CommonDesktopDirectory"),
     Get-ChildItem -Path $place -Filter "*.url" -ErrorAction SilentlyContinue |
         Where-Object { (Get-Content $_.FullName -Raw) -like "*AccesGestionImmo*" } |
         Remove-Item -Force
+}
+$authority = Join-Path $DataDir "autorite.txt"
+if (Test-Path $authority) {
+    $thumbprint = (Get-Content -Path $authority -Raw).Trim()
+    if ($thumbprint -match '^[0-9A-Fa-f]{40}$') {
+        Remove-Item -Path "Cert:\LocalMachine\Root\$thumbprint" -ErrorAction SilentlyContinue
+    }
 }
 Remove-Item -Path $DataDir -Recurse -Force -ErrorAction SilentlyContinue
 

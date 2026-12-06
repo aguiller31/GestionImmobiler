@@ -175,7 +175,9 @@ Review collisions and paths in the report, then copy and verify with `--apply`. 
 `data\files` tree is retained. Only after a verified backup and a successful apply should
 `--purge-old` be considered; it explicitly removes that legacy tree.
 Uploads are limited to 100 MiB per file by default; change `APP_MAX_UPLOAD_SIZE_MB` to
-configure the limit. Document data is stored by SHA-256, independently of display names.
+configure the limit (there is no limit on the number of files; behind a reverse proxy, its own
+request size limit applies to the whole batch). Files being received are spooled to
+`APP_DATA_DIR/tmp` (`APP_TMP_DIR`), not `/tmp`, which may be a RAM disk. Document data is stored by SHA-256, independently of display names.
 From the dashboard, open a property to add key information, tenants and events; verify the
 rented/vacant status and monthly rent total, then open **Fiche d’urgence** and use **Imprimer**
 to check the print layout.
@@ -258,6 +260,32 @@ unless explicitly enabled with `FTS_INDEX_SENSITIVE=1`.
 is a double-click package that installs WireGuard, an always-on tunnel to the Freebox limited to
 the application server, the host name (hosts file, no DNS change) and a desktop icon. The
 WireGuard `.conf` is added by hand and never committed.
+
+## Installable app (PWA)
+
+The application is a Progressive Web App:
+
+- **Manifest** (`/manifest.webmanifest`): icons (any, maskable, monochrome), screenshots,
+  shortcuts (Agenda, Finances, Documents, Importer), `display_override` with
+  `window-controls-overlay` on desktop, `launch_handler`, `handle_links`.
+- **Service worker** (`/sw.js`, generated from `app/static/js/sw.js` with the asset version):
+  precached shell, network-first pages with navigation preload; the last 60 pages viewed are kept
+  per user and shown offline with a banner (forms are never replayed). Pages and HTMX actions that
+  need the server get a clear French « hors connexion » message. A new version shows
+  « Mettre à jour » instead of switching silently.
+- **Share target and file handlers**: « Partager » from another app (Android, Windows, ChromeOS)
+  or « Ouvrir avec » on desktop lands on `/share`, which files the documents in a chosen property
+  and folder (same validation as the documents page).
+- **Badging API**: the installed icon shows the number of overdue rents and deadlines.
+- Install button (with iPhone instructions), persistent storage request, cross-document View
+  Transitions, Speculation Rules prefetch, safe-area insets for notched phones.
+
+Browsers only install a PWA and run its service worker in a secure context: **HTTPS**, or
+`http://localhost`. Over plain `http://` on the LAN everything works except installation and
+offline mode. See *HTTPS et installation de l’application* in
+[deploy/README-pi.md](deploy/README-pi.md): `deploy/creer-certificat-https.sh` creates a home
+certificate authority and a server certificate, enabled with `UVICORN_SSL_CERTFILE` and
+`UVICORN_SSL_KEYFILE` in `.env`.
 
 ## Tests
 

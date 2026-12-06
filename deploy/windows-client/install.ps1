@@ -142,6 +142,25 @@ function New-Shortcuts([string]$Name, [Uri]$Url) {
     }
 }
 
+function Install-RootCertificate {
+    # Optional: the certificate of the home "certificate authority" (see
+    # deploy/README-pi.md, HTTPS section), so that the browser trusts the
+    # https:// address and can install the application.
+    $files = @(Get-ChildItem -Path $Here -Filter "*.crt" -File)
+    if ($files.Count -eq 0) { return }
+    if ($files.Count -gt 1) { Fail "Il y a plusieurs fichiers .crt dans le dossier : n'en laissez qu'un (le certificat de l'autorité)." }
+    try {
+        $certificate = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($files[0].FullName)
+    } catch { Fail "Le fichier $($files[0].Name) n'est pas un certificat valide." }
+    $constraints = $certificate.Extensions | Where-Object { $_ -is [System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension] }
+    if (-not $constraints -or -not $constraints.CertificateAuthority) {
+        Fail "Le fichier $($files[0].Name) n'est pas un certificat d'autorité : utilisez ca.crt, pas le certificat du serveur."
+    }
+    Import-Certificate -FilePath $files[0].FullName -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+    Set-Content -Path (Join-Path $DataDir "autorite.txt") -Value $certificate.Thumbprint -Encoding ASCII
+    Write-Host "Certificat de la maison installé ($($certificate.Subject))."
+}
+
 function Test-Application([Uri]$Url) {
     $health = New-Object Uri($Url, "/health")
     for ($i = 0; $i -lt 10; $i++) {
@@ -159,6 +178,7 @@ Install-WireGuard
 $tunnelConfig = Write-TunnelConfig $sourceConfig $settings.Ip
 Install-Tunnel $tunnelConfig
 if ($settings.Url.HostNameType -eq "Dns") { Set-HostsEntry $settings.Url.Host $settings.Ip }
+Install-RootCertificate
 New-Shortcuts $settings.ShortcutName $settings.Url
 Write-Host "Vérification de l'accès à l'application..."
 if (Test-Application $settings.Url) {

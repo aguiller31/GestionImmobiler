@@ -13,6 +13,7 @@ from app.routes.imports import router as imports_router
 from app.routes.inventory import router as inventory_router
 from app.routes.inspections import router as inspections_router
 from app.routes.listings import router as listings_router
+from app.services.tempfiles import use_temp_dir
 from app.services.text_index import start_text_indexer, stop_text_indexer
 from app.services.library import start_library_scanner, stop_library_scanner
 from app.services.call_import import start_call_watcher, stop_call_watcher
@@ -22,6 +23,7 @@ from app.routes.interactions import router as interactions_router
 from app.routes.landlord import router as landlord_router
 from app.routes.property_merge import router as property_merge_router
 from app.routes.calendar import router as calendar_router
+from app.routes.pwa import router as pwa_router
 
 
 APP_DIR = Path(__file__).parent
@@ -29,6 +31,7 @@ APP_DIR = Path(__file__).parent
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    use_temp_dir(settings.tmp_path)
     initialize_database()
     start_text_indexer(engine=engine, config=settings)
     start_library_scanner(engine, settings)
@@ -93,4 +96,5 @@ app.include_router(interactions_router)
 app.include_router(landlord_router)
 app.include_router(property_merge_router)
 app.include_router(calendar_router)
+app.include_router(pwa_router)
 app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")

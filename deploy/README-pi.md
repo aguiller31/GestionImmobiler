@@ -70,6 +70,145 @@ Sur un ordinateur du réseau local, ouvrir `http://ADRESSE_IP_DU_PI:8080`. L’�
 est disponible sur `/health`, et la page lisible en français sur `/status`. Aucun port Internet
 n’est requis pour un usage local.
 
+## HTTPS et installation de l’application (PWA)
+
+L’application peut s’installer comme une vraie application (icône sur l’écran d’accueil du
+téléphone ou sur le bureau, fenêtre à part, lecture hors connexion des pages déjà vues, partage de
+fichiers depuis les autres applications). Les navigateurs ne l’autorisent qu’en **HTTPS** (ou sur
+`http://localhost`) : en `http://` sur le réseau local, l’application fonctionne normalement mais
+ne propose pas l’installation.
+
+### Avec un reverse proxy nginx (déjà en HTTPS)
+
+Si nginx sert déjà les autres services de la maison en HTTPS, il suffit d’y ajouter
+l’application ; Uvicorn reste en `http://` local et fait confiance aux en-têtes
+`X-Forwarded-Proto` envoyés depuis `127.0.0.1` (réglage par défaut d’Uvicorn, rien à configurer).
+Le bloc à ajouter (ou à corriger) dans la configuration nginx :
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name immobilier-antoine.cloud;
+
+    ssl_certificate /etc/nginx/ssl/server.crt;
+    ssl_certificate_key /etc/nginx/ssl/server.key;
+
+    # Sans cette ligne, nginx refuse tout envoi de plus de 1 Mo (erreur 413).
+    # C'est la taille de TOUT l'envoi : 60 photos de téléphone font 300 à 600 Mo.
+    client_max_body_size 1G;
+    # Transmettre l'envoi au fur et à mesure au lieu de le recopier d'abord sur la carte SD.
+    proxy_request_buffering off;
+
+    location / {
+        proxy_pass http://127.0.0.1:8042;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_http_version 1.1;
+        proxy_read_timeout 300s;   # synchronisation des e-mails, gros imports
+        proxy_redirect off;
+    }
+}
+```
+
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+Deux limites différentes s’appliquent aux envois : `client_max_body_size` (nginx) limite
+**l’envoi entier** (toutes les photos choisies d’un coup), `APP_MAX_UPLOAD_SIZE_MB` (`.env`) limite
+**chaque fichier** (100 Mo par défaut, largement assez pour une photo ou un PDF). Il n’y a pas de
+limite au nombre de fichiers sur les pages Documents et Photos. Les fichiers en cours de réception
+sont écrits dans `APP_DATA_DIR/tmp` (modifiable avec `APP_TMP_DIR`, par exemple vers le disque dur),
+jamais dans `/tmp`, qui est en mémoire vive sur les versions récentes de Raspberry Pi OS.
+`MAIL_ATTACHMENT_MAX_MB` (200 au plus) ne concerne que les pièces jointes des e-mails.
+
+Dans `.env`, mettre alors `APP_HOST=127.0.0.1` pour que l’application ne soit plus joignable qu’au
+travers de nginx (en HTTPS), et ne pas renseigner `UVICORN_SSL_CERTFILE`/`UVICORN_SSL_KEYFILE`.
+
+**Le certificat doit être reconnu sans avertissement** par chaque appareil : si le navigateur
+affiche « Votre connexion n’est pas privée » et qu’on clique sur *Continuer*, les pages s’ouvrent
+mais le navigateur refuse le service worker, donc ni installation ni mode hors connexion. Deux
+vérifications sur le Pi :
+
+```bash
+openssl x509 -in /etc/nginx/ssl/server.crt -noout -subject -enddate -ext subjectAltName,basicConstraints
+```
+
+- `immobilier-antoine.cloud` doit figurer dans *Subject Alternative Name* : un certificat créé
+  avant l’ajout de l’application ne le contient pas ;
+- un certificat **auto-signé** (sans `CA:TRUE`) est accepté par Windows, Mac et iPhone une fois
+  installé dans les autorités de confiance, mais **Android refuse de l’installer comme autorité**.
+  Dans ce cas (ou pour repartir proprement), le script ci-dessous crée une autorité de la maison et
+  un certificat unique pour tous les sites de nginx, à installer une seule fois par appareil :
+
+```bash
+cd /opt/gestion-locative
+TLS_DIR=/home/antoine/tls deploy/creer-certificat-https.sh immobilier-antoine.cloud \
+  nextcloud-antoine.cloud pihole-antoine.cloud immich-antoine.cloud portainer-antoine.cloud \
+  cockpit-antoine.cloud backrest-antoine.cloud sport-antoine.cloud 192.168.1.121
+```
+
+puis faire pointer `ssl_certificate`/`ssl_certificate_key` de chaque bloc nginx vers
+`/home/antoine/tls/server.crt` et `server.key`.
+
+### Sans reverse proxy (Uvicorn en HTTPS)
+
+Le script crée une **autorité de certification de la maison** une fois, puis signe le certificat
+du serveur (à relancer tous les deux ans environ pour le renouveler ; les appareils n’ont alors
+rien à refaire).
+
+```bash
+cd /opt/gestion-locative
+deploy/creer-certificat-https.sh immobilier-antoine.cloud 192.168.1.121
+nano .env
+```
+
+Ajouter dans `.env` (Uvicorn lit ces variables directement, le service systemd ne change pas) :
+
+```text
+UVICORN_SSL_CERTFILE=/var/lib/gestion-locative/tls/server.crt
+UVICORN_SSL_KEYFILE=/var/lib/gestion-locative/tls/server.key
+```
+
+```bash
+sudo systemctl restart gestion-locative
+```
+
+L’adresse devient `https://immobilier-antoine.cloud:8080` (même port).
+
+### Faire confiance au certificat sur chaque appareil
+
+Copier sur l’appareil **uniquement** le certificat de l’autorité (`ca.crt`, ou le `server.crt`
+auto-signé de nginx), jamais une clé (`.key`, `.p12`) : elles doivent rester sur le Pi.
+
+- **Windows** : double-clic sur le certificat → *Installer le certificat* → *Ordinateur local* →
+  *Placer tous les certificats dans le magasin suivant* → *Autorités de certification racines de
+  confiance*. Edge et Chrome l’utilisent aussitôt.
+- **Android** : *Paramètres → Sécurité → Chiffrement et identifiants → Installer un certificat →
+  Certificat CA* (uniquement un certificat d’autorité, `CA:TRUE`).
+- **iPhone / iPad** : ouvrir le certificat (AirDrop ou e-mail), *Réglages → Profil téléchargé →
+  Installer*, puis *Réglages → Général → Informations → Réglages des certificats* et activer la
+  confiance totale.
+- **Mac** : double-clic (trousseau *Système*), puis dans *Trousseaux d’accès*, ouvrir le
+  certificat et choisir *Toujours approuver*.
+- **Firefox** (tous systèmes) : *Paramètres → Vie privée et sécurité → Certificats → Afficher les
+  certificats → Autorités → Importer*, cocher « identifier des sites web ».
+
+Ensuite, ouvrir l’adresse en `https://` : **Edge/Chrome** proposent *Installer Gestion
+immobilière* (icône dans la barre d’adresse, ou menu *Plus → Installer l’application* de
+l’application elle-même) ; **Android** propose *Installer l’application* ; sur **iPhone**,
+*Partager → Sur l’écran d’accueil*.
+
+Si vous possédez réellement le nom de domaine, un certificat Let’s Encrypt obtenu par validation
+DNS (par exemple avec `certbot` et le plugin de votre registrar) évite d’installer `ca.crt` sur les
+appareils ; il suffit alors de pointer `ssl_certificate`/`ssl_certificate_key` (nginx) ou
+`UVICORN_SSL_CERTFILE`/`UVICORN_SSL_KEYFILE` vers `fullchain.pem`/`privkey.pem`.
+
+Pour vérifier un appareil, ouvrir *Plus → État du service* : la ligne « Application
+installable » indique si la connexion est sécurisée et si le mode hors connexion est actif.
+
 ## Mise à jour
 
 ```bash

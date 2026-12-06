@@ -1,4 +1,3 @@
-import hashlib
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -151,6 +150,7 @@ from app.services.activity import log_activity
 from app.services import agenda as agenda_svc
 from app.services import onboarding as onboarding_svc
 from app.services import rent as rent_svc
+from app.services import pwa as pwa_svc
 from app.services import revisions as revisions_svc
 
 
@@ -159,18 +159,9 @@ templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
 templates.env.globals["is_tenant_current"] = is_tenant_current
 
 
-def _asset_version() -> str:
-    """Changes whenever a stylesheet or script changes, so that browsers
-    fetch the new file after an update instead of a cached copy."""
-    digest = hashlib.sha256()
-    for name in ("css/app.css", "js/ui.js"):
-        path = APP_DIR / "static" / name
-        if path.is_file():
-            digest.update(path.read_bytes())
-    return digest.hexdigest()[:10]
-
-
-templates.env.globals["asset_version"] = _asset_version()
+# Changes whenever a stylesheet or script changes, so that browsers (and the
+# service worker) fetch the new file after an update instead of a cached copy.
+templates.env.globals["asset_version"] = pwa_svc.asset_version()
 
 
 def euros(cents: int | None) -> str:

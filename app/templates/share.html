@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Importer des fichiers — Gestion immobilière{% endblock %}
+{% block content %}
+  <div class="page-heading">
+    <div><p class="eyebrow">Documents</p><h1>Importer des fichiers</h1></div>
+  </div>
+  <p class="page-intro">Rangez des factures, quittances, photos ou PDF dans un bien. Depuis l’application installée, vous pouvez aussi
+    <strong>partager</strong> un fichier depuis une autre application (bouton Partager du téléphone) ou l’<strong>ouvrir avec</strong> Gestion immobilière sur l’ordinateur : il arrive ici.</p>
+
+  {% if error == 'worker' %}<p class="notice error" role="alert">Le partage n’a pas pu être reçu : ouvrez l’application une fois avec une connexion, puis réessayez.</p>{% endif %}
+
+  {% if not properties %}
+    <p class="empty-state">Ajoutez d’abord un bien depuis « Mes biens ».</p>
+  {% else %}
+    <form id="share-form" class="share-form form-section" data-max-files="{{ max_files }}" data-max-size-mb="{{ max_size_mb }}">
+      <p class="share-note muted" data-share-note hidden></p>
+      <div class="share-drop" data-share-drop>
+        {{ icon('upload', size='lg') }}
+        <p><strong data-share-summary>Aucun fichier choisi</strong></p>
+        <ul class="share-files" data-share-list></ul>
+        <label class="share-pick" role="button">
+          Choisir des fichiers
+          <input type="file" name="files" multiple data-share-input hidden>
+        </label>
+        <small class="muted">ou glissez-les ici · {{ max_files }} fichiers au maximum, {{ max_size_mb }} Mo chacun</small>
+      </div>
+      <div class="form-grid">
+        <label>Bien
+          <select name="property_id" required data-share-property>
+            {% if properties|length > 1 %}<option value="">Choisir…</option>{% endif %}
+            {% for item in properties %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>Dossier (facultatif)
+          <select name="folder_id" data-share-folder>
+            <option value="">À classer</option>
+          </select>
+        </label>
+      </div>
+      <p class="notice error" role="alert" data-share-error hidden></p>
+      <div class="form-actions">
+        <button type="submit" data-share-submit disabled>Ranger dans ce bien</button>
+      </div>
+    </form>
+    <script type="application/json" id="share-folders">{{ folders|tojson }}</script>
+    <script type="module" src="{{ url_for('static', path='js/share.js') }}?v={{ asset_version }}"></script>
+  {% endif %}
+{% endblock %}

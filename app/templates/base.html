@@ -2,15 +2,33 @@
 <html lang="fr" data-theme="light">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>{% block title %}Gestion immobilière{% endblock %}</title>
+    <meta name="description" content="Biens, locataires, loyers, documents, agenda et finances de vos locations.">
+    <meta name="color-scheme" content="light">
+    <meta name="theme-color" content="#28624f">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="application-name" content="Immobilier">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Immobilier">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <link rel="apple-touch-icon" href="{{ url_for('static', path='pwa/apple-touch-icon.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', path='vendor/pico.min.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}?v={{ asset_version }}">
     <link rel="icon" href="{{ url_for('static', path='favicon.svg') }}" type="image/svg+xml">
     <script defer src="{{ url_for('static', path='vendor/htmx.min.js') }}"></script>
     <script defer src="{{ url_for('static', path='js/ui.js') }}?v={{ asset_version }}"></script>
+    <script type="module" src="{{ url_for('static', path='js/pwa.js') }}?v={{ asset_version }}"></script>
+    <script type="speculationrules">
+      {"prefetch": [{"where": {"and": [
+        {"href_matches": "/*"},
+        {"not": {"href_matches": ["/*/download", "/*/download/*", "/*.ics", "/*.csv", "/*/receipts/*", "/static/*", "/share*"]}},
+        {"not": {"selector_matches": "[download], [target=_blank], [rel~=nofollow]"}}
+      ]}, "eagerness": "moderate"}]}
+    </script>
   </head>
-  <body>
+  <body data-user-id="{{ current_user.id if current_user else '' }}">
     <a class="skip-link" href="#main-content">Aller au contenu</a>
     {% set path = request.url.path %}
     {% set admin_active = path.startswith('/settings/account') or path.startswith('/settings/mail') or path.startswith('/imports') or path == '/status' or path.startswith('/settings/library') or path.startswith('/users') %}
@@ -35,6 +53,8 @@
               <a href="/settings/library" {% if path.startswith('/settings/library') %}aria-current="page"{% endif %}>Bibliothèque de fichiers<small>Où sont rangés vos fichiers, corbeille</small></a>
               <a href="/users" {% if path.startswith('/users') %}aria-current="page"{% endif %}>Utilisateurs<small>Personnes qui utilisent l’application</small></a>
               <a href="/status" {% if path == '/status' %}aria-current="page"{% endif %}>État du service<small>Santé du serveur et sauvegardes</small></a>
+              <a href="/share" {% if path == '/share' %}aria-current="page"{% endif %}>Importer des fichiers<small>Ranger des documents dans un bien</small></a>
+              <button type="button" class="nav-install" data-pwa-install hidden>Installer l’application<small>Icône sur l’écran d’accueil ou le bureau, fonctionne hors connexion</small></button>
             </div>
           </details>
         </div>
@@ -58,6 +78,11 @@
     <main id="main-content" class="container">
       {% block content %}{% endblock %}
     </main>
+    <div class="pwa-toast" data-pwa-toast role="status" aria-live="polite" hidden>
+      <span data-pwa-toast-text></span>
+      <button type="button" class="compact" data-pwa-toast-action hidden></button>
+      <button type="button" class="compact secondary outline" data-pwa-toast-close aria-label="Fermer">✕</button>
+    </div>
     <footer class="container site-footer">
       <small>Gestion immobilière personnelle</small>
     </footer>
