@@ -2,6 +2,7 @@
 
 import html
 import json
+import re
 from datetime import date
 from pathlib import Path
 
@@ -232,3 +233,40 @@ def test_inventory_page_import_rejects_bad_files(session, database_engine, setup
     no_header = client.post(f"/properties/{home.id}/inventory/import/preview", data={"mode": "complete"},
                             files={"file": ("x.csv", b"a;b\n1;2\n", "text/csv")})
     assert "« Pièce » et « Objet »" in no_header.text
+
+
+def test_inventory_actions_answer_htmx_with_the_block_filters_and_a_message(session, database_engine, setup):
+    user, home, fridge, sofa, photo = setup
+    client = _client(database_engine, user, inventory_routes.router)
+    hx = {"HX-Request": "true", "HX-Current-URL": f"http://x/properties/{home.id}/inventory?query=canap&category="}
+    response = client.post(f"/properties/{home.id}/inventory/items/{sofa.id}/duplicate", headers=hx)
+    assert response.status_code == 200
+    assert response.text.lstrip().startswith('<div id="inventory-content"')
+    assert json.loads(response.headers["HX-Trigger"]) == {"app-toast": "Objet dupliqué."}
+    # The search on screen is kept: the fridge stays hidden, both sofas are shown.
+    labels = re.findall(r'id="item-label-\d+"[^>]* value="([^"]*)"', html.unescape(response.text))
+    assert labels == ["Canapé", "Canapé (copie)"]
+    quantity = client.post(f"/properties/{home.id}/inventory/items/{fridge.id}/quantity", data={"delta": "1"},
+                           headers={"HX-Request": "true"})
+    assert quantity.status_code == 200 and "HX-Trigger" not in quantity.headers
+    # Without JavaScript: a redirect back to the same filtered page.
+    plain = client.post(f"/properties/{home.id}/inventory/items/{sofa.id}/reorder/up",
+                        headers={"referer": f"http://x/properties/{home.id}/inventory?condition=good&query=a"})
+    assert plain.status_code == 303
+    assert plain.headers["location"] == f"/properties/{home.id}/inventory?condition=good&query=a"
+    other = client.post(f"/properties/{home.id}/inventory/items/{sofa.id}/reorder/up",
+                        headers={"referer": "http://x/properties/999/inventory?query=a"})
+    assert other.headers["location"] == f"/properties/{home.id}/inventory"
+
+
+def test_every_inventory_action_stays_on_the_page(session, database_engine, setup):
+    user, home, fridge, sofa, photo = setup
+    page = _client(database_engine, user, inventory_routes.router).get(f"/properties/{home.id}/inventory").text
+    block = page[page.index('<div id="inventory-content"'):]
+    assert "data-keep-place" in block
+    forms = re.findall(r"<form[^>]*>", block)
+    posts = [form for form in forms if 'method="post"' in form]
+    assert posts and all("hx-post=" in form and "action=" in form for form in posts)
+    assert "onsubmit=" not in block and block.count("hx-confirm=") == 4
+    for anchor in (f'id="inventory-row-{sofa.id}"', f'id="item-{sofa.id}-more"', f'id="item-{sofa.id}-photos"'):
+        assert anchor in block

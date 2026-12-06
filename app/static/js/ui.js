@@ -218,6 +218,103 @@
     refreshBulk();
   });
 
+  // ------------------------------------------------ keep the reader's place
+  // After an action, stay on the element being worked on: same panels open,
+  // same position on screen, same focused field. HTMX swaps of a block marked
+  // data-keep-place are handled directly; classic form posts that come back
+  // to the same page carry the place through sessionStorage.
+  const FOCUSABLE = "input:not([type=hidden]), select, textarea, button, a[href], summary";
+  const PLACE_KEY = "app-place";
+  function capturePlace(origin) {
+    const chain = [];
+    for (let node = origin; node && node !== document.body; node = node.parentElement) {
+      if (node.id) chain.push({ id: node.id, top: node.getBoundingClientRect().top });
+    }
+    const open = {};
+    document.querySelectorAll("main details[id]").forEach((panel) => { open[panel.id] = panel.open; });
+    const active = document.activeElement;
+    let focus = null;
+    if (active && active !== document.body && active.closest("main")) {
+      if (active.id) {
+        focus = { id: active.id };
+      } else {
+        const holder = active.parentElement && active.parentElement.closest("[id]");
+        if (holder) focus = { holder: holder.id, index: Array.from(holder.querySelectorAll(FOCUSABLE)).indexOf(active) };
+      }
+    }
+    return { chain, open, focus, scrollY: window.scrollY };
+  }
+  function restorePlace(place, highlight) {
+    Object.keys(place.open || {}).forEach((id) => {
+      const panel = document.getElementById(id);
+      if (panel && panel.tagName === "DETAILS") panel.open = place.open[id];
+    });
+    let anchor = null;
+    for (const entry of place.chain || []) {
+      const element = document.getElementById(entry.id);
+      if (element) { anchor = { entry, element }; break; }
+    }
+    // "instant": the page uses smooth scrolling, which would animate the jump.
+    const top = anchor ? window.scrollY + anchor.element.getBoundingClientRect().top - anchor.entry.top : place.scrollY || 0;
+    window.scrollTo({ top, behavior: "instant" });
+    const focus = place.focus;
+    let target = null;
+    if (focus && focus.id) {
+      target = document.getElementById(focus.id);
+    } else if (focus && focus.holder) {
+      const holder = document.getElementById(focus.holder);
+      target = holder && holder.querySelectorAll(FOCUSABLE)[focus.index];
+    }
+    if (target && typeof target.focus === "function") target.focus({ preventScroll: true });
+    // A short highlight shows which row the action applied to.
+    const row = highlight && anchor && anchor.element.closest("tr, li, .card, details");
+    if (row) {
+      row.classList.remove("place-flash");
+      void row.offsetWidth;
+      row.classList.add("place-flash");
+      setTimeout(() => row.classList.remove("place-flash"), 1600);
+    }
+  }
+  let pendingPlace = null;
+  document.addEventListener("htmx:beforeSwap", (event) => {
+    const target = event.detail.target;
+    pendingPlace = null;
+    if (!event.detail.shouldSwap || !target || !target.closest("[data-keep-place]")) return;
+    // The focused field or button if it is in the block, else the form that sent the request.
+    const active = document.activeElement;
+    const sender = event.detail.requestConfig && event.detail.requestConfig.elt;
+    pendingPlace = capturePlace(active && active !== target && target.contains(active) ? active : sender || target);
+  });
+  document.addEventListener("htmx:afterSwap", () => {
+    if (!pendingPlace) return;
+    const place = pendingPlace;
+    pendingPlace = null;
+    restorePlace(place, true);
+  });
+  document.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (event.defaultPrevented || form.hasAttribute("hx-post") || form.hasAttribute("data-no-keep-place")) return;
+    if ((form.getAttribute("method") || "get").toLowerCase() !== "post" || form.target === "_blank") return;
+    try {
+      sessionStorage.setItem(PLACE_KEY, JSON.stringify({
+        path: location.pathname, at: Date.now(), place: capturePlace(event.submitter || form),
+      }));
+    } catch (_error) { /* storage unavailable: the page simply starts at the top */ }
+  });
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(PLACE_KEY) || "null");
+    sessionStorage.removeItem(PLACE_KEY);
+    if (saved && saved.path === location.pathname && !location.hash && Date.now() - saved.at < 15000) {
+      restorePlace(saved.place, true);
+    }
+  } catch (_error) { /* ignore a broken entry */ }
+
+  // Success messages sent by the server with an HTMX answer (HX-Trigger: app-toast).
+  document.body.addEventListener("app-toast", (event) => {
+    const message = event.detail && (event.detail.value || event.detail.message);
+    if (message) toast(message, "success");
+  });
+
   // Rent revision (IRL): show the new rent while the indices are typed.
   document.addEventListener("input", (event) => {
     const form = event.target.closest && event.target.closest("form[data-irl-form]");
