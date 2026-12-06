@@ -70,6 +70,64 @@ Sur un ordinateur du réseau local, ouvrir `http://ADRESSE_IP_DU_PI:8080`. L’�
 est disponible sur `/health`, et la page lisible en français sur `/status`. Aucun port Internet
 n’est requis pour un usage local.
 
+## HTTPS et installation de l’application (PWA)
+
+L’application peut s’installer comme une vraie application (icône sur l’écran d’accueil du
+téléphone ou sur le bureau, fenêtre à part, lecture hors connexion des pages déjà vues, partage de
+fichiers depuis les autres applications). Les navigateurs ne l’autorisent qu’en **HTTPS** (ou sur
+`http://localhost`) : en `http://` sur le réseau local, l’application fonctionne normalement mais
+ne propose pas l’installation.
+
+Le plus simple, pour un serveur qui n’est pas exposé sur Internet, est une petite **autorité de
+certification de la maison** : le script ci-dessous la crée une fois, puis signe le certificat du
+serveur (à relancer tous les deux ans environ pour le renouveler ; les appareils n’ont alors rien à
+refaire).
+
+```bash
+cd /opt/gestion-locative
+deploy/creer-certificat-https.sh immobilier-antoine.cloud 192.168.1.121
+nano .env
+```
+
+Ajouter dans `.env` (Uvicorn lit ces variables directement, le service systemd ne change pas) :
+
+```text
+UVICORN_SSL_CERTFILE=/var/lib/gestion-locative/tls/server.crt
+UVICORN_SSL_KEYFILE=/var/lib/gestion-locative/tls/server.key
+```
+
+```bash
+sudo systemctl restart gestion-locative
+```
+
+L’adresse devient `https://immobilier-antoine.cloud:8080` (même port). Il reste à faire confiance
+à l’autorité sur chaque appareil, en y copiant **uniquement** `/var/lib/gestion-locative/tls/ca.crt`
+(jamais `ca.key` ni `server.key`, qui doivent rester sur le Pi) :
+
+- **Windows** : mettre `ca.crt` dans le dossier `deploy/windows-client` avant de lancer
+  `Installer.bat`, qui l’installe tout seul ; ou double-clic sur `ca.crt` → *Installer le
+  certificat* → *Ordinateur local* → *Autorités de certification racines de confiance*. Edge et
+  Chrome l’utilisent aussitôt.
+- **Android** : *Paramètres → Sécurité → Chiffrement et identifiants → Installer un certificat →
+  Certificat CA*, puis choisir `ca.crt`.
+- **iPhone / iPad** : ouvrir `ca.crt` (envoyé par AirDrop ou par e-mail), *Réglages → Profil
+  téléchargé → Installer*, puis *Réglages → Général → Informations → Réglages des certificats* et
+  activer la confiance totale pour « Gestion immobiliere - autorite de la maison ».
+- **Mac** : double-clic sur `ca.crt` (trousseau *Système*), puis dans *Trousseaux d’accès*,
+  ouvrir le certificat et choisir *Toujours approuver*.
+- **Firefox** (tous systèmes) : *Paramètres → Vie privée et sécurité → Certificats → Afficher les
+  certificats → Autorités → Importer*, cocher « identifier des sites web ».
+
+Ensuite, ouvrir l’adresse en `https://` : **Edge/Chrome** proposent *Installer Gestion
+immobilière* (icône dans la barre d’adresse, ou menu *Plus → Installer l’application* de
+l’application elle-même) ; **Android** propose *Installer l’application* ; sur **iPhone**,
+*Partager → Sur l’écran d’accueil*.
+
+Si vous possédez réellement le nom de domaine, un certificat Let’s Encrypt obtenu par validation
+DNS (par exemple avec `certbot` et le plugin de votre registrar) évite d’installer `ca.crt` sur les
+appareils ; il suffit alors de pointer `UVICORN_SSL_CERTFILE`/`UVICORN_SSL_KEYFILE` vers
+`fullchain.pem`/`privkey.pem`.
+
 ## Mise à jour
 
 ```bash

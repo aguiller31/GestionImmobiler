@@ -28,6 +28,11 @@ box de l’ordinateur fonctionnent comme avant, même si sa box utilise aussi de
      réservez-la dans le DHCP de la Freebox si ce n’est pas déjà fait.
 4. Dans l’application, **créer l’utilisateur** de la personne (menu *Utilisateurs*) et partager
    avec elle les biens qu’elle doit voir.
+5. *Facultatif, recommandé* : si le Pi est passé en HTTPS (voir `deploy/README-pi.md`, section
+   « HTTPS et installation de l’application »), copier aussi **`ca.crt`** dans le dossier (et
+   seulement lui : jamais `ca.key` ni `server.key`), et mettre l’adresse en `https://` dans
+   `ADRESSE`. Le paquet installe ce certificat dans Windows : Edge et Chrome font alors confiance
+   au serveur de la maison, sans avertissement.
 
 Le paquet modifie lui-même la configuration WireGuard : il retire la ligne `DNS` et limite
 `AllowedIPs` à l’adresse du serveur. Inutile de la retoucher à la main.
@@ -49,6 +54,12 @@ exemple après un changement de `reglages.ini`) : elle remplace l’ancienne.
 
 **Ensuite, au quotidien :** double-cliquer sur l’icône « Gestion immobilière ». C’est tout.
 
+**En HTTPS**, l’application peut aussi s’installer comme un vrai logiciel : dans Edge, menu
+*Plus* de l’application → *Installer l’application* (ou l’icône d’installation dans la barre
+d’adresse). Elle s’ouvre alors dans sa propre fenêtre, apparaît dans le menu Démarrer, garde les
+pages déjà consultées lisibles si la connexion coupe, et propose « Ouvrir avec Gestion
+immobilière » sur les PDF et les photos pour les ranger dans un bien.
+
 ## Dépannage
 
 - **L’icône ouvre une page qui ne charge pas** : l’ordinateur a-t-il Internet ? Le Pi et la
@@ -58,8 +69,12 @@ exemple après un changement de `reglages.ini`) : elle remplace l’ancienne.
   *Services* Windows sous `WireGuardTunnel$GestionImmo` (démarrage automatique).
 - **Ordinateur perdu ou donné** : supprimez l’utilisateur correspondant dans le serveur VPN de la
   Freebox ; l’accès est coupé immédiatement.
-- **Retirer l’accès** : double-cliquer sur `Desinstaller.bat` (WireGuard reste installé ; on peut
-  le désinstaller depuis les paramètres de Windows).
+- **Retirer l’accès** : double-cliquer sur `Desinstaller.bat` (retire aussi le certificat de la
+  maison ; WireGuard reste installé, on peut le désinstaller depuis les paramètres de Windows).
+- **« Votre connexion n’est pas privée »** en HTTPS : `ca.crt` n’a pas été mis dans le dossier
+  avant l’installation (relancer `Installer.bat` après l’y avoir copié), ou le certificat du
+  serveur ne contient pas le nom tapé (relancer `deploy/creer-certificat-https.sh` sur le Pi
+  avec le bon nom).
 
 ## Et sur un Mac ?
 

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#28624f">
+    <title>Hors connexion — Gestion immobilière</title>
+    <link rel="stylesheet" href="/static/vendor/pico.min.css">
+    <link rel="stylesheet" href="/static/css/app.css?v={{ asset_version }}">
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  </head>
+  <body class="offline-page">
+    <main class="container">
+      <article class="offline-card">
+        <img src="/static/pwa/icon-192.png" alt="" width="72" height="72">
+        <h1>Vous êtes hors connexion</h1>
+        <p>Cette page n’a pas encore été enregistrée sur cet appareil, ou l’action demandée a besoin du serveur.
+          <strong>Rien n’a été modifié.</strong></p>
+        <p class="muted">Les pages déjà consultées restent lisibles sans connexion. Vérifiez le Wi-Fi ou les données mobiles
+          (et le VPN si vous êtes hors de la maison), puis réessayez.</p>
+        <div class="row-actions">
+          <button type="button" onclick="location.reload()">Réessayer</button>
+          <a role="button" class="secondary outline" href="/">Accueil</a>
+          <button type="button" class="secondary outline" onclick="history.back()">Retour</button>
+        </div>
+      </article>
+    </main>
+    <script>addEventListener("online", () => location.reload());</script>
+  </body>
+</html>

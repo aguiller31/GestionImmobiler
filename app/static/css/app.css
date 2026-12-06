@@ -4570,3 +4570,255 @@ tr.is-editing > td { border-bottom: 0; background: var(--pico-card-sectioning-ba
 tr[id^="expense-"] { scroll-margin-top: 6rem; }
 .expense-edit h3 { font-size: 1.05rem; margin-bottom: 0.75rem; }
 .invoice-picker td[data-label="Entreprise"] input { min-width: 10rem; }
+
+/* ------------------------------------------------------------------
+   Progressive Web App: install button, toast, offline states, share
+   page, smooth page transitions, installed-window title bar.
+   ------------------------------------------------------------------ */
+
+/* Cross-document View Transitions: a soft cross-fade between pages. */
+@view-transition {
+  navigation: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @view-transition {
+    navigation: none;
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 160ms;
+}
+
+/* Notches and rounded corners (viewport-fit=cover). */
+body {
+  padding-left: env(safe-area-inset-left, 0);
+  padding-right: env(safe-area-inset-right, 0);
+  padding-bottom: env(safe-area-inset-bottom, 0);
+}
+
+.nav-more-menu .nav-install {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 2.55rem;
+  margin: 0;
+  padding: 0.45rem 0.52rem;
+  border: 0;
+  border-radius: 0.7rem;
+  background: rgba(40, 98, 79, 0.08);
+  color: #1e503d;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.nav-more-menu .nav-install[hidden] {
+  display: none;
+}
+
+.nav-more-menu .nav-install:hover {
+  background: rgba(40, 98, 79, 0.15);
+}
+
+.nav-more-menu .nav-install small {
+  display: block;
+  color: var(--pico-muted-color);
+  font-size: 0.78rem;
+  font-weight: 400;
+}
+
+.pwa-toast {
+  position: fixed;
+  z-index: 60;
+  left: 50%;
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: max-content;
+  max-width: min(36rem, calc(100vw - 2rem));
+  padding: 0.65rem 0.75rem 0.65rem 1rem;
+  border-radius: 0.9rem;
+  background: #1f3d32;
+  color: #fff;
+  box-shadow: 0 10px 30px rgba(16, 38, 30, 0.28);
+  font-size: 0.92rem;
+  transform: translateX(-50%);
+}
+
+.pwa-toast[hidden] {
+  display: none;
+}
+
+.pwa-toast button {
+  flex: none;
+  margin: 0;
+}
+
+.pwa-toast [data-pwa-toast-action] {
+  border-color: #fff;
+  background: #fff;
+  color: #1f3d32;
+}
+
+.pwa-toast [data-pwa-toast-close] {
+  border-color: rgba(255, 255, 255, 0.5);
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pwa-toast:not([hidden]) {
+    animation: pwa-toast-in 220ms ease-out;
+  }
+}
+
+@keyframes pwa-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 0.75rem);
+  }
+}
+
+/* Offline copy of a page: forms cannot be sent, say so visually. */
+.is-offline-copy main form:not([role="search"]) :is(button, [type="submit"]),
+.is-offline main form[method="post"] [type="submit"] {
+  opacity: 0.55;
+}
+
+.offline-page main {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+}
+
+.offline-card {
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  max-width: 34rem;
+  text-align: center;
+}
+
+.offline-card img {
+  border-radius: 1.1rem;
+}
+
+.offline-card .row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+/* /share page: files received from other apps, the picker or a drop. */
+.share-drop {
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+  padding: 1.25rem 1rem;
+  border: 2px dashed var(--pico-muted-border-color);
+  border-radius: 0.8rem;
+  color: var(--pico-muted-color);
+  text-align: center;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.share-drop.is-over {
+  border-color: #2f6f50;
+  background: rgba(40, 98, 79, 0.06);
+}
+
+.share-drop .icon-lg {
+  color: #2f6f50;
+}
+
+.share-drop p {
+  margin: 0;
+}
+
+.share-drop strong {
+  color: #234b3b;
+}
+
+.share-files {
+  display: grid;
+  gap: 0.35rem;
+  width: 100%;
+  max-width: 32rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.share-files:empty {
+  display: none;
+}
+
+.share-files li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.5rem;
+  background: rgba(40, 98, 79, 0.06);
+  color: var(--pico-color);
+  list-style: none;
+}
+
+.share-files li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.share-files li button {
+  flex: none;
+  margin: 0;
+}
+
+.share-pick {
+  width: auto;
+  margin: 0.25rem 0 0;
+  cursor: pointer;
+}
+
+.share-note {
+  overflow-wrap: anywhere;
+}
+
+/* Installed on a desktop with "window controls overlay": the header becomes
+   the title bar (draggable), the controls stay clickable. */
+@media (display-mode: window-controls-overlay) {
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    min-height: env(titlebar-area-height, 2.25rem);
+    padding-top: calc(env(titlebar-area-y, 0px) + 0.35rem);
+    padding-left: max(env(titlebar-area-x, 0px), 1rem);
+    padding-right: max(calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)), 1rem);
+    background: rgba(243, 246, 245, 0.92);
+    backdrop-filter: blur(8px);
+    app-region: drag;
+    -webkit-app-region: drag;
+  }
+
+  .site-header :is(a, button, input, select, summary, details, form) {
+    app-region: no-drag;
+    -webkit-app-region: no-drag;
+  }
+}
+
+/* Installed app (standalone): a little more room at the top for the status bar. */
+@media (display-mode: standalone) {
+  .site-header {
+    padding-top: calc(1rem + env(safe-area-inset-top, 0px));
+  }
+}

@@ -22,6 +22,7 @@ from app.routes.interactions import router as interactions_router
 from app.routes.landlord import router as landlord_router
 from app.routes.property_merge import router as property_merge_router
 from app.routes.calendar import router as calendar_router
+from app.routes.pwa import router as pwa_router
 
 
 APP_DIR = Path(__file__).parent
@@ -93,4 +94,5 @@ app.include_router(interactions_router)
 app.include_router(landlord_router)
 app.include_router(property_merge_router)
 app.include_router(calendar_router)
+app.include_router(pwa_router)
 app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
