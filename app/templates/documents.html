@@ -40,7 +40,7 @@
       <h2 id="year-totals">Total par année</h2>
       <ul class="invoice-totals">
         {% for year, amount in invoices_by_year.items() %}
-          <li><strong>{{ year }}</strong> — {{ '%.2f'|format(amount / 100) }} €</li>
+          <li><strong>{{ year }}</strong> — {{ amount|euros }} €</li>
         {% endfor %}
       </ul>
     </section>

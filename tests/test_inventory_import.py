@@ -262,7 +262,7 @@ def test_inventory_actions_answer_htmx_with_the_block_filters_and_a_message(sess
 def test_every_inventory_action_stays_on_the_page(session, database_engine, setup):
     user, home, fridge, sofa, photo = setup
     page = _client(database_engine, user, inventory_routes.router).get(f"/properties/{home.id}/inventory").text
-    block = page[page.index('<div id="inventory-content"'):]
+    block = page[page.index('<div id="inventory-content"'):page.index("</main>")]
     assert "data-keep-place" in block
     forms = re.findall(r"<form[^>]*>", block)
     posts = [form for form in forms if 'method="post"' in form]

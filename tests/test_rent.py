@@ -182,7 +182,7 @@ def test_dashboard_and_property_warnings_and_mark_as_paid(session):
 
         # Bob is not a member: no warning, no access.
         client.cookies.set("current_user_id", str(other.id))
-        assert "Loyers en retard" not in client.get("/").text
+        assert 'class="rent-alert"' not in client.get("/").text
         assert client.post(f"/properties/{home.id}/tenants/{tenant.id}/rent/{month}",
                            data={"is_paid": "1"}).status_code == 404
         client.cookies.set("current_user_id", str(user.id))
@@ -193,7 +193,7 @@ def test_dashboard_and_property_warnings_and_mark_as_paid(session):
             data={"is_paid": "1", "next": "/"}, follow_redirects=False,
         )
         assert response.status_code == 303 and response.headers["location"] == "/"
-        assert "Loyers en retard" not in client.get("/").text
+        assert 'class="rent-alert"' not in client.get("/").text
 
         # HTMX toggle from the property page re-renders the list and the banner (OOB).
         response = client.post(

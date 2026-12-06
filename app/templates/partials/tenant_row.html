@@ -14,9 +14,9 @@
     {% if tenant.email %} · <a href="mailto:{{ tenant.email }}">{{ tenant.email }}</a>{% endif %}
   </p>
   <dl class="tenant-details">
-    <div><dt>Loyer</dt><dd>{{ '%.2f'|format(tenant.rent_cents / 100) }} €</dd></div>
-    <div><dt>Charges</dt><dd>{{ '%.2f'|format(tenant.charges_cents / 100) }} €</dd></div>
-    <div><dt>Dépôt</dt><dd>{{ '%.2f'|format(tenant.deposit_cents / 100) }} €</dd></div>
+    <div><dt>Loyer</dt><dd>{{ tenant.rent_cents|euros }} €</dd></div>
+    <div><dt>Charges</dt><dd>{{ tenant.charges_cents|euros }} €</dd></div>
+    <div><dt>Dépôt</dt><dd>{{ tenant.deposit_cents|euros }} €</dd></div>
     <div><dt>Bail</dt><dd>{{ tenant.lease_start.strftime('%d/%m/%Y') }}{% if tenant.lease_end %} — {{ tenant.lease_end.strftime('%d/%m/%Y') }}{% else %} — en cours{% endif %}</dd></div>
     {% if tenant.notice_date %}<div><dt>Préavis</dt><dd>{{ tenant.notice_date.strftime('%d/%m/%Y') }}</dd></div>{% endif %}
     <div><dt>Échéance</dt><dd>{% if tenant.rent_due_day %}le {{ tenant.rent_due_day }} du mois{% else %}<span class="muted">non suivie</span>{% endif %}</dd></div>

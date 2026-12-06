@@ -52,10 +52,12 @@ from urllib.parse import quote
 from app.services.interactions import ago_label, last_contact_info
 from app.services.text_index import text_index_available
 from app.services.users import list_users
+from app.services.formatting import register_filters
 
 
 APP_DIR = Path(__file__).parent.parent
 templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
+register_filters(templates.env)
 router = APIRouter()
 
 ROLE_LABELS = {

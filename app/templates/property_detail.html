@@ -29,15 +29,6 @@
       </details>
     </div>
   </div>
-  <nav aria-label="Espaces du bien" class="property-tabs document-nav">
-    <a href="/properties/{{ property.id }}/documents">{{ icon('file') }} Documents</a>
-    <a href="/properties/{{ property.id }}/photos">{{ icon('image') }} Photos</a>
-    <a href="/properties/{{ property.id }}/invoices">{{ icon('receipt') }} Factures</a>
-    <a href="/properties/{{ property.id }}/finances">{{ icon('euro') }} Finances</a>
-    <a href="/properties/{{ property.id }}/inventory">{{ icon('box') }} Inventaire</a>
-    <a href="/properties/{{ property.id }}/inspections">{{ icon('clipboard') }} États des lieux</a>
-    <a href="/properties/{{ property.id }}/emergency">{{ icon('alert') }} Fiche d’urgence</a>
-  </nav>
   <nav aria-label="Sections de la page" class="section-nav">
     <a href="#sec-overview">Aperçu</a>
     <a href="#sec-tenants">Locataires</a>
@@ -151,8 +142,8 @@
             <h3><a href="/properties/{{ property.id }}/applications/{{ application.id }}">{{ application.bank_name }}</a></h3>
             {% set status_labels = {'draft':'Brouillon','submitted':'Envoyée','agreement':'Accord de principe','offer':'Offre reçue','accepted':'Acceptée','refused':'Refusée','withdrawn':'Retirée'} %}
             <span class="badge">{{ status_labels[application.status.value] }}</span>
-            <p>{% if application.amount_cents is not none %}{{ '%.2f'|format(application.amount_cents / 100) }} €{% else %}Montant à renseigner{% endif %}
-              {% if application.rate_bp is not none %} · {{ '%.2f'|format(application.rate_bp / 100) }} %{% endif %}
+            <p>{% if application.amount_cents is not none %}{{ application.amount_cents|euros }} €{% else %}Montant à renseigner{% endif %}
+              {% if application.rate_bp is not none %} · {{ application.rate_bp|euros }} %{% endif %}
               {% if application.duration_months %} · {{ application.duration_months }} mois{% endif %}</p>
             <p>{{ card.progress.done }}/{{ card.progress.total }} points complétés · {{ card.document_count }} document{{ 's' if card.document_count != 1 else '' }}</p>
           </article>
@@ -178,7 +169,7 @@
             <h3><a href="/properties/{{ property.id }}/listings/{{ listing.id }}/edit">{{ listing.name }}</a></h3>
             {% set listing_status_labels = {'draft':'Brouillon','online':'En ligne','closed':'Terminée'} %}
             <span class="badge">{{ listing_status_labels[listing.status.value] }}</span>
-            <p>{{ listing.platform }} · {% if listing.rent_cents is not none %}{{ '%.2f'|format(listing.rent_cents / 100) }} €/mois{% else %}Loyer à renseigner{% endif %}</p>
+            <p>{{ listing.platform }} · {% if listing.rent_cents is not none %}{{ listing.rent_cents|euros }} €/mois{% else %}Loyer à renseigner{% endif %}</p>
             <p>{{ card.photo_count }} photo{{ 's' if card.photo_count != 1 else '' }}{% if card.days_online is not none %} · {{ card.days_online }} jour{{ 's' if card.days_online != 1 else '' }} en ligne{% endif %}</p>
             <form method="post" action="/properties/{{ property.id }}/listings/{{ listing.id }}/duplicate">
               <button type="submit" class="secondary compact">Dupliquer</button>
@@ -210,7 +201,7 @@
       </div>
       <ul class="recent-list">
         {% for document in recent_invoices %}
-          <li><a href="/properties/{{ property.id }}/documents/{{ document.id }}/preview">{{ document.display_name }}</a><small>{% if document.amount_cents is not none %}{{ '%.2f'|format(document.amount_cents / 100) }} € · {% endif %}{{ document.doc_date.strftime('%d/%m/%Y') if document.doc_date else 'Date non renseignée' }}</small></li>
+          <li><a href="/properties/{{ property.id }}/documents/{{ document.id }}/preview">{{ document.display_name }}</a><small>{% if document.amount_cents is not none %}{{ document.amount_cents|euros }} € · {% endif %}{{ document.doc_date.strftime('%d/%m/%Y') if document.doc_date else 'Date non renseignée' }}</small></li>
         {% else %}<li class="muted">Aucune facture enregistrée.</li>{% endfor %}
       </ul>
     </section>

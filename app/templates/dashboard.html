@@ -5,16 +5,9 @@
   {% set kind_labels = {'apartment': 'Appartement', 'parking': 'Parking', 'cellar': 'Cave', 'other': 'Autre'} %}
   <div class="page-heading dashboard-heading">
     <div>
-      <p class="eyebrow">Votre portefeuille</p>
       <h1>Mes biens</h1>
-      {% if current_user %}<p>Bonjour {{ current_user.name }}.</p>{% endif %}
+      {% if current_user %}<p class="page-intro">Bonjour {{ current_user.name }}{% if properties %}, voici où en sont vos locations.{% else %}.{% endif %}</p>{% endif %}
     </div>
-    {% if current_user and properties %}
-      <article class="rent-total">
-        <strong>Loyers mensuels en cours</strong>
-        <span>{{ '%.2f'|format(monthly_rent_cents / 100) }} €</span>
-      </article>
-    {% endif %}
     {% if current_user %}<a role="button" href="/properties/new">{{ icon('plus') }} Ajouter un bien</a>{% endif %}
   </div>
 
@@ -43,6 +36,15 @@
       <p class="muted">Vous n’êtes pas dans la liste ? <a href="/users">Créer un utilisateur</a>.</p>
     </article>
   {% else %}
+    {% if properties %}
+      {% set active = properties|rejectattr('archived')|list %}
+      <dl class="ledger" aria-label="Chiffres clés">
+        <div><dt>Loyers attendus par mois</dt><dd>{{ monthly_rent_cents|euros }} €</dd></div>
+        <div><dt>Biens loués</dt><dd>{{ current_tenants|length }} <small>sur {{ active|length }}</small></dd></div>
+        <div class="{{ 'is-alert' if rent_alerts else '' }}"><dt>Loyers en retard</dt><dd>{{ rent_alerts|length }}</dd></div>
+        <div><dt>Échéances à venir</dt><dd>{{ upcoming|length }}</dd></div>
+      </dl>
+    {% endif %}
     {% if rent_alerts %}
       <article class="rent-alert" role="alert" aria-labelledby="rent-alerts-title">
         <h2 id="rent-alerts-title">{{ icon('alert') }} Loyers en retard ({{ rent_alerts|length }})</h2>
@@ -63,84 +65,88 @@
       </article>
     {% endif %}
 
-    {% if upcoming %}
-      <section class="dashboard-upcoming" aria-labelledby="upcoming-title">
-        <div class="card-title-row">
-          <h2 id="upcoming-title">{{ icon('calendar') }} À venir</h2>
-          <a href="/agenda">Voir tout l’agenda</a>
-        </div>
-        {% with items=upcoming, compact=true %}{% include "partials/agenda_list.html" %}{% endwith %}
-      </section>
-    {% endif %}
-
-    {% if getting_started and not getting_started.complete %}
-      <details class="getting-started" {% if getting_started.done < 4 %}open{% endif %}>
-        <summary>
-          <span><strong>Premiers pas</strong> <span class="muted">— {{ getting_started.done }} / {{ getting_started.total }} étapes terminées</span></span>
-          <progress value="{{ getting_started.done }}" max="{{ getting_started.total }}" aria-label="Progression des premiers pas"></progress>
-        </summary>
-        <ol class="steps">
-          {% for step in getting_started.steps %}
-            <li class="step{% if step.done %} step-done{% endif %}">
-              <span class="step-mark" aria-hidden="true">{% if step.done %}{{ icon('check') }}{% else %}{{ loop.index }}{% endif %}</span>
-              <div>
-                {% if step.done %}
-                  <strong>{{ step.title }}</strong><span class="sr-only"> (terminé)</span>
-                {% else %}
-                  <a href="{{ step.url }}"><strong>{{ step.title }}</strong></a>
-                {% endif %}
-                <small>{{ step.hint }}</small>
-              </div>
-            </li>
-          {% endfor %}
-        </ol>
-        <p class="muted"><small>Ce guide disparaît tout seul une fois toutes les étapes faites. Vous pouvez le replier en cliquant sur son titre.</small></p>
-      </details>
-    {% endif %}
-
+    <div class="dashboard-layout">
+      <div class="dashboard-main">
     {% if properties %}
-      <div class="property-grid">
-        {% for property in properties %}
-          {% set cover = cover_photos.get(property.id) %}
-          {% set tenant = current_tenants.get(property.id) %}
-          {% set late = rent_alerts|selectattr('property_id', 'equalto', property.id)|list|length %}
-          <article class="property-card">
-            <a class="property-card-media" href="/properties/{{ property.id }}" tabindex="-1" aria-hidden="true">
-              {% if cover %}
-                <img class="property-card-cover" src="/properties/{{ property.id }}/photos/{{ cover.id }}/thumbnail" alt="" loading="lazy">
-              {% else %}
-                <span class="property-card-placeholder">{{ icon('box' if property.kind.value in ('parking', 'cellar') else 'home', size='xl') }}</span>
-              {% endif %}
-            </a>
-            <div class="card-title-row">
-              <h2><a href="/properties/{{ property.id }}">{{ property.name }}</a></h2>
-              {% if property.archived %}<span class="badge">Archivé</span>{% endif %}
-            </div>
-            <p>{{ property.address }}</p>
-            <p class="muted">{{ kind_labels[property.kind.value] }}{% if property.surface_m2 %} · {{ property.surface_m2 }} m²{% endif %}</p>
-            <p class="card-status">
-              {% if tenant %}
-                <span class="badge rented">Loué</span> {{ tenant.name }} · {{ '%.2f'|format(tenant.rent_cents / 100) }} € / mois
-              {% else %}
-                <span class="badge vacant">Vacant</span>
-              {% endif %}
-              {% if late %}<span class="badge overdue">{{ late }} loyer{{ 's' if late > 1 }} en retard</span>{% endif %}
-            </p>
-            <nav class="card-links" aria-label="Raccourcis pour {{ property.name }}">
-              <a href="/properties/{{ property.id }}/documents">{{ icon('file') }} Documents</a>
-              <a href="/properties/{{ property.id }}/photos">{{ icon('image') }} Photos</a>
-              <a href="/properties/{{ property.id }}#sec-tenants">{{ icon('users') }} Locataires</a>
-            </nav>
-          </article>
-        {% endfor %}
+        <div class="property-grid">
+          {% for property in properties %}
+            {% set cover = cover_photos.get(property.id) %}
+            {% set tenant = current_tenants.get(property.id) %}
+            {% set late = rent_alerts|selectattr('property_id', 'equalto', property.id)|list|length %}
+            <article class="property-card">
+              <a class="property-card-media" href="/properties/{{ property.id }}" tabindex="-1" aria-hidden="true">
+                {% if cover %}
+                  <img class="property-card-cover" src="/properties/{{ property.id }}/photos/{{ cover.id }}/thumbnail" alt="" loading="lazy">
+                {% else %}
+                  <span class="property-card-placeholder">{{ icon('box' if property.kind.value in ('parking', 'cellar') else 'home', size='xl') }}</span>
+                {% endif %}
+              </a>
+              <div class="property-card-body">
+                <h2><a href="/properties/{{ property.id }}">{{ property.name }}</a>{% if property.archived %} <span class="badge">Archivé</span>{% endif %}</h2>
+                <p class="muted">{{ kind_labels[property.kind.value] }}{% if property.surface_m2 %}, {{ property.surface_m2 }} m²{% endif %} — {{ property.address }}</p>
+                <p class="card-status">
+                  {% if tenant %}
+                    <span class="badge rented">Loué</span> <span>{{ tenant.name }}</span> <span class="amount">{{ tenant.rent_cents|euros }} €/mois</span>
+                  {% else %}
+                    <span class="badge vacant">Vacant</span>
+                  {% endif %}
+                  {% if late %}<span class="badge overdue">{{ late }} loyer{{ 's' if late > 1 }} en retard</span>{% endif %}
+                </p>
+              </div>
+              <nav class="card-links" aria-label="Raccourcis pour {{ property.name }}">
+                <a href="/properties/{{ property.id }}/documents">{{ icon('file') }} Documents</a>
+                <a href="/properties/{{ property.id }}/photos">{{ icon('image') }} Photos</a>
+                <a href="/properties/{{ property.id }}#sec-tenants">{{ icon('users') }} Locataires</a>
+              </nav>
+            </article>
+          {% endfor %}
+        </div>
+      {% else %}
+        <article class="empty-state">
+          {{ icon('home', size='xl') }}
+          <h2>Aucun bien pour l’instant</h2>
+          <p>Ajoutez votre premier bien : un appartement, une maison, un parking ou une cave. Vous pourrez compléter les détails plus tard.</p>
+          <a role="button" href="/properties/new">{{ icon('plus') }} Ajouter mon premier bien</a>
+        </article>
+      {% endif %}
       </div>
-    {% else %}
-      <article class="empty-state">
-        {{ icon('home', size='xl') }}
-        <h2>Aucun bien pour l’instant</h2>
-        <p>Ajoutez votre premier bien : un appartement, une maison, un parking ou une cave. Vous pourrez compléter les détails plus tard.</p>
-        <a role="button" href="/properties/new">{{ icon('plus') }} Ajouter mon premier bien</a>
-      </article>
-    {% endif %}
+      <aside class="dashboard-aside" aria-label="Échéances et premiers pas">
+    {% if upcoming %}
+        <section class="dashboard-upcoming panel-section" aria-labelledby="upcoming-title">
+          <div class="card-title-row">
+            <h2 id="upcoming-title">À venir</h2>
+            <a href="/agenda">Tout l’agenda</a>
+          </div>
+          {% with items=upcoming, compact=true %}{% include "partials/agenda_list.html" %}{% endwith %}
+        </section>
+      {% endif %}
+  
+    {% if getting_started and not getting_started.complete %}
+        <details class="getting-started" {% if getting_started.done < 4 %}open{% endif %}>
+          <summary>
+            <span><strong>Premiers pas</strong> <span class="muted">{{ getting_started.done }} étapes sur {{ getting_started.total }}</span></span>
+            <progress value="{{ getting_started.done }}" max="{{ getting_started.total }}" aria-label="Progression des premiers pas"></progress>
+          </summary>
+          <ol class="steps">
+            {% for step in getting_started.steps %}
+              <li class="step{% if step.done %} step-done{% endif %}">
+                <span class="step-mark" aria-hidden="true">{% if step.done %}{{ icon('check') }}{% else %}{{ loop.index }}{% endif %}</span>
+                <div>
+                  {% if step.done %}
+                    <strong>{{ step.title }}</strong><span class="sr-only"> (terminé)</span>
+                  {% else %}
+                    <a href="{{ step.url }}"><strong>{{ step.title }}</strong></a>
+                  {% endif %}
+                  <small>{{ step.hint }}</small>
+                </div>
+              </li>
+            {% endfor %}
+          </ol>
+          <p class="muted"><small>Ce guide disparaît une fois toutes les étapes faites.</small></p>
+        </details>
+      {% endif %}
+  
+      </aside>
+    </div>
   {% endif %}
 {% endblock %}

@@ -6,7 +6,7 @@
     <title>{% block title %}Gestion immobilière{% endblock %}</title>
     <meta name="description" content="Biens, locataires, loyers, documents, agenda et finances de vos locations.">
     <meta name="color-scheme" content="light">
-    <meta name="theme-color" content="#28624f">
+    <meta name="theme-color" content="#f4f5f3">
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="application-name" content="Immobilier">
     <meta name="mobile-web-app-capable" content="yes">
@@ -14,8 +14,9 @@
     <meta name="apple-mobile-web-app-title" content="Immobilier">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <link rel="apple-touch-icon" href="{{ url_for('static', path='pwa/apple-touch-icon.png') }}">
-    <link rel="stylesheet" href="{{ url_for('static', path='vendor/pico.min.css') }}">
+    <link rel="preload" href="{{ url_for('static', path='fonts/instrument-sans.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}?v={{ asset_version }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/design.css') }}?v={{ asset_version }}">
     <link rel="icon" href="{{ url_for('static', path='favicon.svg') }}" type="image/svg+xml">
     <script defer src="{{ url_for('static', path='vendor/htmx.min.js') }}"></script>
     <script defer src="{{ url_for('static', path='js/ui.js') }}?v={{ asset_version }}"></script>
@@ -29,62 +30,102 @@
     </script>
   </head>
   <body data-user-id="{{ current_user.id if current_user else '' }}">
+    {% from "partials/icons.html" import icon %}
     <a class="skip-link" href="#main-content">Aller au contenu</a>
     {% set path = request.url.path %}
-    {% set admin_active = path.startswith('/settings/account') or path.startswith('/settings/mail') or path.startswith('/imports') or path == '/status' or path.startswith('/settings/library') or path.startswith('/users') %}
-    <header class="container site-header">
-      <a class="brand" href="/">Gestion immobilière</a>
-      <button type="button" class="nav-toggle secondary outline" aria-controls="site-nav" aria-expanded="false" hidden>
-        <span aria-hidden="true">☰</span> Menu
-      </button>
-      <nav id="site-nav" aria-label="Navigation principale">
-        <div class="primary-links">
-          <a href="/" {% if path == '/' or path.startswith('/properties') %}aria-current="page"{% endif %}>Mes biens</a>
-          <a href="/documents" {% if path == '/documents' %}aria-current="page"{% endif %}>Documents</a>
-          <a href="/contacts" {% if path.startswith('/contacts') %}aria-current="page"{% endif %}>Contacts</a>
-          <a href="/agenda" {% if path == '/agenda' %}aria-current="page"{% endif %}>Agenda</a>
-          <a href="/finances" {% if path == '/finances' %}aria-current="page"{% endif %}>Finances</a>
-          {% if current_user and current_user.call_import_dir %}<a href="/settings/calls" {% if path.startswith('/settings/calls') %}aria-current="page"{% endif %}>Appels</a>{% endif %}
-          <details class="nav-more">
-            <summary {% if admin_active %}class="active"{% endif %}>Plus</summary>
-            <div class="nav-more-menu">
-              <a href="/settings/account" {% if path.startswith('/settings/account') or path.startswith('/settings/mail') %}aria-current="page"{% endif %}>Mes réglages<small>Adresse de bailleur, e-mails, appels</small></a>
-              <a href="/imports" {% if path.startswith('/imports') %}aria-current="page"{% endif %}>Importer des données<small>Remplir l’application à partir d’un fichier JSON</small></a>
-              <a href="/settings/library" {% if path.startswith('/settings/library') %}aria-current="page"{% endif %}>Bibliothèque de fichiers<small>Où sont rangés vos fichiers, corbeille</small></a>
-              <a href="/users" {% if path.startswith('/users') %}aria-current="page"{% endif %}>Utilisateurs<small>Personnes qui utilisent l’application</small></a>
-              <a href="/status" {% if path == '/status' %}aria-current="page"{% endif %}>État du service<small>Santé du serveur et sauvegardes</small></a>
-              <a href="/share" {% if path == '/share' %}aria-current="page"{% endif %}>Importer des fichiers<small>Ranger des documents dans un bien</small></a>
-              <button type="button" class="nav-install" data-pwa-install hidden>Installer l’application<small>Icône sur l’écran d’accueil ou le bureau, fonctionne hors connexion</small></button>
-            </div>
-          </details>
-        </div>
-        <form action="/search" method="get" role="search">
-          <label for="global-search">Recherche texte</label>
-          <input id="global-search" type="search" name="query" maxlength="200" placeholder="Rechercher dans les documents">
+    {% set nav_main = [
+      ("/", "home", "Mes biens", path == "/" or path.startswith("/properties")),
+      ("/documents", "file", "Documents", path == "/documents"),
+      ("/agenda", "calendar", "Agenda", path == "/agenda"),
+      ("/finances", "euro", "Finances", path == "/finances"),
+      ("/contacts", "users", "Contacts", path.startswith("/contacts")),
+    ] %}
+    {% if current_user and current_user.call_import_dir %}
+      {% set nav_main = nav_main + [("/settings/calls", "phone", "Appels", path.startswith("/settings/calls"))] %}
+    {% endif %}
+    {% set nav_tools = [
+      ("/share", "upload", "Importer des fichiers", path == "/share"),
+      ("/imports", "download", "Importer des données", path.startswith("/imports")),
+      ("/settings/library", "folder", "Bibliothèque de fichiers", path.startswith("/settings/library")),
+      ("/settings/account", "settings", "Mes réglages", path.startswith("/settings/account") or path.startswith("/settings/mail")),
+      ("/users", "key", "Utilisateurs", path.startswith("/users")),
+      ("/status", "info", "État du service", path == "/status"),
+    ] %}
+    {% macro nav_links(items) -%}
+      {% for href, name, label, active in items %}
+        <a href="{{ href }}"{% if active %} aria-current="page"{% endif %}>{{ icon(name) }}<span>{{ label }}</span></a>
+      {% endfor %}
+    {%- endmacro %}
+    {% macro user_form(suffix) -%}
+      {% if users %}
+        <form action="/users/select" method="post" class="user-selector">
+          <label for="user_id{{ suffix }}">Utilisateur</label>
+          <select id="user_id{{ suffix }}" name="user_id" onchange="this.form.submit()">
+            {% if not current_user %}<option value="" selected disabled>Choisir…</option>{% endif %}
+            {% for user in users %}
+              <option value="{{ user.id }}" {% if current_user and user.id == current_user.id %}selected{% endif %}>{{ user.name }}</option>
+            {% endfor %}
+          </select>
         </form>
-        {% if users %}
-          <form action="/users/select" method="post" class="user-selector">
-            <label for="user_id">Utilisateur</label>
-            <select id="user_id" name="user_id" onchange="this.form.submit()">
-              {% if not current_user %}<option value="" selected disabled>Choisir…</option>{% endif %}
-              {% for user in users %}
-                <option value="{{ user.id }}" {% if current_user and user.id == current_user.id %}selected{% endif %}>{{ user.name }}</option>
-              {% endfor %}
-            </select>
-          </form>
-        {% endif %}
+      {% endif %}
+    {%- endmacro %}
+    {% macro search_form(suffix) -%}
+      <form action="/search" method="get" role="search" class="app-search">
+        <label for="global-search{{ suffix }}" class="sr-only">Rechercher dans les documents</label>
+        {{ icon("search") }}
+        <input id="global-search{{ suffix }}" type="search" name="query" maxlength="200" placeholder="Rechercher…">
+      </form>
+    {%- endmacro %}
+
+    <aside class="app-sidebar" aria-label="Navigation">
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span><span>Immobilier</span></a>
+      {{ search_form("") }}
+      <nav id="site-nav" class="app-nav" aria-label="Navigation principale">
+        {{ nav_links(nav_main) }}
       </nav>
+      <nav class="app-nav app-nav-tools" aria-label="Outils">
+        <p class="app-nav-title">Outils</p>
+        {{ nav_links(nav_tools) }}
+        <button type="button" class="nav-install" data-pwa-install hidden>{{ icon("download") }}<span>Installer l’application</span></button>
+      </nav>
+      <div class="app-sidebar-foot">{{ user_form("") }}</div>
+    </aside>
+
+    <header class="app-topbar">
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span><span>Immobilier</span></a>
+      <button type="button" class="icon-button" popovertarget="nav-sheet" aria-label="Rechercher" data-focus-search>{{ icon("search") }}</button>
     </header>
-    <main id="main-content" class="container">
+
+    <main id="main-content" class="app-main">
+      {% if property is defined and property and property.id is defined and property.id and path.startswith("/properties/" ~ property.id) and not path.endswith("/edit") and not path.endswith("/merge") %}
+        {% include "partials/property_tabs.html" %}
+      {% endif %}
       {% block content %}{% endblock %}
     </main>
+
+    <nav class="app-tabbar" aria-label="Navigation principale (mobile)">
+      {{ nav_links(nav_main[:4]) }}
+      {% set tab = namespace(active=false) %}{% for item in nav_main[:4] %}{% if item[3] %}{% set tab.active = true %}{% endif %}{% endfor %}
+      <button type="button" popovertarget="nav-sheet"{% if not tab.active %} class="is-active"{% endif %}>{{ icon("dots") }}<span>Plus</span></button>
+    </nav>
+    <div id="nav-sheet" class="nav-sheet" popover>
+      <div class="nav-sheet-head">
+        <strong>Menu</strong>
+        <button type="button" class="icon-button" popovertarget="nav-sheet" popovertargetaction="hide" aria-label="Fermer le menu">✕</button>
+      </div>
+      {{ search_form("-sheet") }}
+      <nav class="app-nav" aria-label="Toutes les pages">
+        {{ nav_links(nav_main[4:]) }}
+        {{ nav_links(nav_tools) }}
+        <button type="button" class="nav-install" data-pwa-install hidden>{{ icon("download") }}<span>Installer l’application</span></button>
+      </nav>
+      {{ user_form("-sheet") }}
+    </div>
+
     <div class="pwa-toast" data-pwa-toast role="status" aria-live="polite" hidden>
       <span data-pwa-toast-text></span>
       <button type="button" class="compact" data-pwa-toast-action hidden></button>
       <button type="button" class="compact secondary outline" data-pwa-toast-close aria-label="Fermer">✕</button>
     </div>
-    <footer class="container site-footer">
-      <small>Gestion immobilière personnelle</small>
-    </footer>
   </body>
 </html>

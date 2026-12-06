@@ -48,10 +48,12 @@ from app.services.photos import upload_photo
 from app.services.properties import get_property_for_member
 from app.services.users import list_users
 from app.services.text import normalize
+from app.services.formatting import register_filters
 
 
 APP_DIR = Path(__file__).parent.parent
 templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
+register_filters(templates.env)
 router = APIRouter()
 
 

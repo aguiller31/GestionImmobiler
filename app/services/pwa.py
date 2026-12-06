@@ -21,21 +21,22 @@ from app.services.documents import ALLOWED_MIMES
 APP_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = APP_DIR / "static"
 SW_SOURCE = STATIC_DIR / "js" / "sw.js"
-THEME_COLOR = "#28624f"
-BACKGROUND_COLOR = "#f3f6f5"
+THEME_COLOR = "#f4f5f3"
+BACKGROUND_COLOR = "#f4f5f3"
 
 # Files the service worker keeps for offline use (the page shell). Versioned
 # URLs are added by the worker itself.
 PRECACHE = [
     "/offline",
     "/static/vendor/pico.min.css",
+    "/static/fonts/instrument-sans.woff2",
     "/static/vendor/htmx.min.js",
     "/static/favicon.svg",
     "/static/icons.svg",
     "/static/pwa/icon-192.png",
 ]
 # Fingerprinted with the asset version: the worker caches them by version.
-VERSIONED = ["/static/css/app.css", "/static/js/ui.js", "/static/js/pwa.js"]
+VERSIONED = ["/static/css/app.css", "/static/css/design.css", "/static/js/ui.js", "/static/js/pwa.js"]
 
 
 def _digest(paths) -> str:

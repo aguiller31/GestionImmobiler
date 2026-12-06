@@ -459,7 +459,7 @@ def test_ics_export_is_valid_icalendar(session, client):
     page = client.get("/agenda")
     assert page.status_code == 200 and "Vérifier; la chaudière" in page.text
     dashboard = client.get("/")
-    assert "À venir" in dashboard.text and "Voir tout l’agenda" in dashboard.text
+    assert "À venir" in dashboard.text and "Tout l’agenda" in dashboard.text
 
 
 # ---------------------------------------------------- charge regularisation

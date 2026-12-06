@@ -8,7 +8,7 @@
     <span aria-current="page">États des lieux</span>
   </nav>
   <div class="page-heading">
-    <div><p class="eyebrow">États des lieux</p><h1>{% if selected_tenant %}{{ selected_tenant.name }}{% else %}{{ property.name }}{% endif %}</h1></div>
+    <div><h1>États des lieux{% if selected_tenant %} de {{ selected_tenant.name }}{% endif %}</h1></div>
   </div>
   <p class="page-intro">L’état des lieux décrit le logement pièce par pièce à l’arrivée puis au départ du locataire. Comparer les deux permet de savoir ce qui peut être retenu sur le dépôt de garantie.</p>
 

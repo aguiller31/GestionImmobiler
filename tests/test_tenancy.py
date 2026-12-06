@@ -132,7 +132,7 @@ def test_property_page_and_emergency_sheet_render_with_tenant_and_key_info(sessi
         assert "Ada" in page.text
         assert "Journal des événements" in page.text
         dashboard = client.get("/")
-        assert "900.00 €" in dashboard.text
+        assert "900,00 €" in dashboard.text
         assert "Loué" in dashboard.text
 
         edit_fragment = client.get(

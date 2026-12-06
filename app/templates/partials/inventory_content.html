@@ -3,7 +3,7 @@
   <p class="inventory-summary" aria-live="polite">
     {{ totals.item_count }} objets · {{ totals.total_quantity }} unités ·
     Valeur d’achat indicative :
-    {{ '%.2f'|format(totals.total_purchase_value_cents / 100) }} €
+    {{ totals.total_purchase_value_cents|euros }} €
   </p>
   <form class="inventory-filters no-print" method="get" action="/properties/{{ property.id }}/inventory" hx-get="/properties/{{ property.id }}/inventory" hx-select="#inventory-content" hx-push-url="true">
     <label>État

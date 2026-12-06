@@ -305,6 +305,39 @@ offline mode. See *HTTPS et installation de l’application* in
 certificate authority and a server certificate, enabled with `UVICORN_SSL_CERTFILE` and
 `UVICORN_SSL_KEYFILE` in `.env`.
 
+## Interface (design system)
+
+No build step and no JavaScript framework: Jinja2 + HTMX + plain CSS.
+
+- **Layout**: a sidebar (navigation, search, user) on wide screens. Below 1024 px it becomes a
+  top bar plus a bottom tab bar (Mes biens, Documents, Agenda, Finances, Plus). « Plus » opens a
+  native `popover` sheet with the other pages. Each property shows a sticky tab bar (Aperçu,
+  Documents, Photos, Factures, Finances, Inventaire, États des lieux, Fiche d’urgence), from
+  `partials/property_tabs.html`.
+- **CSS cascade layers**:
+  - `app/static/css/app.css` declares `@layer pico, legacy, app;` and imports Pico into `pico`.
+    It keeps the historical rules in `legacy`.
+  - `app/static/css/design.css` holds the current design in `app`, which wins over the two
+    other layers whatever their selector specificity.
+  - New styles go into `design.css`.
+- **Tokens** (`:root` in `design.css`):
+  - colours: page `#f4f5f3`, ink `#18211d`, bottle green `#1e5a48`, brick `#a64f39` for the
+    logo;
+  - radii: 6, 8 and 12 px;
+  - controls are 36 px high (44 px on touch screens);
+  - panels are flat, with hairline borders.
+- **Font**: Instrument Sans, variable and self-hosted (`app/static/fonts/`, SIL Open Font
+  License, see `OFL.txt`). It is preloaded and precached by the service worker.
+- **Modern CSS** with fallbacks:
+  - `:has()`, `color-mix()`, `@starting-style`;
+  - `field-sizing: content`, `text-wrap: balance`;
+  - `interpolate-size` / `::details-content` for animated `<details>`;
+  - cross-document View Transitions.
+  - `prefers-reduced-motion` turns animations off.
+- **Formatting**: amounts are shown with the Jinja filter `|euros` (`1 234,50 €`) and decimals
+  with `|decimal_fr`. Both live in `app/services/formatting.py` and are registered on every
+  template environment.
+
 ## Tests
 
 The pytest suite exercises user and property creation, per-user visibility, property access

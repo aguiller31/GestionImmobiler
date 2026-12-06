@@ -7,7 +7,7 @@
 <section class="listing-copy-all">
   <h2>Copier / archiver l’annonce</h2>
   <textarea id="listing-all-text" rows="8" readonly>{% for label, value in [("Titre", listing.title), ("Description", listing.description), ("Loyer", listing.rent_cents), ("Charges", listing.charges_cents), ("Charges comprises", "Oui" if listing.charges_included else "Non"), ("Dépôt", listing.deposit_cents), ("Honoraires", listing.agency_fees_cents), ("Meublé", "Oui" if listing.furnished else "Non"), ("Surface", listing.surface_m2), ("Pièces", listing.rooms_count), ("Chambres", listing.bedrooms_count), ("Étage", listing.floor), ("DPE", listing.energy_class), ("GES", listing.ges_class), ("Disponible", listing.available_from), ("Localisation", listing.public_location)] if value is not none and value != "" %}{{ label }}
-{% if label in ["Loyer", "Charges", "Dépôt", "Honoraires"] %}{{ '%.2f'|format(value / 100) }} €{% else %}{{ value }}{% endif %}
+{% if label in ["Loyer", "Charges", "Dépôt", "Honoraires"] %}{{ value|euros }} €{% else %}{{ value }}{% endif %}
 
 {% endfor %}{% for attribute in attribute_names if attributes.get(attribute) %}{{ attribute|replace('_', ' ')|capitalize }}
 {{ attributes[attribute] }}
@@ -40,7 +40,7 @@
       <article class="listing-publish-field">
         <label class="listing-inline"><input type="checkbox"> {{ label }} copié</label>
         <h3>{{ label }}</h3>
-        <pre id="field-{{ key }}">        {% if key in ["rent", "charges", "deposit", "agency-fees"] %}{{ '%.2f'|format(value / 100) }} €{% else %}{{ value }}{% endif %}</pre>
+        <pre id="field-{{ key }}">        {% if key in ["rent", "charges", "deposit", "agency-fees"] %}{{ value|euros }} €{% else %}{{ value }}{% endif %}</pre>
         <button type="button" class="secondary" data-copy-target="field-{{ key }}">Copier</button>
       </article>
     {% endif %}
@@ -94,7 +94,7 @@
       {% for publication in publications %}
         <tr><td>{{ publication.published_on.strftime("%d/%m/%Y") }}</td>
           <td>{{ publication.ended_on.strftime("%d/%m/%Y") if publication.ended_on else "En cours" }}</td>
-          <td>{{ '%.2f'|format(publication.rent_cents_at_publication / 100) }} €</td>
+          <td>{{ publication.rent_cents_at_publication|euros }} €</td>
           <td>{{ {"none":"—","rented":"Loué","withdrawn":"Retiré","expired":"Expiré"}[publication.outcome.value] }}</td>
           <td>{{ publication.contacts_count if publication.contacts_count is not none else "—" }}</td>
           <td>{% if publication.external_url %}<a href="{{ publication.external_url }}" rel="noreferrer">Ouvrir</a>{% endif %}</td><td>{{ publication.notes or "" }}</td>
@@ -102,7 +102,7 @@
       {% endfor %}
     </tbody></table></div>
     <h3>Comparaison des loyers publiés</h3>
-    <ul>{% for publication in publications %}<li>{{ publication.published_on.strftime("%d/%m/%Y") }} : {{ '%.2f'|format(publication.rent_cents_at_publication / 100) }} € / mois</li>{% endfor %}</ul>
+    <ul>{% for publication in publications %}<li>{{ publication.published_on.strftime("%d/%m/%Y") }} : {{ publication.rent_cents_at_publication|euros }} € / mois</li>{% endfor %}</ul>
   {% else %}<p class="muted">Aucune publication historisée.</p>{% endif %}
 </section>
 <script src="/static/js/listings.js" defer></script>
