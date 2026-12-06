@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Aperçu de l’import — Inventaire — {{ property.name }} — Gestion immobilière{% endblock %}
+{% block content %}
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="/">Mes biens</a> <span aria-hidden="true">›</span>
+    <a href="/properties/{{ property.id }}">{{ property.name }}</a> <span aria-hidden="true">›</span>
+    <a href="/properties/{{ property.id }}/inventory">Inventaire</a> <span aria-hidden="true">›</span>
+    <span aria-current="page">Aperçu de l’import</span>
+  </nav>
+  <h1>Aperçu de l’import d’inventaire</h1>
+  <p class="page-intro">{% if file_name %}Fichier « {{ file_name }} ». {% endif %}Rien n’est enregistré avant « Importer ».</p>
+
+  {% if errors %}
+    <div class="notice error" role="alert">
+      <p><strong>Le fichier ne peut pas être importé :</strong></p>
+      <ul>{% for error in errors[:30] %}<li>{{ error }}</li>{% endfor %}</ul>
+      {% if errors|length > 30 %}<p>… et {{ errors|length - 30 }} autre(s) erreur(s).</p>{% endif %}
+    </div>
+    <a role="button" class="secondary" href="/properties/{{ property.id }}/inventory#inventory-import">Choisir un autre fichier</a>
+  {% else %}
+    <form class="inventory-import-mode" method="post" action="/properties/{{ property.id }}/inventory/import/preview">
+      <textarea name="content" hidden>{{ content }}</textarea>
+      <input type="hidden" name="file_name" value="{{ file_name }}">
+      <fieldset>
+        <legend>Inventaire actuel</legend>
+        {% for value, label in modes.items() %}
+          <label class="inline-label"><input type="radio" name="mode" value="{{ value }}" {% if value == mode %}checked{% endif %} onchange="this.form.submit()"> {{ label }}</label>
+        {% endfor %}
+      </fieldset>
+      <noscript><button type="submit" class="secondary">Mettre à jour l’aperçu</button></noscript>
+    </form>
+
+    {% if mode == 'replace' and (plan.removed_rooms or plan.removed_items) %}
+      <p class="notice warning"><strong>{{ plan.removed_rooms }} pièce(s) et {{ plan.removed_items }} objet(s) actuels seront supprimés</strong>{% if plan.removed_photo_links %}, ainsi que {{ plan.removed_photo_links }} lien(s) vers des photos (les photos elles-mêmes restent dans le bien){% endif %}. L’import pourra être annulé.</p>
+    {% endif %}
+    <p class="inventory-import-totals"><strong>{{ plan.added_items }} objet(s) à ajouter</strong> · {{ plan.updated_items }} à mettre à jour{% if plan.new_rooms %} · {{ plan.new_rooms }} nouvelle(s) pièce(s){% endif %}</p>
+
+    {% for entry in plan.rooms %}
+      <section class="inventory-import-room">
+        <h2>{{ entry.name }} {% if entry['existing'] is none %}<span class="badge">nouvelle pièce</span>{% endif %}</h2>
+        {% if entry['add'] %}
+          <p><strong>Ajoutés :</strong> {% for item in entry['add'] %}{{ item.label }}{% if item['values'].quantity and item['values'].quantity != 1 %} ×{{ item['values'].quantity }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+        {% endif %}
+        {% for update in entry['update'] %}
+          <details>
+            <summary>Mis à jour : {{ update['item'].label }}</summary>
+            <ul>{% for change in update['display'] %}<li>{{ change.field }} : {{ change.before }} → <strong>{{ change.after }}</strong></li>{% endfor %}</ul>
+          </details>
+        {% endfor %}
+        {% if entry.unchanged %}<p class="muted">{{ entry.unchanged }} objet(s) déjà identique(s).</p>{% endif %}
+      </section>
+    {% endfor %}
+
+    {% if content %}
+      <form method="post" action="/properties/{{ property.id }}/inventory/import/apply" class="form-actions">
+        <textarea name="content" hidden>{{ content }}</textarea>
+        <input type="hidden" name="mode" value="{{ mode }}">
+        <button type="submit">{% if mode == 'replace' %}Remplacer l’inventaire{% else %}Importer{% endif %}</button>
+        <a role="button" class="secondary outline" href="/properties/{{ property.id }}/inventory">Annuler</a>
+      </form>
+    {% else %}
+      <p class="notice">L’inventaire est déjà à jour : rien à importer.</p>
+      <a role="button" class="secondary" href="/properties/{{ property.id }}/inventory">Retour à l’inventaire</a>
+    {% endif %}
+  {% endif %}
+{% endblock %}

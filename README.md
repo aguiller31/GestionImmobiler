@@ -203,6 +203,18 @@ ligne, désélectionnez les éléments à ignorer et appliquez. Les modification
 qu’après confirmation; **Historique et annulation** permet de restaurer un lot.
 Les documents sensibles sont exclus du manifeste et du prompt par défaut.
 
+**Inventaire.** Le JSON accepte une section `inventory` : une liste de pièces (`room`) contenant
+leurs objets (`items` : `label`, `category`, `quantity`, `condition`, `brand_model`,
+`purchase_date`, `purchase_price_eur`, `purchase_document`, `notes`, `active`). Les libellés
+français (« Électroménager », « usé »…) et les dates JJ/MM/AAAA sont acceptés. La page
+**Inventaire** d’un bien a aussi un bouton **Importer** qui lit ce JSON ou le CSV de
+« Exporter en CSV » (par exemple pour recopier l’inventaire d’un autre bien, ou après l’avoir
+modifié dans un tableur). Dans les deux cas, on choisit de **compléter** l’inventaire (un objet
+du même nom dans la même pièce est mis à jour, les autres sont ajoutés, rien n’est supprimé) ou
+de le **remplacer** (pièces, objets et liens photo actuels supprimés, puis recréés depuis le
+fichier). Un aperçu précède toute modification et l’import s’annule depuis l’historique des
+imports, liens photo compris.
+
 Pour préparer une annonce, ouvrez **Annonces** depuis un bien. Les champs sont préremplis depuis
 le bien, le locataire courant, les informations DPE/GES et les photos ; modifiez-les puis ouvrez
 le **Mode publication** pour copier les champs, cocher votre progression et télécharger les

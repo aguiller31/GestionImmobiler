@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.services.inventory_import import InventoryItemData, InventoryRoomData, example as inventory_example
+
 
 class ImportModel(BaseModel):
     model_config = ConfigDict(extra="allow")
@@ -221,6 +223,11 @@ class ImportEnvelope(ImportModel):
     photos: list[PhotoData] = Field(default_factory=list, description="Existing photo metadata.")
     loan_applications: list[LoanApplicationData] = Field(default_factory=list, description="Loan applications.")
     contacts: list[ContactData] = Field(default_factory=list, description="People and organizations.")
+    inventory: list[InventoryRoomData] = Field(
+        default_factory=list,
+        description="Furnished inventory: rooms and their objects. Whether it completes or replaces the "
+                    "current inventory is chosen when importing.",
+    )
 
 
 SECTION_MODELS = {
@@ -232,7 +239,16 @@ SECTION_MODELS = {
     "photos": PhotoData,
     "loan_applications": LoanApplicationData,
     "contacts": ContactData,
+    "inventory": InventoryRoomData,
 }
+# Sections whose items cannot be built empty: the template shows an example.
+NESTED_FIELD_MODELS = {"inventory": ("items", InventoryItemData)}
+
+
+def _empty_section_item(section: str) -> dict:
+    if section == "inventory":
+        return inventory_example()[0]
+    return SECTION_MODELS[section]().model_dump(mode="json", exclude_none=False)
 
 
 def template_dict(scope: str = "bundle") -> dict:
@@ -247,12 +263,13 @@ def template_dict(scope: str = "bundle") -> dict:
             "photos": [PhotoData().model_dump(mode="json", exclude_none=False)],
             "loan_applications": [LoanApplicationData().model_dump(mode="json", exclude_none=False)],
             "contacts": [ContactData().model_dump(mode="json", exclude_none=False)],
+            "inventory": [_empty_section_item("inventory")],
         }
     if scope not in SECTION_MODELS:
         raise ValueError("Unknown import scope.")
     return {
         "schema": "gestion-locative/1",
-        scope: [SECTION_MODELS[scope]().model_dump(mode="json", exclude_none=False)]
+        scope: [_empty_section_item(scope)]
         if scope != "property"
         else SECTION_MODELS[scope]().model_dump(mode="json", exclude_none=False),
     }
