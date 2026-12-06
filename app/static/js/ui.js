@@ -254,4 +254,21 @@
     }, { rootMargin: "-20% 0px -70% 0px" });
     links.forEach((_link, target) => observer.observe(target));
   }
+
+  // Expenses: picking a known company fills its address when it is empty.
+  const companyData = document.getElementById("company-addresses");
+  if (companyData) {
+    let addresses = {};
+    try { addresses = JSON.parse(companyData.textContent || "{}"); } catch (_error) { addresses = {}; }
+    const key = (value) => (value || "").trim().toLocaleLowerCase("fr");
+    const known = new Map(Object.entries(addresses).map(([name, address]) => [key(name), address]));
+    document.addEventListener("change", (event) => {
+      const input = event.target;
+      if (!input.matches || !input.matches("[data-company]")) return;
+      const form = input.closest("form");
+      const target = form && form.querySelector("[data-company-address]");
+      const address = known.get(key(input.value));
+      if (target && address && !target.value.trim()) target.value = address;
+    });
+  }
 })();

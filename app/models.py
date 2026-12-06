@@ -1555,6 +1555,9 @@ class Expense(SQLModel, table=True):
     amount_cents: int = Field(ge=0)
     # Charges the landlord can ask back from the tenant (charges récupérables).
     recoverable: bool = Field(default=False)
+    company: str | None = Field(default=None, max_length=200)
+    company_address: str | None = Field(default=None, max_length=300)
+    notes: str | None = Field(default=None)
     document_id: int | None = Field(
         default=None, sa_column=_fk("documents.id", "SET NULL", nullable=True, index=False)
     )

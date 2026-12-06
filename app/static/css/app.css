@@ -4558,3 +4558,15 @@ button.link-button {
   .agenda-item:has(.agenda-skip) { grid-template-columns: 5.5rem 1.6rem 1fr; }
   .agenda-skip { grid-column: 3; justify-self: start; }
 }
+
+/* Expenses: company, notes, inline editing */
+.expense-actions { white-space: nowrap; }
+.expense-actions > a, .expense-actions > form { display: inline-block; margin: 0 0.25rem 0 0; vertical-align: middle; }
+.expense-actions button, .expense-actions a[role=button] { margin: 0; }
+.expense-company { color: var(--pico-color); }
+.expense-notes { display: inline-block; max-width: 40rem; }
+tr.is-editing > td { border-bottom: 0; background: var(--pico-card-sectioning-background-color, #f4f7f5); }
+.expense-edit { margin-top: 1rem; border-left: 3px solid var(--pico-primary); scroll-margin-top: 6rem; }
+tr[id^="expense-"] { scroll-margin-top: 6rem; }
+.expense-edit h3 { font-size: 1.05rem; margin-bottom: 0.75rem; }
+.invoice-picker td[data-label="Entreprise"] input { min-width: 10rem; }

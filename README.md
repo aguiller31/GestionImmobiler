@@ -118,7 +118,9 @@ fees, insurance, loan interest, management fees), optionally linked to the invoi
 **Finances** page sums, per calendar year, the rent and charges received (from the checked
 months), the expenses by category, the result and the gross yield (rent / purchase price), and
 exports everything as a CSV for a spreadsheet (semicolons, comma decimals).
-On a property's Finances page, « Ajouter depuis les factures du bien » lists the property's
+Each expense can carry the company, its address and a free note, and can be edited later; a
+company already known (an organization contact, or an earlier expense) is suggested and its
+address filled in. The CSV export includes these columns. On a property's Finances page, « Ajouter depuis les factures du bien » lists the property's
 invoices (« Factures & travaux ») dated in the selected year or undated, with the amount, a
 label and a suggested category prefilled: tick some and they become expenses linked to the
 invoice. Invoices already turned into an expense that year, and those tagged « Avant achat »,

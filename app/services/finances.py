@@ -15,12 +15,15 @@ from sqlmodel import Session, select
 from pathlib import PurePath
 
 from app.models import (
+    Contact,
+    ContactKind,
     Document,
     DocumentCategory,
     DocumentTag,
     Expense,
     ExpenseCategory,
     Property,
+    PropertyMember,
     RentPayment,
     Tag,
     Tenant,
@@ -40,6 +43,9 @@ CATEGORY_LABELS = {
 }
 
 MAX_LABEL = 200
+MAX_COMPANY = 200
+MAX_COMPANY_ADDRESS = 300
+MAX_NOTES = 5000
 
 
 def parse_expense_form(form, session: Session, property_id: int) -> dict:
@@ -68,7 +74,19 @@ def parse_expense_form(form, session: Session, property_id: int) -> dict:
         if document is None or document.property_id != property_id or document.trashed_at is not None:
             raise ValueError("Le justificatif choisi n’appartient pas à ce bien.")
         document_id = document.id
+    company = " ".join(str(form.get("company", "")).split())
+    company_address = " ".join(str(form.get("company_address", "")).split())
+    notes = str(form.get("notes", "")).replace("\r\n", "\n").strip()
+    if len(company) > MAX_COMPANY:
+        raise ValueError(f"Le nom de l’entreprise ne peut pas dépasser {MAX_COMPANY} caractères.")
+    if len(company_address) > MAX_COMPANY_ADDRESS:
+        raise ValueError(f"L’adresse de l’entreprise ne peut pas dépasser {MAX_COMPANY_ADDRESS} caractères.")
+    if len(notes) > MAX_NOTES:
+        raise ValueError(f"La note ne peut pas dépasser {MAX_NOTES} caractères.")
     return {
+        "company": company or None,
+        "company_address": company_address or None,
+        "notes": notes or None,
         "label": label,
         "spent_on": spent_on,
         "category": category,
@@ -84,6 +102,50 @@ def add_expense(session: Session, property_id: int, user_id: int | None, values:
     session.commit()
     session.refresh(expense)
     return expense
+
+
+def update_expense(session: Session, expense: Expense, values: dict) -> Expense:
+    for key, value in values.items():
+        setattr(expense, key, value)
+    session.add(expense)
+    session.commit()
+    session.refresh(expense)
+    return expense
+
+
+def company_directory(session: Session, user_id: int) -> dict[str, str]:
+    """Known companies -> address, for suggestions: the organizations among the
+    user's contacts, then the companies of the expenses of the user's
+    properties (the most recent address wins). Two queries."""
+    directory: dict[str, str] = {}
+    for name, organization, address in session.exec(
+        select(Contact.display_name, Contact.organization_name, Contact.address).where(
+            Contact.user_id == user_id, Contact.kind == ContactKind.ORGANIZATION
+        )
+    ).all():
+        label = (organization or name or "").strip()
+        if label:
+            directory[label] = (address or "").strip()
+    for company, address in session.exec(
+        select(Expense.company, Expense.company_address)
+        .join(PropertyMember, PropertyMember.property_id == Expense.property_id)
+        .where(PropertyMember.user_id == user_id, Expense.company.is_not(None))
+        .order_by(Expense.spent_on, Expense.id)
+    ).all():
+        if address or company not in directory:
+            directory[company] = address or directory.get(company, "")
+    return dict(sorted(directory.items(), key=lambda item: normalize(item[0])))
+
+
+def fill_company_address(values: dict, directory: dict[str, str]) -> dict:
+    """Reuse the known address of a company when none was typed."""
+    if values.get("company") and not values.get("company_address"):
+        wanted = normalize(values["company"])
+        for company, address in directory.items():
+            if address and normalize(company) == wanted:
+                values["company_address"] = address
+                break
+    return values
 
 
 def get_expense(session: Session, property_id: int, expense_id: int) -> Expense:
@@ -128,8 +190,6 @@ def _invoice_label(document: Document) -> str:
     if suffix and len(suffix) <= 6 and suffix[1:].isalnum():
         name = name[: -len(suffix)]
     name = name.replace("_", " ").strip() or document.original_name
-    if document.supplier and normalize(document.supplier) not in normalize(name):
-        name = f"{document.supplier} — {name}"
     return name[:MAX_LABEL]
 
 
@@ -177,6 +237,7 @@ def invoice_candidates(session: Session, property_id: int, year: int) -> list[di
         {
             "document": document,
             "label": _invoice_label(document),
+            "company": (document.supplier or "").strip(),
             "category": suggest_category(document.display_name, document.supplier, document.notes),
         }
         for document in documents
@@ -184,7 +245,8 @@ def invoice_candidates(session: Session, property_id: int, year: int) -> list[di
 
 
 def add_expenses_from_invoices(
-    session: Session, property_id: int, user_id: int | None, year: int, form
+    session: Session, property_id: int, user_id: int | None, year: int, form,
+    directory: dict[str, str] | None = None,
 ) -> list[Expense]:
     """Create one expense per selected invoice; all or nothing.
 
@@ -216,6 +278,7 @@ def add_expenses_from_invoices(
             "spent_on": form.get(f"spent_on_{document_id}", ""),
             "category": form.get(f"category_{document_id}", ""),
             "recoverable": form.get(f"recoverable_{document_id}", ""),
+            "company": form.get(f"company_{document_id}", ""),
             "document_id": str(document_id),
         }
         try:
@@ -227,6 +290,7 @@ def add_expenses_from_invoices(
                 f"Facture « {document.display_name} » : la date doit être en {year} "
                 "(changez d’année en haut de la page pour une autre année)."
             )
+        fill_company_address(values, directory or {})
         expenses.append(Expense(property_id=property_id, created_by=user_id, **values))
     session.add_all(expenses)
     session.commit()
@@ -342,14 +406,18 @@ def summary_csv(summary: dict) -> str:
             "" if row["gross_yield"] is None else str(row["gross_yield"]).replace(".", ","),
         ])
     writer.writerow([])
-    writer.writerow(["Date", "Bien", "Catégorie", "Libellé", "Montant", "Récupérable"])
+    writer.writerow(["Date", "Bien", "Catégorie", "Libellé", "Entreprise", "Adresse de l’entreprise",
+                     "Montant", "Récupérable", "Note"])
     for expense in summary["expenses"]:
         writer.writerow([
             expense.spent_on.strftime("%d/%m/%Y"),
             _text(names.get(expense.property_id, "")),
             CATEGORY_LABELS[expense.category],
             _text(expense.label),
+            _text(expense.company or ""),
+            _text(expense.company_address or ""),
             _euros(expense.amount_cents),
             "oui" if expense.recoverable else "non",
+            _text(expense.notes or ""),
         ])
     return buffer.getvalue()
