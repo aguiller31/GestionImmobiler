@@ -334,6 +334,12 @@
     }
   });
 
+  // Horizontal tab rows (areas of a property): bring the current tab into view.
+  document.querySelectorAll(".property-tabs [aria-current=page]").forEach((tab) => {
+    const row = tab.parentElement;
+    if (row.scrollWidth > row.clientWidth) row.scrollLeft = tab.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2;
+  });
+
   // In-page section navigation: highlight the section currently on screen.
   const sectionNav = document.querySelector(".section-nav");
   if (sectionNav && "IntersectionObserver" in window) {
@@ -368,4 +374,22 @@
       if (target && address && !target.value.trim()) target.value = address;
     });
   }
+})();
+
+// Mobile: the topbar search button opens the menu sheet with the search
+// field focused; the "Plus" button opens it without popping the keyboard.
+(() => {
+  const sheet = document.getElementById("nav-sheet");
+  if (!sheet) return;
+  let focusSearch = false;
+  document.addEventListener("click", (event) => {
+    if (event.target.closest("[popovertarget='nav-sheet']")) {
+      focusSearch = Boolean(event.target.closest("[data-focus-search]"));
+    }
+  });
+  sheet.addEventListener("toggle", (event) => {
+    if (event.newState === "open" && focusSearch) {
+      sheet.querySelector("input[type='search']")?.focus();
+    }
+  });
 })();

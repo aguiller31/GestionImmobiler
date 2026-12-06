@@ -1,3 +1,15 @@
+/* Gestion immobilière: styles.
+ *
+ * Cascade layers, lowest priority first:
+ *   pico   : the vendor base (forms, typography reset);
+ *   legacy : page components written over time;
+ *   app    : the design system in design.css (tokens, shell, components),
+ *            which wins over both whatever the selector specificity.
+ */
+@layer pico, legacy, app;
+@import url("../vendor/pico.min.css") layer(pico);
+
+@layer legacy {
 :root {
   --pico-font-size: 100%;
 }
@@ -4836,3 +4848,5 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .place-flash { animation: none; outline: 2px solid var(--pico-primary-border, #1095c1); }
 }
+
+} /* @layer legacy */

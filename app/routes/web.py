@@ -152,10 +152,12 @@ from app.services import onboarding as onboarding_svc
 from app.services import rent as rent_svc
 from app.services import pwa as pwa_svc
 from app.services import revisions as revisions_svc
+from app.services.formatting import euros, register_filters
 
 
 APP_DIR = Path(__file__).parent.parent
 templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
+register_filters(templates.env)
 templates.env.globals["is_tenant_current"] = is_tenant_current
 
 
@@ -164,16 +166,6 @@ templates.env.globals["is_tenant_current"] = is_tenant_current
 templates.env.globals["asset_version"] = pwa_svc.asset_version()
 
 
-def euros(cents: int | None) -> str:
-    """1234567 -> "12 345,67" (French formatting, narrow no-break space)."""
-    if cents is None:
-        return "—"
-    sign = "-" if cents < 0 else ""
-    units, rest = divmod(abs(cents), 100)
-    return f"{sign}{units:,}".replace(",", "\u202f") + f",{rest:02d}"
-
-
-templates.env.filters["euros"] = euros
 router = APIRouter()
 
 EVENT_LABELS = {

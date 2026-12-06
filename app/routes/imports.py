@@ -57,11 +57,13 @@ from app.services.folders import effective_defaults
 from app.services import inventory_import
 from app.services.text import normalize
 from app.services.text_index import clear_document_index
+from app.services.formatting import register_filters
 
 
 router = APIRouter()
 APP_DIR = Path(__file__).parent.parent
 templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
+register_filters(templates.env)
 MAX_RAW_FIELD = 5 * 1024 * 1024
 SECTION_NAMES = {
     "property": "Bien",

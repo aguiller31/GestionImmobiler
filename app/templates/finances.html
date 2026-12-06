@@ -61,7 +61,7 @@
     <article><span>Dépenses</span><strong>{{ totals.expenses|euros }} €</strong><small>&nbsp;</small></article>
     <article class="{{ 'positive' if totals.result >= 0 else 'negative' }}"><span>Résultat</span><strong>{{ totals.result|euros }} €</strong><small>encaissements − dépenses</small></article>
     {% if property %}
-      <article><span>Rendement brut</span><strong>{% if row.gross_yield is not none %}{{ ('%.2f'|format(row.gross_yield)).replace('.', ',') }} %{% else %}—{% endif %}</strong>
+      <article><span>Rendement brut</span><strong>{% if row.gross_yield is not none %}{{ row.gross_yield|decimal_fr }} %{% else %}—{% endif %}</strong>
         <small>{% if row.gross_yield is not none %}loyers de l’année / prix d’achat{% else %}<a href="/properties/{{ property.id }}/edit">indiquez le prix d’achat</a>{% endif %}</small></article>
     {% endif %}
   </div>
@@ -96,7 +96,7 @@
                   <td>{{ row.charges|euros }} €</td>
                   <td>{{ row.expenses|euros }} €</td>
                   <td class="{{ 'positive' if row.result >= 0 else 'negative' }}">{{ row.result|euros }} €</td>
-                  <td>{% if row.gross_yield is not none %}{{ ('%.2f'|format(row.gross_yield)).replace('.', ',') }} %{% else %}—{% endif %}</td>
+                  <td>{% if row.gross_yield is not none %}{{ row.gross_yield|decimal_fr }} %{% else %}—{% endif %}</td>
                 </tr>
               {% endfor %}
             </tbody>

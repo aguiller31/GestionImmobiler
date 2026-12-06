@@ -41,9 +41,11 @@ from app.services.photos import photo_derivative_path
 from app.services.library import open_for_read, stream_file
 from app.services.properties import get_property_for_member
 from app.services.users import list_users
+from app.services.formatting import register_filters
 
 APP_DIR = Path(__file__).parent.parent
 templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
+register_filters(templates.env)
 router = APIRouter()
 
 

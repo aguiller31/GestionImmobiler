@@ -23,7 +23,7 @@
   <td>{% if document.doc_date %}{{ document.doc_date.strftime('%d/%m/%Y') }}{% else %}—{% endif %}</td>
   {% if invoices_only %}
     <td>{{ document.supplier or '—' }}</td>
-    <td>{% if document.amount_cents is not none %}{{ '%.2f'|format(document.amount_cents / 100) }} €{% else %}—{% endif %}</td>
+    <td>{% if document.amount_cents is not none %}{{ document.amount_cents|euros }} €{% else %}—{% endif %}</td>
   {% endif %}
   <td>{% for tag in tags if tags is defined %}<span class="badge">{{ tag }}</span>{% endfor %}{% if application_links is defined %}{% for bank in application_links.get(document.id, []) %}<span class="badge">Prêt : {{ bank }}</span>{% endfor %}{% endif %}</td>
   <td>

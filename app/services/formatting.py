@@ -1,0 +1,24 @@
+"""Display formatting shared by every template environment (French conventions)."""
+
+from jinja2 import Environment
+
+
+def euros(cents: int | None) -> str:
+    """1234567 -> "12 345,67" (French formatting, narrow no-break space)."""
+    if cents is None:
+        return "—"
+    sign = "-" if cents < 0 else ""
+    units, rest = divmod(abs(cents), 100)
+    return f"{sign}{units:,}".replace(",", " ") + f",{rest:02d}"
+
+
+def decimal_fr(value: float | int | None, digits: int = 2) -> str:
+    """12.5 -> "12,50"; used for percentages and rates."""
+    if value is None:
+        return "—"
+    return f"{value:,.{digits}f}".replace(",", " ").replace(".", ",")
+
+
+def register_filters(env: Environment) -> None:
+    env.filters["euros"] = euros
+    env.filters["decimal_fr"] = decimal_fr
