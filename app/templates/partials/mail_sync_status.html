@@ -1,11 +1,11 @@
 <div id="mail-sync-status" {% if sync.running %}hx-get="/mail-sync/status" hx-trigger="every 2s" hx-swap="outerHTML" hx-target="this"{% endif %} role="status" aria-live="polite">
   {% if sync.running %}
     <progress value="{{ sync.done }}" max="{{ sync.total or 1 }}"></progress>
-    Synchronisation en cours : {{ sync.done }} / {{ sync.total }} contact(s)…
+    Synchronisation en cours ({{ sync.done }} / {{ sync.total }})…
   {% elif sync.error %}
     <p class="error">{{ sync.error }}</p>
   {% elif sync.summary %}
-    <p>Terminé : {{ sync.summary.new }} nouveau(x) message(s), {{ sync.summary.duplicates }} déjà connu(s), {{ sync.summary.unmatched }} écarté(s) (aucun contact correspondant) sur {{ sync.summary.found }} trouvé(s).
+    <p>Terminé : {{ sync.summary.new }} nouveau(x) message(s), {{ sync.summary.duplicates }} déjà connu(s), {{ sync.summary.unmatched }} écarté(s) (aucun contact correspondant) sur {{ sync.summary.found }} trouvé(s), pour {{ sync.summary.contacts }} contact(s){% if sync.summary.sent_folder %}, dossier « Messages envoyés » compris{% endif %}.
       <a href="">Actualiser la page</a></p>
   {% endif %}
 </div>

@@ -1,6 +1,27 @@
 {% extends "base.html" %}
 {% from "partials/icons.html" import icon %}
 {% block title %}Finances {{ year }}{% if property %} — {{ property.name }}{% endif %} — Gestion immobilière{% endblock %}
+{% macro expense_fields(expense=none, today=none, year=none, documents=[], categories={}) %}
+  <label>Libellé <input name="label" maxlength="200" required placeholder="Ex. : Remplacement du chauffe-eau" value="{{ expense.label if expense else '' }}"></label>
+  <label>Montant (€) <input name="amount" inputmode="decimal" required placeholder="Ex. : 850,00" value="{{ expense.amount_cents|euros if expense else '' }}"></label>
+  <label>Date <input type="date" name="spent_on" required value="{{ expense.spent_on.isoformat() if expense else (today.isoformat() if year == today.year else year ~ '-12-31') }}"></label>
+  <label>Catégorie
+    <select name="category" required>
+      {% for value, label in categories.items() %}<option value="{{ value.value }}" {% if expense and expense.category == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Entreprise (facultatif) <input name="company" maxlength="200" list="company-list" data-company autocomplete="off" placeholder="Ex. : Plomberie Martin" value="{{ expense.company or '' if expense else '' }}"></label>
+  <label>Adresse de l’entreprise (facultatif) <input name="company_address" maxlength="300" data-company-address placeholder="Ex. : 4 rue des Artisans, 31000 Toulouse" value="{{ expense.company_address or '' if expense else '' }}"></label>
+  <label class="wide">Justificatif (facultatif)
+    <select name="document_id">
+      <option value="">Aucun</option>
+      {% for document in documents %}<option value="{{ document.id }}" {% if expense and expense.document_id == document.id %}selected{% endif %}>{{ document.display_name }}{% if document.amount_cents %} — {{ document.amount_cents|euros }} €{% endif %}</option>{% endfor %}
+    </select>
+    <small>La facture déjà rangée dans les documents du bien.</small>
+  </label>
+  <label class="wide">Note (facultatif) <textarea name="notes" rows="2" maxlength="5000" placeholder="Ex. : garantie 2 ans, devis signé le 12/03, à refacturer en partie…">{{ expense.notes or '' if expense else '' }}</textarea></label>
+  <label class="inline-label wide"><input type="checkbox" name="recoverable" value="1" {% if expense and expense.recoverable %}checked{% endif %}> Charge récupérable sur le locataire (entretien courant, eau, ordures ménagères…)</label>
+{% endmacro %}
 {% block content %}
   {% set totals = summary.totals %}
   {% set labels = summary.category_labels %}
@@ -96,15 +117,19 @@
             <thead><tr><th scope="col">Date</th><th scope="col">Libellé</th><th scope="col">Catégorie</th><th scope="col">Montant</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {% for expense in summary.expenses %}
-                <tr>
+                {% set editing = edit_id == expense.id|string %}
+                <tr id="expense-{{ expense.id }}"{% if editing %} class="is-editing"{% endif %}>
                   <td>{{ expense.spent_on.strftime('%d/%m/%Y') }}</td>
                   <td>{{ expense.label }}
                     {% if expense.recoverable %}<span class="badge" title="Charge que vous pouvez refacturer au locataire (comptée dans la régularisation)">récupérable</span>{% endif %}
                     {% if expense.document_id %}<a href="/properties/{{ property.id }}/documents/{{ expense.document_id }}/download" class="muted">{{ icon('file') }} justificatif</a>{% endif %}
+                    {% if expense.company %}<br><small class="expense-company">{{ expense.company }}{% if expense.company_address %} <span class="muted">· {{ expense.company_address }}</span>{% endif %}</small>{% endif %}
+                    {% if expense.notes %}<br><small class="muted preserve-lines expense-notes">{{ expense.notes }}</small>{% endif %}
                   </td>
                   <td>{{ labels[expense.category] }}</td>
                   <td>{{ expense.amount_cents|euros }} €</td>
-                  <td>
+                  <td class="expense-actions">
+                    <a role="button" class="compact secondary outline" href="?year={{ year }}&amp;edit={{ expense.id }}#expense-edit" aria-label="Modifier la dépense {{ expense.label }}">{{ icon('edit') }}</a>
                     <form method="post" action="/properties/{{ property.id }}/expenses/{{ expense.id }}/delete" onsubmit="return confirm('Supprimer cette dépense ?')">
                       <button type="submit" class="compact secondary outline" aria-label="Supprimer la dépense {{ expense.label }}">{{ icon('trash') }}</button>
                     </form>
@@ -114,6 +139,20 @@
             </tbody>
           </table>
         </div>
+        {% set edited = summary.expenses|selectattr('id', 'equalto', edit_id|int(0))|first if edit_id else none %}
+        {% if edited %}
+          <section class="form-section expense-edit" id="expense-edit" aria-labelledby="expense-edit-title">
+            <h3 id="expense-edit-title">Modifier la dépense du {{ edited.spent_on.strftime('%d/%m/%Y') }}</h3>
+            {% if edit_error %}<p class="notice error" role="alert">{{ edit_error }}</p>{% endif %}
+            <form method="post" action="/properties/{{ property.id }}/expenses/{{ edited.id }}/edit" class="form-grid">
+              {{ expense_fields(edited, today, year, documents, categories) }}
+              <div class="form-actions wide">
+                <button type="submit">Enregistrer</button>
+                <a role="button" class="secondary outline" href="?year={{ year }}#expense-{{ edited.id }}">Annuler</a>
+              </div>
+            </form>
+          </section>
+        {% endif %}
       {% else %}
         <p class="muted">Aucune dépense saisie pour {{ year }}.</p>
       {% endif %}
@@ -131,7 +170,7 @@
               <table class="invoice-picker">
                 <thead><tr>
                   <th scope="col" class="select-col"><input type="checkbox" data-select-all="document_ids" aria-label="Tout sélectionner"></th>
-                  <th scope="col">Facture</th><th scope="col">Date</th><th scope="col">Libellé de la dépense</th>
+                  <th scope="col">Facture</th><th scope="col">Date</th><th scope="col">Libellé de la dépense</th><th scope="col">Entreprise</th>
                   <th scope="col">Montant (€)</th><th scope="col">Catégorie</th><th scope="col">Récupérable</th>
                 </tr></thead>
                 <tbody>
@@ -144,6 +183,7 @@
                         {% if not doc.doc_date %}<br><small class="muted">sans date</small>{% endif %}</td>
                       <td data-label="Date"><input type="date" name="spent_on_{{ doc.id }}" value="{{ doc.doc_date.isoformat() if doc.doc_date else default_day }}" min="{{ year }}-01-01" max="{{ year }}-12-31" aria-label="Date"></td>
                       <td data-label="Libellé"><input name="label_{{ doc.id }}" maxlength="200" value="{{ item.label }}" aria-label="Libellé"></td>
+                      <td data-label="Entreprise"><input name="company_{{ doc.id }}" maxlength="200" value="{{ item.company }}" list="company-list" autocomplete="off" aria-label="Entreprise"></td>
                       <td data-label="Montant (€)"><input name="amount_{{ doc.id }}" inputmode="decimal" value="{{ doc.amount_cents|euros if doc.amount_cents else '' }}" placeholder="à saisir" aria-label="Montant en euros"></td>
                       <td data-label="Catégorie"><select name="category_{{ doc.id }}" aria-label="Catégorie">
                         {% for value, label in categories.items() %}<option value="{{ value.value }}" {% if value == item.category %}selected{% endif %}>{{ label }}</option>{% endfor %}
@@ -168,26 +208,14 @@
         <summary>{{ icon('plus') }} Ajouter une dépense</summary>
         {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
         <form method="post" action="/properties/{{ property.id }}/expenses" class="form-grid">
-          <label>Libellé <input name="label" maxlength="200" required placeholder="Ex. : Remplacement du chauffe-eau"></label>
-          <label>Montant (€) <input name="amount" inputmode="decimal" required placeholder="Ex. : 850,00"></label>
-          <label>Date <input type="date" name="spent_on" required value="{{ today.isoformat() if year == today.year else year ~ '-12-31' }}"></label>
-          <label>Catégorie
-            <select name="category" required>
-              {% for value, label in categories.items() %}<option value="{{ value.value }}">{{ label }}</option>{% endfor %}
-            </select>
-          </label>
-          <label class="wide">Justificatif (facultatif)
-            <select name="document_id">
-              <option value="">Aucun</option>
-              {% for document in documents %}<option value="{{ document.id }}">{{ document.display_name }}{% if document.amount_cents %} — {{ document.amount_cents|euros }} €{% endif %}</option>{% endfor %}
-            </select>
-            <small>La facture déjà rangée dans les documents du bien.</small>
-          </label>
-          <label class="inline-label wide"><input type="checkbox" name="recoverable" value="1"> Charge récupérable sur le locataire (entretien courant, eau, ordures ménagères…)</label>
+          {{ expense_fields(none, today, year, documents, categories) }}
           <div class="form-actions wide"><button type="submit">Enregistrer la dépense</button></div>
         </form>
       </details>
     </section>
+
+    <datalist id="company-list">{% for company in companies %}<option value="{{ company }}">{% endfor %}</datalist>
+    <script type="application/json" id="company-addresses">{{ companies|tojson }}</script>
 
     {% set reg = regularisation %}
     <section id="regularisation" aria-labelledby="regularisation-title">

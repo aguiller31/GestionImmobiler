@@ -118,7 +118,9 @@ fees, insurance, loan interest, management fees), optionally linked to the invoi
 **Finances** page sums, per calendar year, the rent and charges received (from the checked
 months), the expenses by category, the result and the gross yield (rent / purchase price), and
 exports everything as a CSV for a spreadsheet (semicolons, comma decimals).
-On a property's Finances page, « Ajouter depuis les factures du bien » lists the property's
+Each expense can carry the company, its address and a free note, and can be edited later; a
+company already known (an organization contact, or an earlier expense) is suggested and its
+address filled in. The CSV export includes these columns. On a property's Finances page, « Ajouter depuis les factures du bien » lists the property's
 invoices (« Factures & travaux ») dated in the selected year or undated, with the amount, a
 label and a suggested category prefilled: tick some and they become expenses linked to the
 invoice. Invoices already turned into an expense that year, and those tagged « Avant achat »,
@@ -252,6 +254,11 @@ restore. The application listens on port 8080 there and provides `/health` plus 
 page. Text search is optional (`FTS_ENABLED=0` disables it); sensitive documents are not indexed
 unless explicitly enabled with `FTS_INDEX_SENSITIVE=1`.
 
+**Access from a family member's Windows PC (outside home):** [deploy/windows-client](deploy/windows-client/LISEZ-MOI.md)
+is a double-click package that installs WireGuard, an always-on tunnel to the Freebox limited to
+the application server, the host name (hosts file, no DNS change) and a desktop icon. The
+WireGuard `.conf` is added by hand and never committed.
+
 ## Tests
 
 The pytest suite exercises user and property creation, per-user visibility, property access
@@ -284,7 +291,7 @@ Chaque contact a une chronologie « Échanges », visible aussi sur la page du b
 - Le mot de passe d’application est saisi par chaque utilisateur dans « Mes réglages » et stocké **en clair dans la base** (jamais réaffiché ni journalisé) : protégez la base et ses sauvegardes. Alternative : indiquer le NOM d’une variable d’environnement (par exemple `GMAIL_APP_PASSWORD`, définie dans `.env`).
 - Boîte ouverte en lecture seule (`readonly=True`), seulement SELECT/SEARCH/FETCH (`BODY.PEEK`), aucun SMTP. L’application contacte Gmail lorsque vous cliquez sur « Synchroniser » ou « Tester la connexion », et périodiquement pour les comptes en « Synchronisation automatique » (`MAIL_SYNC_INTERVAL_MIN`).
 
-**Gmail (IMAP)** : Mes réglages → Comptes Gmail (plusieurs comptes par utilisateur). Activez la validation en deux étapes, créez un mot de passe d’application, activez IMAP dans Gmail. Dossier par défaut `[Gmail]/All Mail` (en français : `[Gmail]/Tous les messages`). Si le dossier indiqué n’existe pas, celui que Gmail marque comme « tous les messages » (`\All`) est utilisé, quelle que soit la langue du compte. Ne mettez pas `INBOX` : les e-mails envoyés n’y sont pas. Synchronisation incrémentale par contact : date du dernier message Gmail connu moins 3 jours ; première synchro : date choisie, sinon plus ancienne date de rattachement du contact à un bien, sinon un an. Le lien « Ouvrir dans Gmail » recherche le message par son Message-ID dans le bon compte : `https://mail.google.com/mail/u/<adresse>/#search/rfc822msgid:<id>` (repli : `#all/<fil>`). L’import des pièces jointes est une action explicite, message par message.
+**Gmail (IMAP)** : Mes réglages → Comptes Gmail (plusieurs comptes par utilisateur). Activez la validation en deux étapes, créez un mot de passe d’application, activez IMAP dans Gmail. Dossier par défaut `[Gmail]/All Mail` (en français : `[Gmail]/Tous les messages`). Si le dossier indiqué n’existe pas, celui que Gmail marque comme « tous les messages » (`\All`) est utilisé, quelle que soit la langue du compte. Ne mettez pas `INBOX` : les e-mails envoyés n’y sont pas. Le dossier « Messages envoyés » (`\Sent`) est lu en plus à chaque synchronisation : les e-mails envoyés sont trouvés même si « Tous les messages » n’est pas accessible en IMAP (un même message n’est enregistré qu’une fois). Synchronisation incrémentale par contact : date du dernier message Gmail connu moins 3 jours ; première synchro : date choisie, sinon plus ancienne date de rattachement du contact à un bien, sinon un an. Le lien « Ouvrir dans Gmail » recherche le message par son Message-ID dans le bon compte : `https://mail.google.com/mail/u/<adresse>/#search/rfc822msgid:<id>` (repli : `#all/<fil>`). L’import des pièces jointes est une action explicite, message par message.
 
 **Appels téléphoniques** (aucune API gratuite ne les liste) : renseignez d’abord votre dossier des appels dans « Mes réglages », puis menu Appels.
 - Fichier à envoyer : export XML « SMS Backup & Restore », CSV avec en-tête en français ou en anglais dans n’importe quel ordre (`Date`, `Numéro`, `Type`/`Sens`, `Durée` ; séparateur `;` `,` tabulation ou `|` ; numéros `06.12…`, `+33 (0)6…`, `0033…` acceptés), CSV sans en-tête `date;numéro;sens;durée`, ou fichier Tasker. Aperçu avant écriture, import idempotent (`date|numéro|type`).

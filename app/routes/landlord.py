@@ -266,6 +266,9 @@ def property_finances_page(
         today=date.today(), error=request.query_params.get("error"),
         regularisation=charges_svc.property_statements(session, property_, selected),
         invoice_candidates=finances_svc.invoice_candidates(session, property_id, selected),
+        companies=finances_svc.company_directory(session, user.id),
+        edit_error=request.query_params.get("edit_error"),
+        edit_id=request.query_params.get("edit"),
         invoice_error=request.query_params.get("invoice_error"),
         added_count=request.query_params.get("added"),
     )
@@ -282,6 +285,7 @@ async def add_expense(property_id: int, request: Request, session: Session = Dep
         return RedirectResponse(
             f"/properties/{property_id}/finances?error={quote(str(exc))}#expense-form", status_code=303
         )
+    finances_svc.fill_company_address(values, finances_svc.company_directory(session, user.id))
     expense = finances_svc.add_expense(session, property_id, user.id, values)
     log_activity(
         session, property_id, user.id, "expense_add",
@@ -299,7 +303,9 @@ async def add_expenses_from_invoices(property_id: int, request: Request, session
     form = await request.form()
     year = _year(str(form.get("year", "")))
     try:
-        expenses = finances_svc.add_expenses_from_invoices(session, property_id, user.id, year, form)
+        expenses = finances_svc.add_expenses_from_invoices(
+            session, property_id, user.id, year, form, finances_svc.company_directory(session, user.id)
+        )
     except ValueError as exc:
         return RedirectResponse(
             f"/properties/{property_id}/finances?year={year}&invoice_error={quote(str(exc))}#from-invoices",
@@ -312,6 +318,35 @@ async def add_expenses_from_invoices(property_id: int, request: Request, session
     )
     return RedirectResponse(
         f"/properties/{property_id}/finances?year={year}&added={len(expenses)}#expenses", status_code=303
+    )
+
+
+@router.post("/properties/{property_id}/expenses/{expense_id}/edit")
+async def edit_expense(property_id: int, expense_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    try:
+        expense = finances_svc.get_expense(session, property_id, expense_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    form = await request.form()
+    year = expense.spent_on.year
+    try:
+        values = finances_svc.parse_expense_form(form, session, property_id)
+    except ValueError as exc:
+        return RedirectResponse(
+            f"/properties/{property_id}/finances?year={year}&edit={expense_id}&edit_error={quote(str(exc))}"
+            "#expense-edit",
+            status_code=303,
+        )
+    finances_svc.fill_company_address(values, finances_svc.company_directory(session, user.id))
+    finances_svc.update_expense(session, expense, values)
+    log_activity(
+        session, property_id, user.id, "expense_edit",
+        f"Dépense modifiée : {expense.label} ({euros(expense.amount_cents)} €)", "expense", expense.id,
+    )
+    return RedirectResponse(
+        f"/properties/{property_id}/finances?year={expense.spent_on.year}#expense-{expense_id}", status_code=303
     )
 
 

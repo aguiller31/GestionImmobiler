@@ -316,6 +316,13 @@ def _migration_revision_skip(connection) -> None:
     _add_column(connection, "tenants", "revision_skipped_on", "DATE")
 
 
+def _migration_expense_company(connection) -> None:
+    """Company, company address and free notes on expenses."""
+    _add_column(connection, "expenses", "company", "VARCHAR(200)")
+    _add_column(connection, "expenses", "company_address", "VARCHAR(300)")
+    _add_column(connection, "expenses", "notes", "TEXT")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -329,6 +336,7 @@ MIGRATIONS = [
     (10, _migration_partial_payments),
     (11, _migration_calendar_insecure_tls),
     (12, _migration_revision_skip),
+    (13, _migration_expense_company),
 ]
 
 

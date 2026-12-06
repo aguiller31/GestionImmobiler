@@ -63,7 +63,8 @@ def test_candidates_hide_purchase_invoices_and_already_added_ones(session, setup
     names = [item["document"].display_name for item in candidates]
     assert names == ["Facture chaudière.pdf", "Taxe foncière 2026.pdf", "Devis peinture.pdf"]
     by_name = {item["document"].display_name: item for item in candidates}
-    assert by_name["Facture chaudière.pdf"]["label"] == "Chauffage Pro — Facture chaudière"
+    assert by_name["Facture chaudière.pdf"]["label"] == "Facture chaudière"
+    assert by_name["Facture chaudière.pdf"]["company"] == "Chauffage Pro"
     assert by_name["Facture chaudière.pdf"]["category"] == ExpenseCategory.WORKS
     assert by_name["Taxe foncière 2026.pdf"]["category"] == ExpenseCategory.PROPERTY_TAX
     assert [item["document"].display_name for item in finances.invoice_candidates(session, home.id, 2025)] == [
@@ -165,3 +166,70 @@ def test_add_selected_invoices_from_the_finances_page(session, setup, client):
     other = create_user(session, "Bob")
     client.cookies.set("current_user_id", str(other.id))
     assert client.post(f"/properties/{home.id}/expenses/from-invoices", data=form).status_code == 404
+
+
+def test_expense_company_address_notes_and_editing(session, setup, client):
+    from app.models import Contact, ContactKind
+
+    user, home, docs = setup
+    session.add(Contact(kind=ContactKind.ORGANIZATION, display_name="Syndic Foncia", organization_name="Foncia",
+                        address="1 place du Capitole, 31000 Toulouse", user_id=user.id))
+    session.commit()
+    client.cookies.set("current_user_id", str(user.id))
+    assert finances.company_directory(session, user.id) == {"Foncia": "1 place du Capitole, 31000 Toulouse"}
+
+    page = client.get(f"/properties/{home.id}/finances?year=2026").text
+    assert 'name="company"' in page and 'name="notes"' in page and '<option value="Foncia">' in page
+
+    # Known company: its address is filled in; notes are kept with line breaks.
+    response = client.post(f"/properties/{home.id}/expenses", data={
+        "label": "Appel de fonds T1", "amount": "450", "spent_on": "2026-01-15", "category": "condo_fees",
+        "company": "  foncia ", "company_address": "", "notes": "Payé par virement\r\nRéf. 1234",
+    }, follow_redirects=False)
+    assert response.status_code == 303
+    expense = session.exec(select(Expense)).one()
+    assert (expense.company, expense.company_address, expense.notes) == (
+        "foncia", "1 place du Capitole, 31000 Toulouse", "Payé par virement\nRéf. 1234")
+    page = client.get(f"/properties/{home.id}/finances?year=2026").text
+    assert "1 place du Capitole" in page and "Réf. 1234" in page
+
+    # Edit form, then save new values.
+    page = client.get(f"/properties/{home.id}/finances?year=2026&edit={expense.id}").text
+    assert f'action="/properties/{home.id}/expenses/{expense.id}/edit"' in page and 'value="Appel de fonds T1"' in page
+    response = client.post(f"/properties/{home.id}/expenses/{expense.id}/edit", data={
+        "label": "Appel de fonds T1", "amount": "460,50", "spent_on": "2026-01-15", "category": "condo_fees",
+        "company": "Plomberie Martin", "company_address": "4 rue des Artisans", "notes": "",
+    }, follow_redirects=False)
+    assert response.headers["location"] == f"/properties/{home.id}/finances?year=2026#expense-{expense.id}"
+    session.refresh(expense)
+    assert (expense.amount_cents, expense.company, expense.company_address, expense.notes) == (
+        46050, "Plomberie Martin", "4 rue des Artisans", None)
+    # The new company is suggested next time, with its address.
+    assert finances.company_directory(session, user.id)["Plomberie Martin"] == "4 rue des Artisans"
+
+    # Invalid edit: explained next to the expense, nothing changed.
+    response = client.post(f"/properties/{home.id}/expenses/{expense.id}/edit", data={
+        "label": "", "amount": "1", "spent_on": "2026-01-15", "category": "works"}, follow_redirects=False)
+    assert "edit_error=" in response.headers["location"] and f"edit={expense.id}" in response.headers["location"]
+    session.refresh(expense)
+    assert expense.label == "Appel de fonds T1"
+
+    # From invoices: the supplier becomes the company.
+    boiler = docs["boiler"].id
+    client.post(f"/properties/{home.id}/expenses/from-invoices", data={
+        "year": "2026", "document_ids": [str(boiler)], f"label_{boiler}": "Chaudière", f"amount_{boiler}": "1234,50",
+        f"spent_on_{boiler}": "2026-03-02", f"category_{boiler}": "works", f"company_{boiler}": "Chauffage Pro"})
+    assert session.exec(select(Expense).where(Expense.document_id == boiler)).one().company == "Chauffage Pro"
+
+    # CSV export carries the new columns.
+    csv_text = client.get("/finances.csv?year=2026").text
+    assert "Entreprise;Adresse de l’entreprise" in csv_text and "Plomberie Martin;4 rue des Artisans" in csv_text
+
+    # Another user cannot edit it.
+    other = create_user(session, "Bob")
+    client.cookies.set("current_user_id", str(other.id))
+    assert client.post(f"/properties/{home.id}/expenses/{expense.id}/edit",
+                       data={"label": "x", "amount": "1", "spent_on": "2026-01-15", "category": "works"}).status_code == 404
+    with pytest.raises(ValueError, match="entreprise"):
+        finances.parse_expense_form({"label": "x", "amount": "1", "spent_on": "2026-01-01", "category": "works",
+                                     "company": "x" * 201}, session, home.id)
