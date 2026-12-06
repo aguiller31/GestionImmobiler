@@ -1,3 +1,7 @@
+import json
+from datetime import date
+from decimal import Decimal
+from enum import Enum
 from pathlib import Path
 from urllib.parse import quote
 
@@ -38,6 +42,8 @@ from app.services.inventory import (
     unlink_purchase_document,
     update_item,
 )
+from app.routes.imports import apply_inventory, inventory_summary, record_batch
+from app.services import inventory_import
 from app.services.photos import upload_photo
 from app.services.properties import get_property_for_member
 from app.services.users import list_users
@@ -199,9 +205,11 @@ def inventory_page(
     query: str = "",
     documents_query: str = "",
     include_photos: bool = False,
+    imported: bool = False,
     session: Session = Depends(get_session),
 ):
     _user, property_ = _property(request, session, property_id)
+    request.state.inventory_imported = imported
     return _render_inventory(
         request,
         session,
@@ -229,6 +237,138 @@ def inventory_csv(
             )
         },
     )
+
+
+IMPORT_FIELD_LABELS = {
+    "category": "Catégorie", "quantity": "Quantité", "condition": "État", "brand_model": "Marque / modèle",
+    "purchase_date": "Date d’achat", "purchase_price_cents": "Prix d’achat", "purchase_document_id": "Justificatif",
+    "notes": "Notes", "is_active": "Présent",
+}
+
+
+def _display_value(name: str, value, document_names: dict[int, str]) -> str:
+    if value is None or value == "":
+        return "—"
+    if name == "category":
+        return INVENTORY_CATEGORY_LABELS[InventoryCategory(value)]
+    if name == "condition":
+        return INVENTORY_CONDITION_LABELS[InventoryCondition(value)]
+    if name == "purchase_price_cents":
+        return f"{value / 100:,.2f} €".replace(",", "\u202f").replace(".", ",")
+    if name == "purchase_date":
+        return value.strftime("%d/%m/%Y")
+    if name == "purchase_document_id":
+        return document_names.get(value, "document lié")
+    if name == "is_active":
+        return "oui" if value else "non (retiré)"
+    return str(value)
+
+
+def _content_json(rooms: list[dict]) -> str:
+    def default(value):
+        if isinstance(value, Enum):
+            return value.value
+        if isinstance(value, date):
+            return value.isoformat()
+        if isinstance(value, Decimal):
+            return str(value)
+        raise TypeError(type(value))
+
+    return json.dumps(rooms, default=default, ensure_ascii=False)
+
+
+@router.post("/properties/{property_id}/inventory/import/preview", response_class=HTMLResponse)
+async def inventory_import_preview(property_id: int, request: Request, session: Session = Depends(get_session)):
+    """Read a JSON or CSV inventory and show what would change (nothing is saved)."""
+    _user, property_ = _property(request, session, property_id)
+    form = await request.form()
+    mode = str(form.get("mode", "complete"))
+    if mode not in inventory_import.MODES:
+        raise HTTPException(status_code=400, detail="Mode d’import inconnu.")
+    limit = settings.max_json_import_size_bytes
+    upload = form.get("file")
+    content = str(form.get("content", ""))
+    file_name = str(form.get("file_name", ""))[:200]
+    rooms: list[dict] = []
+    errors: list[str] = []
+    if isinstance(upload, StarletteUploadFile) and upload.filename:
+        file_name = upload.filename[:200]
+        raw = await upload.read(limit + 1)
+        await upload.close()
+        suffix = Path(upload.filename).suffix.casefold()
+        if len(raw) > limit:
+            errors.append(f"Le fichier dépasse {limit // (1024 * 1024)} Mo.")
+        elif suffix == ".json":
+            rooms, errors = inventory_import.parse_json(raw)
+        elif suffix == ".csv":
+            rooms, errors = inventory_import.parse_csv(raw)
+        else:
+            errors.append("Le fichier doit être au format JSON ou CSV (par exemple l’export « Exporter en CSV »).")
+    elif content:
+        if len(content.encode("utf-8")) > limit:
+            raise HTTPException(status_code=413, detail="Contenu trop volumineux.")
+        rooms, errors = inventory_import.parse_json(content)
+    else:
+        errors.append("Choisissez un fichier JSON ou CSV.")
+    if not errors and not rooms:
+        errors.append("Le fichier ne contient aucune pièce.")
+    plan = None if errors else inventory_import.plan(session, property_.id, rooms, mode, "overwrite")
+    document_ids = {
+        value for entry in (plan.rooms if plan else []) for update in entry["update"]
+        for name, pair in update["changes"].items() if name == "purchase_document_id" for value in pair if value
+    }
+    document_names = dict(session.exec(
+        select(Document.id, Document.display_name).where(Document.id.in_(document_ids))).all()) if document_ids else {}
+    for entry in plan.rooms if plan else []:
+        for update in entry["update"]:
+            update["display"] = [
+                {"field": IMPORT_FIELD_LABELS[name], "before": _display_value(name, old, document_names),
+                 "after": _display_value(name, new, document_names)}
+                for name, (old, new) in update["changes"].items()
+            ]
+    return templates.TemplateResponse(
+        request=request,
+        name="inventory_import_preview.html",
+        context={
+            "request": request,
+            "property": property_,
+            "users": list_users(session),
+            "current_user": _current_user(request, session),
+            "plan": plan,
+            "errors": errors,
+            "mode": mode,
+            "modes": inventory_import.MODES,
+            "content": _content_json(rooms) if plan and plan.has_changes else "",
+            "file_name": file_name,
+        },
+    )
+
+
+@router.post("/properties/{property_id}/inventory/import/apply")
+async def inventory_import_apply(property_id: int, request: Request, session: Session = Depends(get_session)):
+    user, property_ = _property(request, session, property_id)
+    form = await request.form()
+    mode = str(form.get("mode", "complete"))
+    if mode not in inventory_import.MODES:
+        raise HTTPException(status_code=400, detail="Mode d’import inconnu.")
+    content = str(form.get("content", ""))
+    if not content or len(content.encode("utf-8")) > settings.max_json_import_size_bytes:
+        raise HTTPException(status_code=400, detail="Contenu d’import manquant ou trop volumineux.")
+    rooms, errors = inventory_import.parse_json(content)
+    if errors or not rooms:
+        raise HTTPException(status_code=400, detail=" ".join(errors) or "Aucune pièce à importer.")
+    changes: list[dict] = []
+    try:
+        result = apply_inventory(session, property_.id, rooms, mode, "overwrite", changes)
+        record_batch(session, user, property_.id, "inventory",
+                     json.dumps({"schema": "gestion-locative/1", "inventory": json.loads(content)},
+                                ensure_ascii=False),
+                     changes, summary=inventory_summary(result))
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+    return RedirectResponse(f"/properties/{property_.id}/inventory?imported=1", status_code=303)
 
 
 @router.post("/properties/{property_id}/inventory/templates")

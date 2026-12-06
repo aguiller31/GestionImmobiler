@@ -59,6 +59,11 @@
           <option value="skip_existing">Ne rien changer aux éléments existants</option>
         </select>
       </label>
+      <fieldset class="inventory-mode" data-inventory-mode>
+        <legend>Si le fichier contient un inventaire</legend>
+        <label class="inline-label"><input type="radio" name="inventory_mode" value="complete" checked> <span><strong>Compléter l’inventaire actuel</strong> — les objets du même nom dans la même pièce sont mis à jour, les autres sont ajoutés ; rien n’est supprimé.</span></label>
+        <label class="inline-label"><input type="radio" name="inventory_mode" value="replace"> <span><strong>Remplacer l’inventaire actuel</strong> — toutes les pièces et tous les objets actuels du bien sont supprimés, puis remplacés par ceux du fichier (annulable).</span></label>
+      </fieldset>
     </fieldset>
 
     <div class="form-actions">

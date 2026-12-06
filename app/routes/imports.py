@@ -30,6 +30,9 @@ from app.models import (
     EventKind,
     Folder,
     ImportBatch,
+    InventoryItem,
+    InventoryItemPhoto,
+    InventoryRoom,
     KeyInfo,
     LoanApplication,
     LoanStatus,
@@ -42,7 +45,7 @@ from app.models import (
     Tenant,
     User,
 )
-from app.schemas.import_v1 import ImportEnvelope, SECTION_MODELS, template_dict
+from app.schemas.import_v1 import ImportEnvelope, NESTED_FIELD_MODELS, SECTION_MODELS, template_dict
 from app.services.contacts import add_alias, find_candidates
 from app.services.json_import import (
     euros_to_cents,
@@ -51,6 +54,7 @@ from app.services.json_import import (
     percent_to_basis_points,
 )
 from app.services.folders import effective_defaults
+from app.services import inventory_import
 from app.services.text import normalize
 from app.services.text_index import clear_document_index
 
@@ -68,6 +72,7 @@ SECTION_NAMES = {
     "photos": "Photos",
     "loan_applications": "Demandes de prêt",
     "contacts": "Contacts",
+    "inventory": "Inventaire",
 }
 TABLE_MODELS = {
     "properties": Property,
@@ -85,6 +90,9 @@ TABLE_MODELS = {
     "tags": Tag,
     "document_tags": DocumentTag,
     "folders": Folder,
+    "inventory_rooms": InventoryRoom,
+    "inventory_items": InventoryItem,
+    "inventory_item_photos": InventoryItemPhoto,
 }
 
 
@@ -154,6 +162,76 @@ def _save(session: Session, record, changes: list[dict], *, created: bool = Fals
     session.add(record)
     session.flush()
     _track(record, changes, created=created)
+
+
+class ChangeTracker:
+    """Records created, modified and deleted rows so that an import can be undone."""
+
+    def __init__(self, changes: list[dict]):
+        self.changes = changes
+
+    def created(self, record) -> None:
+        _track(record, self.changes, created=True)
+
+    def changed(self, record, before: dict) -> None:
+        _record_mutation(record, self.changes, {key: _jsonable(value) for key, value in before.items()})
+
+    def deleting(self, record) -> None:
+        identity = _record_identity(record)
+        self.changes.append({
+            # Distinct key: SQLite may give the same id to a row created afterwards.
+            "key": f"{record.__tablename__}:{identity}:deleted", "table": record.__tablename__,
+            "id": identity, "created": False, "deleted": True,
+            "before": _snapshot(record), "after": None,
+        })
+
+
+def apply_inventory(session: Session, property_id: int, rooms: list[dict], mode: str, policy: str,
+                    changes: list[dict]) -> inventory_import.InventoryPlan:
+    return inventory_import.apply(session, property_id, rooms, mode, policy, ChangeTracker(changes))
+
+
+def record_batch(session: Session, user: User, property_id: int | None, scope: str, raw: str,
+                 changes: list[dict], summary: str | None = None) -> ImportBatch:
+    batch = ImportBatch(
+        user_id=user.id, property_id=property_id, scope=scope, raw_json=raw,
+        summary=summary or f"{len(changes)} changement(s)", changes=json.dumps(changes, ensure_ascii=False),
+    )
+    session.add(batch)
+    return batch
+
+
+def inventory_summary(result: inventory_import.InventoryPlan) -> str:
+    parts = []
+    if result.mode == "replace":
+        parts.append(f"inventaire remplacé ({result.removed_items} objet(s) retiré(s))")
+    parts.append(f"{result.added_items} objet(s) ajouté(s)")
+    if result.updated_items:
+        parts.append(f"{result.updated_items} mis à jour")
+    if result.new_rooms:
+        parts.append(f"{result.new_rooms} pièce(s) créée(s)")
+    return "Inventaire : " + ", ".join(parts)
+
+
+def _export_inventory(session: Session, property_id: int) -> list[dict]:
+    rooms = session.exec(select(InventoryRoom).where(InventoryRoom.property_id == property_id)
+                         .order_by(InventoryRoom.sort_order, InventoryRoom.id)).all()
+    items = session.exec(select(InventoryItem).where(InventoryItem.property_id == property_id)
+                         .order_by(InventoryItem.sort_order, InventoryItem.id)).all()
+    document_ids = {item.purchase_document_id for item in items if item.purchase_document_id}
+    documents = dict(session.exec(select(Document.id, Document.display_name)
+                                  .where(Document.id.in_(document_ids))).all()) if document_ids else {}
+    by_room: dict[int, list[dict]] = {room.id: [] for room in rooms}
+    for item in items:
+        by_room.setdefault(item.room_id, []).append({
+            "label": item.label, "category": item.category.value, "quantity": item.quantity,
+            "condition": item.condition.value, "brand_model": item.brand_model,
+            "purchase_date": item.purchase_date,
+            "purchase_price_eur": Decimal(item.purchase_price_cents) / 100 if item.purchase_price_cents is not None else None,
+            "purchase_document": documents.get(item.purchase_document_id),
+            "notes": item.notes, "active": item.is_active,
+        })
+    return [{"room": room.name, "items": by_room[room.id]} for room in rooms]
 
 
 def _property_folder_paths(session: Session, property_id: int) -> dict[str, Folder]:
@@ -280,7 +358,7 @@ def _export_property(session: Session, property_: Property) -> dict:
     return ImportEnvelope(
         schema="gestion-locative/1", property=property_data, key_infos=key_infos,
         tenants=tenants, events=events, documents=documents, photos=photos,
-        loan_applications=loans, contacts=contacts,
+        loan_applications=loans, contacts=contacts, inventory=_export_inventory(session, property_.id),
     ).model_dump(mode="json", by_alias=True, exclude_none=False)
 
 
@@ -303,6 +381,11 @@ def _build_prompt(session: Session, property_: Property | None, scope: str, incl
         for field_name, definition in model.model_fields.items():
             if definition.description:
                 field_rules.append(f"- {section}.{field_name}: {definition.description}")
+        if section in NESTED_FIELD_MODELS:
+            nested_name, nested_model = NESTED_FIELD_MODELS[section]
+            for field_name, definition in nested_model.model_fields.items():
+                if definition.description:
+                    field_rules.append(f"- {section}.{nested_name}[].{field_name}: {definition.description}")
     instruction = [
         "Output ONE valid JSON object and nothing else (no Markdown, no commentary). Same keys as the template, no extra keys, null when unknown, never guess.",
         "Dates YYYY-MM-DD; amounts as decimal euros without symbols; rate as a percentage number.",
@@ -311,6 +394,8 @@ def _build_prompt(session: Session, property_: Property | None, scope: str, incl
         "One entry per distinct person/organization, name variants in aliases, every file where they appear in appears_in.",
         "Loan applications: take amount, rate, duration, monthly payment and insurance only from offer/agreement documents.",
         "Keep text values in the language of the source (French). For folder, use only the listed paths when one fits.",
+        "Inventory: one entry per room, one item per distinct object (identical objects: one item with quantity); "
+        "describe only what is visible or written, condition from the observed state.",
     ]
     return "\n".join([
         "Instructions",
@@ -593,10 +678,61 @@ def _find_matches(session: Session, section: str, item: dict, property_id: int |
     return []
 
 
-def _build_preview(session: Session, data: dict, property_id: int | None, user_id: int, policy: str):
+def _inventory_preview(session: Session, rooms: list[dict], property_id: int | None, policy: str, mode: str):
+    """One row per imported room, plus one for what « replace » removes."""
+    rows = []
+    if property_id is None:
+        result = inventory_import.InventoryPlan(mode=mode)
+        for room in rooms:
+            result.rooms.append({"name": room["room"], "existing": None, "unchanged": 0, "update": [],
+                                 "add": [{"label": item["label"]} for item in room["items"]]})
+    else:
+        result = inventory_import.plan(session, property_id, rooms, mode, policy)
+    if mode == "replace" and (result.removed_items or result.removed_rooms):
+        rows.append({
+            "key": "inventory:replace", "section": "inventory", "index": -1,
+            "label": f"Inventaire actuel — {result.removed_rooms} pièce(s) et {result.removed_items} objet(s) "
+                     f"supprimé(s), {result.removed_photo_links} lien(s) photo retiré(s)",
+            "action": "delete", "confidence": "—", "source": "",
+            "fields": {"pièces supprimées": result.removed_rooms, "objets supprimés": result.removed_items,
+                       "liens photo retirés": result.removed_photo_links},
+            "matches": [], "sensitive": False, "unknown_folder": None, "checked": False,
+            "ambiguous_reference": False, "differences": [], "current": None, "informative": True,
+            "note": "Supprimé si au moins une pièce importée est cochée (annulable).",
+        })
+    for room, planned in zip(rooms, result.rooms):
+        index = room.get("__source_index", 0)
+        differences = [
+            {"field": f"{update['item'].label} · {name}", "before": _jsonable(old), "after": _jsonable(new),
+             "conflict": False}
+            for update in planned["update"] for name, (old, new) in update["changes"].items()
+        ]
+        if planned["existing"] is None:
+            action = "create"
+        elif planned["add"] or planned["update"]:
+            action = "update"
+        else:
+            action = "unchanged"
+        rows.append({
+            "key": f"inventory:{index}", "section": "inventory", "index": index,
+            "label": f"{planned['name']} — {len(planned['add'])} objet(s) ajouté(s), "
+                     f"{len(planned['update'])} mis à jour, {planned['unchanged']} inchangé(s)",
+            "action": action, "confidence": "high", "source": "",
+            "fields": json.loads(json.dumps(room, default=_jsonable)), "matches": [], "sensitive": False,
+            "unknown_folder": None, "checked": action != "unchanged", "ambiguous_reference": False,
+            "differences": differences, "current": {} if planned["existing"] is not None else None,
+        })
+    return rows
+
+
+def _build_preview(session: Session, data: dict, property_id: int | None, user_id: int, policy: str,
+                   inventory_mode: str = "complete"):
     preview = []
     for section, items in data.items():
         if section == "schema" or items is None:
+            continue
+        if section == "inventory":
+            preview.extend(_inventory_preview(session, items, property_id, policy, inventory_mode))
             continue
         if section == "property":
             items = [items]
@@ -738,7 +874,7 @@ def _folder_for_import(session: Session, property_id: int, path: str, changes: l
     return folder
 
 
-def _apply_data(session: Session, data: dict, selected: set[str], property_id: int | None, user: User, policy: str, resolutions: dict[str, str] | None = None):
+def _apply_data(session: Session, data: dict, selected: set[str], property_id: int | None, user: User, policy: str, resolutions: dict[str, str] | None = None, inventory_mode: str = "complete"):
     changes: list[dict] = []
     resolutions = resolutions or {}
     property_ = session.get(Property, property_id) if property_id else None
@@ -773,7 +909,7 @@ def _apply_data(session: Session, data: dict, selected: set[str], property_id: i
             raise ValueError("A new property requires name, kind and address.")
 
     for section, rows in data.items():
-        if section in {"schema", "property"} or not isinstance(rows, list):
+        if section in {"schema", "property", "inventory"} or not isinstance(rows, list):
             continue
         for index, item in enumerate(rows):
             source_index = item.get("__source_index", index)
@@ -980,6 +1116,12 @@ def _apply_data(session: Session, data: dict, selected: set[str], property_id: i
                 elif record is not None and not any(change["key"] == f"{record.__tablename__}:{record.id}" for change in changes):
                     # Preserve a before/after record only when fields were actually changed.
                     session.add(record)
+    rooms = [room for room in data.get("inventory") or []
+             if f"inventory:{room.get('__source_index', 0)}" in selected]
+    if rooms:
+        if property_ is None:
+            raise ValueError("Choisissez le bien auquel ajouter l’inventaire.")
+        apply_inventory(session, property_.id, rooms, inventory_mode, policy, changes)
     return property_, changes
 
 
@@ -1127,7 +1269,11 @@ async def import_preview(request: Request, session: Session = Depends(get_sessio
     policy = str(form.get("policy", "fill_empty_only"))
     if policy not in {"fill_empty_only", "overwrite", "skip_existing"}:
         errors.append("policy: invalid conflict policy")
-    preview = _build_preview(session, parsed.data, property_id, user.id, policy) if parsed.data else []
+        policy = "fill_empty_only"
+    inventory_mode = str(form.get("inventory_mode", "complete"))
+    if inventory_mode not in inventory_import.MODES:
+        raise HTTPException(status_code=400, detail="Invalid inventory mode.")
+    preview = _build_preview(session, parsed.data, property_id, user.id, policy, inventory_mode) if parsed.data else []
     for row in preview:
         if row["action"] == "conflict":
             parsed.warnings.append(f"{row['section']}[{row['index']}]: ambiguous match")
@@ -1139,6 +1285,7 @@ async def import_preview(request: Request, session: Session = Depends(get_sessio
             request, session, preview=preview, raw_json=raw.decode("utf-8-sig") if isinstance(raw, bytes) else raw,
             errors=errors, warnings=parsed.warnings, property_id=property_id, scope=scope,
             policy=policy, include_sensitive=bool(form.get("include_sensitive")), scopes=SECTION_NAMES,
+            inventory_mode=inventory_mode, inventory_modes=inventory_import.MODES,
         ),
     )
 
@@ -1167,6 +1314,9 @@ async def import_apply(request: Request, session: Session = Depends(get_session)
     policy = str(form.get("policy", "fill_empty_only"))
     if policy not in {"fill_empty_only", "overwrite", "skip_existing"}:
         raise HTTPException(status_code=400, detail="Invalid conflict policy.")
+    inventory_mode = str(form.get("inventory_mode", "complete"))
+    if inventory_mode not in inventory_import.MODES:
+        raise HTTPException(status_code=400, detail="Invalid inventory mode.")
     selected = set(form.getlist("selected"))
     resolutions = {
         key.removeprefix("resolution_"): value
@@ -1176,13 +1326,9 @@ async def import_apply(request: Request, session: Session = Depends(get_session)
     session.rollback()
     try:
         with session.begin():
-            property_, changes = _apply_data(session, parsed.data, selected, property_id, user, policy, resolutions)
-            batch = ImportBatch(
-                user_id=user.id, property_id=property_.id if property_ else property_id,
-                scope=scope, raw_json=raw,
-                summary=f"{len(changes)} changement(s)", changes=json.dumps(changes, ensure_ascii=False),
-            )
-            session.add(batch)
+            property_, changes = _apply_data(session, parsed.data, selected, property_id, user, policy,
+                                             resolutions, inventory_mode)
+            record_batch(session, user, property_.id if property_ else property_id, scope, raw, changes)
     except ValueError as exc:
         session.rollback()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -1210,7 +1356,13 @@ async def undo_import(batch_id: int, request: Request, session: Session = Depend
         primary_keys = [column.name for column in model.__table__.primary_key.columns]
         identity = tuple(change["id"]) if len(primary_keys) > 1 else change["id"]
         record = session.get(model, identity)
-        if change["created"]:
+        if change.get("deleted"):
+            # The id may have been reused by a row this import created (undone first).
+            reused = any(other["created"] and other["table"] == change["table"] and other["id"] == change["id"]
+                         for other in changes)
+            if record is not None and not reused:
+                conflicts.append(change["key"])
+        elif change["created"]:
             if record is None:
                 conflicts.append(change["key"])
         elif record is None or _snapshot(record) != change["after"]:
@@ -1236,10 +1388,16 @@ async def undo_import(batch_id: int, request: Request, session: Session = Depend
                 primary_keys = [column.name for column in model.__table__.primary_key.columns]
                 identity = tuple(change["id"]) if len(primary_keys) > 1 else change["id"]
                 record = session.get(model, identity)
+                if change.get("deleted"):
+                    if record is None:
+                        session.add(model.model_validate(change["before"]))
+                        session.flush()
+                    continue
                 if record is None:
                     continue
                 if change["created"]:
                     session.delete(record)
+                    session.flush()
                 else:
                     restored = model.model_validate(change["before"])
                     for field_name in model.model_fields:

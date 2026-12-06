@@ -12,10 +12,29 @@
       <p class="page-intro">La liste des meubles et équipements du logement, pièce par pièce. Elle sert de base aux états des lieux et prouve ce qui était fourni (utile pour une location meublée).</p>
     </div>
     <nav class="document-nav" aria-label="Actions de l’inventaire">
+      <a role="button" class="secondary" href="#inventory-import" onclick="document.getElementById('inventory-import').open = true">Importer</a>
       <a role="button" class="secondary" href="/properties/{{ property.id }}/inventory/export.csv">Exporter en CSV</a>
       <button type="button" class="secondary" onclick="window.print()">Imprimer</button>
     </nav>
   </div>
+  {% if request.state.inventory_imported %}
+    <p class="notice success no-print" role="status">Inventaire importé. Pour revenir en arrière : <a href="/imports">Plus → Importer des données</a>, « Annuler cet import ».</p>
+  {% endif %}
+  <details id="inventory-import" class="inventory-import form-section no-print">
+    <summary>Importer un inventaire (fichier JSON ou CSV)</summary>
+    <p class="muted">Un fichier « Exporter en CSV » d’un autre bien (pour recopier son inventaire), ce même fichier modifié dans un tableur, ou un JSON préparé à la main ou avec une IA (modèle et instructions dans <a href="/imports?scope=inventory&property_id={{ property.id }}">Importer des données</a>). Un aperçu s’affiche avant tout changement.</p>
+    <form method="post" action="/properties/{{ property.id }}/inventory/import/preview" enctype="multipart/form-data">
+      <label for="inventory-import-file">Fichier
+        <input id="inventory-import-file" type="file" name="file" accept=".json,.csv,application/json,text/csv" required>
+      </label>
+      <fieldset>
+        <legend>Que faire de l’inventaire actuel ?</legend>
+        <label class="inline-label"><input type="radio" name="mode" value="complete" checked> <span><strong>Le compléter</strong> — les objets du même nom dans la même pièce prennent les valeurs du fichier, les autres sont ajoutés ; rien n’est supprimé.</span></label>
+        <label class="inline-label"><input type="radio" name="mode" value="replace"> <span><strong>Le remplacer</strong> — toutes les pièces et tous les objets actuels sont supprimés, puis remplacés par ceux du fichier.</span></label>
+      </fieldset>
+      <button type="submit">Voir l’aperçu</button>
+    </form>
+  </details>
   {% if rooms %}
   <form class="inventory-print-option no-print" method="get" action="/properties/{{ property.id }}/inventory">
     <label><input type="checkbox" name="include_photos" value="true" {% if include_photos %}checked{% endif %} onchange="this.form.submit()"> Inclure les photos à l’impression</label>

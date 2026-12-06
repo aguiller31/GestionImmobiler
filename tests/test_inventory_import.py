@@ -1,0 +1,234 @@
+"""Importing an inventory: JSON import section and the inventory page (JSON/CSV)."""
+
+import html
+import json
+from datetime import date
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlmodel import Session, select
+from starlette.staticfiles import StaticFiles
+
+from app.db import get_session
+from app.inventory_enums import InventoryCategory, InventoryCondition
+from app.models import (
+    Document,
+    DocumentCategory,
+    ImportBatch,
+    InventoryItem,
+    InventoryItemPhoto,
+    InventoryRoom,
+    MemberRole,
+    Photo,
+    Property,
+    PropertyKind,
+    PropertyMember,
+    User,
+)
+from app.routes import imports as imports_routes
+from app.routes import inventory as inventory_routes
+from app.services import inventory as inventory_svc
+from app.services import inventory_import
+
+ROOMS = [
+    {"room": "Cuisine", "items": [
+        {"label": "Réfrigérateur", "category": "Électroménager", "condition": "usé", "quantity": 1,
+         "brand_model": "Bosch", "purchase_date": "12/05/2023", "purchase_price_eur": "549,90",
+         "purchase_document": "Facture frigo.pdf"},
+        {"label": "Assiettes", "category": "kitchenware", "quantity": 6},
+    ]},
+    {"room": "Chambre", "items": [{"label": "Lit double", "category": "furniture", "condition": "new"}]},
+]
+
+
+@pytest.fixture
+def setup(session):
+    user = User(name="Owner")
+    session.add(user)
+    session.commit()
+    home = Property(name="Appart", kind=PropertyKind.APARTMENT, address="Toulouse")
+    session.add(home)
+    session.commit()
+    session.add(PropertyMember(user_id=user.id, property_id=home.id, role=MemberRole.OWNER))
+    session.add(Document(property_id=home.id, display_name="Facture frigo.pdf", original_name="Facture frigo.pdf",
+                         mime="application/pdf", size_bytes=1, sha256="a" * 64,
+                         category=DocumentCategory.INVOICES_WORKS, uploaded_by=user.id))
+    session.commit()
+    # Existing inventory: the kitchen fridge (old values) and a living room with a photo link.
+    kitchen = inventory_svc.create_room(session, home.id, "cuisine")
+    fridge = inventory_svc.create_item(session, home.id, kitchen.id, "réfrigérateur", condition="good")
+    living = inventory_svc.create_room(session, home.id, "Séjour")
+    sofa = inventory_svc.create_item(session, home.id, living.id, "Canapé", category="furniture")
+    photo = Photo(property_id=home.id, room="living", mime="image/jpeg", width=1, height=1, uploaded_by=user.id,
+                  sha256="b" * 64)
+    session.add(photo)
+    session.commit()
+    inventory_svc.attach_photo(session, home.id, sofa.id, photo.id)
+    return user, home, fridge, sofa, photo
+
+
+def _client(database_engine, user, router):
+    app = FastAPI()
+    app.include_router(router)
+    app.mount("/static", StaticFiles(directory=str(Path(__file__).parent.parent / "app" / "static")), name="static")
+
+    def override_session():
+        with Session(database_engine) as request_session:
+            yield request_session
+
+    app.dependency_overrides[get_session] = override_session
+    client = TestClient(app, follow_redirects=False)
+    client.cookies.set("current_user_id", str(user.id))
+    return client
+
+
+def _content(page: str) -> str:
+    """The rooms carried by the preview page to the apply step."""
+    marker = '<form method="post" action="'
+    apply_form = page[page.index("/inventory/import/apply"):]
+    return html.unescape(apply_form.split('<textarea name="content" hidden>', 1)[1].split("</textarea>", 1)[0])
+
+
+def _inventory(session, property_id):
+    session.expire_all()
+    rooms = {room.id: room.name for room in session.exec(
+        select(InventoryRoom).where(InventoryRoom.property_id == property_id))}
+    return sorted((rooms[item.room_id], item.label, item.quantity, item.condition.value) for item in session.exec(
+        select(InventoryItem).where(InventoryItem.property_id == property_id)))
+
+
+def test_rooms_accept_french_labels_dates_and_prices():
+    rooms, errors = inventory_import.validate_rooms(ROOMS)
+    assert errors == []
+    fridge = rooms[0]["items"][0]
+    assert fridge["category"] == InventoryCategory.APPLIANCE
+    assert fridge["condition"] == InventoryCondition.WORN
+    assert fridge["purchase_date"] == date(2023, 5, 12)
+    assert str(fridge["purchase_price_eur"]) == "549.9"
+    _rooms, errors = inventory_import.validate_rooms([{"room": "Cuisine", "items": [{"label": "x", "condition": "?"}]}])
+    assert errors == ["inventory[0].items.0.condition : état inconnu « ? »"]
+
+
+def test_complete_updates_same_name_adds_the_rest_and_keeps_other_rooms(session, setup):
+    user, home, fridge, sofa, photo = setup
+    rooms, _errors = inventory_import.validate_rooms(ROOMS)
+    plan = inventory_import.plan(session, home.id, rooms, "complete", "overwrite")
+    assert (plan.added_items, plan.updated_items, plan.new_rooms, plan.removed_items) == (2, 1, 1, 0)
+    inventory_import.apply(session, home.id, rooms, "complete", "overwrite")
+    session.commit()
+    assert _inventory(session, home.id) == [
+        ("Chambre", "Lit double", 1, "new"),
+        ("Séjour", "Canapé", 1, "good"),
+        ("cuisine", "Assiettes", 6, "good"),
+        ("cuisine", "réfrigérateur", 1, "worn"),
+    ]
+    session.refresh(fridge)
+    assert fridge.purchase_price_cents == 54990 and fridge.brand_model == "Bosch"
+    assert fridge.purchase_document_id is not None
+    assert session.exec(select(InventoryItemPhoto)).one().photo_id == photo.id
+
+
+def test_fill_empty_only_keeps_values_already_set(session, setup):
+    user, home, fridge, sofa, photo = setup
+    rooms, _errors = inventory_import.validate_rooms(ROOMS)
+    plan = inventory_import.plan(session, home.id, rooms, "complete", "fill_empty_only")
+    changes = plan.rooms[0]["update"][0]["changes"]
+    # "good" is the default of a new item: treated as not set yet, like empty fields.
+    assert set(changes) == {"category", "condition", "brand_model", "purchase_date", "purchase_price_cents",
+                            "purchase_document_id"}
+    assert "quantity" not in changes  # same value
+
+
+def test_json_import_replace_then_undo_restores_items_and_photo_links(session, database_engine, setup):
+    user, home, fridge, sofa, photo = setup
+    before = _inventory(session, home.id)
+    client = _client(database_engine, user, imports_routes.router)
+    raw = json.dumps({"schema": "gestion-locative/1", "inventory": ROOMS})
+    preview = client.post("/imports/preview", data={
+        "raw_json": raw, "scope": "inventory", "property_id": str(home.id), "inventory_mode": "replace"})
+    assert preview.status_code == 200
+    assert "Remplacer l’inventaire actuel" in preview.text
+    assert "2 pièce(s) et 2 objet(s) supprimé(s), 1 lien(s) photo" in preview.text
+    assert 'value="inventory:0"' in preview.text and 'value="inventory:1"' in preview.text
+
+    response = client.post("/imports/apply", data={
+        "raw_json": raw, "scope": "inventory", "property_id": str(home.id), "inventory_mode": "replace",
+        "policy": "fill_empty_only", "selected": ["inventory:0", "inventory:1"]})
+    assert response.status_code == 303
+    assert _inventory(session, home.id) == [
+        ("Chambre", "Lit double", 1, "new"),
+        ("Cuisine", "Assiettes", 6, "good"),
+        ("Cuisine", "Réfrigérateur", 1, "worn"),
+    ]
+    assert session.exec(select(InventoryItemPhoto)).all() == []
+
+    batch = session.exec(select(ImportBatch)).one()
+    undone = client.post(f"/imports/{batch.id}/undo", data={})
+    assert undone.status_code == 303, undone.text
+    assert _inventory(session, home.id) == before
+    link = session.exec(select(InventoryItemPhoto)).one()
+    assert (link.item_id, link.photo_id) == (sofa.id, photo.id)
+
+
+def test_json_export_contains_the_inventory_and_reimports_unchanged(session, database_engine, setup):
+    user, home, fridge, sofa, photo = setup
+    client = _client(database_engine, user, imports_routes.router)
+    exported = client.get(f"/properties/{home.id}/export.json").json()
+    assert [room["room"] for room in exported["inventory"]] == ["cuisine", "Séjour"]
+    preview = client.post("/imports/preview", data={
+        "raw_json": json.dumps(exported), "scope": "inventory", "property_id": str(home.id)})
+    assert preview.text.count("unchanged") >= 2
+    prompt = client.get("/import/ai-prompt?scope=inventory").text
+    assert "inventory.items[].condition" in prompt
+
+
+def test_inventory_page_imports_the_exported_csv_into_another_property(session, database_engine, setup):
+    user, home, fridge, sofa, photo = setup
+    other = Property(name="Studio", kind=PropertyKind.APARTMENT, address="Albi")
+    session.add(other)
+    session.commit()
+    session.add(PropertyMember(user_id=user.id, property_id=other.id, role=MemberRole.OWNER))
+    session.commit()
+    fridge.purchase_price_cents = 12345
+    session.add(fridge)
+    session.commit()
+    csv_bytes = inventory_svc.export_inventory_csv(session, home.id)
+    client = _client(database_engine, user, inventory_routes.router)
+
+    preview = client.post(f"/properties/{other.id}/inventory/import/preview",
+                          data={"mode": "complete"},
+                          files={"file": ("inventaire.csv", csv_bytes, "text/csv")})
+    assert preview.status_code == 200
+    assert "2 objet(s) à ajouter" in preview.text
+    applied = client.post(f"/properties/{other.id}/inventory/import/apply",
+                          data={"mode": "complete", "content": _content(preview.text)})
+    assert applied.status_code == 303
+    assert _inventory(session, other.id) == [("Séjour", "Canapé", 1, "good"), ("cuisine", "réfrigérateur", 1, "good")]
+    copied = session.exec(select(InventoryItem).where(InventoryItem.property_id == other.id,
+                                                      InventoryItem.label == "réfrigérateur")).one()
+    assert copied.purchase_price_cents == 12345
+    batch = session.exec(select(ImportBatch)).one()
+    assert batch.scope == "inventory" and batch.property_id == other.id
+    # Undo from the imports page removes what was added.
+    undo = _client(database_engine, user, imports_routes.router).post(f"/imports/{batch.id}/undo", data={})
+    assert undo.status_code == 303
+    assert _inventory(session, other.id) == []
+
+
+def test_inventory_page_import_rejects_bad_files(session, database_engine, setup):
+    user, home, fridge, sofa, photo = setup
+    client = _client(database_engine, user, inventory_routes.router)
+    bad_csv = "Pièce;Objet;État\nCuisine;Four;cassé\nCuisine;Grille-pain;bizarre\n".encode("utf-8")
+    response = client.post(f"/properties/{home.id}/inventory/import/preview", data={"mode": "replace"},
+                           files={"file": ("x.csv", bad_csv, "text/csv")})
+    assert response.status_code == 200
+    assert "état inconnu « bizarre »" in response.text
+    assert "/inventory/import/apply" not in response.text  # nothing can be applied while errors remain
+    wrong = client.post(f"/properties/{home.id}/inventory/import/preview", data={"mode": "complete"},
+                        files={"file": ("x.txt", b"hello", "text/plain")})
+    assert "JSON ou CSV" in wrong.text
+    no_header = client.post(f"/properties/{home.id}/inventory/import/preview", data={"mode": "complete"},
+                            files={"file": ("x.csv", b"a;b\n1;2\n", "text/csv")})
+    assert "« Pièce » et « Objet »" in no_header.text
