@@ -54,6 +54,7 @@ class Settings:
     mail_sync_interval_min: int = 0
     caldav_sync_interval_min: int = 0
     caldav_timeout_sec: int = 20
+    tmp_dir: Path | None = None
 
     @property
     def database_path(self) -> Path:
@@ -62,6 +63,12 @@ class Settings:
     @property
     def library_path(self) -> Path:
         return self.library_dir or self.data_dir / "library"
+
+    @property
+    def tmp_path(self) -> Path:
+        """Where uploads are spooled while they are received (not /tmp, which
+        may live in RAM and count against the service memory limit)."""
+        return self.tmp_dir or self.data_dir / "tmp"
 
 
 def load_settings() -> Settings:
@@ -148,15 +155,29 @@ def load_settings() -> Settings:
         raise ValueError("CALDAV_SYNC_INTERVAL_MIN must be 0 (off) or between 5 and 1440")
     if not 5 <= caldav_timeout_sec <= 120:
         raise ValueError("CALDAV_TIMEOUT_SEC must be between 5 and 120")
-    if not 1 <= call_import_max_mb <= 500 or not 1 <= mail_attachment_max_mb <= 200:
-        raise ValueError("CALL_IMPORT_MAX_MB / MAIL_ATTACHMENT_MAX_MB are out of range")
+    if not 1 <= call_import_max_mb <= 500:
+        raise ValueError(
+            f"CALL_IMPORT_MAX_MB must be between 1 and 500 (got {call_import_max_mb}); "
+            "it only limits the phone call CSV files"
+        )
+    if not 1 <= mail_attachment_max_mb <= 200:
+        raise ValueError(
+            f"MAIL_ATTACHMENT_MAX_MB must be between 1 and 200 (got {mail_attachment_max_mb}); "
+            "it only limits e-mail attachments, which are read in memory. "
+            "The size of uploaded documents is APP_MAX_UPLOAD_SIZE_MB"
+        )
     if call_import_poll_sec < 10 or mail_timeout_sec < 5 or gmail_account_index < 0:
         raise ValueError("CALL_IMPORT_POLL_SEC, MAIL_TIMEOUT_SEC or GMAIL_ACCOUNT_INDEX invalid")
 
     trash_dir = (data_dir / "trash").resolve()
     validate_library_path(data_dir, library_dir)
+    tmp_override = os.getenv("APP_TMP_DIR", "").strip()
+    tmp_dir = Path(tmp_override).expanduser().resolve() if tmp_override else None
+    upload_tmp = tmp_dir or data_dir / "tmp"
+    if upload_tmp == library_dir or upload_tmp.is_relative_to(library_dir) or library_dir.is_relative_to(upload_tmp):
+        raise ValueError("APP_TMP_DIR must not be inside APP_LIBRARY_DIR (or contain it)")
 
-    for directory in (data_dir, data_dir / "thumbs", trash_dir, library_dir):
+    for directory in (data_dir, data_dir / "thumbs", trash_dir, library_dir, upload_tmp):
         directory.mkdir(parents=True, exist_ok=True)
 
     return Settings(
@@ -189,6 +210,7 @@ def load_settings() -> Settings:
         mail_sync_interval_min=mail_sync_interval_min,
         caldav_sync_interval_min=caldav_sync_interval_min,
         caldav_timeout_sec=caldav_timeout_sec,
+        tmp_dir=tmp_dir,
     )
 
 

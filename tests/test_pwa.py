@@ -206,3 +206,42 @@ def test_folder_choices_use_one_query_per_call(session, database_engine):
         event.remove(database_engine, "before_cursor_execute", listener)
     assert len(statements) == 1
     assert all(any(item["path"] == "Factures" for item in choices[home_id]) for home_id in ids)
+
+
+def test_uploads_are_spooled_in_the_app_temp_dir_and_stale_files_removed(tmp_path, monkeypatch):
+    import os
+    import tempfile
+
+    from app.services.tempfiles import STALE_AFTER_SEC, use_temp_dir
+
+    monkeypatch.setattr(tempfile, "tempdir", tempfile.tempdir)
+    target = tmp_path / "tmp"
+    target.mkdir()
+    old = target / "tmpold"
+    old.write_bytes(b"x")
+    fresh = target / "tmpfresh"
+    fresh.write_bytes(b"x")
+    now = old.stat().st_mtime + STALE_AFTER_SEC + 10
+    os.utime(fresh, (now, now))
+    assert use_temp_dir(target, now=now) == 1
+    assert not old.exists() and fresh.exists()
+    with tempfile.NamedTemporaryFile() as spooled:
+        assert os.path.dirname(spooled.name) == str(target)
+
+
+def test_config_names_the_setting_that_is_out_of_range(tmp_path, monkeypatch):
+    from app.config import load_settings
+
+    monkeypatch.setenv("APP_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("MAIL_ATTACHMENT_MAX_MB", "20000")
+    with pytest.raises(ValueError, match="MAIL_ATTACHMENT_MAX_MB must be between 1 and 200.*APP_MAX_UPLOAD_SIZE_MB"):
+        load_settings()
+    monkeypatch.setenv("MAIL_ATTACHMENT_MAX_MB", "25")
+    monkeypatch.setenv("APP_TMP_DIR", str(tmp_path / "data" / "library" / "tmp"))
+    with pytest.raises(ValueError, match="APP_TMP_DIR"):
+        load_settings()
+    monkeypatch.setenv("APP_TMP_DIR", str(tmp_path / "spool"))
+    settings = load_settings()
+    assert settings.tmp_path == tmp_path / "spool" and settings.tmp_path.is_dir()
+    monkeypatch.delenv("APP_TMP_DIR")
+    assert load_settings().tmp_path == (tmp_path / "data").resolve() / "tmp"

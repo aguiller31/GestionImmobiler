@@ -93,9 +93,11 @@ server {
     ssl_certificate /etc/nginx/ssl/server.crt;
     ssl_certificate_key /etc/nginx/ssl/server.key;
 
-    # Sans cette ligne, nginx refuse tout envoi de plus de 1 Mo (erreur 413) :
-    # même valeur que APP_MAX_UPLOAD_SIZE_MB, un peu plus pour les envois groupés.
-    client_max_body_size 200M;
+    # Sans cette ligne, nginx refuse tout envoi de plus de 1 Mo (erreur 413).
+    # C'est la taille de TOUT l'envoi : 60 photos de téléphone font 300 à 600 Mo.
+    client_max_body_size 1G;
+    # Transmettre l'envoi au fur et à mesure au lieu de le recopier d'abord sur la carte SD.
+    proxy_request_buffering off;
 
     location / {
         proxy_pass http://127.0.0.1:8042;
@@ -113,6 +115,14 @@ server {
 ```bash
 sudo nginx -t && sudo systemctl reload nginx
 ```
+
+Deux limites différentes s’appliquent aux envois : `client_max_body_size` (nginx) limite
+**l’envoi entier** (toutes les photos choisies d’un coup), `APP_MAX_UPLOAD_SIZE_MB` (`.env`) limite
+**chaque fichier** (100 Mo par défaut, largement assez pour une photo ou un PDF). Il n’y a pas de
+limite au nombre de fichiers sur les pages Documents et Photos. Les fichiers en cours de réception
+sont écrits dans `APP_DATA_DIR/tmp` (modifiable avec `APP_TMP_DIR`, par exemple vers le disque dur),
+jamais dans `/tmp`, qui est en mémoire vive sur les versions récentes de Raspberry Pi OS.
+`MAIL_ATTACHMENT_MAX_MB` (200 au plus) ne concerne que les pièces jointes des e-mails.
 
 Dans `.env`, mettre alors `APP_HOST=127.0.0.1` pour que l’application ne soit plus joignable qu’au
 travers de nginx (en HTTPS), et ne pas renseigner `UVICORN_SSL_CERTFILE`/`UVICORN_SSL_KEYFILE`.

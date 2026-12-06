@@ -175,7 +175,9 @@ Review collisions and paths in the report, then copy and verify with `--apply`. 
 `data\files` tree is retained. Only after a verified backup and a successful apply should
 `--purge-old` be considered; it explicitly removes that legacy tree.
 Uploads are limited to 100 MiB per file by default; change `APP_MAX_UPLOAD_SIZE_MB` to
-configure the limit. Document data is stored by SHA-256, independently of display names.
+configure the limit (there is no limit on the number of files; behind a reverse proxy, its own
+request size limit applies to the whole batch). Files being received are spooled to
+`APP_DATA_DIR/tmp` (`APP_TMP_DIR`), not `/tmp`, which may be a RAM disk. Document data is stored by SHA-256, independently of display names.
 From the dashboard, open a property to add key information, tenants and events; verify the
 rented/vacant status and monthly rent total, then open **Fiche d’urgence** and use **Imprimer**
 to check the print layout.

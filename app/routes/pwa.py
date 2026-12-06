@@ -17,7 +17,7 @@ from app.services.properties import list_user_properties
 router = APIRouter()
 
 NO_CACHE = {"Cache-Control": "no-cache"}
-MAX_SHARED_FILES = 20
+MAX_SHARED_FILES = 100
 
 
 @router.get("/manifest.webmanifest", include_in_schema=False)
