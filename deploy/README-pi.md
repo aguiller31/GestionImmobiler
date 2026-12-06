@@ -78,10 +78,76 @@ fichiers depuis les autres applications). Les navigateurs ne l’autorisent qu�
 `http://localhost`) : en `http://` sur le réseau local, l’application fonctionne normalement mais
 ne propose pas l’installation.
 
-Le plus simple, pour un serveur qui n’est pas exposé sur Internet, est une petite **autorité de
-certification de la maison** : le script ci-dessous la crée une fois, puis signe le certificat du
-serveur (à relancer tous les deux ans environ pour le renouveler ; les appareils n’ont alors rien à
-refaire).
+### Avec un reverse proxy nginx (déjà en HTTPS)
+
+Si nginx sert déjà les autres services de la maison en HTTPS, il suffit d’y ajouter
+l’application ; Uvicorn reste en `http://` local et fait confiance aux en-têtes
+`X-Forwarded-Proto` envoyés depuis `127.0.0.1` (réglage par défaut d’Uvicorn, rien à configurer).
+Le bloc à ajouter (ou à corriger) dans la configuration nginx :
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name immobilier-antoine.cloud;
+
+    ssl_certificate /etc/nginx/ssl/server.crt;
+    ssl_certificate_key /etc/nginx/ssl/server.key;
+
+    # Sans cette ligne, nginx refuse tout envoi de plus de 1 Mo (erreur 413) :
+    # même valeur que APP_MAX_UPLOAD_SIZE_MB, un peu plus pour les envois groupés.
+    client_max_body_size 200M;
+
+    location / {
+        proxy_pass http://127.0.0.1:8042;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_http_version 1.1;
+        proxy_read_timeout 300s;   # synchronisation des e-mails, gros imports
+        proxy_redirect off;
+    }
+}
+```
+
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+Dans `.env`, mettre alors `APP_HOST=127.0.0.1` pour que l’application ne soit plus joignable qu’au
+travers de nginx (en HTTPS), et ne pas renseigner `UVICORN_SSL_CERTFILE`/`UVICORN_SSL_KEYFILE`.
+
+**Le certificat doit être reconnu sans avertissement** par chaque appareil : si le navigateur
+affiche « Votre connexion n’est pas privée » et qu’on clique sur *Continuer*, les pages s’ouvrent
+mais le navigateur refuse le service worker, donc ni installation ni mode hors connexion. Deux
+vérifications sur le Pi :
+
+```bash
+openssl x509 -in /etc/nginx/ssl/server.crt -noout -subject -enddate -ext subjectAltName,basicConstraints
+```
+
+- `immobilier-antoine.cloud` doit figurer dans *Subject Alternative Name* : un certificat créé
+  avant l’ajout de l’application ne le contient pas ;
+- un certificat **auto-signé** (sans `CA:TRUE`) est accepté par Windows, Mac et iPhone une fois
+  installé dans les autorités de confiance, mais **Android refuse de l’installer comme autorité**.
+  Dans ce cas (ou pour repartir proprement), le script ci-dessous crée une autorité de la maison et
+  un certificat unique pour tous les sites de nginx, à installer une seule fois par appareil :
+
+```bash
+cd /opt/gestion-locative
+TLS_DIR=/home/antoine/tls deploy/creer-certificat-https.sh immobilier-antoine.cloud \
+  nextcloud-antoine.cloud pihole-antoine.cloud immich-antoine.cloud portainer-antoine.cloud \
+  cockpit-antoine.cloud backrest-antoine.cloud sport-antoine.cloud 192.168.1.121
+```
+
+puis faire pointer `ssl_certificate`/`ssl_certificate_key` de chaque bloc nginx vers
+`/home/antoine/tls/server.crt` et `server.key`.
+
+### Sans reverse proxy (Uvicorn en HTTPS)
+
+Le script crée une **autorité de certification de la maison** une fois, puis signe le certificat
+du serveur (à relancer tous les deux ans environ pour le renouveler ; les appareils n’ont alors
+rien à refaire).
 
 ```bash
 cd /opt/gestion-locative
@@ -100,21 +166,23 @@ UVICORN_SSL_KEYFILE=/var/lib/gestion-locative/tls/server.key
 sudo systemctl restart gestion-locative
 ```
 
-L’adresse devient `https://immobilier-antoine.cloud:8080` (même port). Il reste à faire confiance
-à l’autorité sur chaque appareil, en y copiant **uniquement** `/var/lib/gestion-locative/tls/ca.crt`
-(jamais `ca.key` ni `server.key`, qui doivent rester sur le Pi) :
+L’adresse devient `https://immobilier-antoine.cloud:8080` (même port).
 
-- **Windows** : mettre `ca.crt` dans le dossier `deploy/windows-client` avant de lancer
-  `Installer.bat`, qui l’installe tout seul ; ou double-clic sur `ca.crt` → *Installer le
-  certificat* → *Ordinateur local* → *Autorités de certification racines de confiance*. Edge et
-  Chrome l’utilisent aussitôt.
+### Faire confiance au certificat sur chaque appareil
+
+Copier sur l’appareil **uniquement** le certificat de l’autorité (`ca.crt`, ou le `server.crt`
+auto-signé de nginx), jamais une clé (`.key`, `.p12`) : elles doivent rester sur le Pi.
+
+- **Windows** : double-clic sur le certificat → *Installer le certificat* → *Ordinateur local* →
+  *Placer tous les certificats dans le magasin suivant* → *Autorités de certification racines de
+  confiance*. Edge et Chrome l’utilisent aussitôt.
 - **Android** : *Paramètres → Sécurité → Chiffrement et identifiants → Installer un certificat →
-  Certificat CA*, puis choisir `ca.crt`.
-- **iPhone / iPad** : ouvrir `ca.crt` (envoyé par AirDrop ou par e-mail), *Réglages → Profil
-  téléchargé → Installer*, puis *Réglages → Général → Informations → Réglages des certificats* et
-  activer la confiance totale pour « Gestion immobiliere - autorite de la maison ».
-- **Mac** : double-clic sur `ca.crt` (trousseau *Système*), puis dans *Trousseaux d’accès*,
-  ouvrir le certificat et choisir *Toujours approuver*.
+  Certificat CA* (uniquement un certificat d’autorité, `CA:TRUE`).
+- **iPhone / iPad** : ouvrir le certificat (AirDrop ou e-mail), *Réglages → Profil téléchargé →
+  Installer*, puis *Réglages → Général → Informations → Réglages des certificats* et activer la
+  confiance totale.
+- **Mac** : double-clic (trousseau *Système*), puis dans *Trousseaux d’accès*, ouvrir le
+  certificat et choisir *Toujours approuver*.
 - **Firefox** (tous systèmes) : *Paramètres → Vie privée et sécurité → Certificats → Afficher les
   certificats → Autorités → Importer*, cocher « identifier des sites web ».
 
@@ -125,8 +193,11 @@ l’application elle-même) ; **Android** propose *Installer l’application* ; 
 
 Si vous possédez réellement le nom de domaine, un certificat Let’s Encrypt obtenu par validation
 DNS (par exemple avec `certbot` et le plugin de votre registrar) évite d’installer `ca.crt` sur les
-appareils ; il suffit alors de pointer `UVICORN_SSL_CERTFILE`/`UVICORN_SSL_KEYFILE` vers
-`fullchain.pem`/`privkey.pem`.
+appareils ; il suffit alors de pointer `ssl_certificate`/`ssl_certificate_key` (nginx) ou
+`UVICORN_SSL_CERTFILE`/`UVICORN_SSL_KEYFILE` vers `fullchain.pem`/`privkey.pem`.
+
+Pour vérifier un appareil, ouvrir *Plus → État du service* : la ligne « Application
+installable » indique si la connexion est sécurisée et si le mode hors connexion est actif.
 
 ## Mise à jour
 

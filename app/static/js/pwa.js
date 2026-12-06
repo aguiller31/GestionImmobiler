@@ -126,8 +126,28 @@ async function refreshBadge() {
   } catch (_error) { /* offline: keep the previous badge */ }
 }
 
+// ------------------------------------------------------------ diagnostic (/status)
+
+async function showStatus(registration) {
+  const target = document.querySelector("[data-pwa-status]");
+  if (!target) return;
+  if (!window.isSecureContext) {
+    target.textContent = "Non : la page n’est pas ouverte en HTTPS (ou le certificat n’est pas reconnu par cet appareil). "
+      + "L’application fonctionne, mais sans installation ni mode hors connexion.";
+  } else if (!("serviceWorker" in navigator)) {
+    target.textContent = "Non : ce navigateur ne gère pas les applications installables.";
+  } else if (!registration) {
+    target.textContent = "Non : le service hors connexion n’a pas pu démarrer (certificat HTTPS non reconnu sur cet appareil ?).";
+  } else if (isStandalone()) {
+    target.textContent = "Oui, et elle est installée sur cet appareil. Mode hors connexion actif.";
+  } else {
+    target.textContent = "Oui. Mode hors connexion actif. Pour l’installer : menu Plus → Installer l’application "
+      + "(sur iPhone : Partager → Sur l’écran d’accueil).";
+  }
+}
+
 // ------------------------------------------------------------ start
 
-registerWorker().catch(() => {});
+registerWorker().catch(() => null).then(showStatus);
 refreshBadge();
 if (navigator.storage && navigator.storage.persist && isStandalone()) navigator.storage.persist().catch(() => {});

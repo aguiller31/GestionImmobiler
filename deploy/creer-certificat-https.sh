@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Creates a small home "certificate authority" (once) and an HTTPS certificate
-# for the application, signed by it. Devices that trust the authority (ca.crt)
-# then accept https://NAME without warning, which installing the app (PWA)
-# requires.
+# signed by it for one or more host names (and IP addresses). Devices that
+# trust the authority (ca.crt) then accept https://NAME without warning, which
+# installing the app (PWA) requires. One certificate can serve every site of
+# an nginx reverse proxy.
 #
 #   deploy/creer-certificat-https.sh immobilier-antoine.cloud 192.168.1.121
+#   deploy/creer-certificat-https.sh immobilier-antoine.cloud nextcloud-antoine.cloud 192.168.1.121
 #
 # Run it again to renew the server certificate (valid 825 days); the authority
 # is kept, so devices need nothing new. Files go to $TLS_DIR
@@ -12,16 +14,26 @@
 # can create certificates your devices trust.
 set -euo pipefail
 
-NAME="${1:?Usage : $0 NOM_DU_SERVEUR [ADRESSE_IP]}"
-IP="${2:-}"
-DIR="${TLS_DIR:-/var/lib/gestion-locative/tls}"
-
-if ! [[ "$NAME" =~ ^[A-Za-z0-9.-]+$ ]]; then
-  echo "Nom de serveur invalide : $NAME" >&2
+if [[ $# -lt 1 ]]; then
+  echo "Usage : $0 NOM_DU_SERVEUR [AUTRES_NOMS...] [ADRESSE_IP...]" >&2
   exit 1
 fi
-if [[ -n "$IP" && ! "$IP" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
-  echo "Adresse IP invalide : $IP" >&2
+DIR="${TLS_DIR:-/var/lib/gestion-locative/tls}"
+NAME=""
+SAN="DNS:localhost,IP:127.0.0.1"
+for item in "$@"; do
+  if [[ "$item" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
+    SAN="$SAN,IP:$item"
+  elif [[ "$item" =~ ^[A-Za-z0-9.-]+$ ]]; then
+    [[ -z "$NAME" ]] && NAME="$item"
+    SAN="$SAN,DNS:$item"
+  else
+    echo "Nom ou adresse IP invalide : $item" >&2
+    exit 1
+  fi
+done
+if [[ -z "$NAME" ]]; then
+  echo "Indiquez au moins un nom de serveur." >&2
   exit 1
 fi
 
@@ -38,9 +50,6 @@ if [[ ! -f ca.key || ! -f ca.crt ]]; then
     -addext "keyUsage=critical,keyCertSign,cRLSign" \
     -keyout ca.key -out ca.crt
 fi
-
-SAN="DNS:$NAME,DNS:localhost,IP:127.0.0.1"
-[[ -n "$IP" ]] && SAN="$SAN,IP:$IP"
 
 openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
   -subj "/CN=$NAME" -keyout server.key -out server.csr
@@ -60,10 +69,12 @@ cat <<EOF
 
 Certificat créé dans $DIR (noms : $SAN).
 
-1. Ajouter dans /opt/gestion-locative/.env :
+Derrière nginx : ssl_certificate $DIR/server.crt;
+                ssl_certificate_key $DIR/server.key;   puis sudo nginx -t && sudo systemctl reload nginx
+Sans proxy : ajouter dans /opt/gestion-locative/.env
      UVICORN_SSL_CERTFILE=$DIR/server.crt
      UVICORN_SSL_KEYFILE=$DIR/server.key
-2. sudo systemctl restart gestion-locative
-3. Installer $DIR/ca.crt sur chaque appareil (voir deploy/README-pi.md, section HTTPS).
+   puis sudo systemctl restart gestion-locative
+Dans les deux cas : installer $DIR/ca.crt sur chaque appareil (voir deploy/README-pi.md, section HTTPS).
    Ne copiez jamais ca.key ni server.key.
 EOF
