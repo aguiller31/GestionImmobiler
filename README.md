@@ -321,8 +321,8 @@ No build step and no JavaScript framework: Jinja2 + HTMX + plain CSS.
     other layers whatever their selector specificity.
   - New styles go into `design.css`.
 - **Tokens** (`:root` in `design.css`):
-  - colours: page `#f4f5f3`, ink `#18211d`, bottle green `#1e5a48`, brick `#a64f39` for the
-    logo;
+  - colours: page `#f3f4f7`, ink `#161b29`, Toulouse woad blue `#2b4c8c` (actions and links),
+    brick `#a64f39` for the logo roof, green only for « payé » or « OK » states;
   - radii: 6, 8 and 12 px;
   - controls are 36 px high (44 px on touch screens);
   - panels are flat, with hairline borders.

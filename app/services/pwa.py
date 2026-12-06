@@ -21,8 +21,8 @@ from app.services.documents import ALLOWED_MIMES
 APP_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = APP_DIR / "static"
 SW_SOURCE = STATIC_DIR / "js" / "sw.js"
-THEME_COLOR = "#f4f5f3"
-BACKGROUND_COLOR = "#f4f5f3"
+THEME_COLOR = "#f3f4f7"
+BACKGROUND_COLOR = "#f3f4f7"
 
 # Files the service worker keeps for offline use (the page shell). Versioned
 # URLs are added by the worker itself.
