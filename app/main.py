@@ -25,6 +25,8 @@ from app.routes.property_merge import router as property_merge_router
 from app.routes.calendar import router as calendar_router
 from app.routes.pwa import router as pwa_router
 from app.routes.admin import router as admin_router
+from app.routes.auth import router as auth_router
+from app.middleware import SignInMiddleware
 from app.services.backups import start_backup_scheduler, stop_backup_scheduler
 
 
@@ -89,6 +91,7 @@ class CalendarChangesMiddleware:
 
 
 app.add_middleware(CalendarChangesMiddleware)
+app.add_middleware(SignInMiddleware)  # added last: runs first
 
 app.include_router(router)
 app.include_router(contacts_router)
@@ -102,4 +105,5 @@ app.include_router(property_merge_router)
 app.include_router(calendar_router)
 app.include_router(pwa_router)
 app.include_router(admin_router)
+app.include_router(auth_router)
 app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")

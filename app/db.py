@@ -329,6 +329,12 @@ def _migration_imported_contact_points(connection) -> None:
     _migration_add_interactions(connection)
 
 
+def _migration_sign_in(connection) -> None:
+    """Optional password and authenticator secret per user; sessions come from create_all."""
+    _add_column(connection, "users", "password_hash", "VARCHAR(300)")
+    _add_column(connection, "users", "totp_secret", "VARCHAR(64)")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -344,6 +350,7 @@ MIGRATIONS = [
     (12, _migration_revision_skip),
     (13, _migration_expense_company),
     (14, _migration_imported_contact_points),
+    (15, _migration_sign_in),
 ]
 
 

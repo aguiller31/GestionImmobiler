@@ -4850,3 +4850,40 @@ body {
 }
 
 } /* @layer legacy */
+
+/* Login page: same centered card as the offline page, with a left-aligned form. */
+.login-card form {
+  display: grid;
+  gap: 0.35rem;
+  width: min(22rem, 100%);
+  text-align: start;
+}
+
+.login-card form button {
+  margin-top: 0.5rem;
+}
+
+/* Short vertical forms (security page). */
+.stack-form {
+  display: grid;
+  gap: 0.35rem;
+  max-width: 24rem;
+  margin-block-end: 1rem;
+}
+
+.stack-form button {
+  justify-self: start;
+  margin-top: 0.4rem;
+}
+
+.secret-key {
+  word-break: break-all;
+  user-select: all;
+}
+
+.signed-in {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}

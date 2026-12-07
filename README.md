@@ -305,6 +305,19 @@ text of its exchanges) when no other lease uses it. Amounts, months paid and rec
 accounts. On a contact page, « Ses données (RGPD) » downloads everything the app holds about that
 person as JSON (right of access).
 
+## Sign-in (optional)
+
+By default anyone on the network picks a user in the menu. **Sécurité** (Outils) lets a user choose a
+password (10 characters minimum, hashed with scrypt): from then on every device must sign in, the
+user switcher disappears and this browser stays signed in. A signed-in user can give a first
+password to the other users. Optional 6-digit codes (TOTP: Aegis, Google Authenticator, 2FAS...)
+are asked at every sign-in once enabled. Sessions last 30 days after the last visit; the page lists
+signed-in devices and can sign them out. After 5 failed attempts from one address, sign-in waits
+15 minutes. Forgotten password: `python -m scripts.reset_password "Nom"` on the server removes the
+password and the code of that user (nobody left with a password = sign-in off).
+
+The tenant pages (`/locataire/...`) and the API (`/api/...`) use their own links or tokens.
+
 ## Installable app (PWA)
 
 The application is a Progressive Web App:

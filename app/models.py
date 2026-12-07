@@ -145,6 +145,10 @@ class User(SQLModel, table=True):
     call_import_dir: str | None = Field(default=None, max_length=500)
     # Landlord postal address printed on rent receipts (quittances).
     postal_address: str | None = Field(default=None, max_length=300)
+    # Sign-in (optional): once any user has a password, every page asks to sign in.
+    password_hash: str | None = Field(default=None, max_length=300)
+    # Base32 secret of the authenticator app (6-digit codes); None = no second factor.
+    totp_secret: str | None = Field(default=None, max_length=64)
 
 
 class Contact(SQLModel, table=True):
@@ -1647,3 +1651,16 @@ class CalendarItem(SQLModel, table=True):
     etag: str | None = Field(default=None, max_length=200)
     content_hash: str = Field(max_length=64)
     synced_at: datetime | None = Field(default=None)
+
+
+class UserSession(SQLModel, table=True):
+    """A signed-in browser or phone. Only a hash of the cookie token is stored."""
+
+    __tablename__ = "user_sessions"
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    token_hash: str = Field(max_length=64, unique=True, index=True)
+    device: str | None = Field(default=None, max_length=200)
+    created_at: datetime = Field(default_factory=datetime.utcnow)  # naive UTC
+    last_seen_at: datetime = Field(default_factory=datetime.utcnow)

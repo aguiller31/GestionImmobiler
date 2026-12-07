@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Sécurité — Gestion immobilière{% endblock %}
+{% block content %}
+  {% set saved = request.query_params.get('saved') %}
+  <div class="page-heading">
+    <div><p class="eyebrow">Outils</p><h1>Sécurité</h1></div>
+  </div>
+  <p class="page-intro">
+    {% if sign_in %}
+      La connexion est activée : chaque appareil doit se connecter avec un mot de passe.
+    {% else %}
+      Aujourd’hui, n’importe qui ayant accès au réseau peut ouvrir l’application et choisir un utilisateur.
+      Dès qu’un premier mot de passe est défini, chaque appareil doit se connecter.
+      Ce navigateur reste connecté.
+    {% endif %}
+  </p>
+
+  {% if error %}<p class="notice error" role="alert">{{ icon('alert') }} {{ error }}</p>{% endif %}
+  {% if saved == 'password' %}<p class="notice success" role="status">{{ icon('check') }} Mot de passe enregistré.</p>{% endif %}
+  {% if saved == 'other' %}<p class="notice success" role="status">{{ icon('check') }} Mot de passe enregistré pour cet utilisateur.</p>{% endif %}
+  {% if saved == 'totp' %}<p class="notice success" role="status">{{ icon('check') }} Code à 6 chiffres activé : il sera demandé à chaque connexion.</p>{% endif %}
+  {% if saved == 'totp-off' %}<p class="notice success" role="status">{{ icon('check') }} Code à 6 chiffres désactivé.</p>{% endif %}
+
+  <section class="card" id="password">
+    <h2>{{ 'Changer mon mot de passe' if me.password_hash else 'Choisir mon mot de passe' }}</h2>
+    <form method="post" action="/settings/security/password" class="stack-form">
+      {% if me.password_hash %}
+        <label for="current">Mot de passe actuel</label>
+        <input id="current" type="password" name="current" required autocomplete="current-password">
+      {% endif %}
+      <label for="new-password">Nouveau mot de passe <span class="muted">({{ min_password }} caractères minimum)</span></label>
+      <input id="new-password" type="password" name="password" required minlength="{{ min_password }}" maxlength="200" autocomplete="new-password">
+      <label for="confirm">Confirmer</label>
+      <input id="confirm" type="password" name="confirm" required minlength="{{ min_password }}" maxlength="200" autocomplete="new-password">
+      <button type="submit">Enregistrer le mot de passe</button>
+    </form>
+  </section>
+
+  {% if me.password_hash %}
+    <section class="card" id="totp">
+      <h2>Code à 6 chiffres</h2>
+      {% if me.totp_secret %}
+        <p>{{ icon('check') }} Activé : votre application d’authentification (Aegis, Google Authenticator, 2FAS…) donne le code demandé à la connexion.</p>
+        <form method="post" action="/settings/security/totp/disable" class="stack-form">
+          <label for="totp-off-password">Mot de passe, pour désactiver</label>
+          <input id="totp-off-password" type="password" name="current" required autocomplete="current-password">
+          <button type="submit" class="secondary outline">Désactiver le code</button>
+        </form>
+      {% elif pending_secret %}
+        <ol>
+          <li>Sur le téléphone, ouvrez votre application d’authentification et ajoutez un compte
+            {% if totp_uri %}(<a href="{{ totp_uri }}">ouvrir directement</a>){% endif %}
+            avec cette clé : <code class="secret-key">{{ pending_secret }}</code></li>
+          <li>Saisissez le code qu’elle affiche.</li>
+        </ol>
+        <form method="post" action="/settings/security/totp/enable" class="stack-form">
+          <input type="hidden" name="secret" value="{{ pending_secret }}">
+          <label for="totp-code">Code à 6 chiffres</label>
+          <input id="totp-code" name="code" required inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" autofocus>
+          <button type="submit">Activer</button>
+        </form>
+      {% else %}
+        <p>En plus du mot de passe, demandez un code qui change toutes les 30 secondes sur votre téléphone. Un mot de passe volé ne suffit plus.</p>
+        <form method="post" action="/settings/security/totp/start" class="inline-form">
+          <button type="submit" class="secondary outline">{{ icon('key') }} Activer le code à 6 chiffres</button>
+        </form>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  {% if sign_in and sessions %}
+    <section class="card" id="devices">
+      <h2>Appareils connectés</h2>
+      <table>
+        <thead><tr><th scope="col">Appareil</th><th scope="col">Connecté le</th><th scope="col">Dernière activité</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
+        <tbody>
+          {% for row in sessions %}
+            <tr>
+              <td>{{ row.device or 'Appareil' }}{% if row.id == current_session_id %} <span class="badge">cet appareil</span>{% endif %}</td>
+              <td>{{ row.created_at.strftime('%d/%m/%Y') }}</td>
+              <td>{{ row.last_seen_at.strftime('%d/%m/%Y') }}</td>
+              <td>
+                {% if row.id != current_session_id %}
+                  <form method="post" action="/settings/security/sessions/{{ row.id }}/revoke" class="inline-form">
+                    <button type="submit" class="compact secondary outline">Déconnecter</button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if sessions|length > 1 %}
+        <form method="post" action="/settings/security/sessions/revoke-others" class="inline-form">
+          <button type="submit" class="secondary outline">Se déconnecter partout ailleurs</button>
+        </form>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  {% if sign_in and others %}
+    <section class="card" id="others">
+      <h2>Utilisateurs sans mot de passe</h2>
+      <p class="muted">Ils ne peuvent pas se connecter tant qu’ils n’ont pas de mot de passe. Choisissez-en un pour eux ; ils pourront le changer ensuite.</p>
+      {% for other in others %}
+        <form method="post" action="/settings/security/users/{{ other.id }}/password" class="stack-form">
+          <h3>{{ other.name }}</h3>
+          <label for="other-{{ other.id }}">Mot de passe</label>
+          <input id="other-{{ other.id }}" type="password" name="password" required minlength="{{ min_password }}" maxlength="200" autocomplete="new-password">
+          <label for="other-confirm-{{ other.id }}">Confirmer</label>
+          <input id="other-confirm-{{ other.id }}" type="password" name="confirm" required minlength="{{ min_password }}" maxlength="200" autocomplete="new-password">
+          <button type="submit" class="secondary outline">Enregistrer</button>
+        </form>
+      {% endfor %}
+    </section>
+  {% endif %}
+{% endblock %}

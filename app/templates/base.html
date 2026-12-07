@@ -48,7 +48,8 @@
       ("/imports", "download", "Importer des données", path.startswith("/imports")),
       ("/settings/library", "folder", "Bibliothèque de fichiers", path.startswith("/settings/library")),
       ("/settings/account", "settings", "Mes réglages", path.startswith("/settings/account") or path.startswith("/settings/mail")),
-      ("/users", "key", "Utilisateurs", path.startswith("/users")),
+      ("/users", "users", "Utilisateurs", path.startswith("/users")),
+      ("/settings/security", "key", "Sécurité", path.startswith("/settings/security")),
       ("/settings/backups", "download", "Sauvegardes et export", path.startswith("/settings/backups")),
       ("/settings/privacy", "users", "Données personnelles", path.startswith("/settings/privacy")),
       ("/status", "info", "État du service", path == "/status"),
@@ -59,7 +60,12 @@
       {% endfor %}
     {%- endmacro %}
     {% macro user_form(suffix) -%}
-      {% if users %}
+      {% if request.state.session_id is defined and request.state.session_id and current_user %}
+        <form action="/logout" method="post" class="signed-in">
+          <span>{{ current_user.name }}</span>
+          <button type="submit" class="compact secondary outline">Se déconnecter</button>
+        </form>
+      {% elif users %}
         <form action="/users/select" method="post" class="user-selector">
           <label for="user_id{{ suffix }}">Utilisateur</label>
           <select id="user_id{{ suffix }}" name="user_id" onchange="this.form.submit()">
