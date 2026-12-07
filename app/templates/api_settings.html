@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}API et webhooks — Gestion immobilière{% endblock %}
+{% block content %}
+  <div class="page-heading"><div><h1>API et webhooks</h1></div></div>
+  <p class="page-intro">Pour relier l’application à d’autres outils (Home Assistant, tableur, n8n, script…) : une <strong>API en lecture seule</strong> avec une clé, et des <strong>webhooks</strong> appelés à chaque changement sur vos biens.</p>
+  {% if error %}<p class="notice error" role="alert">{{ icon('alert') }} {{ error }}</p>{% endif %}
+
+  <section class="card" aria-labelledby="keys-title">
+    <h2 id="keys-title">Clés d’API</h2>
+    {% if new_token %}
+      <p class="notice warning">{{ icon('alert') }} Copiez la clé maintenant : elle ne sera plus affichée.</p>
+      <label>Nouvelle clé<input readonly value="{{ new_token }}" onfocus="this.select()"></label>
+    {% endif %}
+    {% if tokens %}
+      <ul class="item-list">
+        {% for t in tokens %}
+          <li class="item-actions"><span><strong>{{ t.label }}</strong> <small class="muted">créée le {{ t.created_at.strftime('%d/%m/%Y') }}{% if t.last_used_at %}, utilisée le {{ t.last_used_at.strftime('%d/%m/%Y') }}{% else %}, jamais utilisée{% endif %}</small></span>
+            <form method="post" action="/settings/api/tokens/{{ t.id }}/delete" onsubmit="return confirm('Révoquer cette clé ?')"><button type="submit" class="link-button">Révoquer</button></form></li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    <form method="post" action="/settings/api/tokens" class="inline-form">
+      <label>Nom<input name="label" required maxlength="100" placeholder="ex. Home Assistant"></label>
+      <button type="submit">Créer une clé</button>
+    </form>
+    <details>
+      <summary>Utiliser l’API</summary>
+      <p>Envoyez la clé dans l’en-tête <code>Authorization: Bearer imm_…</code>. Montants en centimes, dates au format AAAA-MM-JJ.</p>
+      <ul>
+        <li><code>GET {{ base }}/api/v1/properties</code> — vos biens</li>
+        <li><code>GET {{ base }}/api/v1/properties/&lt;id&gt;/tenants</code> — les baux d’un bien</li>
+        <li><code>GET {{ base }}/api/v1/agenda?days=90</code> — les échéances</li>
+        <li><code>GET {{ base }}/api/v1/finances/&lt;année&gt;</code> — le bilan de l’année</li>
+      </ul>
+      <pre><code>curl -H "Authorization: Bearer imm_…" {{ base }}/api/v1/agenda</code></pre>
+    </details>
+  </section>
+
+  <section class="card" id="webhooks" aria-labelledby="webhooks-title">
+    <h2 id="webhooks-title">Webhooks</h2>
+    <p class="muted"><small>Chaque action notée dans l’historique d’un de vos biens (loyer coché, document ajouté, tâche, bail…) est envoyée en JSON (POST) à ces adresses. Le corps est signé : <code>X-Immobilier-Signature: sha256=HMAC-SHA256(secret, corps)</code>, l’action est dans <code>X-Immobilier-Event</code>.</small></p>
+    {% if webhooks %}
+      <ul class="item-list">
+        {% for h in webhooks %}
+          <li>
+            <div class="item-actions"><span><strong>{{ h.url }}</strong>{% if h.last_status %} <small class="muted">— {{ h.last_status }}</small>{% endif %}</span>
+              <span class="inline-form">
+                <form method="post" action="/settings/api/webhooks/{{ h.id }}/test"><button type="submit" class="link-button">Tester</button></form>
+                <form method="post" action="/settings/api/webhooks/{{ h.id }}/delete" onsubmit="return confirm('Supprimer ce webhook ?')"><button type="submit" class="link-button">Supprimer</button></form>
+              </span></div>
+            <details><summary><small>Secret de signature</small></summary><code>{{ h.secret }}</code></details>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    <form method="post" action="/settings/api/webhooks" class="inline-form">
+      <label>Adresse<input name="url" type="url" required maxlength="500" placeholder="https://exemple.fr/webhook"></label>
+      <button type="submit">Ajouter</button>
+    </form>
+  </section>
+{% endblock %}

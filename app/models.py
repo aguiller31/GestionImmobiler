@@ -1874,3 +1874,29 @@ class InsuranceClaim(SQLModel, table=True):
     claimed_cents: int | None = Field(default=None)
     paid_cents: int | None = Field(default=None)
     notes: str | None = Field(default=None, max_length=2000)
+
+
+class ApiToken(SQLModel, table=True):
+    """A read-only API key of a user. Only a SHA-256 of the key is stored."""
+
+    __tablename__ = "api_tokens"
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    label: str = Field(max_length=100)
+    token_hash: str = Field(max_length=64, unique=True, index=True)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    last_used_at: datetime | None = Field(default=None)
+
+
+class Webhook(SQLModel, table=True):
+    """An address the app calls (signed POST) at each change on the user's properties."""
+
+    __tablename__ = "webhooks"
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    url: str = Field(max_length=500)
+    secret: str = Field(max_length=64)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    last_status: str | None = Field(default=None, max_length=100)

@@ -51,6 +51,7 @@
       ("/settings/security", "key", "Sécurité", path.startswith("/settings/security")),
       ("/settings/backups", "download", "Sauvegardes et export", path.startswith("/settings/backups")),
       ("/settings/privacy", "users", "Données personnelles", path.startswith("/settings/privacy")),
+      ("/settings/api", "link", "API et webhooks", path.startswith("/settings/api")),
       ("/status", "info", "État du service", path == "/status"),
     ] %}
     {% if is_admin is not defined or is_admin %}

@@ -58,4 +58,7 @@ def log_activity(
     session.add(entry)
     if commit:
         session.commit()
+        from app.services.api import dispatch
+
+        dispatch(session, entry)
     return entry

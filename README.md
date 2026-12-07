@@ -436,6 +436,22 @@ not share) or **Lecture seule** (sees everything, changes nothing: every change 
 `/properties/<id>/` is refused with a 403, and the property bar shows « Lecture seule »). A property
 always keeps at least one owner.
 
+## API and webhooks
+
+**Outils → API et webhooks.** A user creates read-only API keys (shown once, only their SHA-256
+kept) to read what they can see, with `Authorization: Bearer imm_…`:
+
+- `GET /api/v1/properties` — properties;
+- `GET /api/v1/properties/<id>/tenants` — leases of a property;
+- `GET /api/v1/agenda?days=90` — deadlines;
+- `GET /api/v1/finances/<year>` — the year's totals (amounts in cents).
+
+Webhooks: every action written to a property's history (rent checked, document, task, lease…) is
+POSTed as JSON to the webhooks of the property's members, from a background thread (5 s timeout,
+no retry; the last status is shown). The body is signed with the webhook's secret:
+`X-Immobilier-Signature: sha256=<HMAC-SHA256 hex>`, and `X-Immobilier-Event` holds the action.
+`/api/` is exempt from sign-in and CSRF but rate-limited like the tenant portal.
+
 ## Administrator
 
 `ADMIN_USERNAME` in `.env` names the only user who may manage users (create, rename, delete,
