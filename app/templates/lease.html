@@ -205,9 +205,23 @@
       <ul>
         <li><a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/info-sheets" download>Fiches de renseignements</a> (locataire{% if sureties %} et caution{% endif %}, PDF)</li>
         {% for surety in sureties %}
-        <li><a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/surety/{{ surety.key }}" download>Acte de cautionnement de {{ surety.name }}</a> (PDF) — <strong>à signer à la main par la caution, avant la signature du bail</strong></li>
+        <li><a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/surety/{{ surety.key }}" download>Acte de cautionnement de {{ surety.name }}</a> (PDF) — <strong>à signer à la main par la caution, avant la signature du bail</strong>
+          <details class="surety-prefill">
+            <summary>Pré-remplissage pour {{ surety.name }}{% if surety.blank %} <small class="muted">— {{ surety.blank|length }} partie{{ 's' if surety.blank|length > 1 }} laissée{{ 's' if surety.blank|length > 1 }} en blanc</small>{% endif %}</summary>
+            <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/surety/{{ surety.key }}/prefill">
+              <fieldset>
+                <legend class="muted"><small>Cochez ce qui est pré-rempli sur sa fiche et son acte ; le reste est laissé en pointillés, à remplir à la main.</small></legend>
+                {% for part, label in prefill_parts.items() %}
+                <label><input type="checkbox" name="prefill" value="{{ part }}"{% if part not in surety.blank %} checked{% endif %}> {{ label }}</label>
+                {% endfor %}
+              </fieldset>
+              <button type="submit" class="compact secondary">Enregistrer</button>
+            </form>
+          </details>
+        </li>
         {% endfor %}
       </ul>
+      {% if prefill_saved %}<p class="notice success" role="status">Pré-remplissage enregistré : il s’applique aux téléchargements et à l’e-mail du projet.</p>{% endif %}
       {% if sureties %}<p class="muted"><small>L’acte reprend le modèle officiel de service-public.gouv.fr, aussi disponible à remplir en ligne : <a href="https://www.service-public.gouv.fr/simulateur/calcul/ActeCautionnement" target="_blank" rel="noopener">simulateur « Acte de cautionnement »</a>.</small></p>{% endif %}
       {% if not sureties %}<p class="muted"><small>Aucune caution : ajoutez-la dans « Garanties » du bail ou dans le dossier du candidat pour obtenir son acte de cautionnement.</small></p>{% endif %}
       <h3>Vos tâches</h3>

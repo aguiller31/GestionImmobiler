@@ -282,3 +282,32 @@ def test_e_mails_name_the_property_by_its_kind(session, home):
     text = candidate_docs.guarantor_request(candidate, candidate_docs.place(flat), 69000, [])
     assert "Merci d’avoir visité mon appartement « 17 av Jean Rieux » et pour votre candidature." in text
     assert "également acceptée, mais pèse moins dans le dossier qu’un véritable garant" in text
+
+
+def test_a_candidate_guarantor_can_be_edited_and_keeps_their_checks(client_for, session, home):
+    from app.models import CandidateGuarantor
+
+    owner, property_ = home
+    candidate = Candidate(property_id=property_.id, name="Tom Durand", guarantee="person")
+    session.add(candidate)
+    session.commit()
+    person = candidates.add_guarantor(session, candidate, {"name": "Anne Durand", "income": "3 000"})
+    candidate.checklist = f'["g{person.id}:Pièce d’identité en cours de validité (recto verso)"]'
+    session.add(candidate)
+    session.commit()
+    client = client_for(owner)
+    page = client.get(f"/properties/{property_.id}/candidates").text
+    assert f"/guarantors/{person.id}\"" in page
+    url = f"/properties/{property_.id}/candidates/{candidate.id}/guarantors/{person.id}"
+    response = client.post(url, data={"name": "Anne Durand", "relation": "mère", "income": "5 000,00",
+                                      "phone": "0611223344", "email": "anne@example.org"}, follow_redirects=False)
+    assert response.status_code == 303
+    session.refresh(person)
+    assert (person.relation, person.income_cents, person.phone) == ("mère", 500000, "0611223344")
+    session.refresh(candidate)
+    assert candidates.checked(candidate) == {f"g{person.id}:Pièce d’identité en cours de validité (recto verso)"}
+    assert client.post(url, data={"name": ""}).status_code == 400
+    assert client.post(url, data={"name": "A", "email": "x"}).status_code == 400
+    assert client.post(f"/properties/{property_.id}/candidates/{candidate.id}/guarantors/999",
+                       data={"name": "A"}).status_code == 404
+    assert session.get(CandidateGuarantor, person.id).name == "Anne Durand"

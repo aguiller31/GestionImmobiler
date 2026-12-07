@@ -123,7 +123,7 @@ def list_for(session: Session, property_: Property, monthly_cost_cents: int, ten
     return result
 
 
-def add_guarantor(session: Session, candidate: Candidate, form) -> CandidateGuarantor:
+def _guarantor_values(form) -> dict:
     name = _text(form, "name", 150)
     if not name:
         raise ValueError("Indiquez le nom du garant.")
@@ -131,13 +131,28 @@ def add_guarantor(session: Session, candidate: Candidate, form) -> CandidateGuar
     if email and "@" not in email:
         raise ValueError("L’adresse e-mail du garant est invalide.")
     raw_income = str(form.get("income", "")).strip()
-    person = CandidateGuarantor(
-        candidate_id=candidate.id, name=name, relation=_text(form, "relation", 60), email=email,
-        phone=_text(form, "phone", 50),
-        income_cents=parse_amount(raw_income, "revenus du garant") if raw_income else None,
-    )
+    return dict(name=name, relation=_text(form, "relation", 60), email=email, phone=_text(form, "phone", 50),
+                income_cents=parse_amount(raw_income, "revenus du garant") if raw_income else None)
+
+
+def add_guarantor(session: Session, candidate: Candidate, form) -> CandidateGuarantor:
+    person = CandidateGuarantor(candidate_id=candidate.id, **_guarantor_values(form))
     if not candidate.guarantee:
         candidate.guarantee = "person"  # a guarantor offered: its documents are followed
+    candidate.updated_at = _now()
+    session.add_all([person, candidate])
+    session.commit()
+    session.refresh(person)
+    return person
+
+
+def update_guarantor(session: Session, candidate: Candidate, guarantor_id: int, form) -> CandidateGuarantor:
+    """Edit a guarantor; their checks are kept (keyed by id)."""
+    person = session.get(CandidateGuarantor, guarantor_id)
+    if person is None or person.candidate_id != candidate.id:
+        raise LookupError("Garant introuvable.")
+    for key, value in _guarantor_values(form).items():
+        setattr(person, key, value)
     candidate.updated_at = _now()
     session.add_all([person, candidate])
     session.commit()

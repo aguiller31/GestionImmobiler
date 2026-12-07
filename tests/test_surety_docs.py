@@ -126,3 +126,38 @@ def test_forms_are_downloaded_by_the_owner_only(client_for, session, retained):
     assert client.get(f"{base}/surety/g999").status_code == 404
     stranger = client_for(create_user(session, "Marc Bernard"))
     assert stranger.get(f"{base}/info-sheets").status_code == 404
+
+
+def test_parts_of_a_guarantor_forms_can_be_left_blank(session, retained, monkeypatch):
+    from app.services import mailer
+
+    client, owner, property_, tenant = retained
+    (surety,) = surety_docs.sureties(session, tenant)
+    base = f"/properties/{property_.id}/tenants/{tenant.id}/lease"
+    assert "Pré-remplissage pour Anne Durand" in client.get(base).text
+    # Keep only the address and the rent: income, contact, relation, amount and duration left blank.
+    response = client.post(f"{base}/surety/{surety.key}/prefill", data={"prefill": ["address", "rent"]},
+                           follow_redirects=False)
+    assert response.status_code == 303 and "prefill=1" in response.headers["location"]
+    options = lease_doc.load_options(property_, tenant)
+    (surety,) = surety_docs.sureties(session, tenant, options)
+    assert surety.blank == {"contact", "relation", "income", "limit", "duration"}
+    sheets = _text(surety_docs.info_sheets_pdf(session, owner, property_, tenant, options))
+    assert "3 200,00 €" not in sheets and "0611223344" not in sheets and "lien : mère" not in sheets
+    act = _text(client.get(f"{base}/surety/{surety.key}").content)
+    assert "six cents euros, soit 600,00 € par mois" in act and "23 040,00 €" not in act
+    assert "(en toutes lettres), soit" in act and "indéterminée, ou déterminée : préciser" in act
+    # Saving the lease form keeps the choice, and the e-mail attaches the same forms.
+    client.post(base, data={"action": "draft"})
+    sent = {}
+    monkeypatch.setattr(mailer, "save_draft_as_user",
+                        lambda session_, user, to, subject, body, attachments=(), **_: sent.update(
+                            files=dict(attachments)) or None)
+    client.post(base, data={"action": "mail"})
+    assert "23 040,00 €" not in _text(sent["files"]["acte-cautionnement-anne-durand.pdf"])
+    assert "Pré-remplissage enregistré" in client.get(f"{base}?prefill=1").text
+    # Everything checked again: prefilled.
+    client.post(f"{base}/surety/{surety.key}/prefill", data={"prefill": list(surety_docs.PREFILL)})
+    (surety,) = surety_docs.sureties(session, tenant, lease_doc.load_options(property_, tenant))
+    assert surety.blank == set()
+    assert client.post(f"{base}/surety/g999/prefill", data={}).status_code == 404

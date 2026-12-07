@@ -142,6 +142,22 @@ async def add_guarantor(property_id: int, candidate_id: int, request: Request, s
     return RedirectResponse(f"/properties/{property_id}/candidates#docs-{candidate_id}", status_code=303)
 
 
+@router.post("/properties/{property_id}/candidates/{candidate_id}/guarantors/{guarantor_id}", response_class=HTMLResponse)
+async def edit_guarantor(property_id: int, candidate_id: int, guarantor_id: int, request: Request,
+                         session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    try:
+        candidate = candidates_svc.get(session, property_id, candidate_id)
+        candidates_svc.update_guarantor(session, candidate, guarantor_id, await request.form())
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        session.rollback()
+        return _page(request, session, user, property_, error=str(exc), status_code=400)
+    return RedirectResponse(f"/properties/{property_id}/candidates#docs-{candidate_id}", status_code=303)
+
+
 @router.post("/properties/{property_id}/candidates/{candidate_id}/guarantors/{guarantor_id}/delete")
 def delete_guarantor(property_id: int, candidate_id: int, guarantor_id: int, request: Request,
                      session: Session = Depends(get_session)):

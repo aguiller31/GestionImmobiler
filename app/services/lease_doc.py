@@ -113,6 +113,8 @@ def defaults(property_: Property, tenant: Tenant) -> dict:
         "habitat": "collectif", "regime": "copropriété", "lot": property_.lot or "", "payment_method": "virement",
         "visit_hours": "17 h et 19 h", "works": "Néant", "equipped": False, "first_letting": False, "tense_zone": bool(property_.rent_reference_cents or property_.rent_reference_max_cents),
         "teom": True, "annexes": [*DEFAULT_ANNEXES, *(("inventory",) if furnished else ())],
+        # Guarantor (normalized name) → parts of their forms left blank (services/surety_docs.py).
+        "surety_blank": {},
     })
     return options
 

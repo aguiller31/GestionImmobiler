@@ -26,6 +26,9 @@ Database migration 33 runs by itself at start-up; take a backup before upgrading
   official model of service-public.gouv.fr), prefilled from the lease and the candidate's file,
   attached to the draft e-mail and asked before the signing; the deed is to be signed by hand,
   said in bold.
+- Guarantors can be edited, on the lease (« Garanties ») and in the candidate's file.
+- Choose, for each guarantor, what is prefilled on their sheet and deed (address, contact,
+  relation, income, rent, amount, duration); the rest is left blank to be written by hand.
 - Lease clauses in bold: IRL of the 3rd quarter, yearly settlement of charges on actual
   expenses, household waste tax paid on top with its proof sent every 1 November, and the four
   cases of the termination clause with their legal mentions; visits two hours per working day.

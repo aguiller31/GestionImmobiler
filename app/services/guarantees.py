@@ -42,7 +42,7 @@ def _text(form, key: str, limit: int) -> str | None:
     return value or None
 
 
-def add(session: Session, tenant: Tenant, form) -> LeaseGuarantee:
+def _values(form) -> dict:
     kind = str(form.get("kind", ""))
     if kind not in KINDS:
         raise ValueError("Type de garantie inconnu.")
@@ -56,11 +56,28 @@ def add(session: Session, tenant: Tenant, form) -> LeaseGuarantee:
         ends_on = date.fromisoformat(raw_end) if raw_end else None
     except ValueError as exc:
         raise ValueError("Date de fin invalide.") from exc
-    row = LeaseGuarantee(
-        tenant_id=tenant.id, kind=kind, name=name, reference=_text(form, "reference", 100),
-        email=_text(form, "email", 254), phone=_text(form, "phone", 50), address=_text(form, "address", 300),
-        limit_cents=limit, ends_on=ends_on, notes=_text(form, "notes", 1000),
-    )
+    email = _text(form, "email", 254)
+    if email and "@" not in email:
+        raise ValueError("L’adresse e-mail est invalide.")
+    return dict(kind=kind, name=name, reference=_text(form, "reference", 100), email=email,
+                phone=_text(form, "phone", 50), address=_text(form, "address", 300), limit_cents=limit,
+                ends_on=ends_on, notes=_text(form, "notes", 1000))
+
+
+def add(session: Session, tenant: Tenant, form) -> LeaseGuarantee:
+    row = LeaseGuarantee(tenant_id=tenant.id, **_values(form))
+    session.add(row)
+    session.commit()
+    session.refresh(row)
+    return row
+
+
+def update(session: Session, tenant: Tenant, guarantee_id: int, form) -> LeaseGuarantee:
+    row = session.get(LeaseGuarantee, guarantee_id)
+    if row is None or row.tenant_id != tenant.id:
+        raise LookupError("Garantie introuvable.")
+    for key, value in _values(form).items():
+        setattr(row, key, value)
     session.add(row)
     session.commit()
     session.refresh(row)

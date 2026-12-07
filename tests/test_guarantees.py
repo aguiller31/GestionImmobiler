@@ -71,3 +71,25 @@ def test_anonymizing_the_tenant_removes_guarantors(session, lease):
     guarantees.add(session, tenant, {"kind": "person", "name": "Paul Petit"})
     anonymize_tenant(session, tenant)
     assert len(session.exec(select(LeaseGuarantee)).all()) == 0
+
+
+def test_a_guarantee_can_be_edited(client_for, session, lease):
+    owner, property_, tenant = lease
+    row = guarantees.add(session, tenant, {"kind": "person", "name": "Paul Petit", "limit": "12 000,00"})
+    client = client_for(owner)
+    page = client.get(f"/properties/{property_.id}").text
+    assert f'/guarantees/{row.id}"' in page and 'value="12 000,00"' in page.replace(" ", " ")
+    url = f"/properties/{property_.id}/tenants/{tenant.id}/guarantees/{row.id}"
+    response = client.post(url, data={"kind": "person", "name": "Paul Petit-Durand", "limit": "15 000",
+                                      "address": "8 avenue des Pins, Albi", "ends_on": "2029-12-31"},
+                           headers={"HX-Request": "true"})
+    assert response.status_code == 200 and "Paul Petit-Durand" in response.text
+    session.refresh(row)
+    assert (row.name, row.limit_cents, row.address, row.ends_on) == (
+        "Paul Petit-Durand", 1500000, "8 avenue des Pins, Albi", date(2029, 12, 31))
+    assert client.post(url, data={"kind": "person", "name": ""}).status_code == 400
+    assert client.post(url, data={"kind": "person", "name": "X", "email": "pas-un-mail"}).status_code == 400
+    assert client.post(f"/properties/{property_.id}/tenants/{tenant.id}/guarantees/999",
+                       data={"kind": "person", "name": "X"}).status_code == 404
+    stranger = client_for(create_user(session, "Marc Bernard"))
+    assert stranger.post(url, data={"kind": "person", "name": "Y"}).status_code == 404

@@ -908,7 +908,9 @@ def lease_page(property_id: int, tenant_id: int, request: Request, session: Sess
         first=lease_doc.first_period(tenant) if tenant.lease_start else None,
         entry_steps=[] if standalone else lease_entry.entry_titles(session, property_, tenant),
         signing=None if standalone or not tenant.lease_start else lease_entry.signing(session, property_, tenant, user),
-        sureties=[] if standalone else surety_docs.sureties(session, tenant),
+        sureties=[] if standalone else surety_docs.sureties(session, tenant, lease_doc.load_options(property_, tenant)),
+        prefill_parts=surety_docs.PREFILL,
+        prefill_saved=query.get("prefill") == "1",
         retained=query.get("retained") == "1", mailed=query.get("mailed"), tasks_created=query.get("tasks"),
     )
 
@@ -996,7 +998,7 @@ def _signing_forms(session, user, property_, tenant, options, cotenants, clean) 
 
     forms = [(clean(f"fiches-renseignements-{tenant.name}.pdf"),
               surety_docs.info_sheets_pdf(session, user, property_, tenant, options, cotenants))]
-    for surety in surety_docs.sureties(session, tenant):
+    for surety in surety_docs.sureties(session, tenant, options):
         forms.append((clean(f"acte-cautionnement-{surety.name}.pdf"),
                       surety_docs.surety_act_pdf(user, property_, tenant, options, surety, cotenants)))
     return forms
@@ -1041,11 +1043,29 @@ def lease_surety_act(property_id: int, tenant_id: int, key: str, request: Reques
 
     user, property_, tenant, options = _housing_lease(session, request, property_id, tenant_id)
     try:
-        surety = surety_docs.find(session, tenant, key)
+        surety = surety_docs.find(session, tenant, key, options)
     except LookupError as exc:
         raise HTTPException(status_code=404) from exc
     pdf = surety_docs.surety_act_pdf(user, property_, tenant, options, surety, cotenant_names(session, tenant))
     return _pdf_download(pdf, f"acte-cautionnement-{surety.name}.pdf")
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/lease/surety/{key}/prefill")
+async def lease_surety_prefill(property_id: int, tenant_id: int, key: str, request: Request,
+                               session: Session = Depends(get_session)):
+    """Choose what is prefilled on a guarantor's sheet and deed; the rest is left blank."""
+    from app.services import lease_doc, surety_docs
+
+    _, property_, tenant, options = _housing_lease(session, request, property_id, tenant_id)
+    try:
+        surety = surety_docs.find(session, tenant, key)
+    except LookupError as exc:
+        raise HTTPException(status_code=404) from exc
+    chosen = [str(part) for part in (await request.form()).getlist("prefill")]
+    lease_doc.remember(tenant, surety_docs.set_prefill(options, surety.name, chosen))
+    session.add(tenant)
+    session.commit()
+    return RedirectResponse(f"/properties/{property_id}/tenants/{tenant_id}/lease?prefill=1#entree", status_code=303)
 
 
 @router.post("/properties/{property_id}/tenants/{tenant_id}/lease/entry-tasks")
@@ -1100,6 +1120,28 @@ async def add_guarantee(property_id: int, tenant_id: int, request: Request, sess
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     log_activity(session, property_id, user.id, "guarantee",
                  f"{guarantees_svc.KINDS[row.kind]} ajoutée au bail de {tenant.name} : {row.name}", "tenant", tenant.id)
+    if request.headers.get("HX-Request"):
+        return _render_tenant_list_update(request, property_, session, user.id)
+    return RedirectResponse(f"/properties/{property_id}#tenant-{tenant.id}", status_code=303)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/guarantees/{guarantee_id}")
+async def edit_guarantee(
+    property_id: int, tenant_id: int, guarantee_id: int, request: Request, session: Session = Depends(get_session),
+):
+    from app.services import guarantees as guarantees_svc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    try:
+        row = guarantees_svc.update(session, tenant, guarantee_id, await request.form())
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    log_activity(session, property_id, user.id, "guarantee", f"Garantie modifiée sur le bail de {tenant.name} : {row.name}",
+                 "tenant", tenant.id)
     if request.headers.get("HX-Request"):
         return _render_tenant_list_update(request, property_, session, user.id)
     return RedirectResponse(f"/properties/{property_id}#tenant-{tenant.id}", status_code=303)

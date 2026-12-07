@@ -171,13 +171,14 @@ the leave date. Co-tenants SHALL appear on the lease PDF.
 **Statement.** A lease MAY have guarantees: a person (with an optional limit in cents), Visale
 (Action Logement, with its reference) or a rent default insurance (GLI). Kind and amounts SHALL be
 validated. A guarantee MAY have an end date. Their names SHALL appear on the lease, the end date SHALL appear in the agenda, and they
-MAY be added, listed and deleted. Anonymizing the tenant SHALL remove their guarantors.
+MAY be added, listed, edited and deleted. Anonymizing the tenant SHALL remove their guarantors.
 
 **Verified by:**
 - `tests/test_guarantees.py::test_add_validate_and_names_for_the_lease`
 - `tests/test_guarantees.py::test_end_date_in_agenda`
 - `tests/test_guarantees.py::test_routes_add_list_and_delete`
 - `tests/test_guarantees.py::test_anonymizing_the_tenant_removes_guarantors`
+- `tests/test_guarantees.py::test_a_guarantee_can_be_edited`
 
 ### TEN-022 Information sheets and guarantor's deed
 
@@ -193,6 +194,11 @@ situation, income, relation), and with blanks for the rest:
   paragraph of article 22-1 of the loi du 6 juillet 1989 and article 2297 of the Code civil. It
   SHALL state in bold that it is signed by hand before the lease is signed.
 
+For each guarantor, the landlord SHALL be able to choose what is prefilled (address, phone and
+e-mail, relation, income, rent and revision, amount, duration); what is not is left blank to be
+written by hand. The choice SHALL be kept with the lease (by guarantor name) and used by the
+downloads and the draft e-mail.
+
 Guarantors of the candidate's file SHALL be included even when not yet on the lease. The forms
 SHALL be downloadable by the property's members, attached to the e-mail sending the draft lease,
 listed in bold in what is prepared for the signing and in the signing steps, and their receipt
@@ -204,6 +210,7 @@ SHALL be an entry task. The lease SHALL state in bold that the deed is signed by
 - `tests/test_surety_docs.py::test_surety_act_restates_rent_and_revision_and_must_be_signed_by_hand`
 - `tests/test_surety_docs.py::test_signing_list_draft_and_e_mail_ask_for_the_signed_forms`
 - `tests/test_surety_docs.py::test_forms_are_downloaded_by_the_owner_only`
+- `tests/test_surety_docs.py::test_parts_of_a_guarantor_forms_can_be_left_blank`
 
 ## Security deposit
 
