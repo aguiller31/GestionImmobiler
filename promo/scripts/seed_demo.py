@@ -331,7 +331,64 @@ def main() -> None:
         check(client.post(f"/properties/{studio}/inspections/entry", data={
             "tenant_id": str(lea), "inspection_date": f"{YEAR - 1}-12-01"}, follow_redirects=False), "inspection")
         check(client.post(f"/properties/{studio}/listings/new", follow_redirects=False), "listing")
+        add_landlord_features(client, conn, props, tenants)
     print(f"Demo data ready in {DATA_DIR}")
+
+
+def days_ago(days: int) -> str:
+    return date.fromordinal(TODAY.toordinal() - days).isoformat()
+
+
+def add_landlord_features(client: TestClient, conn: sqlite3.Connection, props: dict, tenants: dict) -> None:
+    """Profile, SCI, diagnostics, maintenance, claim, guarantee and an accepted loan (version 2)."""
+    studio, t3, house = props["Studio Capitole"], props["T3 Saint-Cyprien"], props["Maison Balma"]
+    check(client.post("/settings/account/profile", data={
+        "first_name": "Claire", "last_name": "Fabre", "phone": "06 45 78 12 90", "email": "claire.fabre@example.org",
+        "postal_address": "3 allée Jean Jaurès\n31000 Toulouse"}, follow_redirects=False), "profile")
+
+    check(client.post("/entities", data={"name": "SCI Les Vignes", "kind": "sci_ir", "siren": "812 345 678",
+                                         "address": "18 chemin des Vignes\n31130 Balma"}, follow_redirects=False), "SCI")
+    entity = conn.execute("select id from entities").fetchone()[0]
+    check(client.post(f"/properties/{house}/edit", data={
+        "kind": "other", "name": "Maison Balma", "address": "18 chemin des Vignes, 31130 Balma", "surface_m2": "96",
+        "purchase_price": "245000", "purchase_date": f"{YEAR - 3}-01-20", "entity_id": str(entity)},
+        follow_redirects=False), "assign SCI")
+
+    for pid, kind, done, dpe in [(studio, "dpe", "2024-09-10", "C"), (studio, "electricity", "2023-11-04", ""),
+                                 (studio, "erp", days_ago(200), ""), (studio, "lead", "2019-06-12", ""),
+                                 (t3, "dpe", "2023-03-15", "F"), (t3, "gas", days_ago(2300), "")]:
+        check(client.post(f"/properties/{pid}/diagnostics", data={"kind": kind, "done_on": done, "dpe_class": dpe},
+                          follow_redirects=False), "diagnostic")
+
+    for pid, label, company, every, due, cost in [
+        (house, "Entretien de la chaudière", "Chauffage Occitan", "12", days_ago(-24), "120"),
+        (house, "Ramonage", "Ramonage du Lauragais", "12", days_ago(-75), "70"),
+        (studio, "Contrôle de la VMC", "Air Sain 31", "24", days_ago(-140), "90")]:
+        check(client.post(f"/properties/{pid}/maintenance", data={
+            "label": label, "company": company, "every_months": every, "next_due": due, "cost": cost},
+            follow_redirects=False), "maintenance")
+
+    check(client.post(f"/properties/{studio}/claims", data={
+        "kind": "water", "title": "Fuite du ballon d’eau chaude", "occurred_on": days_ago(9), "declared_on": days_ago(7),
+        "insurer": "MAIF", "reference": "SIN-24-08812", "claimed": "1450",
+        "notes": "Plafond de la salle de bains taché chez le voisin du dessous. Constat amiable signé."},
+        follow_redirects=False), "claim")
+    check(client.post(f"/properties/{t3}/claims", data={
+        "kind": "glass", "title": "Vitre de la porte-fenêtre fêlée", "occurred_on": days_ago(2)},
+        follow_redirects=False), "claim open")
+
+    hugo, _ = tenants["Hugo Petit"]
+    check(client.post(f"/properties/{t3}/tenants/{hugo}/guarantees", data={
+        "kind": "visale", "reference": "V-2026-551203", "limit": "18720"}, follow_redirects=False), "guarantee")
+
+    check(client.post(f"/properties/{house}/applications/new", data={"bank_name": "Banque Populaire Occitane"},
+                      follow_redirects=False), "loan")
+    loan = conn.execute("select id from loan_applications where property_id = ?", (house,)).fetchone()[0]
+    check(client.post(f"/properties/{house}/applications/{loan}/edit", data={
+        "status": "accepted", "amount": "150000", "rate": "3.45", "duration_months": "240", "insurance_monthly": "24",
+        "applied_on": f"{YEAR - 3}-01-04", "decided_on": f"{YEAR - 3}-02-10", "first_payment_on": f"{YEAR - 3}-03-05"},
+        follow_redirects=False), "loan terms")
+    check(client.post(f"/properties/{house}/applications/{loan}/interest/{YEAR}", follow_redirects=False), "interest")
 
 
 if __name__ == "__main__":

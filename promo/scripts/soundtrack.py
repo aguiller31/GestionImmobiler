@@ -123,8 +123,8 @@ while tt < t_of(OUTRO) - 0.01:
 for f in [DASH] + FEATURES + [MOBILE]:
     add(whoosh(0.3, 0.1, up=False), t_of(f) - 0.04)
 add(click(0.4), t_of(CLICK)); add(bell(88, 0.2), t_of(CLICK + 4)); add(bell(93, 0.12), t_of(CLICK + 8))
-for i in range(12):
-    add(pluck(78 + [0, 2, 4, 7][i % 4], dur=0.3, gain=0.05), t_of(WALL + i * BF), pan=0.3 if i % 2 else -0.3)
+for i in range(20):  # two tiles per beat
+    add(pluck(78 + [0, 2, 4, 7][i % 4], dur=0.22, gain=0.045), t_of(WALL + i * BF / 2), pan=0.3 if i % 2 else -0.3)
 add(kick(0.55), t_of(WALL_TITLE)); add(bell(81, 0.14), t_of(WALL_TITLE))
 
 # --- Outro: resolve on a wide D chord.

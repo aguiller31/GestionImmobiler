@@ -43,8 +43,8 @@ indiquez un Chromium installé : `REMOTION_BROWSER=/chemin/vers/chrome npm run r
    APP_DATA_DIR=promo/.demo-data LIBRARY_SCAN_ON_STARTUP=0 MAIL_SYNC_INTERVAL_MIN=0 CALDAV_SYNC_INTERVAL_MIN=0 uvicorn app.main:app --port 8000
    ```
 
-3. Capturer les écrans (le script marque ensuite un loyer en retard comme payé, pour l’écran
-   « après ») :
+3. Capturer les écrans (le script crée un lien d’espace locataire pour le capturer, puis marque
+   un loyer en retard comme payé, pour l’écran « après ») :
 
    ```bash
    node promo/scripts/capture.mjs http://127.0.0.1:8000 promo/video/public/shots
@@ -58,5 +58,5 @@ Si la mise en page de l’application change, les zones zoomées se règlent dan
 
 Tout est calé sur un tempo de 120 bpm, soit un temps toutes les 15 images
 (`promo/video/src/timeline.ts`) : un mot par temps en ouverture, puis chaque fonctionnalité
-reste 8 temps (4 s, le temps de lire la légende) et le mur final ajoute une tuile par temps. `soundtrack.py`
+reste 8 temps (4 s, le temps de lire la légende) et le mur final ajoute deux tuiles par temps. `soundtrack.py`
 reprend les mêmes numéros d’image ; modifier l’un implique de modifier l’autre.

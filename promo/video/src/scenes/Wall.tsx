@@ -4,22 +4,30 @@ import { C, FONT, display } from "../theme";
 
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 
-// Smaller features, one tile per beat.
+// Smaller features, two tiles per beat.
 const TILES: [string, string][] = [
-  ["Plusieurs utilisateurs", "chacun ses contacts"],
-  ["Hors connexion", "l’appli reste lisible"],
-  ["Partager vers l’appli", "depuis le téléphone"],
-  ["Synchro Nextcloud", "agenda et tâches"],
-  ["Import Gmail", "en lecture seule"],
-  ["Journal d’appels", "rattaché aux contacts"],
-  ["Paiements partiels", "le reste dû suivi"],
-  ["Fusion de biens", "sans rien perdre"],
-  ["Export CSV", "pour le tableur"],
-  ["Import JSON et CSV", "annulable en un clic"],
-  ["Corbeille 30 jours", "rien n’est perdu"],
-  ["Badge sur l’icône", "les retards en vue"],
+  ["Avis par e-mail", "chaque mois, tout seuls"],
+  ["Relances", "et mises en demeure"],
+  ["Relevé bancaire", "les loyers pointés"],
+  ["Baux en PDF", "logement et parking"],
+  ["Garants et Visale", "liés au bail"],
+  ["Dépôt de garantie", "décompte et délai légal"],
+  ["Candidats", "comparés, dossier vérifié"],
+  ["Colocation", "parts et solidarité"],
+  ["Courte durée", "séjours et nuitées"],
+  ["Loyers encadrés", "plafond vérifié"],
+  ["Révision IRL", "proposée à la date"],
+  ["Charges", "régularisées"],
+  ["États des lieux", "pièce par pièce"],
+  ["Inventaire", "du meublé"],
+  ["Annonces", "prêtes à publier"],
+  ["Export FEC", "pour le comptable"],
+  ["Sauvegardes", "chiffrées, chaque nuit"],
+  ["Connexion", "clés d’accès, 2FA"],
+  ["Partage", "propriétaire ou lecture"],
+  ["API, Docker", "et notifications"],
 ];
-const COLS = 4;
+const COLS = 5;
 
 export const Wall: React.FC = () => {
   const frame = useCurrentFrame();
@@ -28,21 +36,21 @@ export const Wall: React.FC = () => {
     <AbsoluteFill style={{ backgroundColor: C.blue, overflow: "hidden" }}>
       <div
         style={{
-          position: "absolute", left: 110, right: 110, top: 227, display: "grid",
-          gridTemplateColumns: `repeat(${COLS}, 1fr)`, gap: 28,
+          position: "absolute", left: 100, right: 100, top: 150, display: "grid",
+          gridTemplateColumns: `repeat(${COLS}, 1fr)`, gap: 24,
           scale: String(interpolate(frame, [titleAt, titleAt + 20], [1, 0.94], { ...clamp, easing: Easing.bezier(0.65, 0, 0.35, 1) })),
           opacity: interpolate(frame, [titleAt, titleAt + 10], [1, 0.25], clamp),
         }}
       >
         {TILES.map(([title, sub], i) => {
-          const at = i * BEAT;
+          const at = Math.floor(i / 2) * BEAT + (i % 2) * (BEAT / 2);
           const p = interpolate(frame, [at, at + 12], [0, 1], { ...clamp, easing: Easing.spring({ damping: 12 }) });
           const fromLeft = i % COLS < COLS / 2;
           return (
             <div
               key={title}
               style={{
-                height: 190, borderRadius: 22, padding: "30px 32px", background: i % 5 === 2 ? C.brick : "#fff",
+                height: 172, borderRadius: 22, padding: "24px 26px", background: i % 7 === 3 ? C.brick : "#fff",
                 display: "flex", flexDirection: "column", justifyContent: "flex-end",
                 opacity: interpolate(frame, [at, at + 2], [0, 1], clamp),
                 translate: `${(1 - p) * (fromLeft ? -120 : 120)}px ${(1 - p) * 80}px`,
@@ -50,8 +58,8 @@ export const Wall: React.FC = () => {
                 boxShadow: "0 30px 50px -30px rgb(0 0 0 / 0.5)",
               }}
             >
-              <div style={{ ...display(78, 700), fontSize: 50, lineHeight: 1.02, color: i % 5 === 2 ? "#fff" : C.ink }}>{title}</div>
-              <div style={{ marginTop: 10, fontFamily: FONT, fontSize: 28, color: i % 5 === 2 ? "rgb(255 255 255 / 0.85)" : C.muted }}>{sub}</div>
+              <div style={{ ...display(78, 700), fontSize: 40, lineHeight: 1.02, color: i % 7 === 3 ? "#fff" : C.ink }}>{title}</div>
+              <div style={{ marginTop: 8, fontFamily: FONT, fontSize: 24, color: i % 7 === 3 ? "rgb(255 255 255 / 0.85)" : C.muted }}>{sub}</div>
             </div>
           );
         })}

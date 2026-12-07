@@ -6,23 +6,48 @@ type Item = Omit<FeatureProps, "side" | "index"> & { id: string };
 export const FEATURES: Item[] = [
   {
     id: "Quittances", topic: "Quittances", lines: ["Quittances", "en un clic."],
-    support: "Un PDF propre chaque mois, prêt à envoyer.",
-    src: "shots/receipt.jpg", from: [230, 0, 1440, 900], to: [256, 194, 946, 810],
+    support: "Votre nom, les adresses, le montant : un PDF propre chaque mois, envoyé par e-mail.",
+    src: "shots/receipt.jpg", from: [230, 0, 1440, 900], to: [256, 194, 946, 810], mark: [270, 312, 600, 456],
   },
   {
-    id: "Revision", topic: "Révision IRL", lines: ["Le loyer", "se révise seul."],
-    support: "L’appli prévient dès que la révision annuelle est possible.",
-    src: "shots/property.jpg", from: [240, 80, 1400, 1200], to: [852, 685, 1375, 1015], mark: [1205, 700, 1357, 723],
+    id: "Declaration", topic: "Impôts", lines: ["Votre 2044,", "pré-remplie."],
+    support: "Micro-foncier ou réel, LMNP : les lignes calculées depuis vos loyers et dépenses.",
+    src: "shots/tax.jpg", from: [230, 0, 1440, 900], to: [256, 292, 1396, 962], mark: [830, 368, 1376, 468],
   },
   {
-    id: "Charges", topic: "Charges", lines: ["Charges", "régularisées."],
-    support: "Provisions et dépenses réelles comparées, le solde calculé.",
-    src: "shots/charges.jpg", from: [230, 0, 1440, 1100], to: [252, 605, 944, 1339],
+    id: "CashFlow", topic: "Rentabilité", lines: ["Rendement net", "et cash-flow."],
+    support: "Après les dépenses et les mensualités du prêt, bien par bien.",
+    src: "shots/cashflow.jpg", from: [230, 0, 1440, 900], to: [255, 245, 1395, 548], mark: [487, 402, 701, 545],
   },
   {
-    id: "Finances", topic: "Finances", lines: ["Votre bilan,", "à jour."],
-    support: "Revenus, dépenses, rendement brut et export CSV.",
-    src: "shots/finances.jpg", from: [230, 0, 1440, 1000], to: [255, 245, 1395, 575], mark: [948, 250, 1163, 370],
+    id: "Pret", topic: "Prêt", lines: ["Votre crédit,", "année par année."],
+    support: "Tableau d’amortissement ; les intérêts passent en dépenses d’un clic.",
+    src: "shots/loan.jpg", from: [230, 0, 1440, 900], to: [255, 100, 1396, 600], mark: [255, 205, 1396, 310],
+  },
+  {
+    id: "SCI", topic: "SCI", lines: ["SCI et", "indivisions."],
+    support: "La SCI devient le bailleur sur les documents, les finances se filtrent par détenteur.",
+    src: "shots/sci.jpg", from: [230, 0, 1440, 900], to: [240, 40, 1400, 390], mark: [256, 200, 1395, 382],
+  },
+  {
+    id: "Diagnostics", topic: "Diagnostics", lines: ["DPE F ?", "Vous le savez."],
+    support: "Validité de chaque diagnostic et dates d’interdiction de louer.",
+    src: "shots/diagnostics.jpg", from: [230, 0, 1440, 900], to: [255, 220, 1396, 575], mark: [256, 226, 863, 282],
+  },
+  {
+    id: "Entretien", topic: "Entretien", lines: ["L’entretien", "ne s’oublie plus."],
+    support: "Chaudière, ramonage : la tâche arrive 30 jours avant chaque passage.",
+    src: "shots/maintenance.jpg", from: [230, 0, 1440, 900], to: [255, 100, 1396, 395], mark: [256, 310, 1395, 378],
+  },
+  {
+    id: "Sinistres", topic: "Sinistres", lines: ["Une fuite ?", "Suivie de A à Z."],
+    support: "Délai de déclaration, n° de sinistre, indemnité : tout est noté.",
+    src: "shots/claims.jpg", from: [230, 0, 1440, 900], to: [255, 100, 1396, 415], mark: [256, 247, 1395, 412],
+  },
+  {
+    id: "Portail", topic: "Espace locataire", lines: ["Un espace", "pour le locataire."],
+    support: "Ses paiements, ses quittances, et un formulaire pour signaler un souci.",
+    src: "shots/portal.jpg", from: [0, 0, 1440, 900], to: [383, 20, 1043, 560], mark: [402, 228, 1022, 268],
   },
   {
     id: "Documents", topic: "Documents", lines: ["Chaque papier", "à sa place."],
@@ -35,38 +60,13 @@ export const FEATURES: Item[] = [
     src: "shots/search.jpg", from: [0, 0, 1440, 900], to: [240, 0, 1400, 240], mark: [255, 140, 740, 214],
   },
   {
-    id: "Photos", topic: "Photos", lines: ["Photos", "pièce par pièce."],
-    support: "Pour l’annonce, l’état des lieux ou un sinistre.",
-    src: "shots/photos.jpg", from: [230, 0, 1440, 900], to: [256, 500, 1160, 860],
-  },
-  {
     id: "Agenda", topic: "Agenda", lines: ["Plus aucune", "échéance ratée."],
-    support: "Tâches et rappels, synchronisés avec Nextcloud ou en .ics.",
+    support: "Diagnostics, révisions, entretiens : synchronisés avec Nextcloud ou en .ics.",
     src: "shots/agenda.jpg", from: [230, 0, 1440, 900], to: [240, 290, 1400, 670], mark: [252, 312, 1395, 370],
   },
   {
     id: "Contacts", topic: "Contacts", lines: ["Chaque échange", "retrouvé."],
     support: "Appels, e-mails Gmail, visites : l’historique par contact.",
-    src: "shots/contact.jpg", from: [230, 0, 1440, 1000], to: [252, 170, 1396, 900], mark: [276, 548, 1376, 895],
-  },
-  {
-    id: "Inventaire", topic: "Inventaire", lines: ["L’inventaire", "du meublé."],
-    support: "Objet par objet, avec état, quantité et justificatif.",
-    src: "shots/inventory.jpg", from: [230, 0, 1440, 1000], to: [255, 495, 1395, 970],
-  },
-  {
-    id: "EtatDesLieux", topic: "États des lieux", lines: ["États des lieux", "guidés."],
-    support: "Pièce par pièce, photos et rapport imprimable.",
-    src: "shots/inspection.jpg", from: [230, 0, 1440, 900], to: [260, 1380, 1390, 1660],
-  },
-  {
-    id: "Annonce", topic: "Annonces", lines: ["Une annonce", "prête à publier."],
-    support: "Vérifications, texte à copier, photos dans l’ordre.",
-    src: "shots/listing.jpg", from: [230, 0, 1440, 900], to: [256, 40, 1330, 560], mark: [256, 115, 720, 300],
-  },
-  {
-    id: "Urgence", topic: "Fiche d’urgence", lines: ["Une fuite ?", "Tout est là."],
-    support: "Compteurs, coupures, codes et contacts sur une page.",
-    src: "shots/emergency.jpg", from: [230, 0, 1440, 925], to: [262, 170, 1084, 860],
+    src: "shots/contact.jpg", from: [230, 0, 1440, 1000], to: [252, 170, 1396, 935], mark: [276, 553, 1376, 930],
   },
 ];

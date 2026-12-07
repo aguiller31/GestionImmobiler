@@ -18,17 +18,17 @@ const desktop = [
   ["/", "dashboard-late"],
   ["/properties/1", "property"],
   [`/properties/1/tenants/1/receipts/${LAST === "12" ? YEAR - 1 : YEAR}-${LAST}`, "receipt"],
-  [`/properties/1/tenants/1/charges/${YEAR}`, "charges"],
+  [`/finances/tax?year=${YEAR}`, "tax"],
+  ["/properties/3/finances", "cashflow"],
+  ["/properties/3/applications/1/schedule", "loan"],
+  ["/entities", "sci"],
+  ["/properties/2/diagnostics", "diagnostics"],
+  ["/properties/3/maintenance", "maintenance"],
+  ["/properties/1/claims", "claims"],
   ["/properties/1/documents", "documents"],
   ["/search?query=chauffe-eau", "search"],
-  ["/properties/1/photos", "photos"],
-  ["/properties/1/finances", "finances"],
   ["/agenda", "agenda"],
   ["/contacts/1", "contact"],
-  ["/properties/1/inventory", "inventory"],
-  ["/properties/1/inspections/1", "inspection"],
-  ["/properties/1/listings/1/edit", "listing"],
-  ["/properties/1/emergency", "emergency"],
 ];
 const phone = [
   ["/", "m-dashboard-late"],
@@ -50,6 +50,16 @@ async function shoot(viewport, scale, pages) {
     await page.addStyleTag({ content: ".pwa-toast,.toast-box{display:none!important}" });
     await page.screenshot({ path: `${OUT}/${name}.jpg`, fullPage: true, type: "jpeg", quality: 86 });
   }
+  await context.close();
+}
+
+// The tenant portal lives behind a secret link: create one, then capture it like a tenant would.
+{
+  const context = await browser.newContext();
+  await context.addCookies([{ name: "current_user_id", value: "1", url: BASE }]);
+  const html = await (await context.request.post(`${BASE}/properties/1/tenants/1/portal`)).text();
+  const link = html.match(/\/locataire\/[A-Za-z0-9_-]+/)[0];
+  desktop.push([link, "portal"]);
   await context.close();
 }
 
