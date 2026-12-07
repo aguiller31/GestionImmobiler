@@ -385,8 +385,9 @@ def add_landlord_features(client: TestClient, conn: sqlite3.Connection, props: d
                       follow_redirects=False), "loan")
     loan = conn.execute("select id from loan_applications where property_id = ?", (house,)).fetchone()[0]
     check(client.post(f"/properties/{house}/applications/{loan}/edit", data={
-        "status": "accepted", "amount": "150000", "rate": "3.45", "duration_months": "240", "insurance_monthly": "24",
-        "applied_on": f"{YEAR - 3}-01-04", "decided_on": f"{YEAR - 3}-02-10", "first_payment_on": f"{YEAR - 3}-03-05"},
+        "status": "accepted", "amount": "150000", "rate": "3.45", "duration_months": "240", "insurance_rate": "0.19",
+        "insurance_basis": "remaining", "fees": "800", "applied_on": f"{YEAR - 3}-01-04", "decided_on": f"{YEAR - 3}-02-10",
+        "disbursed_on": f"{YEAR - 3}-02-17", "first_payment_on": f"{YEAR - 3}-03-05"},
         follow_redirects=False), "loan terms")
     check(client.post(f"/properties/{house}/applications/{loan}/interest/{YEAR}", follow_redirects=False), "interest")
     add_recent_features(client, conn, props, tenants)

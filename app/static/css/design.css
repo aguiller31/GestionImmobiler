@@ -2094,6 +2094,10 @@ li.step-done strong { color: var(--muted); text-decoration: line-through; text-d
 .doc-suggestion-name { font-weight: 600; min-width: 12rem; }
 .doc-suggestion-values { display: flex; flex-wrap: wrap; gap: .25rem; flex: 1; }
 .doc-suggestions form { margin: 0; }
+
+/* A bank-style amortization table: yearly subtotals stand out. */
+.loan-table tr.year-total > * { background: var(--surface-2); font-weight: 600; border-top: 1px solid var(--line-strong); }
+.loan-insurance { border: 1px solid var(--line); border-radius: 6px; padding: .5rem .75rem; }
 } /* @layer app */
 
 /* Collapsible sidebar (desktop): icons only, labels in tooltips. */

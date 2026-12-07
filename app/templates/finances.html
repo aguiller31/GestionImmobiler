@@ -85,6 +85,40 @@
     {% endif %}
   </div>
 
+  {% if property and cash and cash.loans %}
+    {% set read_only = my_role is defined and my_role and my_role.value == 'viewer' %}
+    <section aria-labelledby="loans-title">
+      <h2 id="loans-title">Prêts {{ year }}</h2>
+      <p class="muted"><small>D’après le tableau d’amortissement de chaque prêt accepté. Intérêts, assurance et frais se déduisent (ligne 250 de la 2044) ; le capital remboursé non. Les échéances comptent dans le cash-flow.</small></p>
+      <div class="table-wrap">
+        <table class="finance-table">
+          <thead><tr><th scope="col">Prêt</th><th scope="col">Échéances</th><th scope="col">Capital remboursé</th><th scope="col">Intérêts</th><th scope="col">Assurance</th><th scope="col">Frais</th><th scope="col">Déductible</th><th scope="col">Restant dû au 31/12</th><th scope="col"><span class="sr-only">Dépense</span></th></tr></thead>
+          <tbody>
+            {% for item in cash.loans %}{% set e = item.entry %}
+              <tr>
+                <th scope="row"><a href="/properties/{{ property.id }}/applications/{{ item.loan.id }}/schedule">{{ item.loan.bank_name }}</a></th>
+                <td>{{ e.payment|euros }} € <small class="muted">({{ e.months }} mois)</small></td>
+                <td>{{ e.principal|euros }} €</td>
+                <td>{{ e.interest|euros }} €</td>
+                <td>{{ e.insurance|euros }} €</td>
+                <td>{{ e.fees|euros }} €</td>
+                <td><strong>{{ e.deductible|euros }} €</strong></td>
+                <td>{{ e.remaining|euros }} €</td>
+                <td>
+                  {% if item.recorded and not item.outdated %}<span class="badge success">Dans les dépenses</span>
+                  {% elif not read_only and year <= today.year %}
+                    <form method="post" action="/properties/{{ property.id }}/applications/{{ item.loan.id }}/interest/{{ year }}?next=/properties/{{ property.id }}/finances%3Fyear%3D{{ year }}%23expenses">
+                      <button type="submit" class="link-button">{{ 'Mettre à jour la dépense' if item.outdated else 'Ajouter aux dépenses' }}</button></form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
+
   {% if totals.by_category %}
     <section aria-labelledby="categories-title">
       <h2 id="categories-title">Dépenses par catégorie</h2>

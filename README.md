@@ -187,10 +187,17 @@ l’IS needs its accountant (FEC). Deleting an entity puts its properties back i
 ownership.
 
 **Loan schedule.** A loan application with an amount, a rate and a duration offers « Tableau
-d’amortissement »: constant monthly payment (computed, or the one entered), total interest and
-insurance, a year-by-year table and every payment, exported as CSV. « Ajouter aux dépenses » files
-a past year's interest and insurance as a « Intérêts d’emprunt » expense, once, so it reaches line
-250 of the tax return. Set « Première échéance » on the application for exact dates.
+d’amortissement », computed like a bank's table: interest of a month on the remaining capital
+(rate / 12); borrower insurance as a yearly rate on the remaining capital (decreasing, part of a
+constant installment) or on the initial capital, or a fixed monthly amount; a first, broken period
+from « Déblocage des fonds » to « Première échéance » counted in days (/ 365); fees (application,
+guarantee) at the release of funds; roundings on the last installment. Every installment shows
+capital, interest, cumulated interest, insurance, fees and remaining capital, with a total per year
+and a CSV export. « Mensualité indiquée par la banque » is only checked against the computation.
+« Ajouter aux dépenses » files a past year's interest, insurance and fees as one « Intérêts
+d’emprunt » expense (line 250 of the tax return), and updates it if the loan's details change.
+A property's **Finances** page shows the year of each accepted loan (installments, capital repaid,
+deductible part, capital remaining at 31/12) with the same button.
 
 **Net yield and cash-flow.** A property's Finances page adds the net yield (rents minus the
 expenses the landlord keeps, loan interest aside, over the purchase price) and the cash-flow of

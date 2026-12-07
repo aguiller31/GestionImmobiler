@@ -1159,6 +1159,12 @@ class LoanApplication(SQLModel, table=True):
     duration_months: int | None = Field(default=None)
     monthly_payment_cents: int | None = Field(default=None)
     insurance_monthly_cents: int | None = Field(default=None)
+    # Borrower insurance as a yearly rate, in thousandths of a percent (0,19 % → 190), either on the
+    # remaining capital (decreasing, included in a constant installment) or on the initial capital.
+    insurance_rate_mpct: int | None = Field(default=None)
+    insurance_on_remaining: bool = Field(default=True)
+    disbursed_on: date | None = Field(default=None)  # release of funds: interest of the first, broken period
+    fees_cents: int | None = Field(default=None)  # application and guarantee fees, paid at release
     applied_on: date | None = Field(default=None)
     decided_on: date | None = Field(default=None)
     first_payment_on: date | None = Field(default=None)

@@ -1,5 +1,5 @@
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 import re
 import shutil
@@ -2871,8 +2871,18 @@ async def edit_application(property_id: int, application_id: int, request: Reque
         application.amount_cents = euro_cents("amount")
         application.monthly_payment_cents = euro_cents("monthly_payment")
         application.insurance_monthly_cents = euro_cents("insurance_monthly")
-        raw_rate = str(form.get("rate", "")).strip()
-        application.rate_bp = int(Decimal(raw_rate) * 100) if raw_rate else None
+        application.fees_cents = euro_cents("fees")
+        raw_rate = str(form.get("rate", "")).strip().replace(",", ".")
+        application.rate_bp = int((Decimal(raw_rate) * 100).quantize(Decimal("1"))) if raw_rate else None
+        raw_insurance_rate = str(form.get("insurance_rate", "")).strip().replace(",", ".")
+        application.insurance_rate_mpct = (
+            int((Decimal(raw_insurance_rate) * 1000).quantize(Decimal("1"))) if raw_insurance_rate else None)
+        application.insurance_on_remaining = form.get("insurance_basis", "remaining") != "initial"
+        raw_disbursed = str(form.get("disbursed_on", "")).strip()
+        application.disbursed_on = date.fromisoformat(raw_disbursed) if raw_disbursed else None
+        if any(value is not None and value < 0 for value in (
+                application.fees_cents, application.rate_bp, application.insurance_rate_mpct)):
+            raise ValueError("Les montants et les taux ne peuvent pas être négatifs.")
         raw_duration = str(form.get("duration_months", "")).strip()
         application.duration_months = int(raw_duration) if raw_duration else None
         raw_applied = str(form.get("applied_on", "")).strip()
@@ -2896,6 +2906,8 @@ async def edit_application(property_id: int, application_id: int, request: Reque
             application.bank_contact_id = bank_contact_id
         session.add(application)
         session.commit()
+    except InvalidOperation as exc:
+        raise HTTPException(status_code=400, detail="Un montant ou un taux n’est pas un nombre valide.") from exc
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if application.bank_contact_id is not None:

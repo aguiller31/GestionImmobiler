@@ -6,7 +6,7 @@ unless `APP_VERSION` is set in `.env`.
 
 ## 2.0.0 — 2026-12
 
-Landlord features, security and integrations. Database migrations 9 to 31 run by themselves at
+Landlord features, security and integrations. Database migrations 9 to 32 run by themselves at
 start-up; take a backup before upgrading.
 
 ### Data and security
@@ -48,7 +48,7 @@ start-up; take a backup before upgrading.
 ### Taxes and finances
 - Unfurnished income (form 2044, micro-foncier or réel) and LMNP (micro-BIC or réel with
   depreciation).
-- Loan amortization schedule; yearly interest filed as an expense.
+- Loan amortization schedule; yearly interest filed as an expense. Computed like a bank's table (checked to the cent against one): insurance as a rate on the remaining or initial capital, first broken period from the release of funds, fees, cumulated interest and yearly totals; a « Prêts » block in each property's Finances; a recorded year is updated when the loan changes (migration 32).
 - Net yield and cash-flow per property; FEC export for an accountant.
 - SCI and indivisions: the entity is the landlord on documents, finances filter by holder.
 

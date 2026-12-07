@@ -24,8 +24,18 @@ def _loan(session: Session, property_id: int, loan_id: int) -> LoanApplication:
     return loan
 
 
-def _label(loan: LoanApplication, year: int) -> str:
-    return f"Intérêts d’emprunt {year} — {loan.bank_name}"[:200]
+def _euros(cents: int) -> str:
+    return f"{cents / 100:.2f}".replace(".", ",") + " €"
+
+
+def _notes(entry: dict) -> str:
+    parts = [f"intérêts {_euros(entry['interest'])}", f"assurance {_euros(entry['insurance'])}"]
+    if entry["fees"]:
+        parts.append(f"frais de dossier et de garantie {_euros(entry['fees'])}")
+    return "D’après le tableau d’amortissement : " + ", ".join(parts) + "."
+
+
+_label = loans_svc.expense_label
 
 
 @router.get("/properties/{property_id}/applications/{loan_id}/schedule", response_class=HTMLResponse)
@@ -36,13 +46,15 @@ def schedule_page(property_id: int, loan_id: int, request: Request, session: Ses
     rows = loans_svc.schedule(loan)
     years = loans_svc.by_year(rows)
     recorded = {
-        expense.label for expense in session.exec(select(Expense).where(
+        expense.label: expense.amount_cents for expense in session.exec(select(Expense).where(
             Expense.property_id == property_id, Expense.category == ExpenseCategory.LOAN_INTEREST)).all()
     }
     return _render(
         request, "loan_schedule.html", session, property=property_, loan=loan, rows=rows, years=years,
-        totals=loans_svc.totals(rows), recorded={y["year"] for y in years if _label(loan, y["year"]) in recorded},
-        computed_payment=loans_svc.monthly_payment(loan.amount_cents, loan.rate_bp, loan.duration_months),
+        table=loans_svc.with_year_totals(rows), totals=loans_svc.totals(rows),
+        recorded={y["year"]: recorded[_label(loan, y["year"])] == y["deductible"]
+                  for y in years if _label(loan, y["year"]) in recorded},
+        payment_check=loans_svc.check_payment(loan), on_remaining=loans_svc.on_remaining(loan),
         this_year=date.today().year,
     )
 
@@ -58,21 +70,30 @@ def schedule_csv(property_id: int, loan_id: int, request: Request, session: Sess
 
 @router.post("/properties/{property_id}/applications/{loan_id}/interest/{year}")
 def record_interest(property_id: int, loan_id: int, year: int, request: Request, session: Session = Depends(get_session)):
-    """Add the year's interest and insurance to the property's expenses (deductible, line 250)."""
+    """Add the year's interest, insurance and fees to the property's expenses (deductible, line 250)."""
     user = _require_user(request, session)
     _editable_property(session, property_id, user.id)
     loan = _loan(session, property_id, loan_id)
-    entry = next((y for y in loans_svc.by_year(loans_svc.schedule(loan)) if y["year"] == year), None)
+    entry = loans_svc.year_entry(loan, year)
     if entry is None:
         raise HTTPException(status_code=404, detail="Aucune échéance cette année-là.")
     label = _label(loan, year)
     exists = session.exec(select(Expense).where(Expense.property_id == property_id, Expense.label == label)).first()
+    if exists is not None and exists.amount_cents != entry["deductible"]:
+        # Recorded before the loan's details changed (rate, insurance, fees): bring it up to date.
+        exists.amount_cents, exists.notes = entry["deductible"], _notes(entry)
+        session.add(exists)
+        session.commit()
+        log_activity(session, property_id, user.id, "expense", f"{label} (mis à jour)")
     if exists is None:
         session.add(Expense(
             property_id=property_id, spent_on=date(year, 12, 31), category=ExpenseCategory.LOAN_INTEREST,
-            label=label, amount_cents=entry["interest"] + entry["insurance"],
-            notes="Intérêts et assurance emprunteur, d’après le tableau d’amortissement.",
+            label=label, amount_cents=entry["deductible"],
+            notes=_notes(entry),
         ))
         session.commit()
         log_activity(session, property_id, user.id, "expense", label)
-    return RedirectResponse(f"/properties/{property_id}/applications/{loan_id}/schedule", status_code=303)
+    back = request.query_params.get("next", "")
+    if not back.startswith(f"/properties/{property_id}/"):
+        back = f"/properties/{property_id}/applications/{loan_id}/schedule"
+    return RedirectResponse(back, status_code=303)

@@ -177,14 +177,19 @@ class LoanApplicationData(ImportModel):
     rate_percent: Decimal | None = Field(default=None, description="Interest rate as a percentage number (3.45 means 3.45%).")
     duration_months: int | None = Field(default=None, description="Loan duration in months.")
     monthly_payment_eur: Decimal | None = Field(default=None, description="Monthly payment in decimal euros.")
-    insurance_monthly_eur: Decimal | None = Field(default=None, description="Monthly insurance in decimal euros.")
+    insurance_monthly_eur: Decimal | None = Field(default=None, description="Fixed monthly insurance in decimal euros (when no insurance rate is given).")
+    insurance_rate_percent: Decimal | None = Field(default=None, description="Yearly borrower insurance rate as a percentage number (0.19 means 0.19%).")
+    insurance_basis: Literal["remaining", "initial"] | None = Field(default=None, description="Insurance rate applied to the remaining capital (decreasing, the usual bank table) or to the initial capital (fixed).")
+    fees_eur: Decimal | None = Field(default=None, description="Application and guarantee fees in decimal euros, paid at the release of funds.")
     applied_on: Date | None = Field(default=None, description="Application date (YYYY-MM-DD).")
     decided_on: Date | None = Field(default=None, description="Decision date (YYYY-MM-DD).")
+    disbursed_on: Date | None = Field(default=None, description="Release of funds (YYYY-MM-DD): start of the first, broken interest period.")
+    first_payment_on: Date | None = Field(default=None, description="Date of the first installment (YYYY-MM-DD).")
     notes: str | None = Field(default=None, description="Additional notes.")
     source: str = Field(default="", description="Evidence: file name, page and short quote.")
     confidence: Literal["high", "medium", "low"] = Field(default="high", description="Extraction confidence.")
 
-    _dates = field_validator("applied_on", "decided_on", mode="before")(_parse_date)
+    _dates = field_validator("applied_on", "decided_on", "disbursed_on", "first_payment_on", mode="before")(_parse_date)
 
 
 class ContactData(ImportModel):

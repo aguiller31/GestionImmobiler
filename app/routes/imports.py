@@ -336,7 +336,11 @@ def _export_property(session: Session, property_: Property) -> dict:
             "duration_months": row.duration_months,
             "monthly_payment_eur": Decimal(row.monthly_payment_cents) / 100 if row.monthly_payment_cents is not None else None,
             "insurance_monthly_eur": Decimal(row.insurance_monthly_cents) / 100 if row.insurance_monthly_cents is not None else None,
-            "applied_on": row.applied_on, "decided_on": row.decided_on, "notes": row.notes,
+            "insurance_rate_percent": Decimal(row.insurance_rate_mpct) / 1000 if row.insurance_rate_mpct is not None else None,
+            "insurance_basis": ("remaining" if row.insurance_on_remaining else "initial") if row.insurance_rate_mpct is not None else None,
+            "fees_eur": Decimal(row.fees_cents) / 100 if row.fees_cents is not None else None,
+            "applied_on": row.applied_on, "decided_on": row.decided_on,
+            "disbursed_on": row.disbursed_on, "first_payment_on": row.first_payment_on, "notes": row.notes,
             "source": "", "confidence": "high",
         }
         for row in session.exec(select(LoanApplication).where(LoanApplication.property_id == property_.id).order_by(LoanApplication.id)).all()
@@ -491,6 +495,8 @@ def _preview_differences(session: Session, section: str, item: dict, record, pro
             "rate_percent": ("rate_bp", 100),
             "monthly_payment_eur": ("monthly_payment_cents", 100),
             "insurance_monthly_eur": ("insurance_monthly_cents", 100),
+            "insurance_rate_percent": ("insurance_rate_mpct", 1000),
+            "fees_eur": ("fees_cents", 100),
         },
     }.get(section, {})
     differences = []
@@ -998,12 +1004,20 @@ def _apply_data(session: Session, data: dict, selected: set[str], property_id: i
                     "duration_months": item.get("duration_months"),
                     "monthly_payment_cents": euros_to_cents(item.get("monthly_payment_eur")),
                     "insurance_monthly_cents": euros_to_cents(item.get("insurance_monthly_eur")),
-                    "applied_on": item.get("applied_on"), "decided_on": item.get("decided_on"), "notes": item.get("notes"),
+                    "insurance_rate_mpct": (int((Decimal(str(item["insurance_rate_percent"])) * 1000).quantize(Decimal("1")))
+                                            if item.get("insurance_rate_percent") is not None else None),
+                    "insurance_on_remaining": (item.get("insurance_basis") != "initial") if item.get("insurance_basis") else None,
+                    "fees_cents": euros_to_cents(item.get("fees_eur")),
+                    "applied_on": item.get("applied_on"), "decided_on": item.get("decided_on"),
+                    "disbursed_on": item.get("disbursed_on"), "first_payment_on": item.get("first_payment_on"),
+                    "notes": item.get("notes"),
                 }
                 if created:
                     if not values["bank_name"]:
                         continue
                     values["status"] = LoanStatus(values["status"]) if values["status"] else LoanStatus.DRAFT
+                    if values["insurance_on_remaining"] is None:
+                        values["insurance_on_remaining"] = True
                     record = LoanApplication(property_id=property_.id, **values)
                 else:
                     _assign_nonempty(record, values, {key: key for key in values}, policy, changes)

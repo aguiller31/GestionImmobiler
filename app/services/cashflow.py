@@ -23,10 +23,16 @@ def compute(session: Session, property_: Property, row: dict, expenses: list, ye
         LoanApplication.property_id == property_.id, LoanApplication.status == LoanStatus.ACCEPTED,
         LoanApplication.archived.is_(False),
     )).all()
+    labels = {e.label: e.amount_cents for e in expenses
+              if e.property_id == property_.id and e.category == ExpenseCategory.LOAN_INTEREST}
+    loan_years = []
     for loan in loans:
-        for entry in loans_svc.by_year(loans_svc.schedule(loan)):
-            if entry["year"] == year:
-                loan_payments += entry["payment"] + entry["insurance"]
+        entry = loans_svc.year_entry(loan, year)
+        if entry is not None:
+            loan_payments += entry["payment"]  # capital, interest, insurance and fees
+            label = loans_svc.expense_label(loan, year)
+            loan_years.append({"loan": loan, "entry": entry, "recorded": label in labels,
+                               "outdated": label in labels and labels[label] != entry["deductible"]})
     price = property_.purchase_price_cents
     net = row["rent"] + row["stays"] - kept
     cash = row["income"] - spent - loan_payments
@@ -35,6 +41,7 @@ def compute(session: Session, property_: Property, row: dict, expenses: list, ye
         "net_income": net,
         "loan_payments": loan_payments,
         "has_loans": bool(loans),
+        "loans": loan_years,
         "cash_flow": cash,
         "monthly": cash // 12,
     }

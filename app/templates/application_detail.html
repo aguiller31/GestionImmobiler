@@ -20,12 +20,24 @@
     <label>Téléphone <input name="bank_phone" maxlength="50"></label>
   </details>
   <label>Montant (€) <input name="amount" type="number" min="0" step="0.01" value="{{ '%.2f'|format(application.amount_cents / 100) if application.amount_cents is not none else '' }}"></label>
-  <label>Taux (%) <input name="rate" type="number" min="0" step="0.01" value="{{ '%.2f'|format(application.rate_bp / 100) if application.rate_bp is not none else '' }}"></label>
+  <label>Taux (%) <input name="rate" type="number" min="0" step="0.001" value="{{ '%.2f'|format(application.rate_bp / 100) if application.rate_bp is not none else '' }}"></label>
   <label>Durée (mois) <input name="duration_months" type="number" min="1" value="{{ application.duration_months or '' }}"></label>
-  <label>Mensualité hors assurance (€) <input name="monthly_payment" type="number" min="0" step="0.01" value="{{ '%.2f'|format(application.monthly_payment_cents / 100) if application.monthly_payment_cents is not none else '' }}"></label>
-  <label>Assurance mensuelle (€) <input name="insurance_monthly" type="number" min="0" step="0.01" value="{{ '%.2f'|format(application.insurance_monthly_cents / 100) if application.insurance_monthly_cents is not none else '' }}"></label>
+  <fieldset class="loan-insurance">
+    <legend>Assurance emprunteur <small class="muted">— un taux (comme sur le tableau de la banque) ou un montant fixe</small></legend>
+    <label>Taux annuel (%) <input name="insurance_rate" type="number" min="0" step="0.001" placeholder="Ex. : 0,19" value="{{ '%g'|format(application.insurance_rate_mpct / 1000) if application.insurance_rate_mpct is not none else '' }}"></label>
+    <label>Calculé sur
+      <select name="insurance_basis">
+        <option value="remaining" {% if application.insurance_on_remaining %}selected{% endif %}>le capital restant dû (dégressif)</option>
+        <option value="initial" {% if not application.insurance_on_remaining %}selected{% endif %}>le capital emprunté (fixe)</option>
+      </select>
+    </label>
+    <label>Ou montant fixe par mois (€) <input name="insurance_monthly" type="number" min="0" step="0.01" value="{{ '%.2f'|format(application.insurance_monthly_cents / 100) if application.insurance_monthly_cents is not none else '' }}"></label>
+  </fieldset>
+  <label>Frais de dossier et de garantie (€) <input name="fees" type="number" min="0" step="0.01" value="{{ '%.2f'|format(application.fees_cents / 100) if application.fees_cents is not none else '' }}"></label>
+  <label>Mensualité indiquée par la banque (€) <small class="muted">— pour vérifier le calcul</small> <input name="monthly_payment" type="number" min="0" step="0.01" value="{{ '%.2f'|format(application.monthly_payment_cents / 100) if application.monthly_payment_cents is not none else '' }}"></label>
   <label>Date de demande <input name="applied_on" type="date" value="{{ application.applied_on.isoformat() if application.applied_on else '' }}"></label>
   <label>Date de décision <input name="decided_on" type="date" value="{{ application.decided_on.isoformat() if application.decided_on else '' }}"></label>
+  <label>Déblocage des fonds <input name="disbursed_on" type="date" value="{{ application.disbursed_on.isoformat() if application.disbursed_on else '' }}"></label>
   <label>Première échéance <input name="first_payment_on" type="date" value="{{ application.first_payment_on.isoformat() if application.first_payment_on else '' }}"></label>
   <label>Notes <textarea name="notes">{{ application.notes or '' }}</textarea></label>
   <label class="inline-label"><input type="checkbox" name="archived" {% if application.archived %}checked{% endif %}> Archivée</label>
