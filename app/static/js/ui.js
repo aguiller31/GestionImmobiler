@@ -15,6 +15,27 @@
     });
   }
 
+  // Desktop sidebar: collapse to icons, remembered on this device.
+  const root = document.documentElement;
+  const sidebarToggle = document.querySelector("[data-sidebar-toggle]");
+  const syncSidebar = () => {
+    if (!sidebarToggle) return;
+    const collapsed = root.dataset.sidebar === "collapsed";
+    const label = collapsed ? "Déplier le menu" : "Réduire le menu";
+    sidebarToggle.setAttribute("aria-expanded", String(!collapsed));
+    sidebarToggle.setAttribute("aria-label", label);
+    sidebarToggle.title = label;
+  };
+  if (sidebarToggle) {
+    syncSidebar();
+    sidebarToggle.addEventListener("click", () => {
+      const collapsed = root.dataset.sidebar !== "collapsed";
+      if (collapsed) root.dataset.sidebar = "collapsed"; else delete root.dataset.sidebar;
+      try { localStorage.setItem("sidebar", collapsed ? "collapsed" : "open"); } catch (e) { /* private mode */ }
+      syncSidebar();
+    });
+  }
+
   // Sticky elements (section bar) sit just below the sticky header.
   const setOffset = () => {
     const sticky = header && getComputedStyle(header).position === "sticky";

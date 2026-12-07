@@ -1975,3 +1975,34 @@ li.step-done strong { color: var(--muted); text-decoration: line-through; text-d
 .app-main > section:not([class]) > :last-child { margin-bottom: 0; }
 
 } /* @layer app */
+
+/* Collapsible sidebar (desktop): icons only, labels in tooltips. */
+.sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 0.25rem; }
+.sidebar-toggle { width: 2rem; height: 2rem; border-radius: var(--r-sm); color: var(--muted); }
+.sidebar-toggle:hover { background: var(--surface-sunken); color: var(--ink); }
+.sidebar-search-link { display: none; }
+body { transition: grid-template-columns 160ms ease; }
+@media (prefers-reduced-motion: reduce) { body { transition: none; } }
+
+@media (min-width: 64rem) {
+  html[data-sidebar="collapsed"] body { grid-template-columns: 3.75rem minmax(0, 1fr); }
+  html[data-sidebar="collapsed"] .app-sidebar { padding-inline: 0.5rem; align-items: center; }
+  html[data-sidebar="collapsed"] .sidebar-head { flex-direction: column; }
+  html[data-sidebar="collapsed"] .brand > span:not(.brand-mark),
+  html[data-sidebar="collapsed"] .app-sidebar .app-search,
+  html[data-sidebar="collapsed"] .app-nav-title,
+  html[data-sidebar="collapsed"] .app-sidebar-foot { display: none; }
+  html[data-sidebar="collapsed"] .sidebar-toggle .icon { transform: scaleX(-1); }
+  html[data-sidebar="collapsed"] .sidebar-search-link {
+    display: grid; place-items: center; width: 2.25rem; height: 2rem;
+    border-radius: var(--r-sm); color: var(--muted);
+  }
+  html[data-sidebar="collapsed"] .sidebar-search-link:hover { background: var(--surface-sunken); color: var(--ink); }
+  html[data-sidebar="collapsed"] .app-nav a,
+  html[data-sidebar="collapsed"] .app-nav button { justify-content: center; width: 2.25rem; padding-inline: 0; }
+  html[data-sidebar="collapsed"] .app-nav a > span,
+  html[data-sidebar="collapsed"] .app-nav button > span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+}
+@media (max-width: 63.99rem) { .sidebar-toggle { display: none; } }

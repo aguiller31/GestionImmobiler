@@ -21,6 +21,9 @@
     <script defer src="{{ url_for('static', path='vendor/htmx.min.js') }}"></script>
     <script defer src="{{ url_for('static', path='js/ui.js') }}?v={{ asset_version }}"></script>
     <script type="module" src="{{ url_for('static', path='js/pwa.js') }}?v={{ asset_version }}"></script>
+    <script>/* before the first paint: no flash of the full sidebar when it is collapsed */
+      try { if (localStorage.getItem("sidebar") === "collapsed") document.documentElement.dataset.sidebar = "collapsed"; } catch (e) {}
+    </script>
     <script type="speculationrules">
       {"prefetch": [{"where": {"and": [
         {"href_matches": "/*"},
@@ -59,7 +62,7 @@
     {% endif %}
     {% macro nav_links(items) -%}
       {% for href, name, label, active in items %}
-        <a href="{{ href }}"{% if active %} aria-current="page"{% endif %}>{{ icon(name) }}<span>{{ label }}</span></a>
+        <a href="{{ href }}" title="{{ label }}"{% if active %} aria-current="page"{% endif %}>{{ icon(name) }}<span>{{ label }}</span></a>
       {% endfor %}
     {%- endmacro %}
     {% macro user_form(suffix) -%}
@@ -89,8 +92,12 @@
     {%- endmacro %}
 
     <aside class="app-sidebar" aria-label="Navigation">
-      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span><span>Immobilier</span></a>
+      <div class="sidebar-head">
+        <a class="brand" href="/" title="Accueil"><span class="brand-mark" aria-hidden="true"></span><span>Immobilier</span></a>
+        <button type="button" class="icon-button sidebar-toggle" data-sidebar-toggle aria-expanded="true" aria-controls="site-nav" title="Réduire le menu" aria-label="Réduire le menu">{{ icon("sidebar") }}</button>
+      </div>
       {{ search_form("") }}
+      <a class="sidebar-search-link" href="/search" title="Rechercher" aria-label="Rechercher">{{ icon("search") }}</a>
       <nav id="site-nav" class="app-nav" aria-label="Navigation principale">
         {{ nav_links(nav_main) }}
       </nav>
