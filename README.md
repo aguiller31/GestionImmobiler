@@ -137,6 +137,12 @@ with all expenses and the straight-line depreciation of the building (purchase p
 for the land, over 30 years, prorated the first year), which may not create a deficit; the
 excess is carried forward.
 
+**Loan schedule.** A loan application with an amount, a rate and a duration offers « Tableau
+d’amortissement »: constant monthly payment (computed, or the one entered), total interest and
+insurance, a year-by-year table and every payment, exported as CSV. « Ajouter aux dépenses » files
+a past year's interest and insurance as a « Intérêts d’emprunt » expense, once, so it reaches line
+250 of the tax return. Set « Première échéance » on the application for exact dates.
+
 **Guarantees.** Each lease lists what secures it: guarantors (caution solidaire), a Visale visa or
 an unpaid-rent insurance (GLI), with their reference, amount, end date and contact details.
 Guarantors and Visale are named in the generated lease, and an end date appears in the agenda.

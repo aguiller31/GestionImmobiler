@@ -2793,6 +2793,8 @@ async def edit_application(property_id: int, application_id: int, request: Reque
         raw_decided = str(form.get("decided_on", "")).strip()
         application.applied_on = date.fromisoformat(raw_applied) if raw_applied else None
         application.decided_on = date.fromisoformat(raw_decided) if raw_decided else None
+        raw_first = str(form.get("first_payment_on", "")).strip()
+        application.first_payment_on = date.fromisoformat(raw_first) if raw_first else None
         if create_bank_contact:
             bank_contact = create_contact(
                 session,

@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Tableau d’amortissement — {{ loan.bank_name }}{% endblock %}
+{% block content %}
+  {% set read_only = my_role is defined and my_role and my_role.value == 'viewer' %}
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="/properties/{{ property.id }}">{{ property.name }}</a> <span aria-hidden="true">›</span>
+    <a href="/properties/{{ property.id }}/applications/{{ loan.id }}">{{ loan.bank_name }}</a> <span aria-hidden="true">›</span>
+    <span aria-current="page">Tableau d’amortissement</span>
+  </nav>
+  <div class="page-heading">
+    <div><p class="eyebrow">{{ property.name }} — {{ loan.bank_name }}</p><h1>Tableau d’amortissement</h1></div>
+    <div class="heading-actions">
+      <a role="button" class="secondary outline" href="/properties/{{ property.id }}/applications/{{ loan.id }}/schedule.csv">{{ icon('download') }} Exporter (tableur)</a>
+    </div>
+  </div>
+  <p class="page-intro">Prêt de {{ loan.amount_cents|euros }} € à {{ (loan.rate_bp / 100)|decimal_fr }} % sur {{ loan.duration_months }} mois, à mensualités constantes, première échéance le {{ rows[0].date.strftime('%d/%m/%Y') }}{% if not loan.first_payment_on %} (à préciser dans la demande){% endif %}.</p>
+
+  <div class="finance-cards">
+    <article><span>Mensualité</span><strong>{{ totals.payment|euros }} €</strong><small>hors assurance{% if loan.insurance_monthly_cents %}, + {{ loan.insurance_monthly_cents|euros }} € d’assurance{% endif %}</small></article>
+    <article><span>Coût des intérêts</span><strong>{{ totals.interest|euros }} €</strong><small>sur toute la durée</small></article>
+    {% if totals.insurance %}<article><span>Coût de l’assurance</span><strong>{{ totals.insurance|euros }} €</strong><small>&nbsp;</small></article>{% endif %}
+    <article><span>Dernière échéance</span><strong>{{ totals.end.strftime('%m/%Y') }}</strong><small>{{ totals.months }} mensualités</small></article>
+  </div>
+  {% if loan.monthly_payment_cents and (loan.monthly_payment_cents - computed_payment)|abs > 100 %}
+    <p class="notice warning">{{ icon('alert') }} La mensualité saisie ({{ loan.monthly_payment_cents|euros }} €) diffère de celle calculée ({{ computed_payment|euros }} €) : le tableau utilise celle saisie. Vérifiez le taux et la durée.</p>
+  {% endif %}
+
+  <section class="card" aria-labelledby="years-title">
+    <h2 id="years-title">Par année</h2>
+    <p class="muted"><small>Les intérêts et l’assurance emprunteur se déduisent des revenus fonciers (ligne 250 de la déclaration 2044).</small></p>
+    <div class="table-scroll">
+      <table class="tax-lines">
+        <thead><tr><th scope="col">Année</th><th scope="col" class="amount">Mensualités</th><th scope="col" class="amount">Intérêts</th><th scope="col" class="amount">Assurance</th><th scope="col" class="amount">Capital remboursé</th><th scope="col" class="amount">Restant dû</th>{% if not read_only %}<th scope="col"><span class="sr-only">Dépense</span></th>{% endif %}</tr></thead>
+        <tbody>
+          {% for y in years %}
+            <tr>
+              <td>{{ y.year }}{% if y.months < 12 %} <small class="muted">({{ y.months }} mois)</small>{% endif %}</td>
+              <td class="amount">{{ y.payment|euros }} €</td>
+              <td class="amount">{{ y.interest|euros }} €</td>
+              <td class="amount">{{ y.insurance|euros }} €</td>
+              <td class="amount">{{ y.principal|euros }} €</td>
+              <td class="amount">{{ y.remaining|euros }} €</td>
+              {% if not read_only %}
+                <td>
+                  {% if y.year in recorded %}<span class="badge success">Dans les dépenses</span>
+                  {% elif y.year <= this_year %}
+                    <form method="post" action="/properties/{{ property.id }}/applications/{{ loan.id }}/interest/{{ y.year }}">
+                      <button type="submit" class="link-button">Ajouter aux dépenses</button></form>
+                  {% endif %}
+                </td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <details class="card">
+    <summary>Détail des {{ rows|length }} échéances</summary>
+    <div class="table-scroll">
+      <table class="tax-lines">
+        <thead><tr><th scope="col">N°</th><th scope="col">Date</th><th scope="col" class="amount">Mensualité</th><th scope="col" class="amount">Intérêts</th><th scope="col" class="amount">Capital</th><th scope="col" class="amount">Restant dû</th></tr></thead>
+        <tbody>
+          {% for r in rows %}
+            <tr><td>{{ r.number }}</td><td>{{ r.date.strftime('%d/%m/%Y') }}</td><td class="amount">{{ r.payment|euros }} €</td><td class="amount">{{ r.interest|euros }} €</td><td class="amount">{{ r.principal|euros }} €</td><td class="amount">{{ r.remaining|euros }} €</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+{% endblock %}

@@ -1140,6 +1140,7 @@ class LoanApplication(SQLModel, table=True):
     insurance_monthly_cents: int | None = Field(default=None)
     applied_on: date | None = Field(default=None)
     decided_on: date | None = Field(default=None)
+    first_payment_on: date | None = Field(default=None)
     notes: str | None = Field(default=None, max_length=10000)
     archived: bool = Field(default=False)
 

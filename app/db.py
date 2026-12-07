@@ -363,6 +363,10 @@ def _migration_rent_control(connection) -> None:
         _add_column(connection, "properties", column, "INTEGER")
 
 
+def _migration_loan_schedule(connection) -> None:
+    _add_column(connection, "loan_applications", "first_payment_on", "DATE")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -384,6 +388,7 @@ MIGRATIONS = [
     (18, _migration_deposit_return),
     (19, _migration_user_profile),
     (20, _migration_rent_control),
+    (21, _migration_loan_schedule),
 ]
 
 
