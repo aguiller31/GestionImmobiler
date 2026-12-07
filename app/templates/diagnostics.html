@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Diagnostics — {{ property.name }}{% endblock %}
+{% block content %}
+  {% set read_only = my_role is defined and my_role and my_role.value == 'viewer' %}
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="/">Mes biens</a> <span aria-hidden="true">›</span>
+    <a href="/properties/{{ property.id }}">{{ property.name }}</a> <span aria-hidden="true">›</span>
+    <span aria-current="page">Diagnostics</span>
+  </nav>
+  <div class="page-heading">
+    <div><p class="eyebrow">{{ property.name }}</p><h1>Diagnostics</h1></div>
+  </div>
+  <p class="page-intro">Le dossier de diagnostic technique à joindre au bail, avec la date de fin de validité de chacun. Les diagnostics à refaire apparaissent dans l’agenda.</p>
+  {% if error %}<p class="notice error" role="alert">{{ icon('alert') }} {{ error }}</p>{% endif %}
+  {% if ban %}
+    <p class="notice {{ 'error' if ban[1] <= today else 'warning' }}">{{ icon('alert') }}
+      Logement classé {{ ban[0] }} au DPE :
+      {% if ban[1] <= today %}il ne peut plus être loué (nouveau bail ou renouvellement) depuis le {{ ban[1].strftime('%d/%m/%Y') }}.
+      {% else %}il ne pourra plus être loué à partir du {{ ban[1].strftime('%d/%m/%Y') }}.{% endif %}
+      Des travaux de rénovation énergétique suivis d’un nouveau DPE sont nécessaires.</p>
+  {% endif %}
+  {% if missing and property.kind.value not in ('parking', 'cellar') %}
+    <p class="notice warning">{{ icon('alert') }} Manquant : {{ missing|join(', ') }}. Ces diagnostics sont obligatoires pour toute location d’un logement.</p>
+  {% endif %}
+
+  <section class="card">
+    <h2>Diagnostics enregistrés</h2>
+    {% if diagnostics %}
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">Diagnostic</th><th scope="col">Réalisé le</th><th scope="col">Valable jusqu’au</th><th scope="col">État</th>{% if not read_only %}<th scope="col"><span class="sr-only">Actions</span></th>{% endif %}</tr></thead>
+          <tbody>
+            {% for d in diagnostics %}
+              {% set current = d.id in latest_ids %}
+              {% set state = status(d, today) %}
+              <tr{% if not current %} class="muted"{% endif %}>
+                <td>{{ kinds.get(d.kind, d.kind) }}{% if d.dpe_class %} <span class="badge dpe-{{ d.dpe_class|lower }}">Classe {{ d.dpe_class }}</span>{% endif %}
+                  {% if d.notes %}<br><small class="muted">{{ d.notes }}</small>{% endif %}</td>
+                <td>{{ d.done_on.strftime('%d/%m/%Y') }}</td>
+                <td>{{ d.valid_until.strftime('%d/%m/%Y') if d.valid_until else 'Sans limite' }}</td>
+                <td>
+                  {% if not current %}<span class="badge">Remplacé</span>
+                  {% elif state == 'expired' %}<span class="badge overdue">À refaire</span>
+                  {% elif state == 'soon' %}<span class="badge info">Bientôt</span>
+                  {% else %}<span class="badge success">Valide</span>{% endif %}
+                </td>
+                {% if not read_only %}
+                  <td><form method="post" action="/properties/{{ property.id }}/diagnostics/{{ d.id }}/delete" onsubmit="return confirm('Supprimer ce diagnostic ?')">
+                    <button type="submit" class="link-button">Supprimer</button></form></td>
+                {% endif %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="muted">Aucun diagnostic enregistré.</p>
+    {% endif %}
+    <p class="muted"><small>Pensez à ranger le rapport lui-même dans les <a href="/properties/{{ property.id }}/documents">documents</a> du bien.</small></p>
+  </section>
+
+  {% if not read_only %}
+  <section class="card">
+    <h2>Ajouter un diagnostic</h2>
+    <form method="post" action="/properties/{{ property.id }}/diagnostics" class="form-grid">
+      <label>Diagnostic
+        <select name="kind" required>
+          {% for key, label in kinds.items() %}<option value="{{ key }}"{% if form.get('kind') == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Réalisé le<input type="date" name="done_on" required value="{{ form.get('done_on', '') }}"></label>
+      <label>Classe DPE
+        <select name="dpe_class"><option value="">—</option>{% for c in classes %}<option{% if form.get('dpe_class') == c %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+      </label>
+      <label>Valable jusqu’au<input type="date" name="valid_until" value="{{ form.get('valid_until', '') }}"></label>
+      <label class="wide">Notes<input name="notes" maxlength="500" value="{{ form.get('notes', '') }}" placeholder="ex. diagnostiqueur, résultat"></label>
+      <div class="form-actions wide"><button type="submit">Ajouter</button></div>
+    </form>
+    <p class="muted"><small>Laissez « Valable jusqu’au » vide pour la calculer. Validité pour une location : DPE 10 ans (ceux d’avant juillet 2021 ont expiré), électricité, gaz et plomb 6 ans, état des risques 6 mois, amiante et surface sans limite. Un constat plomb négatif n’expire pas : indiquez alors une date lointaine.</small></p>
+  </section>
+  {% endif %}
+{% endblock %}

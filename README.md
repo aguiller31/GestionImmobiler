@@ -111,6 +111,13 @@ does not apply): free duration (open-ended or yearly renewal), notice period, op
 (ILC, IRL or ICC), space number, vehicle, access devices and use restrictions. It is a starting
 point to reread, not legal advice.
 
+**Diagnostics.** « Diagnostics » (property page, next to « Modifier ») keeps the technical
+diagnostics of the home (DPE with its energy class, ERP, electricity, gas, lead, asbestos,
+surface, noise, termites) with their end of validity, computed from the date when left empty
+(DPE 10 years, or the 2022/2024 cut-offs for older ones; electricity, gas and lead 6 years; ERP 6
+months). Diagnostics to redo appear in the agenda, and so does the rental ban of homes rated G
+(since 2025), F (2028) or E (2034). A missing DPE or ERP is flagged.
+
 **Guarantees.** Each lease lists what secures it: guarantors (caution solidaire), a Visale visa or
 an unpaid-rent insurance (GLI), with their reference, amount, end date and contact details.
 Guarantors and Visale are named in the generated lease, and an end date appears in the agenda.

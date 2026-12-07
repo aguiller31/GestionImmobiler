@@ -29,6 +29,7 @@ from app.routes.auth import router as auth_router
 from app.routes.bank import router as bank_router
 from app.routes.candidates import router as candidates_router
 from app.routes.bookings import router as bookings_router
+from app.routes.diagnostics import router as diagnostics_router
 from app.middleware import ReadOnlyMiddleware, SecurityMiddleware, SignInMiddleware
 from app.services.backups import start_backup_scheduler, stop_backup_scheduler
 from app.services.rent_mail import start_rent_mail_scheduler, stop_rent_mail_scheduler
@@ -123,4 +124,5 @@ app.include_router(auth_router)
 app.include_router(bank_router)
 app.include_router(candidates_router)
 app.include_router(bookings_router)
+app.include_router(diagnostics_router)
 app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")

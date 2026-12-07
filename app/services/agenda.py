@@ -197,6 +197,27 @@ def upcoming(
             f"/properties/{tenant.property_id}#tenant-{tenant.id}", f"guarantee-{guarantee.id}",
             f"{GUARANTEE_KINDS.get(guarantee.kind, '')} : {guarantee.name}. À renouveler ou remplacer.")
 
+    from app.models import Diagnostic
+    from app.services import diagnostics as diagnostics_svc
+
+    by_property: dict[int, list[Diagnostic]] = {}
+    for diagnostic in session.exec(select(Diagnostic).where(Diagnostic.property_id.in_(property_ids))).all():
+        by_property.setdefault(diagnostic.property_id, []).append(diagnostic)
+    for property_ in properties:
+        latest = diagnostics_svc.latest_by_kind(by_property.get(property_.id, []))
+        url = f"/properties/{property_.id}/diagnostics"
+        for diagnostic in latest.values():
+            if diagnostic.valid_until is not None and diagnostic.valid_until <= limit:
+                label = diagnostics_svc.KINDS[diagnostic.kind]
+                add(diagnostic.valid_until, "diagnostic", f"Diagnostic à refaire : {label}", property_.id, url,
+                    f"diagnostic-{diagnostic.id}", f"Réalisé le {diagnostic.done_on.strftime('%d/%m/%Y')}, "
+                    "à renouveler avant de signer ou renouveler un bail.", overdue=diagnostic.valid_until < today)
+        ban = diagnostics_svc.rental_ban(property_, latest)
+        if ban is not None and ban[1] <= limit:
+            add(ban[1], "diagnostic", f"Logement classé {ban[0]} : location interdite", property_.id, url,
+                f"dpe-ban-{property_.id}-{ban[0]}", "Plus de nouveau bail ni de renouvellement sans travaux de "
+                "rénovation énergétique et nouveau DPE.", overdue=ban[1] < today)
+
     items.sort(key=lambda item: (item["date"], item["property_name"], item["title"]))
     return items
 
@@ -208,6 +229,7 @@ KIND_LABELS = {
     "deposit": "Dépôt de garantie",
     "revision": "Révision du loyer",
     "guarantee": "Garantie",
+    "diagnostic": "Diagnostic",
 }
 
 

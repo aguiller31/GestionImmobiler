@@ -4992,3 +4992,12 @@ body {
   background: transparent;
   border-color: transparent;
 }
+
+/* DPE energy classes (official scale colours) */
+.badge.dpe-a { background: #009a6e; color: #fff; border-color: transparent; }
+.badge.dpe-b { background: #45b649; color: #fff; border-color: transparent; }
+.badge.dpe-c { background: #a6cd39; color: #1a1a1a; border-color: transparent; }
+.badge.dpe-d { background: #f3e600; color: #1a1a1a; border-color: transparent; }
+.badge.dpe-e { background: #f0b40f; color: #1a1a1a; border-color: transparent; }
+.badge.dpe-f { background: #eb7c25; color: #1a1a1a; border-color: transparent; }
+.badge.dpe-g { background: #d7221f; color: #fff; border-color: transparent; }

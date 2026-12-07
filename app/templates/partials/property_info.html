@@ -1,7 +1,10 @@
 <section id="property-info" aria-labelledby="general-title">
   <div class="card-title-row">
     <h2 id="general-title">Informations générales</h2>
-    <button class="secondary compact" type="button" hx-get="/properties/{{ property.id }}/edit?partial=true" hx-target="#property-info" hx-swap="outerHTML">Modifier</button>
+    <div class="inline-form">
+      <a class="compact secondary outline" role="button" href="/properties/{{ property.id }}/diagnostics">Diagnostics</a>
+      <button class="secondary compact" type="button" hx-get="/properties/{{ property.id }}/edit?partial=true" hx-target="#property-info" hx-swap="outerHTML">Modifier</button>
+    </div>
   </div>
   <dl class="details-grid">
     <div><dt>Adresse</dt><dd>{{ property.address }}</dd></div>

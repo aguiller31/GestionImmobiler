@@ -1817,3 +1817,17 @@ class Booking(SQLModel, table=True):
     fees_cents: int | None = Field(default=None)  # platform commission
     tourist_tax_cents: int | None = Field(default=None)
     notes: str | None = Field(default=None, max_length=1000)
+
+
+class Diagnostic(SQLModel, table=True):
+    """A technical diagnostic of a property (DPE, electricity, gas, ERP…) and its validity."""
+
+    __tablename__ = "diagnostics"
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(sa_column=_fk("properties.id", "CASCADE", nullable=False))
+    kind: str = Field(max_length=20)
+    done_on: date
+    valid_until: date | None = Field(default=None)  # None: no expiry
+    dpe_class: str | None = Field(default=None, max_length=1)  # A to G, DPE only
+    notes: str | None = Field(default=None, max_length=500)
