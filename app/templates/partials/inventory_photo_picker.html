@@ -1,0 +1,16 @@
+{# Photos of the property gallery that can be linked to an inventory item in one click. #}
+{% if photos %}
+  <p class="muted"><small>Ou liez une photo de la galerie du bien :</small></p>
+  <div class="inventory-photo-thumbnails">
+    {% for photo in photos %}
+      <form method="post" action="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photos/link" hx-post="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photos/link" hx-target="#inventory-content" hx-swap="outerHTML">
+        <input type="hidden" name="photo_id" value="{{ photo.id }}">
+        <button type="submit" class="photo-pick" title="Lier {{ photo.caption or photo.original_name or 'cette photo' }}">
+          <img loading="lazy" src="/properties/{{ property.id }}/photos/{{ photo.id }}/thumbnail" alt="{{ photo.caption or photo.original_name or 'Photo du bien' }}">
+        </button>
+      </form>
+    {% endfor %}
+  </div>
+{% else %}
+  <p class="muted"><small>Aucune autre photo dans la galerie du bien.</small></p>
+{% endif %}

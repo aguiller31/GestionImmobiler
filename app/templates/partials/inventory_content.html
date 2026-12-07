@@ -1,3 +1,4 @@
+{% from "partials/icons.html" import icon %}
 <div id="inventory-content" hx-target="#inventory-content" hx-swap="outerHTML" data-keep-place>
   {% if rooms %}
   <p class="inventory-summary" aria-live="polite">
@@ -70,6 +71,16 @@
                   <input type="checkbox" name="item_ids" value="{{ item.id }}" form="bulk-condition-form" aria-label="Sélectionner {{ item.label }} pour l’action groupée">
                   <label class="sr-only" for="item-label-{{ item.id }}">Objet</label>
                   <input id="item-label-{{ item.id }}" form="inventory-item-{{ item.id }}" name="label" value="{{ item.label }}" maxlength="200" required>
+                  {% set item_photos = photos_by_item.get(item.id, []) %}
+                  <div class="inventory-item-photos">
+                    {% for photo_id in item_photos[:3] %}<a href="/properties/{{ property.id }}/photos/{{ photo_id }}/display" class="inventory-photo-chip"><img loading="lazy" src="/properties/{{ property.id }}/photos/{{ photo_id }}/thumbnail" alt="Photo de {{ item.label }}"></a>{% endfor %}
+                    {% if item_photos|length > 3 %}<a class="inventory-photo-more" href="#item-{{ item.id }}-photos" onclick="const d=document.getElementById('item-{{ item.id }}-more');d.open=true;document.getElementById('item-{{ item.id }}-photos').open=true">+{{ item_photos|length - 3 }}</a>{% endif %}
+                    <form class="inventory-camera no-print" method="post" enctype="multipart/form-data" action="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photos" hx-post="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photos">
+                      <label class="inventory-camera-button" title="Ajouter une photo de {{ item.label }}">{{ icon('image') }}<span>{{ 'Photo' if not item_photos else '' }}</span>
+                        <input class="sr-only" type="file" name="files" accept="image/*" capture="environment" multiple onchange="this.form.requestSubmit()" aria-label="Ajouter une photo de {{ item.label }}">
+                      </label>
+                    </form>
+                  </div>
                 </td>
                 <td>
                   <div class="inventory-quantity no-print">
@@ -135,6 +146,9 @@
                         <label>Ajouter des photos (traitement une par une)<input type="file" name="files" accept="image/*" capture="environment" multiple required></label>
                         <button class="secondary compact" type="submit">Téléverser</button>
                       </form>
+                      <div class="inventory-photo-picker" hx-get="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photo-picker" hx-trigger="toggle once from:#item-{{ item.id }}-photos" hx-target="this" hx-swap="innerHTML">
+                        <p class="muted"><small>Ou choisissez une photo déjà dans la galerie du bien.</small></p>
+                      </div>
                     </details>
                     <form method="post" action="/properties/{{ property.id }}/inventory/items/{{ item.id }}/duplicate" hx-post="/properties/{{ property.id }}/inventory/items/{{ item.id }}/duplicate"><button class="secondary compact" type="submit">Dupliquer</button></form>
                     <form method="post" action="/properties/{{ property.id }}/inventory/items/{{ item.id }}/delete" hx-post="/properties/{{ property.id }}/inventory/items/{{ item.id }}/delete" hx-confirm="Supprimer cet objet de l’inventaire ?"><button class="secondary outline compact" type="submit">Supprimer l’objet</button></form>

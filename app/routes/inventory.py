@@ -699,6 +699,41 @@ async def inventory_upload_photos(
     return _after_change(request, session, property_, "Photo(s) ajoutée(s).")
 
 
+PICKER_LIMIT = 60
+
+
+@router.get("/properties/{property_id}/inventory/items/{item_id}/photo-picker", response_class=HTMLResponse)
+def inventory_photo_picker(property_id: int, item_id: int, request: Request, session: Session = Depends(get_session)):
+    """The property's latest photos not yet linked to this item, to link one in a click."""
+    from app.models import InventoryItemPhoto, Photo
+
+    _user, property_ = _property(request, session, property_id)
+    item = session.exec(select(InventoryItem).where(
+        InventoryItem.id == item_id, InventoryItem.property_id == property_.id)).first()
+    if item is None:
+        raise HTTPException(status_code=404, detail="Objet introuvable")
+    linked = select(InventoryItemPhoto.photo_id).where(InventoryItemPhoto.item_id == item_id)
+    photos = session.exec(
+        select(Photo).where(Photo.property_id == property_.id, Photo.trashed_at.is_(None), Photo.id.not_in(linked))
+        .order_by(Photo.id.desc()).limit(PICKER_LIMIT)
+    ).all()
+    return templates.TemplateResponse(request=request, name="partials/inventory_photo_picker.html",
+                                      context={"property": property_, "item": item, "photos": photos})
+
+
+@router.post("/properties/{property_id}/inventory/items/{item_id}/photos/link")
+async def inventory_link_photo(property_id: int, item_id: int, request: Request, session: Session = Depends(get_session)):
+    _user, property_ = _property(request, session, property_id)
+    raw = str((await request.form()).get("photo_id", ""))
+    if not raw.isdigit():
+        raise HTTPException(status_code=400, detail="Choisissez une photo.")
+    try:
+        attach_photo(session, property_.id, item_id, int(raw))
+    except (ValueError, LookupError) as exc:
+        raise _service_error(exc) from exc
+    return _after_change(request, session, property_, "Photo liée à l’objet.")
+
+
 @router.post("/properties/{property_id}/inventory/items/{item_id}/photos/{photo_id}/delete")
 def inventory_detach_photo(
     property_id: int,

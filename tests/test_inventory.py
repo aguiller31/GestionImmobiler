@@ -333,3 +333,30 @@ def test_inventory_page_uses_constant_queries_with_200_items(
         assert statement_count == 8  # + the Gmail address (mailto links)
     finally:
         event.remove(database_engine, "before_cursor_execute", count_statements)
+
+
+def test_item_row_shows_photos_and_links_one_from_the_gallery(session):
+    user = create_user(session, "Alice")
+    property_ = create_test_property(session, user, "Appartement")
+    room = create_room(session, property_.id, "Séjour")
+    item = create_item(session, property_.id, room.id, "Canapé")
+    first = create_photo(session, property_.id, user.id, "a")
+    second = create_photo(session, property_.id, user.id, "b")
+    attach_photo(session, property_.id, item.id, first.id)
+    app = FastAPI()
+    app.include_router(inventory_router)
+    app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+    app.dependency_overrides[get_session] = lambda: session
+    with TestClient(app) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        page = client.get(f"/properties/{property_.id}/inventory").text
+        assert f'/photos/{first.id}/thumbnail' in page and 'class="inventory-camera-button"' in page
+        picker = client.get(f"/properties/{property_.id}/inventory/items/{item.id}/photo-picker").text
+        assert f'value="{second.id}"' in picker and f'value="{first.id}"' not in picker
+        response = client.post(f"/properties/{property_.id}/inventory/items/{item.id}/photos/link",
+                               data={"photo_id": str(second.id)}, follow_redirects=False)
+        assert response.status_code == 303
+        assert client.post(f"/properties/{property_.id}/inventory/items/{item.id}/photos/link",
+                           data={"photo_id": "x"}).status_code == 400
+    linked = session.exec(select(InventoryItemPhoto.photo_id).where(InventoryItemPhoto.item_id == item.id)).all()
+    assert sorted(linked) == sorted([first.id, second.id])

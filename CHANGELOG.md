@@ -49,6 +49,7 @@ start-up; take a backup before upgrading.
 - SCI and indivisions: the entity is the landlord on documents, finances filter by holder.
 
 ### Interface
+- Inventory items show their photos on the row, with a camera button to add one (taken with the phone or chosen), and a picker links a photo already in the property's gallery.
 - The property page is split into tabs (Aperçu, À faire et journal, Échanges et contacts, Documents, Prêts et annonces, Historique), kept in the address; exchanges and history load when their tab opens.
 - The desktop sidebar collapses to icons; « Mes biens » unfolds to the list of properties (open on a property page, remembered on the device).
 
