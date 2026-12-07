@@ -1716,3 +1716,20 @@ class PushSubscription(SQLModel, table=True):
     device: str | None = Field(default=None, max_length=200)
     created_at: datetime = Field(default_factory=datetime.utcnow)  # naive UTC
     last_used_at: datetime | None = None
+
+
+class BankTransaction(SQLModel, table=True):
+    """A bank statement credit recorded as a rent payment (to never record it twice)."""
+
+    __tablename__ = "bank_transactions"
+    __table_args__ = (UniqueConstraint("user_id", "fingerprint", name="uq_bank_transaction"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    fingerprint: str = Field(max_length=64)
+    booked_on: date
+    amount_cents: int
+    label: str = Field(max_length=300)
+    tenant_id: int | None = Field(default=None, sa_column=_fk("tenants.id", "SET NULL", nullable=True, index=False))
+    month: str = Field(max_length=7)
+    recorded_at: datetime = Field(default_factory=datetime.utcnow)

@@ -4905,3 +4905,7 @@ body {
 .card table + .inline-form {
   margin-block-start: 1rem;
 }
+
+.table-scroll {
+  overflow-x: auto;
+}

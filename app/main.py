@@ -26,6 +26,7 @@ from app.routes.calendar import router as calendar_router
 from app.routes.pwa import router as pwa_router
 from app.routes.admin import router as admin_router
 from app.routes.auth import router as auth_router
+from app.routes.bank import router as bank_router
 from app.middleware import ReadOnlyMiddleware, SecurityMiddleware, SignInMiddleware
 from app.services.backups import start_backup_scheduler, stop_backup_scheduler
 from app.services.rent_mail import start_rent_mail_scheduler, stop_rent_mail_scheduler
@@ -117,4 +118,5 @@ app.include_router(calendar_router)
 app.include_router(pwa_router)
 app.include_router(admin_router)
 app.include_router(auth_router)
+app.include_router(bank_router)
 app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
