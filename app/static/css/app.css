@@ -5029,3 +5029,4 @@ p.doc-missing { margin-block: 0.75rem 0.25rem; }
 .inline-actions { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; }
 .badge.muted { opacity: 0.7; }
 .property-grid article.muted { opacity: 0.75; }
+.tenant-contact-link { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.875rem; font-weight: 500; }

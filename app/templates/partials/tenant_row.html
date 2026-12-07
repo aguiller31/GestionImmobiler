@@ -1,3 +1,4 @@
+{% from "partials/icons.html" import icon %}
 {% set status = rent.get(tenant.id) if rent is defined else none %}
 {% set revision_date = revision_dates.get(tenant.id) if revision_dates is defined else none %}
 {% set revision_history = revisions.get(tenant.id, []) if revisions is defined else [] %}
@@ -6,6 +7,8 @@
 <article class="tenant-row{% if status and status.overdue %} tenant-overdue{% endif %}" id="tenant-{{ tenant.id }}">
   <div class="card-title-row">
     <strong>{% if tenant.contact_id %}<a href="/contacts/{{ tenant.contact_id }}">{{ tenant.name }}</a>{% else %}{{ tenant.name }}{% endif %}</strong>
+    {% if tenant.contact_id %}<a class="tenant-contact-link" href="/contacts/{{ tenant.contact_id }}" title="Coordonnées, échanges et documents de {{ tenant.name }}">{{ icon('users') }} Fiche contact</a>
+    {% else %}<button type="button" class="link-button tenant-contact-link" hx-get="/properties/{{ property.id }}/tenants/{{ tenant.id }}/edit" hx-target="#tenant-{{ tenant.id }}" hx-swap="outerHTML" title="Choisissez ou créez le contact dans « Modifier »">{{ icon('users') }} Lier à un contact</button>{% endif %}
     {% if is_tenant_current(tenant) %}<span class="badge rented">Loué actuellement</span>{% else %}<span class="badge">Ancien bail</span>{% endif %}
     {% if tenant_active and revision_date and today is defined and revision_date <= today %}<span class="badge info" title="Possible depuis le {{ revision_date.strftime('%d/%m/%Y') }}">Révision du loyer possible</span>{% endif %}
     {% if status and status.overdue %}<span class="badge error" title="{{ status.overdue|map(attribute='label')|join(', ') }}">Loyer en retard{% if status.overdue|length > 1 %} ({{ status.overdue|length }} mois){% endif %}</span>{% endif %}

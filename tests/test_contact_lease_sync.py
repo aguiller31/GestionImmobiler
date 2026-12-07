@@ -101,3 +101,11 @@ def test_contact_page_edit_reaches_an_unlinked_lease(session, client_for):
     assert (tenant.name, tenant.email, tenant.phone) == ("Léa Martin-Roux", "lea.roux@exemple.fr", "07 00 00 00 01")
     page = client_for(owner).get(f"/properties/{property_.id}").text
     assert "Léa Martin-Roux" in page and "lea.roux@exemple.fr" in page
+
+
+def test_tenant_rows_link_to_the_contact_page(session, client_for):
+    owner, property_, contact, tenant, other = _unlinked(session)
+    contacts.link_all_leases(session)
+    page = client_for(owner).get(f"/properties/{property_.id}").text
+    assert f'href="/contacts/{contact.id}"' in page and "Fiche contact" in page
+    assert "Lier à un contact" in page  # Hugo Petit has no contact
