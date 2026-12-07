@@ -143,7 +143,7 @@
           {{ text('common_equipment', 'Équipements communs', '', 300) }}
           {{ text('internet', 'Internet', '', 120) }}
           {{ text('dpe_class', 'Classe DPE', '', 2) }}
-          {{ text('max_occupants', 'Occupants au maximum', 'ex. 2', 3) }}
+          {{ text('max_occupants', 'Occupants au maximum', '', 3) }}
           <div class="wide lease-field">
             <label for="lease-furniture_list">Mobilier fourni <small class="muted">(nu avec quelques meubles : la liste est reprise au bail ; meublé : en plus de l’inventaire)</small></label>
             {{ picks('furniture_list') }}<textarea id="lease-furniture_list" name="furniture_list" rows="2" maxlength="2000" placeholder="autres meubles, à préciser">{{ opts.furniture_list }}</textarea>

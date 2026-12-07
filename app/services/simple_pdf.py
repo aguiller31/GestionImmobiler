@@ -10,6 +10,15 @@ from dataclasses import dataclass
 
 A4 = (595.28, 841.89)
 MARGIN = 56.0
+# Highlighter colours (RGB 0-1), as in a draft read before signing.
+HIGHLIGHTS = {"yellow": (1.0, 0.95, 0.35), "orange": (1.0, 0.78, 0.45)}
+# Marks around a part of a line to highlight in orange (not printed): « le ⟦…⟧ ».
+MARK_START, MARK_END = "\ue000", "\ue001"
+
+
+def mark(text: str) -> str:
+    """``text`` highlighted in orange inside its line."""
+    return f"{MARK_START}{text}{MARK_END}"
 
 
 @dataclass
@@ -24,23 +33,52 @@ class Line:
     image_height: float = 48.0
     # Start this line on a new page (e.g. one form per person in the same PDF).
     new_page: bool = False
+    # Highlight the whole line: « yellow » or « orange » (see HIGHLIGHTS).
+    highlight: str | None = None
 
 
 def _encode(text: str) -> bytes:
+    text = text.replace(MARK_START, "").replace(MARK_END, "")
     raw = text.replace("’", "'").replace(" ", " ").replace(" ", " ")
     data = raw.encode("cp1252", errors="replace")
     return data.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
 
 
+# Helvetica and Helvetica-Bold advance widths (Adobe font metrics, per 1000 em) for ASCII 32-126;
+# accented letters take their base letter's width.
+_ASCII = "".join(chr(code) for code in range(32, 127))
+_REGULAR = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, *[556] * 10, 278, 278,
+            584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667,
+            778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556,
+            278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500,
+            334, 260, 334, 584]
+_BOLD = [278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, *[556] * 10, 333, 333,
+         584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667,
+         778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556,
+         333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500,
+         389, 280, 389, 584]
+_METRICS = {False: dict(zip(_ASCII, _REGULAR)), True: dict(zip(_ASCII, _BOLD))}
+_OTHERS = {"€": 556, "«": 556, "»": 556, "…": 1000, "’": 222, "‘": 222, "—": 1000, "–": 556, "°": 400, "²": 333,
+           "œ": 944, "Œ": 1000, "æ": 889, "ç": 500, "Ç": 722, "\u00a0": 278, "\u202f": 278, "•": 350, "·": 278,
+           "×": 584, "ß": 611, "≤": 584, "≥": 584}
+
+
+def _char_width(ch: str, bold: bool) -> int:
+    metrics = _METRICS[bold]
+    if ch in metrics:
+        return metrics[ch]
+    if ch in _OTHERS:
+        return _OTHERS[ch] + (56 if bold and ch in "çœ" else 0)
+    import unicodedata
+
+    base = unicodedata.normalize("NFD", ch)[:1]
+    return metrics.get(base, 556)
+
+
 def _width(text: str, size: float, bold: bool) -> float:
-    """Approximate Helvetica width (good enough for wrapping and right alignment)."""
-    narrow = sum(1 for ch in text if ch in "ilIjtf.,;:'!|() ")
-    wide = sum(1 for ch in text if ch in "mwMW@%")
-    caps = sum(1 for ch in text if ch.isupper()) - sum(1 for ch in text if ch in "IMW")
-    normal = len(text) - narrow - wide - caps
-    units = narrow * 0.28 + wide * 0.85 + caps * 0.68 + normal * 0.54
-    units += text.count("…") * (1.0 - 0.54)  # the ellipsis is one em wide
-    return units * size * (1.05 if bold else 1.0)
+    """Helvetica width of ``text`` (for wrapping, alignment and highlights)."""
+    text = text.replace(MARK_START, "").replace(MARK_END, "")
+    return sum(_char_width(ch, bold) for ch in text) * size / 1000
 
 
 def _wrap(line: Line, max_width: float) -> list[str]:
@@ -58,6 +96,30 @@ def _wrap(line: Line, max_width: float) -> list[str]:
                 current = candidate
         rows.append(current)
     return rows
+
+
+def _bands(row: str, x: float, y: float, line: Line, marked: bool) -> tuple[list[bytes], bool]:
+    """The highlight rectangles behind a row: the whole row, or its marked parts (a mark may
+    continue on the next row). Returns them and whether a mark is still open."""
+    def band(left: float, right: float, colour: str) -> bytes:
+        r, g, b = HIGHLIGHTS[colour]
+        return b"q %.2f %.2f %.2f rg %.2f %.2f %.2f %.2f re f Q" % (
+            r, g, b, left - 1, y - line.size * 0.25, right - left + 2, line.size * 1.2)
+
+    if line.highlight:
+        return [band(x, x + _width(row, line.size, line.bold), line.highlight)], marked
+    out, start, done = [], 0, ""
+    for index, ch in enumerate(row + MARK_START):
+        if ch in (MARK_START, MARK_END) or index == len(row):
+            part = row[start:index]
+            if marked and part.strip():
+                left = x + _width(done, line.size, line.bold)
+                out.append(band(left, left + _width(part, line.size, line.bold), "orange"))
+            done += part
+            start = index + 1
+            if index < len(row):
+                marked = ch == MARK_START
+    return out, marked
 
 
 def _edge(text: str, y: float, width: float) -> bytes:
@@ -96,6 +158,7 @@ def render(lines: list[Line], title: str = "", header: str = "", footer: str = "
             images.append(line.image)
             pages[-1].append(b"q %.2f 0 0 %.2f %.2f %.2f cm /Im%d Do Q" % (draw_width, draw_height, x, y, len(images)))
             continue
+        marked = False
         for row in _wrap(line, usable):
             leading = line.size * 1.35
             if y - leading < MARGIN:
@@ -109,6 +172,8 @@ def render(lines: list[Line], title: str = "", header: str = "", footer: str = "
             elif line.align == "center":
                 x = (width - text_width) / 2
             font = b"/F2" if line.bold else b"/F1"
+            bands, marked = _bands(row, x, y, line, marked)
+            pages[-1].extend(bands)
             pages[-1].append(
                 b"BT " + font + b" %.1f Tf %.2f %.2f Td (" % (line.size, x, y) + _encode(row) + b") Tj ET"
             )

@@ -264,6 +264,24 @@ defaults, keeping the guarantors' prefill choices.
 - `tests/test_lease_clauses.py::test_suggestions_ticked_are_printed_with_what_is_typed`
 - `tests/test_lease_clauses.py::test_lease_draft_is_saved_and_resumed`
 
+### TEN-025 Draft lease layout and furniture in the annex
+
+**Statement.** The draft lease SHALL end with « À prévoir pour la signature » on a page of its
+own. What is indispensable on the signing day (missing documents, insurance, the guarantors'
+forms) SHALL be highlighted in yellow; what is completed on the day of the deed (place and date of
+the deed, date of the signatures, meter readings, handing over of the keys) in orange, with a
+legend. The lease to sign SHALL have no highlight. Highlights SHALL follow the text (Helvetica
+font metrics).
+
+An option SHALL leave the furniture of a furnished home (or of an unfurnished home with some
+furniture) out of the lease body: the lease then refers to the inventory and detailed state of the
+furniture, drawn up when the keys are handed over, signed by the parties and annexed (article 25-5
+of the loi du 6 juillet 1989), which is part of the lease; the inventory annex is then ticked.
+
+**Verified by:**
+- `tests/test_lease_clauses.py::test_draft_ends_with_the_signing_page_highlighted`
+- `tests/test_lease_clauses.py::test_inventory_can_stand_in_the_annex_only`
+
 ## Security deposit
 
 ### TEN-030 Return deadline and penalty

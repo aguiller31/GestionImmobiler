@@ -155,7 +155,7 @@ def info_sheets_pdf(session: Session, landlord: User, property_: Property, tenan
     """One sheet per tenant (co-tenants included), then one per guarantor."""
     candidate = candidate_of(session, tenant)
     people = [(tenant.name, tenant.email, tenant.phone, _tenant_address(session, tenant, options),
-               options.get("occupation"), candidate.income_cents if candidate else None, True)]
+               lease_doc.field(options, "occupation"), candidate.income_cents if candidate else None, True)]
     people += [(name, None, None, None, None, None, False) for name in cotenants]
     lines: list[Line] = []
     intro = Line(f"Logement : {property_.address} — bailleur : {display_name(landlord, property_)} — "
@@ -168,13 +168,13 @@ def info_sheets_pdf(session: Session, landlord: User, property_: Property, tenan
                  "vérifier ; complétez les autres.", size=9, align="center", space_before=4),
             _section("Identité"),
             _field("Nom et prénom(s)", name),
-            _field("Date et lieu de naissance", options.get("tenant_birth") if main else None),
-            _field("Nationalité", options.get("nationality") if main else None),
+            _field("Date et lieu de naissance", lease_doc.field(options, "tenant_birth") if main else None),
+            _field("Nationalité", lease_doc.field(options, "nationality") if main else None),
             _field("Adresse actuelle", address),
             _field("Téléphone", phone),
             _field("E-mail", email),
             _section("Situation familiale"),
-            _field("Situation de famille", options.get("marital") if main else None),
+            _field("Situation de famille", lease_doc.field(options, "marital") if main else None),
             _field("Nombre d’enfants à charge", None),
             _field("N° d’allocataire CAF (si aide au logement)", None),
             _section("Situation professionnelle"),

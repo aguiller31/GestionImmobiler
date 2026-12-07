@@ -173,3 +173,45 @@ def test_lease_draft_is_saved_and_resumed(session, retained):  # noqa: F811
     options = lease_doc.load_options(property_, tenant)
     assert options["occupation"] == "" and not options["garden"]
     assert options["surety_blank"] == {"anne durand": ["income"]}
+
+
+def _pages(pdf: bytes) -> list[bytes]:
+    """The content streams of the pages, in order."""
+    import re
+
+    return [body for body in re.findall(rb"stream\n(.*?)\nendstream", pdf, re.S) if b" Tj" in body or b" re f" in body]
+
+
+def test_draft_ends_with_the_signing_page_highlighted(session, retained):  # noqa: F811
+    client, owner, property_, tenant = retained
+    base = f"/properties/{property_.id}/tenants/{tenant.id}/lease"
+    draft = client.post(base, data={"action": "draft", "signed_at": "à Toulouse, le 01/10/2026"}).content
+    pages = _pages(draft)
+    last = pages[-1]
+    assert b"(A prevoir" not in last and "À prévoir pour la signature".encode("cp1252") in last
+    assert not any("À prévoir pour la signature".encode("cp1252") in page for page in pages[:-1])
+    yellow, orange = b"1.00 0.95 0.35 rg", b"1.00 0.78 0.45 rg"
+    assert yellow in last and orange in last  # legend, insurance, missing forms; meter readings, keys
+    assert orange in pages[0]  # « Surligné en orange » under the title
+    text = _text(draft)
+    assert "Fait en 3 exemplaires originaux, à Toulouse, le 01/10/2026 (lieu et date de l’acte)" in text
+    assert "Surligné en jaune : indispensable" in text
+    # The marks are not printed.
+    assert "" not in text and "?Surlign" not in text
+    # The lease to sign has no highlight.
+    final = client.post(base, data={"action": "download"}).content
+    assert yellow not in final and orange not in final
+
+
+def test_inventory_can_stand_in_the_annex_only():
+    landlord, property_, tenant, _ = _lease()
+    options = lease_doc.parse_form({"inventory_annex": "1", "furniture_list": "un lit", "annexes_sent": "1"},
+                                   property_, tenant)
+    assert "inventory" in options["annexes"]
+    text = _text(lease_doc.lease_pdf(landlord, property_, tenant, options))
+    assert "dont il fait partie intégrante" in text and "article 25-5 de la loi" in text
+    assert "Mobilier fourni : un lit" not in text and "literie comprenant couette" not in text
+    landlord, property_, tenant, _ = _lease(furnished=False, deposit=60000)
+    options = lease_doc.parse_form({"furnished": "2", "inventory_annex": "1", "furniture_list": "un lit"}, property_, tenant)
+    text = _text(lease_doc.lease_pdf(landlord, property_, tenant, options))
+    assert "mobilier décrit dans l’inventaire annexé" in text and "suivant : un lit" not in text

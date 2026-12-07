@@ -19,6 +19,12 @@ Database migration 33 runs by itself at start-up; take a backup before upgrading
   furniture, charges, works, clauses…), co-ownership shares printed in figures and in words, more
   optional clauses (chimney, heat pump, gutters, pool, pavement, sewage, sublet, domiciliation).
   The form is saved as a draft on each change and can be resumed or reset.
+- Draft lease: « À prévoir pour la signature » on a last page of its own, indispensable items
+  highlighted in yellow, what is completed on the day of the deed (place and date, meter
+  readings, keys) in orange. PDF text widths now follow the Helvetica metrics.
+- Lease option: the furniture described only in the annexed inventory, part of the lease
+  (article 25-5). More suggestions to tick (occupation, rooms, occupants, equipment, furniture,
+  charges, works, clauses, annexes, common equipment).
 - Lease wording checked against service-public.gouv.fr: a rent supplement is contested within a
   year (not three months) and refused for a DPE F or G home; a furnished home's smoke detector is
   kept by the landlord; no solidarity between co-tenants of a bail mobilité; article numbers that

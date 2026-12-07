@@ -21,7 +21,7 @@ from app.models import Property, PropertyKind, Tenant, User
 from app.services.bookings import MONTHS
 from app.services.identity import display_name, landlord_lines, tenant_address
 from app.services import signature as signature_svc
-from app.services.simple_pdf import Line, render
+from app.services.simple_pdf import Line, mark, render
 
 ANNEXES = [
     ("dpe", "Diagnostic de performance énergétique (DPE)"),
@@ -108,7 +108,13 @@ TEXT_FIELDS = {
 # Suggestions to tick next to a free field: name → (several can be ticked, values). What is ticked
 # is printed before what is typed (services: ``field``).
 SUGGESTIONS = {
-    "nationality": (False, ("française",)),
+    "nationality": (False, ("française", "belge", "suisse", "italienne", "espagnole", "portugaise", "allemande",
+                            "marocaine", "algérienne", "tunisienne")),
+    "occupation": (False, ("étudiant(e)", "apprenti(e)", "salarié(e)", "fonctionnaire", "travailleur indépendant",
+                           "intérimaire", "retraité(e)", "demandeur d’emploi")),
+    "rooms": (False, ("1", "2", "3", "4", "5", "6")),
+    "max_occupants": (False, ("1", "2", "3", "4", "5", "6")),
+    "energy_year": (False, ("2021", "2023", "2024", "2025", "2026")),
     "marital": (False, ("célibataire", "marié(e)", "pacsé(e)", "en concubinage", "divorcé(e)", "veuf(ve)")),
     "period": (False, ("avant 1949", "de 1949 à 1974", "de 1975 à 1989", "de 1989 à 2005", "depuis 2005")),
     "tantiemes_total": (False, ("1 000", "10 000", "100 000")),
@@ -118,24 +124,41 @@ SUGGESTIONS = {
     "hot_water": (True, ("individuelle", "collective", "ballon électrique", "chaudière gaz", "chauffe-eau thermodynamique",
                          "solaire")),
     "private_annexes": (True, ("cave", "parking", "garage", "box", "jardin privatif", "terrasse", "balcon", "loggia",
-                               "grenier", "cour", "local vélos privatif")),
+                               "grenier", "cour", "local vélos privatif",
+                               "place de stationnement extérieure", "abri de jardin", "véranda", "combles")),
     "common_equipment": (True, ("ascenseur", "interphone", "digicode", "local vélos", "local poubelles", "espaces verts",
-                                "aire de jeux", "laverie", "gardiennage", "antenne TV collective", "boîte aux lettres")),
-    "internet": (True, ("fibre optique", "ADSL ou VDSL", "câble", "prise TV", "raccordement antenne collective")),
+                                "aire de jeux", "laverie", "gardiennage", "antenne TV collective", "boîte aux lettres",
+                                "parking collectif", "portail automatique", "vidéosurveillance", "piscine collective",
+                                "local à skis", "chaufferie collective")),
+    "internet": (True, ("fibre optique", "ADSL ou VDSL", "câble", "prise TV", "raccordement antenne collective",
+                        "antenne parabolique collective", "box internet fournie (meublé)")),
     "description": (True, ("cuisine équipée", "cuisine aménagée", "salle d’eau avec douche", "salle de bains avec baignoire",
                            "WC séparés", "double vitrage", "volets roulants", "volets roulants électriques", "placards",
-                           "dressing", "parquet", "carrelage", "climatisation", "cheminée", "VMC", "détecteur de fumée")),
+                           "dressing", "parquet", "carrelage", "moquette", "climatisation", "climatisation réversible",
+                           "cheminée", "poêle à bois ou à granulés", "VMC", "détecteur de fumée", "interphone ou visiophone",
+                           "porte blindée", "alarme", "cellier", "buanderie", "mezzanine", "ascenseur privatif",
+                           "borne de recharge", "panneaux solaires", "accès PMR", "logement traversant")),
     "furniture_list": (True, ("lit", "canapé ou canapé-lit", "armoire ou penderie", "commode", "bureau", "chaises",
                               "table basse", "lave-linge", "sèche-linge", "lave-vaisselle", "télévision", "aspirateur",
-                              "fer à repasser", "bouilloire", "cafetière", "grille-pain", "linge de lit")),
+                              "fer à repasser", "table à repasser", "bouilloire", "cafetière", "grille-pain", "linge de lit",
+                              "linge de toilette", "matelas", "oreillers", "couette", "rideaux ou stores", "miroir",
+                              "étendoir à linge", "poubelle", "four", "micro-ondes", "hotte", "congélateur",
+                              "robot de cuisine", "mobilier de jardin")),
     "charges_detail": (True, ("eau froide", "eau chaude", "chauffage collectif", "ascenseur", "électricité des parties communes",
                               "entretien des parties communes", "espaces verts", "gardiennage", "taxe de balayage",
-                              "contrat d’entretien de la chaudière", "vidange de la fosse septique")),
-    "payment_method": (False, ("virement", "prélèvement", "chèque")),
-    "visit_hours": (False, ("17 h et 19 h", "18 h et 20 h", "10 h et 12 h", "14 h et 16 h")),
+                              "contrat d’entretien de la chaudière", "vidange de la fosse septique",
+                              "entretien de l’ascenseur", "électricité de l’ascenseur", "produits d’entretien des parties "
+                              "communes", "désinsectisation et dératisation des parties communes",
+                              "entretien des extincteurs", "entretien de la VMC collective", "relevé des compteurs",
+                              "entretien de l’interphone et du digicode", "taxe d’assainissement")),
+    "payment_method": (False, ("virement", "virement permanent", "prélèvement", "chèque")),
+    "visit_hours": (False, ("17 h et 19 h", "18 h et 20 h", "12 h et 14 h", "10 h et 12 h", "14 h et 16 h")),
     "works": (True, ("peintures refaites", "sols refaits", "cuisine rénovée", "salle de bains rénovée",
                      "fenêtres remplacées (double vitrage)", "installation électrique mise aux normes",
-                     "chauffe-eau remplacé", "chaudière remplacée", "isolation des combles", "isolation des murs")),
+                     "chauffe-eau remplacé", "chaudière remplacée", "isolation des combles", "isolation des murs",
+                     "ventilation (VMC) installée", "détecteur de fumée installé", "volets remplacés", "porte d’entrée remplacée",
+                     "toiture refaite", "plomberie refaite", "radiateurs remplacés", "pompe à chaleur installée",
+                     "mise en conformité de la décence")),
     "clauses": (True, (
         "Les vélos et poussettes sont rangés dans le local prévu à cet effet.",
         "Les encombrants sont déposés en déchetterie et non dans les parties communes.",
@@ -144,10 +167,22 @@ SUGGESTIONS = {
         "Le locataire prévient le bailleur de toute absence de plus d’un mois, pour la surveillance du logement.",
         "Le locataire purge les radiateurs et entretient les joints des sanitaires.",
         "Le locataire détartre les robinets, pommeaux de douche et le ballon d’eau chaude accessible.",
+        "Le locataire aère quotidiennement le logement pour prévenir l’humidité et la condensation.",
+        "Le locataire laisse accessibles les compteurs et vannes d’arrêt.",
+        "Le locataire remplace les ampoules, fusibles, interrupteurs et prises détériorés.",
+        "Le locataire graisse les gonds et charnières et remplace les sangles et cordons des volets et stores.",
+        "Le locataire signale au bailleur toute présence de nuisibles (insectes, rongeurs).",
+        "Le locataire remet à son départ toutes les clés, badges et télécommandes, y compris les doubles qu’il a fait faire.",
+        "Le linge n’est pas étendu aux fenêtres ni aux balcons côté rue si le règlement de copropriété l’interdit.",
+        "Les barbecues au charbon sont interdits sur le balcon si le règlement de copropriété l’interdit.",
+        "Le locataire coupe l’eau et le chauffage avec prudence (hors gel) lors d’une absence prolongée.",
+        "Le stationnement se fait uniquement sur l’emplacement attribué.",
     )),
 }
 # Optional clauses, taken from the example leases: name → (label on the form, checked by default).
 CLAUSE_FLAGS = {
+    "inventory_annex": ("Mobilier décrit seulement dans l’inventaire annexé, qui fait partie intégrante du bail "
+                        "(article 25-5 de la loi), sans liste dans le corps du bail", False),
     "no_drilling": ("Ne pas percer le carrelage ni la faïence, laisser dégagées les bouches de ventilation (VMC)", True),
     "boiler": ("Entretien annuel de la chaudière par un professionnel, attestation remise chaque année", False),
     "chimney": ("Ramonage des conduits de fumée (cheminée, poêle), attestation remise", False),
@@ -301,6 +336,8 @@ def parse_form(form, property_: Property, tenant: Tenant) -> dict:
         options["charges_mode"] = "forfait" if str(form.get("charges_mode")) == "forfait" else "provision"
     if "annexes_sent" in form or any(f"annex_{key}" in form for key, _ in ANNEXES):
         options["annexes"] = [key for key, _ in ANNEXES if form.get(f"annex_{key}")]
+    if options["inventory_annex"] and (furnished or equipped) and "inventory" not in options["annexes"]:
+        options["annexes"] = [*options["annexes"], "inventory"]
     return options
 
 
@@ -534,6 +571,8 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
     if not final:
         lines.append(Line("Projet transmis pour relecture avant la signature : merci de signaler toute erreur ou question.",
                           size=10, align="center", space_before=6))
+        lines.append(Line(mark("Surligné en orange") + " : ce qui sera complété le jour de la signature.",
+                          size=9, align="center"))
 
     # I. Parties
     lines += [h("Désignation des parties"), sub("Le bailleur"),
@@ -572,7 +611,7 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
         building.append(f"période de construction : {get('period')}")
     lines.append(Line(", ".join(building) + "."))
     lines.append(Line(f"Surface habitable : {_surface(o['surface'])}"
-                      + (f" — nombre de pièces principales : {o['rooms']}" if get("rooms") else "") + "."))
+                      + (f" — nombre de pièces principales : {get('rooms')}" if get("rooms") else "") + "."))
     if get("description"):
         lines.append(Line(f"Description, éléments d’équipement : {get('description').rstrip('.')}."))
     if get("heating") or get("hot_water"):
@@ -601,16 +640,27 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
                            ("internet", "Accès aux technologies de l’information")):
             if get(key):
                 lines.append(Line(f"{label} : {get(key)}."))
+    annexed = flag("inventory_annex")
     if equipped:
         lines += [sub("Mobilier mis à disposition"),
-                  Line("Le bailleur laisse à la disposition du locataire le mobilier suivant"
+                  Line("Le bailleur laisse à la disposition du locataire le mobilier décrit dans l’inventaire annexé au "
+                       "présent contrat, établi contradictoirement à la remise des clés et signé par les parties, qui "
+                       "fait partie intégrante du bail." if annexed else
+                       "Le bailleur laisse à la disposition du locataire le mobilier suivant"
                        + (f" : {get('furniture_list')}." if get("furniture_list") else ", décrit dans l’état des lieux.")),
                   Line("Ce mobilier ne comprend pas l’ensemble des éléments exigés par le décret n° 2015-981 du 31 "
                        "juillet 2015 : la location n’est pas une location meublée au sens de l’article 25-4 de la loi "
                        "du 6 juillet 1989 et reste soumise aux règles de la location nue (titre Ier). Le locataire en a "
                        "la garde, l’entretient et le restitue en fin de bail dans l’état de l’état des lieux d’entrée, "
                        "sauf usure normale.")]
-    if furnished:
+    if furnished and annexed:
+        lines += [sub("Mobilier"),
+                  Line("Le logement est loué meublé, avec au moins les éléments fixés par le décret n° 2015-981 du 31 "
+                       "juillet 2015. Le mobilier et les équipements fournis sont décrits dans l’inventaire et état "
+                       "détaillé du mobilier (article 25-5 de la loi), établi contradictoirement à la remise des clés, "
+                       "signé par les parties et annexé au présent contrat, dont il fait partie intégrante : il a la "
+                       "même valeur que s’il était reproduit ici.")]
+    elif furnished:
         lines += [sub("Mobilier"),
                   Line("Le logement est loué meublé, avec au moins les éléments fixés par le décret n° 2015-981 du "
                        f"31 juillet 2015 : {FURNITURE}."
@@ -899,18 +949,30 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
                       Line(" ", space_before=44)]
         return render(lines, title=f"Bail {property_.name} — {tenant.name}", footer=FINAL_FOOTER)
 
-    lines += [Line("À prévoir pour la signature", size=13, bold=True, space_before=18)]
+    sureties = [name for name in guarantors if not name.startswith("Visale")]
+    lines += [Line(f"Fait en {len(people) + len(sureties) + 1} exemplaires originaux, "
+                   + mark(get("signed_at").rstrip(".") or "à …, le …") + " (lieu et date de l’acte).", space_before=18),
+              Line("Chaque partie paraphe chaque page et fait précéder sa signature de la mention « Lu et approuvé ».",
+                   size=9),
+              Line("À prévoir pour la signature", size=14, bold=True, new_page=True),
+              Line("Surligné en jaune : indispensable, sans quoi le bail n’est pas signé.", size=9,
+                   highlight="yellow", space_before=4),
+              Line(mark("Surligné en orange") + " : complété le jour de la signature.", size=9)]
     if signing:
         strong = signing.get("strong", ())
-        lines += [Line(f"• {item}", bold=item in strong) for item in signing["items"]]
+        lines += [Line(f"• {item}", bold=item in strong, highlight="yellow" if item in strong else None, space_before=3)
+                  for item in signing["items"]]
+        day = lambda step: step.replace("relevé des compteurs", mark("relevé des compteurs")).replace(  # noqa: E731
+            "remise des clés", mark("remise des clés")).replace("date et signature", mark("date") + " et signature")
         lines += [Line("Déroulé de la signature", size=13, bold=True, space_before=14),
-                  *[Line(f"{number}. {step}") for number, step in enumerate(signing["steps"], start=1)]]
+                  *[Line(f"{number}. {day(step)}", space_before=2) for number, step in enumerate(signing["steps"], start=1)]]
     else:
         if first:
             lines.append(Line(f"• Virement à faire au moment de la signature : {_euros(first['at_signing'])} (dépôt de "
                               f"garantie {_euros(first['deposit'])} + premier loyer charges comprises {_euros(first['total'])})."))
         lines += [
-            Line("• Attestation d’assurance habitation obligatoire le jour de la signature du bail.", bold=True),
+            Line("• Attestation d’assurance habitation obligatoire le jour de la signature du bail.", bold=True,
+                 highlight="yellow"),
             Line(f"• Contrat d’électricité (et de gaz le cas échéant) à souscrire à votre nom à compter du "
                  f"{_fr(tenant.lease_start)}, avec le relevé des compteurs de l’état des lieux d’entrée."),
             Line("• Pièce d’identité de chaque signataire et, le cas échéant, acte de cautionnement signé ou visa Visale."),
