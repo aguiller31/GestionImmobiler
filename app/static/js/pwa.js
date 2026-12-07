@@ -13,6 +13,7 @@ function showToast(text, actionLabel, onAction) {
   if (!toast) return;
   toastText.textContent = text;
   toastAction.hidden = !actionLabel;
+  toastAction.disabled = false;
   if (actionLabel) {
     toastAction.textContent = actionLabel;
     toastAction.onclick = onAction;
@@ -30,21 +31,35 @@ async function registerWorker() {
   const tell = (worker) => worker && worker.postMessage({ type: "SET_USER", userId });
   tell(navigator.serviceWorker.controller || registration.active);
 
-  const offerUpdate = (worker) => {
-    showToast("Une nouvelle version de l’application est disponible.", "Mettre à jour", () => {
-      worker.postMessage({ type: "SKIP_WAITING" });
+  const offerUpdate = () => {
+    showToast("Une nouvelle version de l’application est disponible.", "Mettre à jour", async () => {
+      toastAction.disabled = true;
+      toastAction.textContent = "Mise à jour…";
+      // The worker waiting now, not the one seen when the message appeared: a newer
+      // version may have replaced it since.
+      let waiting = registration.waiting;
+      if (!waiting) {
+        await registration.update().catch(() => {});
+        waiting = registration.waiting || registration.installing;
+      }
+      if (waiting) waiting.postMessage({ type: "SKIP_WAITING" });
+      // The page reloads when the new version takes over; reload anyway if that does not
+      // happen quickly (no waiting worker, another tab holding the old one…).
+      setTimeout(() => location.reload(), waiting ? 4000 : 0);
     });
   };
-  if (registration.waiting && navigator.serviceWorker.controller) offerUpdate(registration.waiting);
+  if (registration.waiting && navigator.serviceWorker.controller) offerUpdate();
   registration.addEventListener("updatefound", () => {
     const worker = registration.installing;
     worker && worker.addEventListener("statechange", () => {
-      if (worker.state === "installed" && navigator.serviceWorker.controller) offerUpdate(worker);
+      if (worker.state === "installed" && navigator.serviceWorker.controller) offerUpdate();
     });
   });
-  let reloading = false;
+  // A new version took over: reload to use it. Not on the first visit, when the very
+  // first worker takes control of a page that is already up to date.
+  let reloading = !navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (reloading) return;
+    if (reloading) { reloading = false; return; }
     reloading = true;
     location.reload();
   });
