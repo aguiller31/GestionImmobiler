@@ -1,0 +1,58 @@
+# Changelog
+
+Releases follow [semantic versioning](https://semver.org/). The running version is shown at the
+bottom of the sidebar and on « État du service » (`/status`); it comes from `app/__init__.py`
+unless `APP_VERSION` is set in `.env`.
+
+## 2.0.0 — 2026-12
+
+Landlord features, security and integrations. Database migrations 9 to 23 run by themselves at
+start-up; take a backup before upgrading.
+
+### Data and security
+- Nightly verified backups, with the database optionally encrypted (`APP_BACKUP_PASSPHRASE`),
+  and a one-click export of all data.
+- Personal data tools: anonymize former tenants, export everything about a person.
+- Optional sign-in: password, authenticator codes, passkeys (WebAuthn), device list.
+- Property sharing with owner, manager and read-only roles; user management reserved to the
+  administrator named in `ADMIN_USERNAME`.
+- Cross-site request protection, per-address rate limiting and security headers.
+
+### Communication
+- E-mail through each user's own SMTP account: payment notices and rent receipts as PDF, by hand
+  or automatically; unpaid rent reminders and formal notices.
+- Web push notifications with a daily digest of deadlines; supervision checks with alerts.
+- Tenant portal behind a secret link: payments, receipts, problem reports.
+
+### Rental management
+- Bank statement reconciliation (CSV or OFX).
+- Residential leases and amendments as PDF; Code civil contracts for parkings and cellars.
+- Guarantors, Visale and unpaid-rent insurance; deposit return statement with legal deadline.
+- Candidates with comparison and legal document checklist; shared tenancy with rent shares.
+- Short-term rentals: stays, calendar and yearly income.
+- Diagnostics with validity and DPE rental bans; rent control (reference rents and cap).
+- Maintenance contracts that create their tasks; insurance claims.
+- User profile and postal addresses printed on documents.
+
+### Taxes and finances
+- Unfurnished income (form 2044, micro-foncier or réel) and LMNP (micro-BIC or réel with
+  depreciation).
+- Loan amortization schedule; yearly interest filed as an expense.
+- Net yield and cash-flow per property; FEC export for an accountant.
+- SCI and indivisions: the entity is the landlord on documents, finances filter by holder.
+
+### Integrations and tooling
+- Read-only REST API with keys, and signed webhooks.
+- Docker image and `compose.yaml`; this changelog; version in the interface.
+
+### Fixes
+- E-mails used a tenant's old address after a contact edit.
+- The « Mettre à jour » button of the update notice did nothing.
+- Backups held an empty `files` folder.
+
+## 1.x
+
+Properties, documents with full-text search, photos, folders, imports, contacts and their
+exchanges (calls, Gmail), inspections, inventory, listings, loan applications, rent tracking,
+receipts, rent revision, expenses and yearly finances, partial payments, charge regularisation,
+property merge, Nextcloud agenda and tasks, installable app (PWA), the dense design system.

@@ -99,7 +99,7 @@
         {{ nav_links(nav_tools) }}
         <button type="button" class="nav-install" data-pwa-install hidden>{{ icon("download") }}<span>Installer l’application</span></button>
       </nav>
-      <div class="app-sidebar-foot">{{ user_form("") }}</div>
+      <div class="app-sidebar-foot">{{ user_form("") }}<a class="app-version" href="/status" title="État du service">Version {{ app_version }}</a></div>
     </aside>
 
     <header class="app-topbar">

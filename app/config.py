@@ -2,6 +2,14 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from app import __version__
+
+
+def _version() -> str:
+    """APP_VERSION when set (other than the old « dev » default), else the release."""
+    value = os.getenv("APP_VERSION", "").strip()
+    return value if value and value != "dev" else __version__
+
 
 def validate_library_path(data_dir: Path, library_dir: Path) -> None:
     data_dir = Path(data_dir).expanduser().resolve()
@@ -33,7 +41,7 @@ class Settings:
     max_upload_size_bytes: int
     library_dir: Path | None = None
     max_json_import_size_bytes: int = 5 * 1024 * 1024
-    version: str = "dev"
+    version: str = __version__
     fts_enabled: bool = True
     fts_index_sensitive: bool = False
     fts_max_pages: int = 30
@@ -224,7 +232,7 @@ def load_settings() -> Settings:
         port=port,
         max_upload_size_bytes=max_upload_size_mb * 1024 * 1024,
         max_json_import_size_bytes=max_json_import_size_mb * 1024 * 1024,
-        version=os.getenv("APP_VERSION", "dev").strip() or "dev",
+        version=_version(),
         fts_enabled=env_bool("FTS_ENABLED", True),
         fts_index_sensitive=env_bool("FTS_INDEX_SENSITIVE", False),
         fts_max_pages=fts_max_pages,

@@ -1,0 +1,17 @@
+.git
+.github
+.env
+.env.*
+data
+backups
+promo
+tests
+scripts
+deploy
+**/__pycache__
+**/*.pyc
+*.key
+*.crt
+*.p12
+*.conf
+*.db

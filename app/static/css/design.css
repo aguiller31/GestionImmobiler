@@ -385,6 +385,15 @@ body.offline-page { display: block; } /* offline and login pages: no sidebar */
   border-top: 1px solid var(--line);
 }
 
+.app-version {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-decoration: none;
+}
+.app-version:hover { text-decoration: underline; }
+
 .user-selector {
   display: grid;
   gap: 0.25rem;

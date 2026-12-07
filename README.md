@@ -411,6 +411,31 @@ is a double-click package that installs WireGuard, an always-on tunnel to the Fr
 the application server, the host name (hosts file, no DNS change) and a desktop icon. The
 WireGuard `.conf` is added by hand and never committed.
 
+## Run with Docker
+
+An alternative to the systemd install, on any machine with Docker (amd64 or arm64, so a
+Raspberry Pi 4/5 too):
+
+```bash
+cp .env.example .env
+```
+
+```bash
+mkdir -p data backups && sudo chown 1000:1000 data backups
+```
+
+```bash
+docker compose up -d --build
+```
+
+The app listens on port 8000. The database, the library and the uploads live in `./data`, the
+backups in `./backups` (both mounted volumes; the container runs as user 1000). `APP_DATA_DIR`,
+`APP_LIBRARY_DIR`, `APP_BACKUP_DIR`, `APP_HOST` and `APP_PORT` are fixed by `compose.yaml`; every
+other setting comes from `.env`. A health check calls `/health`, and memory is capped at 256 MB
+(about 80 MB in use). To upgrade: `git pull` then `docker compose up -d --build`. Changes per
+release are in [CHANGELOG.md](CHANGELOG.md); the running version is shown at the bottom of the
+sidebar and on `/status`.
+
 ## Backups
 
 With `APP_BACKUP_DIR` set, the app makes a backup every night at `BACKUP_HOUR` (local time, default
