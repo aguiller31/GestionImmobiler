@@ -45,6 +45,7 @@ from app.models import (
     User,
 )
 from app.services import contact_roles
+from app.services import access_items as access_items_svc
 from app.services import cotenants as cotenants_svc
 from app.services import guarantees as guarantees_svc
 from app.services import rent_mail, sharing
@@ -101,6 +102,7 @@ from app.services.properties import (
     list_related_properties,
     list_user_apartments,
     list_user_properties,
+    features as property_features,
     parse_property_form,
     property_form_values,
     update_property as update_property_service,
@@ -468,6 +470,7 @@ def _form_values(form) -> dict[str, str]:
         "parent_id",
         "archived",
         "is_furnished",
+        "enclosed",
         "rent_reference",
         "rent_reference_max",
         "entity_id",
@@ -1266,6 +1269,9 @@ def property_page(
         guarantees=guarantees_svc.for_tenants(session, [tenant.id for tenant in tenants]),
         guarantee_kinds=guarantees_svc.KINDS,
         cotenants=cotenants_svc.for_tenants(session, [tenant.id for tenant in tenants]),
+        access_items=access_items_svc.list_for(session, property_id, tenants),
+        access_kinds=access_items_svc.KINDS,
+        features=property_features(property_),
         events=list_events(session, property_id),
         tasks=agenda_svc.list_tasks(session, property_id),
         recent_documents=documents,

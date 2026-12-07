@@ -91,6 +91,10 @@
           <input type="checkbox" name="is_furnished" {% if values.is_furnished %}checked{% endif %}>
           Loué meublé
         </label>
+        <label class="inline-label kind-parking-only">
+          <input type="checkbox" name="enclosed" {% if values.enclosed %}checked{% endif %}>
+          Box fermé (avec inventaire et états des lieux)
+        </label>
         <label class="inline-label">
           <input type="checkbox" name="archived" {% if values.archived %}checked{% endif %} aria-describedby="archived-help">
           Archiver ce bien

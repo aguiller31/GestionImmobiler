@@ -372,6 +372,8 @@ class Property(SQLModel, table=True):
     purchase_price_cents: int | None = Field(default=None)
     purchase_date: date | None = Field(default=None)
     is_furnished: bool | None = Field(default=None)
+    # A parking space closed by walls and a door (« box »): it then has an inventory and check-in reports.
+    enclosed: bool = Field(default=False)
     # Rent control (encadrement des loyers), monthly rent per m² excluding charges, in cents.
     rent_reference_cents: int | None = Field(default=None)
     rent_reference_max_cents: int | None = Field(default=None)
@@ -1958,3 +1960,19 @@ class UserSignature(SQLModel, table=True):
     width: int
     height: int
     updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class AccessItem(SQLModel, table=True):
+    """A key, badge or remote of a property, and who holds it (a tenant, or the landlord)."""
+
+    __tablename__ = "access_items"
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(sa_column=_fk("properties.id", "CASCADE", nullable=False))
+    kind: str = Field(default="key", max_length=12)
+    label: str | None = Field(default=None, max_length=120)
+    quantity: int = Field(default=1, ge=1)
+    tenant_id: int | None = Field(default=None, sa_column=_fk("tenants.id", "SET NULL", nullable=True))
+    handed_on: date | None = Field(default=None)
+    returned_on: date | None = Field(default=None)
+    notes: str | None = Field(default=None, max_length=500)

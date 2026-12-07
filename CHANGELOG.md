@@ -6,7 +6,7 @@ unless `APP_VERSION` is set in `.env`.
 
 ## 2.0.0 — 2026-12
 
-Landlord features, security and integrations. Database migrations 9 to 27 run by themselves at
+Landlord features, security and integrations. Database migrations 9 to 28 run by themselves at
 start-up; take a backup before upgrading.
 
 ### Data and security
@@ -26,6 +26,7 @@ start-up; take a backup before upgrading.
 - Tenant portal behind a secret link: payments, receipts, problem reports.
 
 ### Rental management
+- Pages follow the kind of property: an open parking space has no inventory, check-in report or short-term rentals (« Box fermé » brings them back); keys, badges and remotes with their holder and return date, flagged when still out after the lease (migration 28).
 - Rent receipts, payment notices and reminders for a parking space or a cellar name the space (« Emplacement loué », level, lot) and the Code civil instead of the housing law.
 - Candidate occupation (student, apprentice, fixed-term or odd jobs…): the guarantor request explains the reason for that situation, thanks for the visit (to come or done), says what was already received and lists the rest; candidate e-mails end with the landlord's name, phone and e-mail.
 - Candidate guarantors: income, ratio with guarantors, their own document checks, a reasoned request e-mail and a model sworn statement; the default list gives validity periods and covers students and candidates on a parent's tax notice.
@@ -48,6 +49,7 @@ start-up; take a backup before upgrading.
 - SCI and indivisions: the entity is the landlord on documents, finances filter by holder.
 
 ### Interface
+- The property page is split into tabs (Aperçu, À faire et journal, Échanges et contacts, Documents, Prêts et annonces, Historique), kept in the address; exchanges and history load when their tab opens.
 - The desktop sidebar collapses to icons; « Mes biens » unfolds to the list of properties (open on a property page, remembered on the device).
 
 ### Integrations and tooling

@@ -95,6 +95,7 @@ def property_form_values(property_: Property | None = None) -> dict[str, str]:
             "parent_id": "",
             "archived": "",
             "is_furnished": "",
+            "enclosed": "",
             "rent_reference": "",
             "rent_reference_max": "",
             "entity_id": "",
@@ -118,6 +119,7 @@ def property_form_values(property_: Property | None = None) -> dict[str, str]:
         "parent_id": str(property_.parent_id or ""),
         "archived": "on" if property_.archived else "",
         "is_furnished": "on" if property_.is_furnished else "",
+        "enclosed": "on" if property_.enclosed else "",
         "rent_reference": _cents_text(property_.rent_reference_cents),
         "rent_reference_max": _cents_text(property_.rent_reference_max_cents),
         "entity_id": str(property_.entity_id or ""),
@@ -138,6 +140,19 @@ def _rent_per_m2(form, key: str, label: str) -> int | None:
     if not 0 < cents <= 20_000:
         raise ValueError(f"{label} : indiquez un loyer mensuel par m² (ex. 21,40).")
     return cents
+
+
+def features(property_: Property) -> dict[str, bool]:
+    """What a page offers for this kind of property: a parking space that is not a closed box
+    has no inventory, no check-in report and no short-term rental."""
+    kind = getattr(property_.kind, "value", property_.kind)
+    open_parking = kind == "parking" and not getattr(property_, "enclosed", False)
+    return {
+        "inventory": not open_parking,
+        "inspections": not open_parking,
+        "bookings": kind in ("apartment", "other"),
+        "access_first": kind in ("parking", "cellar"),
+    }
 
 
 def parse_property_form(form, user: User, session: Session) -> dict[str, object]:
@@ -232,6 +247,7 @@ def parse_property_form(form, user: User, session: Session) -> dict[str, object]
         "parent_id": parent_id,
         "archived": form.get("archived") == "on",
         "is_furnished": form.get("is_furnished") == "on",
+        "enclosed": kind == PropertyKind.PARKING and form.get("enclosed") == "on",
         "rent_reference_cents": reference,
         "rent_reference_max_cents": reference_max,
         "rename_library_dir": form.get("rename_library_dir") == "on",

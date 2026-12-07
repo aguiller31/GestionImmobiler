@@ -14,6 +14,8 @@
   ("/emergency", "alert", "Fiche d’urgence"),
   ("/sharing", "users", "Partage"),
 ] %}
+{% set kind_features = property_features(property) %}
+{% set areas = areas|reject("in", [] if kind_features.inventory else [("/inventory", "box", "Inventaire")])|reject("in", [] if kind_features.inspections else [("/inspections", "clipboard", "États des lieux")])|list %}
 <div class="property-bar no-print">
   <a class="property-bar-name" href="{{ base_url }}">{{ property.name }}</a>
   {% if my_role is defined and my_role and my_role.value == "viewer" %}

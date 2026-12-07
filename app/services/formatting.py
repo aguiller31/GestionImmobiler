@@ -37,6 +37,9 @@ def register_filters(env: Environment) -> None:
     from app.services import signature
 
     env.globals["signature_url"] = signature.url
+    from app.services.properties import features as property_features
+
+    env.globals["property_features"] = property_features
     from app.services import rent_control
 
     env.globals["rent_cap"] = rent_control.cap_cents

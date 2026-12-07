@@ -107,6 +107,16 @@ friendly reminder (by e-mail, or as PDF) and a formal notice (« mise en demeure
 registered mail, and by e-mail), with an 8-day deadline. Each sending is kept in the lease
 history, and the card shows the date of the last reminder.
 
+**Property page.** The page of a property is split into tabs: Aperçu (details, rent, practical
+information, tenants, keys), À faire et journal, Échanges et contacts, Documents, Prêts et
+annonces, Historique. The tab is kept in the address, and a link to a section opens its tab.
+Without JavaScript every section shows, one after the other.
+
+**Kinds of property.** A parking space has no inventory, check-in report or short-term rentals,
+unless « Box fermé » is ticked on its form. Every property has a « Clés, badges et
+télécommandes » list (what was handed to which tenant, and when it came back), shown first for a
+parking space or a cellar; an item still out after the end of a lease is flagged.
+
 **Lease and amendments.** « Bail et avenants » on a lease fills the standard residential lease
 (loi du 6 juillet 1989, furnished or unfurnished) with its rent, charges, deposit and dates, plus a
 short form (surface, duration, special clauses, annexes checklist), and writes amendments
