@@ -172,6 +172,96 @@ def notice_pdf(data: dict) -> bytes:
     return render(lines, title=f"Avis d’échéance {data['month_label']}")
 
 
+# ------------------------------------------------------------------ reminders
+
+REMINDER_LEVELS = {
+    "reminder": "Relance amiable",
+    "formal": "Mise en demeure",
+}
+
+
+def reminder_data(session: Session, property_: Property, tenant: Tenant, landlord: User, today: date | None = None) -> dict:
+    """Overdue months of the lease. LookupError when nothing is late."""
+    today = today or date.today()
+    status = rent_svc.rent_status_for_tenants(session, [tenant], today)[tenant.id]
+    if not status["overdue"]:
+        raise LookupError("Aucun loyer en retard pour ce bail.")
+    return {
+        "property": property_, "tenant": tenant, "landlord": landlord, "issued_on": today,
+        "months": sorted(status["overdue"], key=lambda entry: entry["month"]),
+        "total_cents": status["overdue_cents"],
+        "deadline": today + timedelta(days=8),
+    }
+
+
+def _reminder_lines(level: str, data: dict) -> list[Line]:
+    landlord, tenant, property_ = data["landlord"], data["tenant"], data["property"]
+    detail = [
+        Line(f"{entry['label'].capitalize()} (échéance du {_fr(entry['due_date'])}) : "
+             f"{_euros(entry['remaining_cents'])} restant dus")
+        for entry in data["months"]
+    ]
+    total = _euros(data["total_cents"])
+    if level == "formal":
+        intro = [
+            Line("Mise en demeure de payer", size=18, bold=True),
+            Line("Lettre recommandée avec accusé de réception", size=10),
+        ]
+        text = (
+            f"Madame, Monsieur,\n\nMalgré mes précédentes demandes, les sommes suivantes, dues au titre du bail du "
+            f"logement situé {property_.address}, restent impayées à ce jour. Je vous mets en demeure de me régler "
+            f"la somme de {total} au plus tard le {_fr(data['deadline'])}. À défaut, je me verrai contraint(e) "
+            "d’engager les démarches prévues par le bail et la loi (commandement de payer par commissaire de justice, "
+            "mise en jeu de la caution ou de l’assurance loyers impayés, puis action en justice)."
+        )
+    else:
+        intro = [Line("Rappel de loyer", size=18, bold=True)]
+        text = (
+            f"Bonjour,\n\nSauf erreur de ma part, je n’ai pas encore reçu le paiement des sommes suivantes pour le "
+            f"logement situé {property_.address}. Pourriez-vous procéder au règlement de {total} dès que possible, "
+            f"et au plus tard le {_fr(data['deadline'])} ? Si le paiement a été fait entre-temps, merci de ne pas tenir "
+            "compte de ce message. En cas de difficulté, n’hésitez pas à me contacter pour trouver une solution."
+        )
+    return [
+        *intro,
+        *_parties(landlord, tenant, property_),
+        Line("Sommes dues", bold=True, space_before=14),
+        *detail,
+        Line(f"Total : {total}", bold=True),
+        Line(text, space_before=14),
+        Line(f"Fait le {_fr(data['issued_on'])}", space_before=18),
+        Line(landlord.name, bold=True),
+    ]
+
+
+def reminder_pdf(level: str, data: dict) -> bytes:
+    return render(_reminder_lines(level, data), title=REMINDER_LEVELS[level])
+
+
+def send_reminder(
+    session: Session, sender: User, property_: Property, tenant: Tenant, level: str,
+    timeout: int = 30, smtp_factory=None,
+) -> RentMailing:
+    if level not in REMINDER_LEVELS:
+        raise ValueError("Type de relance inconnu.")
+    data = reminder_data(session, property_, tenant, sender)
+    total = _euros(data["total_cents"])
+    if level == "formal":
+        subject = f"Mise en demeure de payer — {property_.name}"
+        body = (f"Madame, Monsieur,\n\nVous trouverez ci-joint une mise en demeure de régler {total} de loyers "
+                f"impayés avant le {_fr(data['deadline'])}. Elle vous est également adressée par lettre recommandée.\n\n{sender.name}\n")
+    else:
+        subject = f"Rappel : loyer en attente — {property_.name}"
+        body = (f"Bonjour,\n\nSauf erreur de ma part, {total} de loyer restent à régler "
+                f"({', '.join(entry['label'] for entry in data['months'])}). Le détail est joint.\n"
+                f"Si le paiement est déjà parti, merci de ne pas tenir compte de ce message.\n\n"
+                f"Bien cordialement,\n{sender.name}\n")
+    month = data["months"][-1]["month"]
+    return _deliver(session, sender, tenant, property_, month, level, subject, body,
+                    (f"{'mise-en-demeure' if level == 'formal' else 'rappel-loyer'}-{data['issued_on'].isoformat()}.pdf",
+                     reminder_pdf(level, data)), False, timeout, smtp_factory)
+
+
 # -------------------------------------------------------------------- sending
 
 

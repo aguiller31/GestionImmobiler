@@ -133,6 +133,47 @@ async def rent_notice_send(
     return HTMLResponse(f'<small class="muted">Avis d’échéance de {escape(label)} envoyé à {escape(row.recipient)}</small>')
 
 
+@router.get("/properties/{property_id}/tenants/{tenant_id}/reminders/{level}/pdf")
+def rent_reminder_pdf(
+    property_id: int, tenant_id: int, level: str, request: Request,
+    session: Session = Depends(get_session),
+):
+    """Printable reminder or formal notice for the overdue rents of a lease."""
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    if level not in rent_mail.REMINDER_LEVELS:
+        raise HTTPException(status_code=404, detail="Type de relance inconnu.")
+    try:
+        data = rent_mail.reminder_data(session, property_, tenant, user)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    name = "mise-en-demeure" if level == "formal" else "rappel-loyer"
+    return Response(
+        rent_mail.reminder_pdf(level, data), media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{name}-{date.today().isoformat()}.pdf"'},
+    )
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/reminders/{level}/send", response_class=HTMLResponse)
+def rent_reminder_send(
+    property_id: int, tenant_id: int, level: str, request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    try:
+        row = rent_mail.send_reminder(session, user, property_, tenant, level, timeout=settings.mail_timeout_sec)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    label = rent_mail.REMINDER_LEVELS[level]
+    log_activity(session, property_id, user.id, "rent_mail", f"{label} envoyée à {row.recipient}", "tenant", tenant.id)
+    return HTMLResponse(f'<small class="muted">{escape(label)} envoyée à {escape(row.recipient)}</small>')
+
+
 # ------------------------------------------------------- partial payments
 
 

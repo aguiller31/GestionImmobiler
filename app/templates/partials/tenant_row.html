@@ -22,6 +22,25 @@
     {% if tenant.notice_date %}<div><dt>Préavis</dt><dd>{{ tenant.notice_date.strftime('%d/%m/%Y') }}</dd></div>{% endif %}
     <div><dt>Échéance</dt><dd>{% if tenant.rent_due_day %}le {{ tenant.rent_due_day }} du mois{% else %}<span class="muted">non suivie</span>{% endif %}</dd></div>
   </dl>
+  {% if status and status.overdue %}
+    {% set reminders = tenant_mailings|selectattr('kind', 'in', ['reminder', 'formal'])|list %}
+    <div class="notice warning tenant-unpaid">
+      <p><strong>{{ status.overdue_cents|euros }} € impayés</strong> ({{ status.overdue|map(attribute='label')|join(', ') }}).
+        {% if reminders %}Dernière relance : {{ reminders[0].sent_at.strftime('%d/%m/%Y') }}{% if reminders[0].kind == 'formal' %} (mise en demeure){% endif %}.{% endif %}</p>
+      <div class="row-actions">
+        {% if tenant.email %}
+          <button type="button" class="compact secondary outline" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/reminders/reminder/send" hx-swap="outerHTML"
+                  hx-confirm="Envoyer un rappel amiable à {{ tenant.email }} ?">Relance amiable par e-mail</button>
+        {% endif %}
+        <a role="button" class="compact secondary outline" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/reminders/reminder/pdf" target="_blank" rel="noopener">Rappel (PDF)</a>
+        <a role="button" class="compact secondary outline" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/reminders/formal/pdf" target="_blank" rel="noopener">Mise en demeure (PDF, à envoyer en recommandé)</a>
+        {% if tenant.email %}
+          <button type="button" class="compact secondary outline" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/reminders/formal/send" hx-swap="outerHTML"
+                  hx-confirm="Envoyer la mise en demeure par e-mail à {{ tenant.email }} ? (Envoyez-la aussi en recommandé avec accusé de réception.)">Mise en demeure par e-mail</button>
+        {% endif %}
+      </div>
+    </div>
+  {% endif %}
   {% if status and status.tracked %}
     {% include "partials/rent_payments.html" %}
     {% set paid_months = status.months|selectattr('received_cents')|list %}
@@ -63,7 +82,7 @@
         <p><strong>Envoyés</strong></p>
         <ul class="revision-history">
           {% for row in tenant_mailings[:12] %}
-            <li>{{ row.sent_at.strftime('%d/%m/%Y') }} : {{ {'notice': 'avis d’échéance', 'receipt': 'quittance', 'reminder': 'relance'}.get(row.kind, row.kind) }} {{ row.month[5:] }}/{{ row.month[:4] }} à {{ row.recipient }}{% if row.automatic %} <small class="muted">(automatique)</small>{% endif %}</li>
+            <li>{{ row.sent_at.strftime('%d/%m/%Y') }} : {{ {'notice': 'avis d’échéance', 'receipt': 'quittance', 'reminder': 'relance amiable', 'formal': 'mise en demeure'}.get(row.kind, row.kind) }} {{ row.month[5:] }}/{{ row.month[:4] }} à {{ row.recipient }}{% if row.automatic %} <small class="muted">(automatique)</small>{% endif %}</li>
           {% endfor %}
         </ul>
       {% endif %}

@@ -125,3 +125,29 @@ def test_tenant_form_saves_automatic_flags(client_for, lease, session):
     assert response.status_code in (200, 303)
     session.refresh(tenant)
     assert tenant.auto_notice and not tenant.auto_receipt
+
+
+def test_reminders_list_overdue_months_and_are_sent(client_for, lease, session):
+    owner, property_, tenant = lease
+    today = date(2026, 3, 20)
+    data = rent_mail.reminder_data(session, property_, tenant, owner, today)
+    assert [entry["month"] for entry in data["months"]] == ["2026-01", "2026-02", "2026-03"]
+    assert data["total_cents"] == 3 * 56000
+    pdf = rent_mail.reminder_pdf("formal", data)
+    assert pdf.startswith(b"%PDF") and b"Mise en demeure" in pdf
+    row = rent_mail.send_reminder(session, owner, property_, tenant, "reminder", smtp_factory=FakeSMTP)
+    assert row.kind == "reminder"
+    assert "Rappel" in FakeSMTP.sent[-1]["Subject"]
+    client = client_for(owner)
+    page = client.get(f"/properties/{property_.id}")
+    assert "impayés" in page.text and "Mise en demeure (PDF" in page.text
+    assert client.get(f"/properties/{property_.id}/tenants/{tenant.id}/reminders/formal/pdf").headers["content-type"] == "application/pdf"
+    assert client.get(f"/properties/{property_.id}/tenants/{tenant.id}/reminders/other/pdf").status_code == 404
+
+
+def test_no_reminder_when_everything_is_paid(lease, session):
+    owner, property_, tenant = lease
+    for month in ("2026-01", "2026-02", "2026-03"):
+        rent_svc.set_payment(session, tenant, month, True, owner.id, today=date(2026, 3, 20))
+    with pytest.raises(LookupError):
+        rent_mail.reminder_data(session, property_, tenant, owner, date(2026, 3, 20))
