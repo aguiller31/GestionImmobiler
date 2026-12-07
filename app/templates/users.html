@@ -4,6 +4,11 @@
   <h1>Utilisateurs</h1>
   <p class="page-intro">Chaque personne qui utilise l’application a ses propres biens, contacts et réglages. Sans mot de passe, on change d’utilisateur avec le menu « Utilisateur » ; pour exiger une connexion, choisissez un mot de passe dans « Sécurité ». Un bien se partage depuis son onglet « Partage » (propriétaire, gestionnaire ou lecture seule).</p>
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+  {% if not admin_username %}
+    <p class="notice warning">Tout le monde peut gérer les utilisateurs. Pour réserver cette page à une personne, indiquez son nom dans <code>ADMIN_USERNAME</code> (fichier <code>.env</code>) puis redémarrez.</p>
+  {% elif not admin_exists %}
+    <p class="notice warning">Aucun utilisateur ne s’appelle « {{ admin_username }} » (<code>ADMIN_USERNAME</code>) : créez-le ou renommez le vôtre, sinon tout le monde peut gérer les utilisateurs.</p>
+  {% endif %}
 
   <article>
     <h2>Créer un utilisateur</h2>

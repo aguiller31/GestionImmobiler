@@ -364,6 +364,13 @@ not share) or **Lecture seule** (sees everything, changes nothing: every change 
 `/properties/<id>/` is refused with a 403, and the property bar shows « Lecture seule »). A property
 always keeps at least one owner.
 
+## Administrator
+
+`ADMIN_USERNAME` in `.env` names the only user who may manage users (create, rename, delete,
+give a first password); the « Utilisateurs » menu is hidden from the others. Case and accents are
+ignored. Left empty, or while no user has that name (first installation), everyone may, so nobody
+is ever locked out.
+
 ## Sign-in (optional)
 
 By default anyone on the network picks a user in the menu. **Sécurité** (Outils) lets a user choose a

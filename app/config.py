@@ -62,6 +62,7 @@ class Settings:
     privacy_retention_years: int = 5
     notify_hour: int = 8
     push_contact: str = "mailto:noreply@example.com"
+    admin_username: str = ""
 
     @property
     def database_path(self) -> Path:
@@ -252,6 +253,7 @@ def load_settings() -> Settings:
         privacy_retention_years=privacy_retention_years,
         notify_hour=notify_hour,
         push_contact=push_contact,
+        admin_username=os.getenv("ADMIN_USERNAME", "").strip(),
     )
 
 

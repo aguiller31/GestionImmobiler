@@ -136,6 +136,7 @@ from app.services.contacts import (
     list_visible_document_contacts,
     list_visible_contacts,
 )
+from app.services import users as users_service
 from app.services.users import (
     create_user as create_user_service,
     delete_user as delete_user_service,
@@ -370,7 +371,8 @@ def _render(
     **context,
 ) -> HTMLResponse:
     current = _current_user(request, session)
-    context.update(users=list_users(session), current_user=current)
+    context.update(users=list_users(session), current_user=current,
+                   is_admin=users_service.is_admin(session, current, settings.admin_username))
     property_ = context.get("property")
     if current is not None and getattr(property_, "id", None) and "my_role" not in context:
         context["my_role"] = sharing.member_role(session, property_.id, current.id)
@@ -390,6 +392,9 @@ def _render_users(
         context={
             "users": list_users(session),
             "current_user": _current_user(request, session),
+            "is_admin": True,
+            "admin_username": settings.admin_username,
+            "admin_exists": users_service.admin_user(session, settings.admin_username) is not None,
             "error": error,
         },
         status_code=status_code,
@@ -1006,13 +1011,22 @@ def global_search(
     )
 
 
+def _require_admin(request: Request, session: Session) -> None:
+    """User management is for the administrator (ADMIN_USERNAME), see users.is_admin."""
+    if not users_service.is_admin(session, _current_user(request, session), settings.admin_username):
+        raise HTTPException(status_code=403, detail="Seul l’administrateur peut gérer les utilisateurs.")
+
+
 @router.get("/users", response_class=HTMLResponse)
 def users_page(request: Request, session: Session = Depends(get_session)):
+    _require_admin(request, session)
     return _render_users(request, session)
 
 
 @router.post("/users")
 async def create_user(request: Request, session: Session = Depends(get_session)):
+    if list_users(session):  # the very first user is created by whoever installs the app
+        _require_admin(request, session)
     form = await request.form()
     name = str(form.get("name", "")).strip()
     if not name:
@@ -1052,6 +1066,7 @@ async def select_user(request: Request, session: Session = Depends(get_session))
 async def rename_user(
     user_id: int, request: Request, session: Session = Depends(get_session)
 ):
+    _require_admin(request, session)
     user = session.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="Utilisateur introuvable")
@@ -1070,6 +1085,7 @@ async def rename_user(
 def delete_user(
     user_id: int, request: Request, session: Session = Depends(get_session)
 ):
+    _require_admin(request, session)
     user = session.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="Utilisateur introuvable")

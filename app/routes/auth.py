@@ -118,6 +118,11 @@ def _security(request, session, user, error=None, message=None, pending_secret=N
         other for other in session.exec(select(User).where(User.password_hash.is_(None)).order_by(User.name)).all()
         if other.id != user.id
     ]
+    from app.config import settings
+    from app.services.users import is_admin
+
+    if not is_admin(session, user, settings.admin_username):
+        others = []  # only the administrator gives first passwords
     response = _render(
         request, "security.html", session,
         me=user, sign_in=auth.sign_in_enabled(session),
@@ -160,6 +165,11 @@ async def change_password(request: Request, session: Session = Depends(get_sessi
 async def set_first_password(user_id: int, request: Request, session: Session = Depends(get_session)):
     """Give a first password to another user (only while they have none)."""
     user = _require_user(request, session)
+    from app.config import settings
+    from app.services.users import is_admin
+
+    if not is_admin(session, user, settings.admin_username):
+        raise HTTPException(status_code=403, detail="Seul l’administrateur peut gérer les utilisateurs.")
     other = session.get(User, user_id)
     if other is None or other.password_hash:
         raise HTTPException(status_code=404, detail="Utilisateur introuvable ou déjà protégé")

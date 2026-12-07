@@ -48,12 +48,14 @@
       ("/imports", "download", "Importer des données", path.startswith("/imports")),
       ("/settings/library", "folder", "Bibliothèque de fichiers", path.startswith("/settings/library")),
       ("/settings/account", "settings", "Mes réglages", path.startswith("/settings/account") or path.startswith("/settings/mail")),
-      ("/users", "users", "Utilisateurs", path.startswith("/users")),
       ("/settings/security", "key", "Sécurité", path.startswith("/settings/security")),
       ("/settings/backups", "download", "Sauvegardes et export", path.startswith("/settings/backups")),
       ("/settings/privacy", "users", "Données personnelles", path.startswith("/settings/privacy")),
       ("/status", "info", "État du service", path == "/status"),
     ] %}
+    {% if is_admin is not defined or is_admin %}
+      {% set nav_tools = nav_tools[:4] + [("/users", "users", "Utilisateurs", path.startswith("/users"))] + nav_tools[4:] %}
+    {% endif %}
     {% macro nav_links(items) -%}
       {% for href, name, label, active in items %}
         <a href="{{ href }}"{% if active %} aria-current="page"{% endif %}>{{ icon(name) }}<span>{{ label }}</span></a>
