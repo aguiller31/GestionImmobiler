@@ -623,6 +623,29 @@ substitution, TOML limits, inventory text, draft duplication, readiness, ordered
 integer-cent publication snapshots, constant listing-card query counts, and editor/publication
 page rendering.
 
+**Browser tests** (`tests/e2e`, skipped unless `E2E=1`) seed the promo demo data, start the app
+with uvicorn and drive Chromium with Playwright: every main page and every page of a property
+must open without a JavaScript error or a failed request, fit a 390 px phone screen without
+horizontal scrolling, and pass basic accessibility checks (page language, a heading, names for
+links, buttons and images, labels for fields, unique ids); a few flows (search, creating an SCI
+and assigning a property) run end to end. Locally:
+
+```bash
+pip install -r requirements-dev.txt
+```
+
+```bash
+python -m playwright install chromium
+```
+
+```bash
+E2E=1 python -m pytest tests/e2e
+```
+
+**Continuous integration.** `.github/workflows/ci.yml` runs the suite on Python 3.11 (the Pi's)
+and 3.13, the browser tests, and builds the Docker image and calls its `/health`, on every push
+and pull request.
+
 
 ## Échanges avec les contacts (appels, e-mails, visites, notes)
 
