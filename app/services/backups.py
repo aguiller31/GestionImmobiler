@@ -197,14 +197,21 @@ def create_backup(
     try:
         copy_database(database_path, snapshot / "app.db")
         for directory in ("files", "thumbs", "trash"):
-            _copy_tree_incrementally(
-                data_dir / directory, snapshot / directory,
-                previous / directory if previous else None,
-            )
+            source = data_dir / directory
+            if source.is_dir() and any(source.iterdir()):  # « files »: storage of old versions only
+                _copy_tree_incrementally(source, snapshot / directory, previous / directory if previous else None)
         _copy_tree_incrementally(
             library_dir, snapshot / "library", previous / "library" if previous else None
         )
         verify_database(snapshot / "app.db", snapshot)
+        (snapshot / "LISEZMOI.txt").write_text(
+            "Sauvegarde de Gestion immobilière\n\n"
+            "library/ : vos documents et photos, rangés par bien et par dossier\n"
+            "app.db (ou app.db.enc si chiffrée) : la base de données (biens, baux, loyers, contacts…)\n"
+            "thumbs/, trash/ : miniatures et corbeille\n\n"
+            "Restauration : python scripts/restore.py <ce dossier>\n",
+            encoding="utf-8",
+        )
         if passphrase:
             encrypt_file(snapshot / "app.db", snapshot / "app.db.enc", passphrase)
             (snapshot / "app.db").unlink()

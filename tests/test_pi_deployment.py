@@ -98,6 +98,8 @@ def test_backup_restore_is_consistent_and_requires_empty_destination(tmp_path):
     assert (snapshot / "app.db").is_file()
     assert not (snapshot / "app.db-wal").exists()
     assert (snapshot / "library" / "Bien de test" / "_Non classés" / "document.pdf").is_file()
+    assert not (snapshot / "files").exists()  # old storage, not created when empty
+    assert "library/" in (snapshot / "LISEZMOI.txt").read_text(encoding="utf-8")
 
     second_snapshot = create_backup(data_dir, backup_target, retain=1)
     assert second_snapshot != snapshot
