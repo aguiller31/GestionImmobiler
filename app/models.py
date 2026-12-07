@@ -1806,6 +1806,21 @@ class Candidate(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=datetime.utcnow)
 
 
+class CandidateGuarantor(SQLModel, table=True):
+    """A guarantor (caution personne physique) offered by a rental candidate: the documents
+    stay with the candidate, only these details and the checks are kept."""
+
+    __tablename__ = "candidate_guarantors"
+
+    id: int | None = Field(default=None, primary_key=True)
+    candidate_id: int = Field(sa_column=_fk("candidates.id", "CASCADE", nullable=False))
+    name: str = Field(max_length=150)
+    relation: str | None = Field(default=None, max_length=60)  # « mère », « oncle »…
+    income_cents: int | None = Field(default=None)  # net monthly income
+    email: str | None = Field(default=None, max_length=254)
+    phone: str | None = Field(default=None, max_length=50)
+
+
 class CoTenant(SQLModel, table=True):
     """A co-tenant on a shared lease (colocation), with their share of the rent."""
 

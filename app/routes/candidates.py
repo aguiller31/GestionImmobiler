@@ -37,6 +37,8 @@ def _page(request, session, user, property_, error=None, status_code=200, draft=
         rows=candidates_svc.list_for(session, property_, cost, tenant, guarantor), statuses=candidates_svc.STATUSES,
         guarantees=candidates_svc.GUARANTEES, retention_days=candidates_svc.RETENTION_DAYS,
         docs_tenant=tenant, docs_guarantor=guarantor, docs_text=candidate_docs.full_text(owner),
+        guarantor_letter=candidate_docs.GUARANTOR_LETTER, min_ratio=candidate_docs.MIN_RATIO,
+        guarantor_request=lambda c: candidate_docs.guarantor_request(c, property_.name, cost, guarantor),
         docs_tenant_text=tenant_text, docs_guarantor_text=guarantor_text,
         docs_forbidden=candidate_docs.forbidden(tenant_text + "\n" + guarantor_text),
         docs_editable=owner.id == user.id, docs_draft=draft is not None, docs_custom=bool(owner.candidate_docs_tenant or owner.candidate_docs_guarantor),
@@ -96,6 +98,35 @@ async def check_documents(property_id: int, candidate_id: int, request: Request,
     keys = [str(key) for key in (await request.form()).getlist("doc")]
     candidates_svc.set_documents(session, candidate, keys, tenant, guarantor)
     return RedirectResponse(f"/properties/{property_id}/candidates#docs-{candidate.id}", status_code=303)
+
+
+@router.post("/properties/{property_id}/candidates/{candidate_id}/guarantors", response_class=HTMLResponse)
+async def add_guarantor(property_id: int, candidate_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    try:
+        candidate = candidates_svc.get(session, property_id, candidate_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    try:
+        candidates_svc.add_guarantor(session, candidate, await request.form())
+    except ValueError as exc:
+        session.rollback()
+        return _page(request, session, user, property_, error=str(exc), status_code=400)
+    return RedirectResponse(f"/properties/{property_id}/candidates#docs-{candidate_id}", status_code=303)
+
+
+@router.post("/properties/{property_id}/candidates/{candidate_id}/guarantors/{guarantor_id}/delete")
+def delete_guarantor(property_id: int, candidate_id: int, guarantor_id: int, request: Request,
+                     session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    _editable_property(session, property_id, user.id)
+    try:
+        candidate = candidates_svc.get(session, property_id, candidate_id)
+        candidates_svc.delete_guarantor(session, candidate, guarantor_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return RedirectResponse(f"/properties/{property_id}/candidates#docs-{candidate_id}", status_code=303)
 
 
 @router.post("/properties/{property_id}/candidates/{candidate_id}", response_class=HTMLResponse)

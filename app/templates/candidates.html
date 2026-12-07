@@ -63,6 +63,8 @@
           <thead><tr>
             <th scope="col">Candidat</th><th scope="col">Statut</th><th scope="col">Revenus</th>
             <th scope="col" title="Revenus divisés par le loyer charges comprises">Taux</th>
+            <th scope="col" title="Revenus nets mensuels des garants">Revenus garants</th>
+            <th scope="col" title="Revenus du candidat et de ses garants divisés par le loyer charges comprises">Taux avec garants</th>
             <th scope="col">Garantie</th><th scope="col">Pièces</th><th scope="col">Dossier</th>
           </tr></thead>
           <tbody>
@@ -85,7 +87,9 @@
                   {% endif %}
                 </td>
                 <td>{{ c.income_cents|euros ~ ' €' if c.income_cents else '—' }}</td>
-                <td>{% if row.ratio is not none %}<span class="badge {{ 'rented' if row.ratio >= 3 else 'error' }}">× {{ '%.1f'|format(row.ratio)|replace('.', ',') }}</span>{% else %}—{% endif %}</td>
+                <td>{% if row.ratio is not none %}<span class="badge {{ 'rented' if row.ratio >= min_ratio else 'error' }}">× {{ '%.1f'|format(row.ratio)|replace('.', ',') }}</span>{% else %}—{% endif %}</td>
+                <td>{% if row.guarantors %}{{ row.guarantors_income|euros }} €<br><small class="muted">{{ row.guarantors|length }} garant{{ 's' if row.guarantors|length > 1 }}</small>{% else %}—{% endif %}</td>
+                <td>{% if row.ratio_with is not none %}<span class="badge {{ 'rented' if row.ratio_with >= min_ratio else 'error' }}">× {{ '%.1f'|format(row.ratio_with)|replace('.', ',') }}</span>{% else %}—{% endif %}</td>
                 <td>{{ guarantees.get(c.guarantee or '', '—') }}</td>
                 <td><a href="#docs-{{ c.id }}" class="badge {{ 'success' if row.docs.complete else 'warning' }}" title="Pièces reçues">{{ row.docs.done }}/{{ row.docs.total }}</a></td>
                 <td>{% if c.dossier_url %}<a href="{{ c.dossier_url }}" target="_blank" rel="noopener noreferrer">Ouvrir</a>{% else %}—{% endif %}</td>
@@ -94,7 +98,7 @@
           </tbody>
         </table>
       </div>
-      <p class="muted"><small>Taux : revenus ÷ loyer charges comprises. Un taux d’au moins 3 est l’exigence habituelle des assurances loyers impayés.</small></p>
+      <p class="muted"><small>Taux : revenus ÷ loyer charges comprises. Un taux d’au moins 3 est l’exigence habituelle des assurances loyers impayés ; en dessous, ou sans revenus (étudiant), demandez un garant. Le taux avec garants additionne les revenus du candidat et de ses garants.</small></p>
     {% else %}
       <p class="muted">Aucun candidat pour l’instant.</p>
     {% endif %}
@@ -120,6 +124,12 @@
             <ul>{% for item in section.items %}<li>{{ item.label }}</li>{% endfor %}</ul>{% endfor %}
         </div>{% endif %}
       </div>
+    </details>
+    <details>
+      <summary>Modèle d’attestation de garant</summary>
+      <p class="muted"><small>Une lettre sur l’honneur à faire remplir et signer par le garant. L’acte de cautionnement lui-même se signe avec le bail.</small></p>
+      <textarea id="guarantor-letter" rows="14" readonly>{{ guarantor_letter }}</textarea>
+      <div class="form-actions"><button type="button" class="secondary outline" onclick="navigator.clipboard.writeText(document.getElementById('guarantor-letter').value).then(() => { this.textContent = 'Modèle copié' })">{{ icon('clipboard') }} Copier le modèle</button></div>
     </details>
     {% if docs_forbidden %}
       <p class="notice warning" role="status">{{ icon('alert') }} La liste contient des pièces que la loi interdit de demander à un candidat (décret n° 2015-1437) : {{ docs_forbidden|join(', ') }}.</p>
@@ -154,12 +164,22 @@
       <form method="post" action="/properties/{{ property.id }}/candidates/{{ c.id }}/documents">
         <div class="doc-lists">
           <div><h3>Candidat</h3>{{ doc_checks(docs_tenant, row.checked, read_only) }}</div>
-          <div><h3>Garant</h3>
-            {% if c.guarantee == 'person' %}{{ doc_checks(docs_guarantor, row.checked, read_only) }}
-            {% elif c.guarantee == 'visale' %}<p class="muted">Garantie Visale : demandez le visa Visale, à vérifier sur le site d’Action Logement.</p>
-            {% else %}<p class="muted">Choisissez « Garant » dans la garantie du candidat pour suivre les pièces de son garant.</p>{% endif %}
+          <div>
+            {% for heading, sections, person in row.blocks %}
+              <h3>{{ 'Garant : ' ~ heading if person else heading }}{% if person and person.relation %} <small class="muted">({{ person.relation }})</small>{% endif %}</h3>
+              {{ doc_checks(sections, row.checked, read_only) }}
+            {% else %}
+              <h3>Garant</h3>
+              {% if c.guarantee == 'visale' %}<p class="muted">Garantie Visale : demandez le visa Visale, à vérifier sur le site d’Action Logement.</p>
+              {% else %}<p class="muted">Ajoutez un garant ci-dessous pour suivre ses pièces.</p>{% endif %}
+            {% endfor %}
           </div>
         </div>
+        {% if row.ask_guarantor %}
+          <p class="notice warning">{{ icon('alert') }} {% if c.income_cents %}Revenus inférieurs à {{ min_ratio|int }} fois le loyer charges comprises{% else %}Pas de revenus renseignés (étudiant…){% endif %} : demandez un garant, avec ses pièces et une attestation sur l’honneur.
+            {% if c.email and not read_only %}<a href="mailto:{{ c.email }}?subject={{ ('Votre dossier de location — ' ~ property.name)|urlencode }}&body={{ guarantor_request(c)|urlencode }}">Demander un garant par e-mail</a>{% endif %}
+            <br><small class="muted">Formulez-le comme une demande : si vous avez souscrit une assurance loyers impayés, la loi interdit d’exiger un garant, sauf d’un étudiant ou d’un apprenti (loi du 6 juillet 1989, art. 22-1). La garantie Visale, gratuite, est une alternative.</small></p>
+        {% endif %}
         {% if row.docs.missing %}
           <p class="doc-missing"><strong>Il manque :</strong></p>
           <ul>{% for label in row.docs.missing %}<li>{{ label }}</li>{% endfor %}</ul>
@@ -175,6 +195,34 @@
           </div>
         {% endif %}
       </form>
+      <h3>Garants</h3>
+      {% if row.guarantors %}
+        <ul class="item-list">{% for person in row.guarantors %}
+          <li><span><strong>{{ person.name }}</strong>{% if person.relation %} · {{ person.relation }}{% endif %}
+            · {{ person.income_cents|euros ~ ' € nets par mois' if person.income_cents else 'revenus non renseignés' }}
+            {% if person.phone %} · <a href="tel:{{ person.phone|replace(' ', '') }}">{{ person.phone }}</a>{% endif %}
+            {% if person.email %} · <a href="mailto:{{ person.email }}">{{ person.email }}</a>{% endif %}</span>
+            {% if not read_only %}
+              <form method="post" action="/properties/{{ property.id }}/candidates/{{ c.id }}/guarantors/{{ person.id }}/delete">
+                <button type="submit" class="compact secondary outline" onclick="return confirm('Retirer ce garant ?')">Retirer</button>
+              </form>
+            {% endif %}
+          </li>{% endfor %}
+        </ul>
+      {% else %}<p class="muted">Aucun garant.</p>{% endif %}
+      {% if not read_only %}
+        <details>
+          <summary>Ajouter un garant</summary>
+          <form method="post" action="/properties/{{ property.id }}/candidates/{{ c.id }}/guarantors" class="form-grid">
+            <label>Nom <input name="name" required maxlength="150"></label>
+            <label>Lien avec le candidat <input name="relation" maxlength="60" placeholder="ex. mère"></label>
+            <label>Revenus nets mensuels (€) <input name="income" inputmode="decimal"></label>
+            <label>Téléphone <input name="phone" type="tel" maxlength="50"></label>
+            <label>E-mail <input name="email" type="email" maxlength="254"></label>
+            <div class="form-actions wide"><button type="submit">Ajouter le garant</button></div>
+          </form>
+        </details>
+      {% endif %}
     </details>
   {% endfor %}
 

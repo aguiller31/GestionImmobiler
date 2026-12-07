@@ -200,7 +200,12 @@ line, `# Title` for a section, « (selon le cas) » in a title when one document
 enough, « (facultatif) » for a document not counted). The list belongs to the property's owner and
 serves all their properties; documents the law forbids asking for (décret n° 2015-1437: RIB,
 divorce judgment, photo…) are flagged. Each candidate has checkboxes for the documents received, a
-count, what is missing and an e-mail asking for it. Only the checks are kept, never the documents,
+count, what is missing and an e-mail asking for it. A candidate can have guarantors (name, relation, net
+income): the table adds their income and the ratio of both incomes to the rent, and each
+guarantor's documents are checked separately. Without income or under three times the rent, the
+page suggests asking for a guarantor and prepares an e-mail giving the reason, offering Visale
+too and including a model of the guarantor's sworn statement (a landlord insured against unpaid
+rent may not require a guarantor, except from a student or an apprentice). Only the checks are kept, never the documents,
 and candidates not chosen are deleted three months later, as the CNIL recommends.
 
 **Shared tenancy.** A lease can have several co-tenants (colocation), each with a share of the rent

@@ -90,7 +90,7 @@ def test_progress_counts_sections_and_guarantor(session, home):
     assert done["complete"] and done["missing"] == []
     row.guarantee = "person"
     with_guarantor = candidate_docs.progress(row, candidates.checked(row), tenant, guarantor)
-    assert with_guarantor["total"] == 8 and with_guarantor["missing"][0].startswith("Garant : ")
+    assert with_guarantor["total"] == 9 and with_guarantor["missing"][0].startswith("Garant : ")
 
 
 def test_save_keeps_default_as_none(home):
@@ -129,3 +129,53 @@ def test_documents_pages(client_for, session, home):
     client.post(f"/properties/{property_.id}/candidate-documents", data={"reset": "1"})
     session.refresh(owner)
     assert owner.candidate_docs_tenant is None
+
+
+def test_guarantors_income_ratio_and_their_own_checks(session, client_for, home):
+    owner, property_ = home
+    client = client_for(owner)
+    base = f"/properties/{property_.id}/candidates"
+    client.post(base, data={"name": "Tom Étudiant", "email": "tom@example.org"})
+    row = session.query(Candidate).one()
+    page = client.get(base).text
+    assert "Pas de revenus renseignés" in page and "Demander un garant par e-mail" in page
+    assert client.post(f"{base}/{row.id}/guarantors", data={"name": ""}).status_code == 400
+    client.post(f"{base}/{row.id}/guarantors", data={"name": "Anne Étudiant", "relation": "mère", "income": "1 400"})
+    client.post(f"{base}/{row.id}/guarantors", data={"name": "Paul Étudiant", "income": "1 000"})
+    session.refresh(row)
+    assert row.guarantee == "person"
+    owner_lists = candidate_docs.lists(owner)
+    listed = candidates.list_for(session, property_, 55000, *owner_lists)[0]
+    assert listed["guarantors_income"] == 240000 and round(listed["ratio_with"], 2) == 4.36
+    assert not listed["ask_guarantor"] and listed["docs"]["total"] == 4 + 5 * 2
+    anne, paul = listed["guarantors"]
+    page = client.get(base).text
+    assert "400,00 €" in page and "× 4,4" in page and "Garant : Anne Étudiant" in page
+    # each guarantor is checked separately; the candidate on the parents' tax notice counts once
+    tenant, guarantor = owner_lists
+    keys = [f"g{anne.id}:{guarantor[0].items[0].label}", f"g{paul.id}:{guarantor[0].items[0].label}",
+            tenant[3].items[1].key]
+    client.post(f"{base}/{row.id}/documents", data={"doc": keys})
+    assert candidates.checked(row) == set(keys)
+    client.post(f"{base}/{row.id}/guarantors/{paul.id}/delete")
+    session.refresh(row)
+    assert candidates.checked(row) == {keys[0], keys[2]}
+
+
+def test_default_lists_ask_for_school_certificate_rib_and_validity():
+    assert "certificat de scolarité" in candidate_docs.DEFAULT_TENANT
+    assert "RIB" in candidate_docs.DEFAULT_TENANT and "moins de 3 mois" in candidate_docs.DEFAULT_TENANT
+    assert "Attestation sur l’honneur de se porter garant" in candidate_docs.DEFAULT_GUARANTOR
+    assert "Étudiant" not in candidate_docs.DEFAULT_GUARANTOR
+    assert candidate_docs.forbidden("RIB (facultatif)") == [] and candidate_docs.forbidden("RIB") == ["RIB"]
+
+
+def test_guarantor_request_explains_why(home):
+    owner, _ = home
+    _, guarantor = candidate_docs.lists(owner)
+    poor = Candidate(property_id=1, name="Léa Petit", income_cents=110000)
+    text = candidate_docs.guarantor_request(poor, "Studio", 55000, guarantor)
+    assert text.startswith("Bonjour Léa,") and "2,0 fois le loyer" in text and "au moins 3 fois" in text
+    assert "Visale" in text and "Attestation sur l’honneur" in text and "Pièce d’identité" in text
+    student = Candidate(property_id=1, name="Tom")
+    assert "pas apparaître de revenus" in candidate_docs.guarantor_request(student, "Studio", 55000, guarantor)

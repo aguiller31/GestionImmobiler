@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 
 from sqlmodel import Session, select
 
-from app.models import Candidate, Property
+from app.models import Candidate, CandidateGuarantor, Property
 from app.services import candidate_docs
 from app.services.charges import parse_amount
 
@@ -56,7 +56,10 @@ def checked(candidate: Candidate) -> set[str]:
 
 def set_documents(session: Session, candidate: Candidate, keys: list[str], tenant, guarantor) -> Candidate:
     """Store the documents checked; keys not in the current lists are dropped."""
-    known = {item.key for section in tenant + guarantor for item in section.items}
+    sections = list(tenant) + list(guarantor)
+    for _, extra, _ in candidate_docs.guarantor_blocks(candidate, list(guarantor), guarantors_of(session, candidate.id)):
+        sections += extra
+    known = {item.key for section in sections for item in section.items}
     candidate.checklist = json.dumps(sorted(set(keys) & known), ensure_ascii=False)
     candidate.updated_at = _now()
     session.add(candidate)
@@ -71,19 +74,83 @@ def effort_ratio(candidate: Candidate, monthly_cost_cents: int) -> float | None:
     return candidate.income_cents / monthly_cost_cents
 
 
+def guarantors_of(session: Session, candidate_id: int) -> list[CandidateGuarantor]:
+    return list(session.exec(select(CandidateGuarantor).where(
+        CandidateGuarantor.candidate_id == candidate_id).order_by(CandidateGuarantor.id)).all())
+
+
+def _ratio(income_cents: int | None, monthly_cost_cents: int) -> float | None:
+    if not income_cents or not monthly_cost_cents:
+        return None
+    return income_cents / monthly_cost_cents
+
+
+def needs_guarantor_hint(candidate: Candidate, monthly_cost_cents: int, guarantors: list) -> bool:
+    """No income (a student…) or less than three times the rent, and no guarantor yet."""
+    if guarantors or candidate.guarantee in ("person", "visale", "other"):
+        return False
+    ratio = effort_ratio(candidate, monthly_cost_cents)
+    return ratio is None or ratio < candidate_docs.MIN_RATIO
+
+
 def list_for(session: Session, property_: Property, monthly_cost_cents: int, tenant=(), guarantor=()) -> list[dict]:
     purge_closed(session, property_.id)
     rows = session.exec(select(Candidate).where(Candidate.property_id == property_.id)).all()
     order = list(STATUSES)
     rows = sorted(rows, key=lambda row: (row.status in CLOSED, -order.index(row.status) if row.status in order else 0, row.id))
+    by_candidate: dict[int, list[CandidateGuarantor]] = {}
+    if rows:
+        for person in session.exec(select(CandidateGuarantor).where(
+                CandidateGuarantor.candidate_id.in_([row.id for row in rows])).order_by(CandidateGuarantor.id)).all():
+            by_candidate.setdefault(person.candidate_id, []).append(person)
     result = []
     for row in rows:
         done = checked(row)
+        people = by_candidate.get(row.id, [])
+        guarantors_income = sum(person.income_cents or 0 for person in people)
         result.append({
             "candidate": row, "checked": done, "ratio": effort_ratio(row, monthly_cost_cents),
-            "docs": candidate_docs.progress(row, done, list(tenant), list(guarantor)),
+            "guarantors": people, "guarantors_income": guarantors_income,
+            "ratio_with": _ratio((row.income_cents or 0) + guarantors_income, monthly_cost_cents) if people else None,
+            "blocks": candidate_docs.guarantor_blocks(row, list(guarantor), people),
+            "ask_guarantor": needs_guarantor_hint(row, monthly_cost_cents, people),
+            "docs": candidate_docs.progress(row, done, list(tenant), list(guarantor), people),
         })
     return result
+
+
+def add_guarantor(session: Session, candidate: Candidate, form) -> CandidateGuarantor:
+    name = _text(form, "name", 150)
+    if not name:
+        raise ValueError("Indiquez le nom du garant.")
+    email = _text(form, "email", 254)
+    if email and "@" not in email:
+        raise ValueError("L’adresse e-mail du garant est invalide.")
+    raw_income = str(form.get("income", "")).strip()
+    person = CandidateGuarantor(
+        candidate_id=candidate.id, name=name, relation=_text(form, "relation", 60), email=email,
+        phone=_text(form, "phone", 50),
+        income_cents=parse_amount(raw_income, "revenus du garant") if raw_income else None,
+    )
+    if not candidate.guarantee:
+        candidate.guarantee = "person"  # a guarantor offered: its documents are followed
+    candidate.updated_at = _now()
+    session.add_all([person, candidate])
+    session.commit()
+    session.refresh(person)
+    return person
+
+
+def delete_guarantor(session: Session, candidate: Candidate, guarantor_id: int) -> None:
+    person = session.get(CandidateGuarantor, guarantor_id)
+    if person is None or person.candidate_id != candidate.id:
+        raise LookupError("Garant introuvable.")
+    prefix = f"g{person.id}:"
+    candidate.checklist = json.dumps(sorted(key for key in checked(candidate) if not key.startswith(prefix)),
+                                     ensure_ascii=False)
+    session.delete(person)
+    session.add(candidate)
+    session.commit()
 
 
 def _text(form, key: str, limit: int) -> str | None:

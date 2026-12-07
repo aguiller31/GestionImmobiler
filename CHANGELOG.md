@@ -25,6 +25,7 @@ start-up; take a backup before upgrading.
 - Tenant portal behind a secret link: payments, receipts, problem reports.
 
 ### Rental management
+- Candidate guarantors: income, ratio with guarantors, their own document checks, a reasoned request e-mail and a model sworn statement; the default list gives validity periods and covers students and candidates on a parent's tax notice.
 - Contact roles can be marked as former (« Ancien syndic »); former contacts leave the emergency sheet.
 - Rent revision day per tenant when the lease sets one other than its anniversary.
 - Bank statement reconciliation (CSV or OFX).

@@ -29,30 +29,54 @@ MAX_LINES = 80
 _JOBS = """# Situation professionnelle (selon le cas)
 Salarié : contrat de travail ou attestation d’employeur de moins d’un mois, et 3 derniers bulletins de salaire
 Indépendant : extrait Kbis ou inscription au répertoire des métiers de moins de 3 mois, et 2 derniers bilans
-Retraité : derniers bulletins ou justificatif de pension
-Étudiant : carte d’étudiant en cours de validité
+Retraité : dernier justificatif de pension ou de retraite
+Étudiant : certificat de scolarité ou carte d’étudiant de l’année en cours
 """
 
 DEFAULT_TENANT = """# Identité
 Pièce d’identité en cours de validité (recto verso)
 # Domicile actuel (selon le cas)
 Locataire : 3 dernières quittances de loyer ou attestation du précédent bailleur
-Hébergé : attestation d’hébergement datée et signée
+Hébergé : attestation d’hébergement datée et signée de moins de 3 mois
 Propriétaire : dernier avis de taxe foncière ou titre de propriété
-""" + _JOBS + """# Ressources
+""" + _JOBS + """# Avis d’imposition (selon le cas)
 Dernier ou avant-dernier avis d’imposition, complet
+Rattaché au foyer fiscal d’un parent ou du garant : dernier avis d’imposition de ce foyer, complet
+# Autres pièces
 Justificatifs des autres ressources : allocations, bourse, pension alimentaire (facultatif)
+RIB, pour le prélèvement du loyer une fois le bail signé (facultatif)
 """
 
-DEFAULT_GUARANTOR = """# Identité
+DEFAULT_GUARANTOR = """# Engagement
+Attestation sur l’honneur de se porter garant, datée et signée
+# Identité
 Pièce d’identité en cours de validité (recto verso)
 # Domicile (selon le cas)
 Propriétaire : dernier avis de taxe foncière ou titre de propriété
-Locataire : dernière quittance de loyer
+Locataire : dernière quittance de loyer de moins de 3 mois
 Autre : facture d’électricité, de gaz, d’eau ou de téléphone de moins de 3 mois
-""" + _JOBS + """# Ressources
-Dernier ou avant-dernier avis d’imposition, complet
+""" + _JOBS.replace("Étudiant : certificat de scolarité ou carte d’étudiant de l’année en cours\n", "") + """# Ressources
+Dernier ou avant-dernier avis d’imposition, complet (le même que celui du candidat s’il est rattaché à ce foyer)
 """
+
+# What the guarantor signs: the candidate can forward it as is.
+GUARANTOR_LETTER = """Attestation sur l’honneur de se porter garant
+
+Je soussigné(e) [prénom et nom du garant], né(e) le [date] à [lieu], demeurant [adresse],
+déclare sur l’honneur me porter garant(e), en qualité de caution solidaire, de [prénom et nom
+du candidat] pour la location du logement situé [adresse du logement], au loyer mensuel de
+[montant] € charges comprises.
+
+Je m’engage à signer l’acte de cautionnement au moment de la signature du bail.
+Je certifie l’exactitude des informations et des pièces fournies.
+
+Fait à [ville], le [date]
+Signature
+"""
+
+# A net income of three times the rent with charges is the usual requirement (and that of
+# unpaid-rent insurers); below it, or without income (a student), a guarantor is asked.
+MIN_RATIO = 3.0
 
 # Asked for by habit but forbidden by the décret n° 2015-1437 (or not in its list) at the
 # application stage. A RIB may be asked once the lease is signed, for the payments.
@@ -125,7 +149,8 @@ def parse(text: str, prefix: str) -> list[Section]:
 
 
 def forbidden(text: str) -> list[str]:
-    plain = _plain(text)
+    """Documents the décret forbids requiring; a line marked « facultatif » is not required."""
+    plain = _plain("\n".join(line for line in text.split("\n") if "facultatif" not in _plain(line)))
     return [label for word, label in FORBIDDEN.items() if re.search(rf"\b{word}s?\b", plain)]
 
 
@@ -177,14 +202,67 @@ def full_text(user: User) -> str:
     return "\n\n".join(parts)
 
 
+def _euros(cents: int) -> str:
+    units, rest = divmod(cents, 100)
+    return f"{units:,}".replace(",", " ") + f",{rest:02d} €"
+
+
+def guarantor_request(candidate: Candidate, property_name: str, monthly_cost_cents: int,
+                      guarantor: list[Section]) -> str:
+    """E-mail asking a candidate for a guarantor, with the reason. Worded as a request: a landlord
+    insured against unpaid rent may not require a guarantor, except from a student or an
+    apprentice (loi n° 89-462, art. 22-1); and Visale is offered as a free alternative."""
+    first = (candidate.name or "").split(" ")[0]
+    lines = [f"Bonjour {first},".replace(" ,", ","), "",
+             f"Merci pour votre candidature pour le logement « {property_name} »."]
+    if candidate.income_cents and monthly_cost_cents:
+        ratio = candidate.income_cents / monthly_cost_cents
+        lines.append(
+            f"Au vu des revenus indiqués ({_euros(candidate.income_cents)} nets par mois), le loyer charges comprises "
+            f"de {_euros(monthly_cost_cents)} en représente une part importante : vos revenus sont de "
+            f"{ratio:.1f}".replace(".", ",") + f" fois le loyer, quand l’usage, notamment celui des assurances "
+            f"contre les impayés, est d’au moins {MIN_RATIO:.0f} fois.")
+    else:
+        lines.append("Votre dossier ne fait pas apparaître de revenus propres, ce qui est fréquent pendant les études.")
+    lines += [
+        "Pour renforcer votre dossier, je vous propose d’y ajouter un garant : une personne (un parent "
+        "par exemple) qui s’engage à payer le loyer si vous ne pouviez plus le faire. Vous pouvez aussi "
+        "demander la garantie Visale d’Action Logement, gratuite (www.visale.fr), que j’accepte également.",
+        "", "Si vous avez un garant, voici les pièces à me transmettre :", "",
+        as_text(guarantor, "Pièces à fournir par le garant").split("\n", 2)[-1].strip(),
+        "", "Ainsi qu’une attestation sur l’honneur, datée et signée, sur ce modèle :", "",
+        GUARANTOR_LETTER.strip(), "", "Bien cordialement,",
+    ]
+    return "\n".join(lines)
+
+
 def needs_guarantor(candidate: Candidate) -> bool:
     return candidate.guarantee == "person"
 
 
-def progress(candidate: Candidate, checked: set[str], tenant: list[Section], guarantor: list[Section]) -> dict:
+def for_guarantor(sections: list[Section], guarantor_id: int) -> list[Section]:
+    """The guarantor list with keys of its own, so each guarantor is checked separately."""
+    return [Section(title=section.title, one_of=section.one_of, items=[
+        Item(key=f"g{guarantor_id}:{item.label}", label=item.label, optional=item.optional)
+        for item in section.items
+    ]) for section in sections]
+
+
+def guarantor_blocks(candidate: Candidate, guarantor: list[Section], guarantors: list) -> list[tuple]:
+    """(heading, sections, guarantor or None) for each guarantor whose documents are followed."""
+    if guarantors:
+        return [(person.name, for_guarantor(guarantor, person.id), person) for person in guarantors]
+    if needs_guarantor(candidate):
+        return [("Garant", guarantor, None)]
+    return []
+
+
+def progress(candidate: Candidate, checked: set[str], tenant: list[Section], guarantor: list[Section],
+             guarantors: list | None = None) -> dict:
     """Done / total units and what is missing. A « selon le cas » section is one unit, done when
     any of its documents is checked; « facultatif » documents are not counted."""
-    blocks = [("", tenant)] + ([("Garant : ", guarantor)] if needs_guarantor(candidate) else [])
+    blocks = [("", tenant)] + [(f"{heading} : ", sections) for heading, sections, _ in
+                               guarantor_blocks(candidate, guarantor, guarantors or [])]
     done = total = 0
     missing: list[str] = []
     for prefix, sections in blocks:
