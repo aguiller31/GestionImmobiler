@@ -181,6 +181,26 @@
 
   <p><a href="/contacts/{{ contact.id }}/personal-data.json" download>{{ icon('download') }} Ses données (RGPD)</a> <span class="muted">— tout ce que l’application contient sur cette personne, pour répondre à une demande d’accès.</span></p>
 
+  <details id="supprimer"{% if delete_error %} open{% endif %}>
+    <summary>Supprimer ce contact</summary>
+    {% if delete_error %}<p class="notice error" role="alert">{{ delete_error }}</p>{% endif %}
+    {% if deletion_blockers %}
+      <p class="notice warning">{{ icon('alert') }} {{ contact.display_name }} est locataire en cours : la suppression est bloquée tant que le bail n’est pas terminé et le contact passé en ancien locataire.</p>
+      <ul>
+        {% for row in deletion_blockers %}
+          <li><a href="/properties/{{ row.property.id }}">{{ row.property.name }}</a> —
+            {% if row.tenant %}bail du {{ row.tenant.lease_start.strftime('%d/%m/%Y') }}{% if row.tenant.lease_end %}, fin le {{ row.tenant.lease_end.strftime('%d/%m/%Y') }} (supprimable le lendemain){% else %}, sans date de fin : indiquez-la en modifiant le bail{% endif %}
+            {% else %}rôle « locataire » sans bail terminé : terminez le bail ou retirez ce rôle{% endif %}</li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted"><small>Supprime le contact, ses e-mails et téléphones, ses rôles, ses liens vers des documents et l’historique de vos échanges. Les documents et les baux restent : un ancien bail garde le nom et les montants du locataire.</small></p>
+      <form method="post" action="/contacts/{{ contact.id }}/delete">
+        <button type="submit" class="secondary outline" onclick="return confirm('Supprimer définitivement {{ contact.display_name|replace("'", "") }} et l’historique de vos échanges ?')">Supprimer le contact</button>
+      </form>
+    {% endif %}
+  </details>
+
   <details>
     <summary>Fusionner un doublon avec ce contact</summary>
     <form method="post" action="/contacts/{{ contact.id }}/merge/confirm">

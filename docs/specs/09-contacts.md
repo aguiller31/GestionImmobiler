@@ -64,6 +64,19 @@ equal, E.164 output); withheld numbers SHALL be kept apart. E-mail matching SHAL
 - `tests/test_interactions.py::test_email_matching_is_case_insensitive`
 - `tests/test_multi_user.py::test_normalize_phone_accepts_common_spellings`
 
+### CON-007 Deleting a contact
+
+**Statement.** A contact SHALL be deletable by its owner, together with its e-mails, phones, roles
+and interactions; leases SHALL keep the tenant's name and amounts. Deletion SHALL be refused while
+the contact is the tenant of a lease in progress (no end date, or an end date not yet past) or still
+holds a current tenant role. Ending a lease SHALL turn the « locataire » role into « ancien
+locataire ».
+
+**Verified by:**
+- `tests/test_contact_delete.py::test_tenant_with_a_lease_in_progress_cannot_be_deleted`
+- `tests/test_contact_delete.py::test_former_tenant_is_deleted_and_the_lease_is_kept`
+- `tests/test_contact_delete.py::test_role_without_ended_lease_blocks_and_other_users_cannot_delete`
+
 ## Interactions
 
 ### COM-001 Gmail synchronisation

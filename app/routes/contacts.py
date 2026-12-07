@@ -27,6 +27,7 @@ from app.models import (
 )
 from app.services.contacts import (
     add_email,
+    deletion_blockers,
     add_phone,
     apply_primary_points,
     list_contact_points,
@@ -435,6 +436,8 @@ def contact_page(
             "suggested": suggested,
             "linked": linked,
             "error": error[:300],
+            "delete_error": request.query_params.get("delete_error", "")[:500],
+            "deletion_blockers": deletion_blockers(session, contact),
         },
     )
 
@@ -583,6 +586,20 @@ async def toggle_former_role(
     session.add(association)
     session.commit()
     return RedirectResponse(f"/contacts/{contact_id}", status_code=303)
+
+
+@router.post("/contacts/{contact_id}/delete")
+def delete_contact_route(contact_id: int, request: Request, session: Session = Depends(get_session)):
+    """Delete a contact; refused while they are the tenant of a lease in progress."""
+    from app.services.contacts import delete_contact
+
+    user = _require_user(request, session)
+    contact = _member_contact(session, contact_id, user.id)
+    try:
+        name = delete_contact(session, contact)
+    except ValueError as exc:
+        return RedirectResponse(f"/contacts/{contact_id}?delete_error={quote(str(exc))}#supprimer", status_code=303)
+    return RedirectResponse(f"/contacts?deleted={quote(name)}", status_code=303)
 
 
 @router.post("/contacts/{contact_id}/properties/{association_id}/delete")

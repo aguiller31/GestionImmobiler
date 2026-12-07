@@ -32,6 +32,12 @@ Database migration 33 runs by itself at start-up; take a backup before upgrading
 - Moving-in steps: transfer at signing, insurance certificate, electricity contract, entry
   inspection, added once to the tasks.
 
+### Contacts
+- Delete a contact from its page. Deletion is refused while the contact is the tenant of a lease
+  in progress: end the lease first (end date on the property page); the contact then becomes a
+  former tenant. Leases keep the name and amounts; exchanges are deleted.
+- Fix: ending a lease left the « locataire » role next to « ancien locataire ».
+
 ### Tooling
 - CI split into static checks (dependencies, compilation, spec traceability), unit tests on
   Python 3.11 and 3.13, browser tests and the Docker build.

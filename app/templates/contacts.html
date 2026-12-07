@@ -14,6 +14,7 @@
       </details>
     </div>
   </div>
+  {% if request.query_params.get('deleted') %}<p class="notice success" role="status">{{ icon('check') }} Contact supprimé : {{ request.query_params.get('deleted') }}.</p>{% endif %}
   <p class="page-intro">Vos contacts sont privés : agence, syndic, artisans, locataires… Associez-les à un bien avec un rôle pour les retrouver depuis sa fiche, avec l’historique de vos échanges.</p>
   <form method="get" action="/contacts" role="search" class="contact-filters" hx-get="/contacts"
         hx-trigger="input changed delay:300ms, change" hx-target="#contacts-results"

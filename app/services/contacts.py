@@ -657,6 +657,25 @@ def add_alias(
     return result
 
 
+def _drop_ended_tenant_role(session: Session, contact_id: int, property_id: int) -> date | None:
+    """When a lease ends, its tenant becomes « ancien locataire »: the « locataire » role of the
+    property goes, unless another lease of theirs is still in progress there. Returns its start."""
+    from app.models import Tenant  # noqa: PLC0415
+
+    today = date.today()
+    in_progress = session.exec(select(Tenant).where(
+        Tenant.contact_id == contact_id, Tenant.property_id == property_id,
+        (Tenant.lease_end.is_(None)) | (Tenant.lease_end >= today))).first()
+    current = session.exec(select(ContactProperty).where(
+        ContactProperty.contact_id == contact_id, ContactProperty.property_id == property_id,
+        ContactProperty.role == ContactRole.TENANT)).first()
+    if current is None or in_progress is not None:
+        return None
+    start = current.start_date
+    session.delete(current)
+    return start
+
+
 def link_property(
     session: Session,
     contact_id: int,
@@ -678,6 +697,8 @@ def link_property(
         raise ValueError("Les notes du rôle ne peuvent pas dépasser 2 000 caractères.")
     if session.get(Contact, contact_id) is None:
         raise LookupError("Contact introuvable.")
+    if role == ContactRole.FORMER_TENANT:
+        start_date = _drop_ended_tenant_role(session, contact_id, property_id) or start_date
     existing = session.exec(
         select(ContactProperty).where(
             ContactProperty.contact_id == contact_id,
@@ -1017,3 +1038,46 @@ def list_visible_contacts(session: Session, user_id: int) -> list[Contact]:
             )
         ).all()
     )
+
+
+def deletion_blockers(session: Session, contact: Contact, today: date | None = None) -> list[dict]:
+    """Why a contact cannot be deleted: a lease of theirs not ended yet (no end date, or one
+    today or later), or a tenant role not yet former. Each: property, tenant (or None), reason."""
+    from app.models import Property, Tenant  # noqa: PLC0415
+    from app.services import contact_roles  # noqa: PLC0415
+
+    today = today or date.today()
+    blockers = []
+    leases = session.exec(select(Tenant).where(Tenant.contact_id == contact.id)).all()
+    for tenant in leases:
+        if tenant.lease_end is None or tenant.lease_end >= today:
+            blockers.append({"property": session.get(Property, tenant.property_id), "tenant": tenant,
+                             "reason": "lease"})
+    blocked = {row["property"].id for row in blockers}
+    roles = session.exec(select(ContactProperty).where(
+        ContactProperty.contact_id == contact.id, ContactProperty.role == ContactRole.TENANT)).all()
+    ended = {tenant.property_id for tenant in leases if tenant.lease_end is not None and tenant.lease_end < today}
+    for association in roles:
+        if association.property_id in ended:
+            continue  # the lease has ended: the role follows it
+        if association.property_id not in blocked and not contact_roles.is_former(association, today):
+            blockers.append({"property": session.get(Property, association.property_id), "tenant": None,
+                             "association": association, "reason": "role"})
+    return blockers
+
+
+def delete_contact(session: Session, contact: Contact, today: date | None = None) -> str:
+    """Delete a contact with its e-mails, phones, aliases, roles, document links and exchanges.
+    Leases keep the tenant's name and amounts (their link to the contact is cleared). Refused
+    while the contact is the tenant of a lease in progress."""
+    blockers = deletion_blockers(session, contact, today)
+    if blockers:
+        names = ", ".join(f"« {row['property'].name} »" for row in blockers)
+        raise ValueError(
+            f"{contact.display_name} est locataire en cours ({names}). Terminez d’abord le bail en indiquant sa "
+            "date de fin sur la page du bien : le contact passe alors en ancien locataire et peut être supprimé."
+        )
+    name = contact.display_name
+    session.delete(contact)
+    session.commit()
+    return name
