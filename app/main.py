@@ -26,7 +26,7 @@ from app.routes.calendar import router as calendar_router
 from app.routes.pwa import router as pwa_router
 from app.routes.admin import router as admin_router
 from app.routes.auth import router as auth_router
-from app.middleware import SignInMiddleware
+from app.middleware import ReadOnlyMiddleware, SignInMiddleware
 from app.services.backups import start_backup_scheduler, stop_backup_scheduler
 
 
@@ -91,6 +91,7 @@ class CalendarChangesMiddleware:
 
 
 app.add_middleware(CalendarChangesMiddleware)
+app.add_middleware(ReadOnlyMiddleware)
 app.add_middleware(SignInMiddleware)  # added last: runs first
 
 app.include_router(router)

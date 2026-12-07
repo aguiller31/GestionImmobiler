@@ -15,6 +15,7 @@ from starlette.templating import Jinja2Templates
 from app.config import settings
 from app.db import engine, get_session
 from app.models import (
+    MemberRole,
     Document,
     DocumentCategory,
     DocumentTag,
@@ -43,6 +44,7 @@ from app.models import (
     Tag,
     User,
 )
+from app.services import sharing
 from app.services.documents import (
     CHUNK_SIZE,
     create_zip,
@@ -309,6 +311,14 @@ def _member_property(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+def _editable_property(session: Session, property_id: int, user_id: int) -> Property:
+    """Like ``_member_property``, but refuses members with read-only access."""
+    property_ = _member_property(session, property_id, user_id)
+    if not sharing.can_edit(sharing.member_role(session, property_id, user_id)):
+        raise HTTPException(status_code=403, detail="Vous avez accès à ce bien en lecture seule.")
+    return property_
+
+
 def _member_key_info(
     session: Session, property_id: int, key_info_id: int
 ) -> KeyInfo:
@@ -351,7 +361,11 @@ def _render(
     session: Session,
     **context,
 ) -> HTMLResponse:
-    context.update(users=list_users(session), current_user=_current_user(request, session))
+    current = _current_user(request, session)
+    context.update(users=list_users(session), current_user=current)
+    property_ = context.get("property")
+    if current is not None and getattr(property_, "id", None) and "my_role" not in context:
+        context["my_role"] = sharing.member_role(session, property_.id, current.id)
     return templates.TemplateResponse(
         request=request,
         name=template,
@@ -2905,3 +2919,65 @@ def compare_applications(property_id: int, request: Request, session: Session = 
     property_ = _member_property(session, property_id, user.id)
     labels = {'draft':'Brouillon','submitted':'Envoyée','agreement':'Accord de principe','offer':'Offre reçue','accepted':'Acceptée','refused':'Refusée','withdrawn':'Retirée'}
     return _render(request, "application_comparison.html", session, property=property_, rows=compare(session, property_id), status_labels=labels)
+
+
+# ------------------------------------------------------------------- sharing
+
+
+def _sharing_page(request, session, user, property_, error=None, status_code=200):
+    members = sharing.list_members(session, property_.id)
+    member_ids = {member.id for member, _ in members}
+    response = _render(
+        request, "sharing.html", session,
+        property=property_, members=members, role_labels=sharing.ROLE_LABELS,
+        my_role=sharing.member_role(session, property_.id, user.id),
+        candidates=[other for other in list_users(session) if other.id not in member_ids],
+        error=error,
+    )
+    response.status_code = status_code
+    return response
+
+
+def _owned_property(session: Session, property_id: int, user_id: int) -> Property:
+    property_ = _member_property(session, property_id, user_id)
+    if sharing.member_role(session, property_id, user_id) != MemberRole.OWNER:
+        raise HTTPException(status_code=403, detail="Seul un propriétaire du bien peut le partager.")
+    return property_
+
+
+@router.get("/properties/{property_id}/sharing", response_class=HTMLResponse)
+def sharing_page(property_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    return _sharing_page(request, session, user, _member_property(session, property_id, user.id))
+
+
+@router.post("/properties/{property_id}/sharing")
+async def sharing_set(property_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    property_ = _owned_property(session, property_id, user.id)
+    form = await request.form()
+    raw_user, raw_role = str(form.get("user_id", "")), str(form.get("role", ""))
+    try:
+        if raw_role not in {role.value for role in MemberRole}:
+            raise ValueError("Choisissez un rôle.")
+        if not raw_user.isdigit():
+            raise ValueError("Choisissez un utilisateur.")
+        sharing.set_member(session, property_, int(raw_user), MemberRole(raw_role))
+    except ValueError as exc:
+        return _sharing_page(request, session, user, property_, str(exc), 400)
+    log_activity(session, property_id, user.id, "sharing", "Partage du bien modifié", "property", property_id)
+    return RedirectResponse(f"/properties/{property_id}/sharing", status_code=303)
+
+
+@router.post("/properties/{property_id}/sharing/{member_id}/remove")
+def sharing_remove(property_id: int, member_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    property_ = _owned_property(session, property_id, user.id)
+    try:
+        sharing.remove_member(session, property_, member_id)
+    except ValueError as exc:
+        return _sharing_page(request, session, user, property_, str(exc), 400)
+    log_activity(session, property_id, user.id, "sharing", "Partage du bien modifié", "property", property_id)
+    if member_id == user.id:
+        return RedirectResponse("/", status_code=303)
+    return RedirectResponse(f"/properties/{property_id}/sharing", status_code=303)

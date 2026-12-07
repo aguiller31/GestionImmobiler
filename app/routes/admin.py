@@ -14,7 +14,7 @@ from app.db import get_session
 from app.routes.web import _render, _require_user
 from app.models import Tenant
 from app.routes.contacts import _member_contact
-from app.routes.web import _member_property
+from app.routes.web import _editable_property
 from app.services import backups, export_all, privacy
 
 router = APIRouter()
@@ -68,7 +68,7 @@ def anonymize_tenant(tenant_id: int, request: Request, session: Session = Depend
     tenant = session.get(Tenant, tenant_id)
     if tenant is None:
         raise HTTPException(status_code=404, detail="Locataire introuvable")
-    _member_property(session, tenant.property_id, user.id)
+    _editable_property(session, tenant.property_id, user.id)
     privacy.anonymize_tenant(session, tenant)
     return RedirectResponse("/settings/privacy?done=1", status_code=303)
 

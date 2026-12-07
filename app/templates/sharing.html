@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Partage — {{ property.name }}{% endblock %}
+{% block content %}
+  {% set owner = my_role and my_role.value == "owner" %}
+  <div class="page-heading">
+    <div><p class="eyebrow">{{ property.name }}</p><h1>Partage</h1></div>
+  </div>
+  <p class="page-intro">Partagez ce bien avec un autre utilisateur de l’application : un associé, un conjoint, un gestionnaire.
+    <strong>Propriétaire</strong> : tout, y compris le partage. <strong>Gestionnaire</strong> : ajoute et modifie tout, sans pouvoir partager.
+    <strong>Lecture seule</strong> : consulte sans rien modifier.</p>
+  {% if error %}<p class="notice error" role="alert">{{ icon('alert') }} {{ error }}</p>{% endif %}
+
+  <section class="card">
+    <h2>Personnes ayant accès</h2>
+    <table>
+      <thead><tr><th scope="col">Utilisateur</th><th scope="col">Rôle</th>{% if owner %}<th scope="col"><span class="sr-only">Actions</span></th>{% endif %}</tr></thead>
+      <tbody>
+        {% for member, role in members %}
+          <tr>
+            <td>{{ member.name }}{% if current_user and member.id == current_user.id %} <span class="badge">vous</span>{% endif %}</td>
+            <td>
+              {% if owner %}
+                <form method="post" action="/properties/{{ property.id }}/sharing" class="inline-form">
+                  <input type="hidden" name="user_id" value="{{ member.id }}">
+                  <label class="sr-only" for="role-{{ member.id }}">Rôle de {{ member.name }}</label>
+                  <select id="role-{{ member.id }}" name="role" onchange="this.form.requestSubmit()">
+                    {% for value, label in role_labels.items() %}
+                      <option value="{{ value.value }}"{% if value == role %} selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                  <noscript><button type="submit" class="compact secondary outline">Changer</button></noscript>
+                </form>
+              {% else %}
+                {{ role_labels[role] }}
+              {% endif %}
+            </td>
+            {% if owner %}
+              <td>
+                {% if members|length > 1 %}
+                <form method="post" action="/properties/{{ property.id }}/sharing/{{ member.id }}/remove" class="inline-form"
+                      onsubmit="return confirm('Retirer l’accès de {{ member.name|e }} à ce bien ?')">
+                  <button type="submit" class="compact secondary outline">Retirer</button>
+                </form>
+                {% endif %}
+              </td>
+            {% endif %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  {% if owner %}
+    <section class="card">
+      <h2>Ajouter une personne</h2>
+      {% if candidates %}
+        <form method="post" action="/properties/{{ property.id }}/sharing" class="stack-form">
+          <label for="share-user">Utilisateur</label>
+          <select id="share-user" name="user_id" required>
+            {% for other in candidates %}<option value="{{ other.id }}">{{ other.name }}</option>{% endfor %}
+          </select>
+          <label for="share-role">Rôle</label>
+          <select id="share-role" name="role">
+            <option value="manager">Gestionnaire</option>
+            <option value="viewer">Lecture seule</option>
+            <option value="owner">Propriétaire</option>
+          </select>
+          <button type="submit">{{ icon('users') }} Partager</button>
+        </form>
+      {% else %}
+        <p class="muted">Tous les utilisateurs ont déjà accès. Créez d’abord un utilisateur dans « Utilisateurs ».</p>
+      {% endif %}
+    </section>
+  {% elif my_role and my_role.value == "viewer" %}
+    <p class="notice" role="status">{{ icon('info') }} Vous consultez ce bien en lecture seule. Demandez à un propriétaire de changer votre rôle pour le modifier.</p>
+  {% endif %}
+{% endblock %}

@@ -13,6 +13,7 @@ from app.db import get_session
 from app.models import Document, EventKind, RentPayment
 from app.routes.web import (
     EVENT_LABELS,
+    _editable_property,
     _member_property,
     _member_tenant,
     _render,
@@ -572,7 +573,7 @@ def _agenda_property(session, user_id: int, raw) -> int:
         property_id = int(str(raw))
     except (TypeError, ValueError) as exc:
         raise ValueError("Choisissez le bien concerné.") from exc
-    _member_property(session, property_id, user_id)
+    _editable_property(session, property_id, user_id)
     return property_id
 
 

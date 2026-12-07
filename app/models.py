@@ -27,8 +27,9 @@ class PropertyKind(str, Enum):
 
 
 class MemberRole(str, Enum):
-    OWNER = "owner"
-    VIEWER = "viewer"
+    OWNER = "owner"  # everything, including sharing and merging
+    MANAGER = "manager"  # edits everything except sharing
+    VIEWER = "viewer"  # read only
 
 
 class DocumentCategory(str, Enum):

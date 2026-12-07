@@ -305,6 +305,14 @@ text of its exchanges) when no other lease uses it. Amounts, months paid and rec
 accounts. On a contact page, « Ses données (RGPD) » downloads everything the app holds about that
 person as JSON (right of access).
 
+## Sharing a property
+
+Each property has a **Partage** tab. An owner shares it with another user of the app as
+**Propriétaire** (everything, including sharing), **Gestionnaire** (adds and edits everything, does
+not share) or **Lecture seule** (sees everything, changes nothing: every change under
+`/properties/<id>/` is refused with a 403, and the property bar shows « Lecture seule »). A property
+always keeps at least one owner.
+
 ## Sign-in (optional)
 
 By default anyone on the network picks a user in the menu. **Sécurité** (Outils) lets a user choose a

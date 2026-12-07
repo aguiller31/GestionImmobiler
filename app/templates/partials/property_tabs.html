@@ -11,9 +11,13 @@
   ("/inventory", "box", "Inventaire"),
   ("/inspections", "clipboard", "États des lieux"),
   ("/emergency", "alert", "Fiche d’urgence"),
+  ("/sharing", "users", "Partage"),
 ] %}
 <div class="property-bar no-print">
   <a class="property-bar-name" href="{{ base_url }}">{{ property.name }}</a>
+  {% if my_role is defined and my_role and my_role.value == "viewer" %}
+    <span class="badge" title="Vous pouvez consulter ce bien, pas le modifier">Lecture seule</span>
+  {% endif %}
   <nav aria-label="Espaces du bien {{ property.name }}" class="property-tabs">
     {% for suffix, name, label in areas %}
       {% set active = (rest == suffix) if not suffix else rest.startswith(suffix) %}

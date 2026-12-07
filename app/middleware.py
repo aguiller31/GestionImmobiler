@@ -7,11 +7,12 @@ rewritten from the session, so it can no longer be chosen by hand.
 
 from __future__ import annotations
 
+import re
 from contextlib import contextmanager
 from http.cookies import SimpleCookie
 
 from app.db import get_session
-from app.services import auth
+from app.services import auth, sharing
 
 PUBLIC_PREFIXES = ("/login", "/static/", "/health", "/manifest.webmanifest", "/sw.js", "/offline",
                    "/favicon.ico", "/locataire/", "/api/")
@@ -93,3 +94,38 @@ class SignInMiddleware:
 
 def _is_htmx(scope) -> bool:
     return any(name == b"hx-request" for name, _ in scope.get("headers", []))
+
+
+# POSTs under a property that only read (downloads, previews).
+_READ_ONLY_POSTS = re.compile(r"^/properties/\d+/(documents/zip|applications/\d+/export)$")
+_PROPERTY_PATH = re.compile(r"^/properties/(\d+)(/|$)")
+
+
+class ReadOnlyMiddleware:
+    """Refuses changes to a property from a member who may only read it (« Lecture seule »).
+    Runs after the sign-in check, so the user cookie is trusted when sign-in is on."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        match = _PROPERTY_PATH.match(scope.get("path", "")) if scope["type"] == "http" else None
+        if (
+            match is None
+            or scope["method"] in ("GET", "HEAD", "OPTIONS")
+            or _READ_ONLY_POSTS.match(scope["path"])
+        ):
+            await self.app(scope, receive, send)
+            return
+        raw_user = _cookies(scope).get("current_user_id", "")
+        role = None
+        if raw_user.isdigit():
+            with db_session(scope) as session:
+                role = sharing.member_role(session, int(match.group(1)), int(raw_user))
+        if role is not None and not sharing.can_edit(role):
+            body = "Vous avez accès à ce bien en lecture seule : modification impossible.".encode()
+            await send({"type": "http.response.start", "status": 403,
+                        "headers": [(b"content-type", b"text/plain; charset=utf-8")]})
+            await send({"type": "http.response.body", "body": body})
+            return
+        await self.app(scope, receive, send)
