@@ -5058,3 +5058,13 @@ p.doc-missing { margin-block: 0.75rem 0.25rem; }
 .badge.muted { opacity: 0.7; }
 .property-grid article.muted { opacity: 0.75; }
 .tenant-contact-link { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.875rem; font-weight: 500; }
+/* Lease form: suggestions to tick next to a free field. */
+#lease-form .picks { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; margin-block: 0.3rem 0.4rem; }
+#lease-form label.pick { display: inline-flex; flex: 0 1 auto; width: auto; max-width: 100%; align-items: center; gap: 0.3rem; margin: 0; padding: 0.15rem 0.55rem;
+  border: 1px solid var(--pico-muted-border-color, #d0d5dd); border-radius: 999px; font-size: 0.85rem; font-weight: 400;
+  cursor: pointer; }
+#lease-form label.pick:has(input:checked) { border-color: var(--pico-primary, #2f5bd3); background: var(--pico-primary-background, #2f5bd3); color: var(--pico-primary-inverse, #fff); }
+#lease-form label.pick input { margin: 0; width: 0.95rem; height: 0.95rem; }
+#lease-form .draft-status { font-size: 0.85rem; }
+#lease-form .lease-field { display: flex; flex-direction: column; gap: 0.15rem; }
+#lease-form .lease-field > label { margin-bottom: 0; }

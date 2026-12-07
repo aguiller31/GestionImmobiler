@@ -222,22 +222,47 @@ co-ownership and, for co-tenants, the end of a leaving co-tenant's solidarity (s
 most) and the deposit returned when the last one leaves.
 
 As options on the lease form: no drilling of tiles and free ventilation (checked by default),
-yearly boiler and chimney maintenance with proof, garden upkeep, the landlord's insurance on the
+yearly boiler maintenance, chimney sweeping and heat pump servicing with proof, garden, gutters,
+pool and pavement upkeep, an individual sewage system, sublet allowed, the tenant's company domiciled, the landlord's insurance on the
 co-tenants' behalf (co-tenancy only), electronic registered letters, mixed professional and
 residential use, a rent supplement (rent control), a rent increase after the landlord's
 improvement works, a decrease for the tenant's works and the energy savings contribution
 (unfurnished only). Two annexes SHALL be offered: the rental permit and the neighbourhood rents.
 
 A furnished home SHALL be leasable as a bail mobilité (1 to 10 months, with one of the reasons of
-article 25-12): no renewal, no notice by the landlord, no revision, flat-rate charges, no deposit
+the law's titre Ier ter): no renewal, no notice by the landlord, no revision, flat-rate charges, no deposit
 (refused when the lease holds one), no deposit bullet in the termination clause; the guarantor's
-default amount covers its months.
+default amount covers its months; co-tenants of a bail mobilité are not jointly liable.
+
+The rules cited SHALL hold against service-public.gouv.fr: a furnished home's smoke detector is
+kept by the landlord (by the tenant otherwise); a rent supplement can be contested within a year of
+the signing and is refused for a home rated F or G; article numbers that could not be checked are
+not printed.
 
 **Verified by:**
 - `tests/test_lease_clauses.py::test_standard_clauses_are_always_in_the_lease`
 - `tests/test_lease_clauses.py::test_optional_clauses_follow_the_form`
 - `tests/test_lease_clauses.py::test_colocation_clauses`
 - `tests/test_lease_clauses.py::test_bail_mobilite`
+- `tests/test_lease_clauses.py::test_cited_rules_checked_against_service_public`
+
+### TEN-024 Lease form: suggestions and draft
+
+**Statement.** Next to the free fields of the lease form (nationality, family situation,
+construction period, heating, hot water, private annexes, common equipment, internet, equipment,
+furniture, charges, payment method, visit hours, works, special clauses, DPE class, total of the
+co-ownership shares), the application SHALL offer suggestions to tick: several for a list, one
+for a single value. What is ticked SHALL be printed before what is typed; for a single value, what
+is typed replaces the ticked one. The co-ownership shares SHALL be typed in figures and printed in
+figures and in words (« 120/10 000es (cent vingt dix-millièmes) »).
+
+The form SHALL be saved as a draft on each change without leaving the page, and by a button; it
+SHALL be found as left when the page is opened again. A button SHALL bring it back to the
+defaults, keeping the guarantors' prefill choices.
+
+**Verified by:**
+- `tests/test_lease_clauses.py::test_suggestions_ticked_are_printed_with_what_is_typed`
+- `tests/test_lease_clauses.py::test_lease_draft_is_saved_and_resumed`
 
 ## Security deposit
 

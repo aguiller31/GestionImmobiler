@@ -66,13 +66,34 @@
       </div>
     </form>
     {% else %}
+    {% macro picks(name) %}
+      {% if name in suggestions %}{% set multi, values = suggestions[name] %}{% set chosen = (opts.picks or {}).get(name, []) %}
+        <span class="picks" role="group" aria-label="Suggestions">
+          {% for value in values %}<label class="pick"><input type="{{ 'checkbox' if multi else 'radio' }}" name="{{ name }}__pick" value="{{ value }}" {% if value in chosen %}checked{% endif %}> {{ value }}</label>{% endfor %}
+          {% if not multi %}<label class="pick"><input type="radio" name="{{ name }}__pick" value="" {% if not chosen %}checked{% endif %}> aucun</label>{% endif %}
+        </span>
+      {% endif %}
+    {% endmacro %}
     {% macro text(name, label, placeholder='', limit=120, wide=False, hint='') %}
+      {% if name in suggestions %}
+      <div class="wide lease-field">
+        <label for="lease-{{ name }}">{{ label }}{% if hint %} <small class="muted">({{ hint }})</small>{% endif %}</label>
+        {{ picks(name) }}
+        <input id="lease-{{ name }}" name="{{ name }}" value="{{ opts[name] }}" maxlength="{{ limit }}" placeholder="{{ placeholder or 'autre, à préciser' }}">
+      </div>
+      {% else %}
       <label{% if wide %} class="wide"{% endif %}>{{ label }}{% if hint %} <small class="muted">({{ hint }})</small>{% endif %}
         <input name="{{ name }}" value="{{ opts[name] }}" maxlength="{{ limit }}"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}>
       </label>
+      {% endif %}
     {% endmacro %}
-    <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease" class="form-grid" id="lease-form">
+    {% if kept %}<p class="notice success" role="status">{{ icon('check') }} Brouillon du bail enregistré : vous le retrouverez ici tel quel.</p>{% endif %}
+    {% if reset %}<p class="notice success" role="status">{{ icon('check') }} Formulaire remis aux valeurs par défaut.</p>{% endif %}
+    <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease" class="form-grid" id="lease-form"
+          hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease" hx-trigger="change delay:800ms"
+          hx-vals='{"action": "keep"}' hx-target="#draft-status" hx-swap="innerHTML">
       <input type="hidden" name="annexes_sent" value="1">
+      <input type="hidden" name="picks_sent" value="1">
       <label>Type de logement
         <select name="furnished">
           {% set current = '1' if opts.furnished else ('2' if opts.equipped else '0') %}
@@ -97,7 +118,7 @@
           {{ text('tenant_birth', 'Né(e) le … à …', 'ex. 12/03/1998 à Lyon', 150) }}
           {{ text('nationality', 'Nationalité', limit=60) }}
           {{ text('occupation', 'Profession', limit=120) }}
-          {{ text('marital', 'Situation de famille', 'ex. célibataire', 80) }}
+          {{ text('marital', 'Situation de famille', limit=80) }}
           {{ text('tenant_current_address', 'Adresse actuelle', limit=300, wide=True) }}
         </div>
       </fieldset>
@@ -112,22 +133,25 @@
             <select name="regime">{% for value in ('copropriété', 'monopropriété') %}<option {% if opts.regime == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select>
           </label>
           {{ text('lot', 'N° de lot', limit=40) }}
-          {{ text('tantiemes', 'Tantièmes', limit=40) }}
-          {{ text('period', 'Période de construction', 'ex. 1949 à 1974', 60) }}
+          {{ text('tantiemes', 'Tantièmes du lot', 'en chiffres, ex. 120', 12, hint='imprimés en chiffres et en lettres') }}
+          {{ text('tantiemes_total', 'Sur un total de', 'autre total, en chiffres', 12) }}
+          {{ text('period', 'Période de construction', limit=60) }}
           {{ text('fiscal_id', 'Identifiant fiscal du logement', limit=40, hint='avis de taxe foncière') }}
-          {{ text('heating', 'Chauffage', 'ex. individuel électrique', 120) }}
-          {{ text('hot_water', 'Eau chaude', 'ex. ballon électrique individuel', 120) }}
-          {{ text('private_annexes', 'Annexes privatives', 'ex. cave n° 12, parking n° 4', 300) }}
-          {{ text('common_equipment', 'Équipements communs', 'ex. ascenseur, interphone, local vélos', 300) }}
-          {{ text('internet', 'Internet', 'ex. fibre', 120) }}
-          {{ text('dpe_class', 'Classe DPE', 'ex. D', 2) }}
+          {{ text('heating', 'Chauffage', '', 120) }}
+          {{ text('hot_water', 'Eau chaude', '', 120) }}
+          {{ text('private_annexes', 'Annexes privatives', 'précisions', 300) }}
+          {{ text('common_equipment', 'Équipements communs', '', 300) }}
+          {{ text('internet', 'Internet', '', 120) }}
+          {{ text('dpe_class', 'Classe DPE', '', 2) }}
           {{ text('max_occupants', 'Occupants au maximum', 'ex. 2', 3) }}
-          <label class="wide">Mobilier fourni <small class="muted">(nu avec quelques meubles : la liste est reprise au bail ; meublé : en plus de l’inventaire)</small>
-            <textarea name="furniture_list" rows="2" maxlength="2000" placeholder="ex. un lit 140, une armoire, un réfrigérateur">{{ opts.furniture_list }}</textarea>
-          </label>
-          <label class="wide">Description, équipements
-            <textarea name="description" rows="3" maxlength="3000">{{ opts.description }}</textarea>
-          </label>
+          <div class="wide lease-field">
+            <label for="lease-furniture_list">Mobilier fourni <small class="muted">(nu avec quelques meubles : la liste est reprise au bail ; meublé : en plus de l’inventaire)</small></label>
+            {{ picks('furniture_list') }}<textarea id="lease-furniture_list" name="furniture_list" rows="2" maxlength="2000" placeholder="autres meubles, à préciser">{{ opts.furniture_list }}</textarea>
+          </div>
+          <div class="wide lease-field">
+            <label for="lease-description">Description, équipements</label>
+            {{ picks('description') }}<textarea id="lease-description" name="description" rows="3" maxlength="3000">{{ opts.description }}</textarea>
+          </div>
         </div>
       </fieldset>
 
@@ -145,7 +169,7 @@
           {{ text('payment_method', 'Mode de paiement', limit=120) }}
           <label class="wide"><input type="hidden" name="teom" value="0"><input type="checkbox" name="teom" value="1" {% if opts.teom %}checked{% endif %}> Taxe d’ordures ménagères (TEOM) à payer en plus, justificatif envoyé chaque 1er novembre</label>
           {{ text('teom_amount', 'Montant TEOM de l’an dernier', 'ex. 89 € (7,50 € par mois)', 80, hint='pour information') }}
-          {{ text('charges_detail', 'Contenu des charges', 'ex. eau froide, entretien des parties communes, ascenseur', 1000, wide=True) }}
+          {{ text('charges_detail', 'Contenu des charges', '', 1000, wide=True) }}
           <label class="wide"><input type="hidden" name="tense_zone" value="0"><input type="checkbox" name="tense_zone" value="1" {% if opts.tense_zone %}checked{% endif %}> Zone tendue (évolution du loyer encadrée à la relocation)</label>
           <label class="wide"><input type="hidden" name="first_letting" value="0"><input type="checkbox" name="first_letting" value="1" {% if opts.first_letting %}checked{% endif %}> Première location depuis l’acquisition (pas de loyer précédent)</label>
           {{ text('previous_rent', 'Loyer du précédent locataire', limit=40, hint='parti depuis moins de 18 mois') }}
@@ -161,9 +185,10 @@
         <div class="form-grid">
           {{ text('visit_hours', 'Visites, à défaut d’accord, entre', '17 h et 19 h', 40, hint='2 h par jour ouvrable') }}
           {{ text('works', 'Travaux depuis le dernier bail', limit=1000, wide=True) }}
-          <label class="wide">Clauses particulières
-            <textarea name="clauses" rows="4" maxlength="5000" placeholder="ex. Vélos rangés dans le local prévu à cet effet.">{{ opts.clauses }}</textarea>
-          </label>
+          <div class="wide lease-field">
+            <label for="lease-clauses">Clauses particulières</label>
+            {{ picks('clauses') }}<textarea id="lease-clauses" name="clauses" rows="4" maxlength="5000" placeholder="autres clauses, à rédiger">{{ opts.clauses }}</textarea>
+          </div>
         </div>
       </fieldset>
 
@@ -171,7 +196,7 @@
         <legend>Bail mobilité <small class="muted">(si la durée choisie est « Bail mobilité »)</small></legend>
         <div class="form-grid">
           {{ text('mobility_months', 'Durée en mois', 'de 1 à 10', 2) }}
-          <label>Motif <small class="muted">(article 25-12)</small>
+          <label>Motif <small class="muted">(titre Ier ter de la loi)</small>
             <select name="mobility_reason">
               <option value="">— à préciser —</option>
               {% for reason in mobility_reasons %}<option {% if opts.mobility_reason == reason %}selected{% endif %}>{{ reason }}</option>{% endfor %}
@@ -208,7 +233,13 @@
         <button type="submit" name="action" value="download">Bail à signer (PDF)</button>
         <button type="submit" name="action" value="save" class="secondary outline">Enregistrer le bail à signer</button>
       </div>
-      <p class="wide muted"><small>Le projet porte la mention « Projet » sur chaque page, sans cadre de signature, et rappelle ce que le locataire prépare pour la signature. Le bail à signer numérote les pages avec une zone de paraphes et les cadres de signature. Les deux reprennent ce formulaire, enregistré à chaque génération.</small></p>
+      <div class="form-actions wide">
+        <button type="submit" name="action" value="keep" class="secondary outline">Enregistrer le brouillon</button>
+        <button type="submit" name="action" value="reset" class="secondary outline" formnovalidate
+                onclick="return confirm('Effacer ce qui a été saisi et revenir aux valeurs par défaut ?')">Revenir aux valeurs par défaut</button>
+        <span id="draft-status" class="draft-status muted" role="status" aria-live="polite">{% if saved_at %}Brouillon enregistré.{% endif %}</span>
+      </div>
+      <p class="wide muted"><small>Le projet porte la mention « Projet » sur chaque page, sans cadre de signature, et rappelle ce que le locataire prépare pour la signature. Le bail à signer numérote les pages avec une zone de paraphes et les cadres de signature. Les deux reprennent ce formulaire. Le brouillon s’enregistre tout seul à chaque modification : vous pouvez quitter la page et le reprendre plus tard.</small></p>
     </form>
     {% endif %}
   </section>

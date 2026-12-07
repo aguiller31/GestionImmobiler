@@ -912,6 +912,8 @@ def lease_page(property_id: int, tenant_id: int, request: Request, session: Sess
         sureties=[] if standalone else surety_docs.sureties(session, tenant, lease_doc.load_options(property_, tenant)),
         prefill_parts=surety_docs.PREFILL,
         prefill_saved=query.get("prefill") == "1",
+        kept=query.get("kept") == "1", reset=query.get("reset") == "1",
+        saved_at=bool(not standalone and tenant.lease_options), suggestions=lease_doc.SUGGESTIONS,
         retained=query.get("retained") == "1", mailed=query.get("mailed"), tasks_created=query.get("tasks"),
     )
 
@@ -957,9 +959,21 @@ async def lease_generate(property_id: int, tenant_id: int, request: Request, ses
     form = await request.form()
     back = f"/properties/{property_id}/tenants/{tenant_id}/lease"
     standalone = lease_doc.is_standalone(property_)
+    action = str(form.get("action", ""))
+    htmx = request.headers.get("HX-Request") == "true"
+    if action == "reset" and not standalone:
+        blank = lease_doc.stored(tenant).get("surety_blank")
+        tenant.lease_options = None
+        if blank:
+            lease_doc.remember(tenant, {"surety_blank": blank})
+        session.add(tenant)
+        session.commit()
+        return RedirectResponse(f"{back}?reset=1", status_code=303)
     try:
         options = lease_doc.parse_parking_form(form) if standalone else lease_doc.parse_form(form, property_, tenant)
     except ValueError as exc:
+        if htmx:
+            return HTMLResponse(f"<span class=\"error\">Non enregistré : {escape(str(exc))}</span>")
         return RedirectResponse(f"{back}?error={quote(str(exc))}", status_code=303)
     guarantors, cotenants = guarantor_names(session, tenant), cotenant_names(session, tenant)
     if standalone:
@@ -969,7 +983,12 @@ async def lease_generate(property_id: int, tenant_id: int, request: Request, ses
     lease_doc.remember(tenant, options)
     session.add(tenant)
     session.commit()
-    action = str(form.get("action", ""))
+    if action == "keep":
+        if htmx:
+            from datetime import datetime
+
+            return HTMLResponse(f"Brouillon enregistré à {datetime.now().strftime('%H:%M')}.")
+        return RedirectResponse(f"{back}?kept=1", status_code=303)
     draft = action in ("draft", "mail")
     signing = lease_entry.signing(session, property_, tenant, user) if draft else None
     pdf = lease_doc.lease_pdf(user, property_, tenant, options, guarantors, cotenants, final=not draft, signing=signing)

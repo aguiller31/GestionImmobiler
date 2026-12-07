@@ -186,7 +186,7 @@ def test_termination_clause_carries_the_legal_mentions(session, flat):
     tenant = _tenant(session, property_)
     text = _text(lease_doc.lease_pdf(owner, property_, tenant, lease_doc.parse_form({}, property_, tenant)))
     for mention in ("article 24 de la loi du 6 juillet 1989", "commissaire de justice", "fonds de solidarité pour le logement",
-                    "CCAPEX", "délais de paiement", "décision de justice passée en force de chose jugée", "article 7 g"):
+                    "CCAPEX", "délais de paiement", "décision de justice passée en force de chose jugée", "(article 7 de la loi)"):
         assert mention in text, mention
 
 

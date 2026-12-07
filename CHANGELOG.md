@@ -15,6 +15,14 @@ Database migration 33 runs by itself at start-up; take a backup before upgrading
   garden, co-tenants' insurance, electronic registered letters, mixed use, rent supplement,
   works increase or decrease, energy savings contribution; annexes for the rental permit and the
   neighbourhood rents; bail mobilité for a furnished home.
+- Lease form: suggestions to tick next to the free fields (heating, annexes, equipment,
+  furniture, charges, works, clauses…), co-ownership shares printed in figures and in words, more
+  optional clauses (chimney, heat pump, gutters, pool, pavement, sewage, sublet, domiciliation).
+  The form is saved as a draft on each change and can be resumed or reset.
+- Lease wording checked against service-public.gouv.fr: a rent supplement is contested within a
+  year (not three months) and refused for a DPE F or G home; a furnished home's smoke detector is
+  kept by the landlord; no solidarity between co-tenants of a bail mobilité; article numbers that
+  could not be checked are no longer printed.
 - Retain a candidate: the lease is created with the agreed terms, a tenant contact, the
   candidate's guarantors and Visale, and the moving-in tasks.
 - Housing lease rewritten after the standard lease: tenant identity, building and equipment,

@@ -11,6 +11,14 @@ from tests.test_lease_from_candidate import _bold, _text
 from tests.test_surety_docs import retained  # noqa: F401  (fixture)
 
 
+class _Form(dict):
+    """A form with repeated fields, as Starlette gives it."""
+
+    def getlist(self, key):
+        value = self.get(key, [])
+        return value if isinstance(value, list) else [value]
+
+
 def _lease(furnished=True, deposit=120000):
     landlord = User(username="claire", first_name="Claire", last_name="Martin", email="claire@example.org")
     property_ = Property(id=1, owner_id=1, name="T2", address="3 rue des Lilas, Toulouse", kind="apartment",
@@ -44,8 +52,10 @@ def test_optional_clauses_follow_the_form(retained):  # noqa: F811
         "savings_contribution": "10 € par mois pendant 15 ans"}
     text = _text(client.post(base, data=form).content)
     for words in ("Usage mixte professionnel et d’habitation", "ramoner les conduits", "jardin privatif",
-                  "voie électronique", "Complément de loyer : 50 € : terrasse", "article 17-1 II",
-                  "article 6 a de la loi", "article 23-1 de la loi"):
+                  "voie électronique", "Complément de loyer : 50 € : terrasse", "délai d’un an à compter de la signature",
+                  "Majoration du loyer en cours de bail", "Diminution de loyer en cours de bail", "économies de charges",
+                  "gouttières", "piscine", "trottoir", "assainissement individuel", "principe d’une sous-location",
+                  "domicilier au logement", "ramoner les conduits", "pompe à chaleur"):
         assert words in text, words
     assert "Il ne perce ni le carrelage" not in text
     # Alone, the tenant has no colocation insurance clause.
@@ -72,7 +82,7 @@ def test_bail_mobilite():
     assert "Durée : 6 mois" in bold and "ni renouvelable ni reconduit" in bold
     assert "justifie, à la date de prise d’effet, être en stage" in text
     assert "Le bailleur ne peut pas donner congé en cours de bail" in text
-    assert "ne peut pas être révisé en cours de bail" in text and "article 25-16" in text
+    assert "ne peut pas être révisé en cours de bail" in text and "Forfait de charges mensuel" in text
     assert "Aucun dépôt de garantie ne peut être exigé" in text and "dépôt de garantie non versé" not in text
     assert "Taxe d’enlèvement des ordures ménagères" not in text  # included in the flat-rate charges
     assert surety_docs.default_limit(tenant, options) == 64000 * 6
@@ -83,3 +93,83 @@ def test_bail_mobilite():
     tenant.deposit_cents = 120000
     with pytest.raises(ValueError, match="aucun dépôt"):
         lease_doc.parse_form(form, property_, tenant)
+
+
+def test_cited_rules_checked_against_service_public():
+    """Smoke detector of a furnished home kept by the landlord; no rent supplement for a DPE F or G
+    home; no solidarity clause between co-tenants of a bail mobilité (service-public.gouv.fr)."""
+    landlord, property_, tenant, options = _lease()
+    furnished = _text(lease_doc.lease_pdf(landlord, property_, tenant, options))
+    assert "il assure aussi l’entretien et le remplacement du détecteur de fumée" in furnished
+    assert "entretient le détecteur de fumée installé par le bailleur" not in furnished
+    landlord, property_, tenant, options = _lease(furnished=False, deposit=60000)
+    bare = _text(lease_doc.lease_pdf(landlord, property_, tenant, options))
+    assert "entretient le détecteur de fumée installé par le bailleur" in bare
+    with pytest.raises(ValueError, match="F ou G"):
+        lease_doc.parse_form({"dpe_class": "g", "rent_complement": "50 €"}, property_, tenant)
+    with pytest.raises(ValueError, match="F ou G"):
+        lease_doc.parse_form(_Form({"picks_sent": "1", "dpe_class__pick": ["F"], "rent_complement": "50 €"}),
+                             property_, tenant)
+    landlord, property_, tenant, options = _lease(deposit=0)
+    options.update(duration="mob")
+    text = _text(lease_doc.lease_pdf(landlord, property_, tenant, options, cotenants=["Léa Petit"]))
+    assert "ne comporte pas de clause de solidarité" in text and "au plus tard six mois" not in text
+
+
+def test_suggestions_ticked_are_printed_with_what_is_typed():
+    landlord, property_, tenant, _ = _lease()
+    form = _Form({"picks_sent": "1", "heating__pick": ["individuel", "électrique"], "heating": "radiateurs à inertie",
+                  "private_annexes__pick": ["cave", "inconnu"], "works__pick": ["peintures refaites"], "works": "Néant",
+                  "payment_method__pick": ["prélèvement"], "clauses__pick": [lease_doc.SUGGESTIONS["clauses"][1][0]],
+                  "marital__pick": ["pacsé(e)"], "lot": "12", "tantiemes": "120", "tantiemes_total__pick": ["10 000"]})
+    options = lease_doc.parse_form(form, property_, tenant)
+    assert options["picks"]["private_annexes"] == ["cave"]  # only known suggestions are kept
+    assert lease_doc.field(options, "heating") == "individuel, électrique, radiateurs à inertie"
+    assert lease_doc.field(options, "works") == "peintures refaites"
+    text = _text(lease_doc.lease_pdf(landlord, property_, tenant, options))
+    assert "Chauffage : individuel, électrique, radiateurs à inertie" in text
+    assert "par prélèvement" in text and "situation de famille : pacsé(e)" in text
+    assert "120/10 000es (cent vingt dix-millièmes)" in text
+    assert "Les vélos et poussettes sont rangés" in text and "peintures refaites" in text
+    # One choice only: what is typed replaces the ticked suggestion.
+    options = lease_doc.parse_form(_Form({"picks_sent": "1", "payment_method__pick": ["chèque"],
+                                          "payment_method": "mandat cash"}), property_, tenant)
+    assert lease_doc.field(options, "payment_method") == "mandat cash"
+    assert lease_doc.share_text("35", "1000") == "35/1 000es (trente-cinq millièmes)"
+    assert lease_doc.share_text("35", "") == "35 tantièmes (trente-cinq)"
+    with pytest.raises(ValueError, match="nombre entier"):
+        lease_doc.parse_form({"tantiemes": "cent"}, property_, tenant)
+    with pytest.raises(ValueError, match="dépasse"):
+        lease_doc.parse_form({"tantiemes": "2000", "tantiemes_total": "1000"}, property_, tenant)
+
+
+def test_lease_draft_is_saved_and_resumed(session, retained):  # noqa: F811
+    client, _, property_, tenant = retained
+    base = f"/properties/{property_.id}/tenants/{tenant.id}/lease"
+    page = client.get(base).text
+    assert "Enregistrer le brouillon" in page and 'hx-trigger="change delay:800ms"' in page
+    assert 'name="heating__pick"' in page and "Revenir aux valeurs par défaut" in page
+    response = client.post(base, data={"action": "keep", "occupation": "Infirmière", "garden": "1", "picks_sent": "1",
+                                       "heating__pick": ["gaz"]}, follow_redirects=False)
+    assert response.status_code == 303 and response.headers["location"].endswith("?kept=1")
+    page = client.get(f"{base}?kept=1").text
+    assert "Brouillon du bail enregistré" in page and 'value="Infirmière"' in page
+    assert 'value="gaz" checked' in page
+    # Saved on each change, from the page (HTMX), without leaving it.
+    answer = client.post(base, data={"action": "keep", "occupation": "Médecin"}, headers={"HX-Request": "true"})
+    assert answer.status_code == 200 and "Brouillon enregistré à" in answer.text
+    assert lease_doc.load_options(property_, tenant)["occupation"] == "Médecin"
+    error = client.post(base, data={"action": "keep", "surface": "abc"}, headers={"HX-Request": "true"})
+    assert "Non enregistré" in error.text and "Surface" in error.text
+    # Back to the defaults; the guarantors' prefill choices are kept.
+    options = lease_doc.load_options(property_, tenant)
+    options["surety_blank"] = {"anne durand": ["income"]}
+    lease_doc.remember(tenant, options)
+    session.add(tenant)
+    session.commit()
+    response = client.post(base, data={"action": "reset"}, follow_redirects=False)
+    assert response.headers["location"].endswith("?reset=1")
+    session.refresh(tenant)
+    options = lease_doc.load_options(property_, tenant)
+    assert options["occupation"] == "" and not options["garden"]
+    assert options["surety_blank"] == {"anne durand": ["income"]}

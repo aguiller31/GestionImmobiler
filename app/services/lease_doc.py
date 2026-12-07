@@ -46,7 +46,7 @@ ANNEXES = [
 
 DURATIONS = {"3y": "3 ans", "1y": "1 an", "9m": "9 mois (bail étudiant, non reconduit)", "6y": "6 ans (bailleur personne morale)",
              "mob": "Bail mobilité (1 à 10 mois, meublé, non reconduit)"}
-# The reasons that allow a bail mobilité (article 25-12 of the loi de 1989).
+# The reasons that allow a bail mobilité (titre Ier ter of the loi de 1989, service-public.gouv.fr F34759).
 MOBILITY_REASONS = ("formation professionnelle", "études supérieures", "contrat d’apprentissage", "stage",
                     "engagement volontaire dans le cadre d’un service civique", "mutation professionnelle",
                     "mission temporaire dans le cadre de son activité professionnelle")
@@ -98,18 +98,67 @@ TEXT_FIELDS = {
     "rooms": 10, "description": 3000, "irl_quarter": 40, "irl_value": 20, "previous_rent": 40,
     "previous_rent_date": 40, "last_revision": 40, "clauses": 5000, "signed_at": 100,
     "tenant_birth": 150, "nationality": 60, "occupation": 120, "tenant_current_address": 300, "marital": 80,
-    "fiscal_id": 40, "habitat": 20, "regime": 20, "lot": 40, "tantiemes": 40, "period": 60,
+    "fiscal_id": 40, "habitat": 20, "regime": 20, "lot": 40, "tantiemes": 40, "tantiemes_total": 12, "period": 60,
     "heating": 120, "hot_water": 120, "private_annexes": 300, "common_equipment": 300, "internet": 120,
     "charges_detail": 1000, "payment_method": 120, "energy_estimate": 80, "energy_year": 10, "visit_hours": 40,
     "furniture_list": 2000, "teom_amount": 80, "dpe_class": 2, "max_occupants": 3, "works": 1000,
     "mobility_months": 2, "mobility_reason": 120, "rent_complement": 500, "works_increase": 500,
     "works_decrease": 500, "savings_contribution": 500,
 }
+# Suggestions to tick next to a free field: name → (several can be ticked, values). What is ticked
+# is printed before what is typed (services: ``field``).
+SUGGESTIONS = {
+    "nationality": (False, ("française",)),
+    "marital": (False, ("célibataire", "marié(e)", "pacsé(e)", "en concubinage", "divorcé(e)", "veuf(ve)")),
+    "period": (False, ("avant 1949", "de 1949 à 1974", "de 1975 à 1989", "de 1989 à 2005", "depuis 2005")),
+    "tantiemes_total": (False, ("1 000", "10 000", "100 000")),
+    "dpe_class": (False, ("A", "B", "C", "D", "E", "F", "G")),
+    "heating": (True, ("individuel", "collectif", "électrique", "gaz", "fioul", "bois ou granulés", "pompe à chaleur",
+                       "réseau de chaleur", "plancher chauffant")),
+    "hot_water": (True, ("individuelle", "collective", "ballon électrique", "chaudière gaz", "chauffe-eau thermodynamique",
+                         "solaire")),
+    "private_annexes": (True, ("cave", "parking", "garage", "box", "jardin privatif", "terrasse", "balcon", "loggia",
+                               "grenier", "cour", "local vélos privatif")),
+    "common_equipment": (True, ("ascenseur", "interphone", "digicode", "local vélos", "local poubelles", "espaces verts",
+                                "aire de jeux", "laverie", "gardiennage", "antenne TV collective", "boîte aux lettres")),
+    "internet": (True, ("fibre optique", "ADSL ou VDSL", "câble", "prise TV", "raccordement antenne collective")),
+    "description": (True, ("cuisine équipée", "cuisine aménagée", "salle d’eau avec douche", "salle de bains avec baignoire",
+                           "WC séparés", "double vitrage", "volets roulants", "volets roulants électriques", "placards",
+                           "dressing", "parquet", "carrelage", "climatisation", "cheminée", "VMC", "détecteur de fumée")),
+    "furniture_list": (True, ("lit", "canapé ou canapé-lit", "armoire ou penderie", "commode", "bureau", "chaises",
+                              "table basse", "lave-linge", "sèche-linge", "lave-vaisselle", "télévision", "aspirateur",
+                              "fer à repasser", "bouilloire", "cafetière", "grille-pain", "linge de lit")),
+    "charges_detail": (True, ("eau froide", "eau chaude", "chauffage collectif", "ascenseur", "électricité des parties communes",
+                              "entretien des parties communes", "espaces verts", "gardiennage", "taxe de balayage",
+                              "contrat d’entretien de la chaudière", "vidange de la fosse septique")),
+    "payment_method": (False, ("virement", "prélèvement", "chèque")),
+    "visit_hours": (False, ("17 h et 19 h", "18 h et 20 h", "10 h et 12 h", "14 h et 16 h")),
+    "works": (True, ("peintures refaites", "sols refaits", "cuisine rénovée", "salle de bains rénovée",
+                     "fenêtres remplacées (double vitrage)", "installation électrique mise aux normes",
+                     "chauffe-eau remplacé", "chaudière remplacée", "isolation des combles", "isolation des murs")),
+    "clauses": (True, (
+        "Les vélos et poussettes sont rangés dans le local prévu à cet effet.",
+        "Les encombrants sont déposés en déchetterie et non dans les parties communes.",
+        "Le locataire sort et rentre les conteneurs de déchets les jours de collecte.",
+        "Le locataire relève les compteurs avec le bailleur à l’entrée et à la sortie.",
+        "Le locataire prévient le bailleur de toute absence de plus d’un mois, pour la surveillance du logement.",
+        "Le locataire purge les radiateurs et entretient les joints des sanitaires.",
+        "Le locataire détartre les robinets, pommeaux de douche et le ballon d’eau chaude accessible.",
+    )),
+}
 # Optional clauses, taken from the example leases: name → (label on the form, checked by default).
 CLAUSE_FLAGS = {
     "no_drilling": ("Ne pas percer le carrelage ni la faïence, laisser dégagées les bouches de ventilation (VMC)", True),
-    "boiler": ("Entretien annuel de la chaudière et ramonage des conduits par le locataire, attestation remise chaque année", False),
+    "boiler": ("Entretien annuel de la chaudière par un professionnel, attestation remise chaque année", False),
+    "chimney": ("Ramonage des conduits de fumée (cheminée, poêle), attestation remise", False),
+    "heat_pump": ("Entretien périodique de la pompe à chaleur ou de la climatisation par un professionnel", False),
     "garden": ("Entretien du jardin par le locataire (tonte, taille des haies, désherbage)", False),
+    "gutters": ("Dégorgement des gouttières et descentes d’eaux pluviales accessibles", False),
+    "pool": ("Entretien courant de la piscine (nettoyage, produits) par le locataire", False),
+    "snow": ("Maison : déneigement et propreté du trottoir devant le logement", False),
+    "septic": ("Assainissement individuel : vidange de la fosse récupérable sur le locataire", False),
+    "sublet_allowed": ("Sous-location autorisée (accord écrit du bailleur, loyer au m² plafonné)", False),
+    "domiciliation": ("Domiciliation de l’entreprise du locataire au logement", False),
     "roommate_insurance": ("Colocation : le bailleur peut souscrire l’assurance pour le compte des colocataires (coût récupéré)", False),
     "electronic_registered": ("Accord des parties pour la lettre recommandée électronique", False),
     "mixed_use": ("Usage mixte : habitation principale et exercice d’une activité professionnelle (hors commerce)", False),
@@ -128,9 +177,8 @@ def defaults(property_: Property, tenant: Tenant) -> dict:
     options.update({
         "furnished": furnished, "duration": "1y" if furnished else "3y", "surface": property_.surface_m2,
         "charges_mode": "provision", "irl_quarter": default_irl_quarter(tenant.lease_start),
-        "habitat": "collectif", "regime": "copropriété", "lot": property_.lot or "", "payment_method": "virement",
-        "visit_hours": "17 h et 19 h", "works": "Néant", "equipped": False, "first_letting": False, "tense_zone": bool(property_.rent_reference_cents or property_.rent_reference_max_cents),
-        "teom": True, **{key: default for key, (_, default) in CLAUSE_FLAGS.items()}, "annexes": [*DEFAULT_ANNEXES, *(("inventory",) if furnished else ())],
+        "habitat": "collectif", "regime": "copropriété", "lot": property_.lot or "", "works": "Néant", "equipped": False, "first_letting": False, "tense_zone": bool(property_.rent_reference_cents or property_.rent_reference_max_cents),
+        "teom": True, **{key: default for key, (_, default) in CLAUSE_FLAGS.items()}, "picks": {"payment_method": ["virement"], "visit_hours": ["17 h et 19 h"]}, "annexes": [*DEFAULT_ANNEXES, *(("inventory",) if furnished else ())],
         # Guarantor (normalized name) → parts of their forms left blank (services/surety_docs.py).
         "surety_blank": {},
     })
@@ -156,6 +204,41 @@ def load_options(property_: Property, tenant: Tenant) -> dict:
 
 def remember(tenant: Tenant, options: dict) -> None:
     tenant.lease_options = json.dumps(options, ensure_ascii=False)
+
+
+def field(options: dict, key: str) -> str:
+    """A free field with the suggestions ticked for it, ticked first. « Néant » typed is dropped
+    when something is ticked."""
+    picks = list((options.get("picks") or {}).get(key, ()))
+    typed = str(options.get(key) or "").strip()
+    if key in SUGGESTIONS and not SUGGESTIONS[key][0]:
+        return typed or (picks[0] if picks else "")  # one choice: what is typed replaces the ticked one
+    if typed in picks:
+        typed = ""
+    if picks and typed.lower().rstrip(".") == "néant":
+        typed = ""
+    if key == "clauses":
+        return " ".join([*picks, typed]).strip()
+    return ", ".join(part.rstrip(".") for part in [*picks, typed] if part)
+
+
+_FRACTIONS = {1000: "millièmes", 10000: "dix-millièmes", 100000: "cent-millièmes"}
+
+
+def share_text(part: str, total: str) -> str:
+    """Tantièmes in figures and in words: « 120/10 000es (cent vingt dix-millièmes) »."""
+    if not part:
+        return ""
+    if not part.isdigit():
+        return f"{part} tantièmes"
+    figures = f"{int(part):,}".replace(",", " ")
+    if not total or not total.isdigit():
+        return f"{figures} tantièmes ({number_in_words(int(part))})"
+    whole = f"{int(total):,}".replace(",", " ")
+    words = _FRACTIONS.get(int(total))
+    in_words = f"{number_in_words(int(part))} {words}" if words else \
+        f"{number_in_words(int(part))} sur {number_in_words(int(total))}"
+    return f"{figures}/{whole}es ({in_words})"
 
 
 def _flag(form, key: str, default: bool) -> bool:
@@ -190,6 +273,27 @@ def parse_form(form, property_: Property, tenant: Tenant) -> dict:
             options[key] = str(form.get(key, "")).strip()[:limit]
     for key in FLAGS:
         options[key] = _flag(form, key, base[key])
+    if "picks_sent" in form:
+        picks = {}
+        for key, (multi, values) in SUGGESTIONS.items():
+            chosen = [value for value in values if value in form.getlist(f"{key}__pick")] if hasattr(form, "getlist") \
+                else [value for value in values if value in (form.get(f"{key}__pick") or [])]
+            if chosen:
+                picks[key] = chosen if multi else chosen[:1]
+        options["picks"] = picks
+    for key in ("tantiemes", "tantiemes_total"):
+        value = options[key].replace(" ", "").replace("\u202f", "")
+        if key == "tantiemes_total" and not value and options["picks"].get(key):
+            value = options["picks"][key][0].replace(" ", "")
+        if value and not value.isdigit():
+            raise ValueError("Tantièmes : un nombre entier, sans lettres.")
+        options[key] = value
+    if options["picks"].get("tantiemes_total"):
+        options["picks"] = {k: v for k, v in options["picks"].items() if k != "tantiemes_total"}
+    if options["tantiemes"] and options["tantiemes_total"] and int(options["tantiemes"]) > int(options["tantiemes_total"]):
+        raise ValueError("Tantièmes : la quote-part dépasse le total.")
+    if options["rent_complement"] and field(options, "dpe_class").upper() in ("F", "G"):
+        raise ValueError("Complément de loyer impossible pour un logement classé F ou G au DPE.")
     months = options["mobility_months"]
     if months and (not months.isdigit() or not 1 <= int(months) <= 10):
         raise ValueError("Bail mobilité : durée de 1 à 10 mois.")
@@ -409,7 +513,7 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
     """The housing lease. ``final=False`` prints the draft to send before signing: marked as a
     draft on every page, without signature blocks, with what the tenant prepares for the signing."""
     o = options
-    get = lambda key, default="": o.get(key) or default  # noqa: E731
+    get = lambda key, default="": field(o, key) or default  # noqa: E731
     furnished = o["furnished"]
     equipped = bool(o.get("equipped")) and not furnished
     mobility = furnished and o["duration"] == "mob"
@@ -462,14 +566,15 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
                    + (f" Identifiant fiscal du logement : {get('fiscal_id')}." if get("fiscal_id") else ""))]
     building = [f"Habitat {get('habitat', 'collectif')}", f"régime juridique de l’immeuble : {get('regime', 'copropriété')}"]
     if get("lot"):
-        building.append(f"lot n° {get('lot')}" + (f" ({get('tantiemes')} tantièmes)" if get("tantiemes") else ""))
+        building.append(f"lot n° {get('lot')}" + (f" ({share_text(o.get('tantiemes', ''), o.get('tantiemes_total', ''))})"
+                                                   if o.get("tantiemes") else ""))
     if get("period"):
         building.append(f"période de construction : {get('period')}")
     lines.append(Line(", ".join(building) + "."))
     lines.append(Line(f"Surface habitable : {_surface(o['surface'])}"
                       + (f" — nombre de pièces principales : {o['rooms']}" if get("rooms") else "") + "."))
     if get("description"):
-        lines.append(Line(f"Description, éléments d’équipement : {o['description']}"))
+        lines.append(Line(f"Description, éléments d’équipement : {get('description').rstrip('.')}."))
     if get("heating") or get("hot_water"):
         lines.append(Line("; ".join(part for part in (
             f"Chauffage : {get('heating')}" if get("heating") else "",
@@ -520,7 +625,7 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
                        "durée de un à dix mois, n’est ni renouvelable ni reconduit ; il peut être prolongé une fois par "
                        "avenant, sans que la durée totale dépasse dix mois. À son terme, un nouveau bail ne peut être "
                        "conclu entre les mêmes parties que sous le régime du bail meublé (titre Ier bis).", bold=True),
-                  Line("Motif du bail mobilité (article 25-12 de la loi) : le locataire justifie, à la date de prise "
+                  Line("Motif du bail mobilité (titre Ier ter de la loi) : le locataire justifie, à la date de prise "
                        f"d’effet, être en {get('mobility_reason', '……………………………')}."),
                   Line("Congé du locataire : à tout moment, avec un préavis d’un mois, par lettre recommandée avec "
                        "accusé de réception, acte de commissaire de justice ou remise en main propre contre récépissé. "
@@ -562,8 +667,9 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
         lines.append(Line("Logement situé en zone d’encadrement des loyers — " + ", ".join(parts) + " de surface habitable."))
     if get("rent_complement"):
         lines.append(Line(f"Complément de loyer : {get('rent_complement').rstrip('.')}. Il est justifié par des "
-                          "caractéristiques de localisation ou de confort déterminantes, que le locataire peut contester "
-                          "devant la commission départementale de conciliation dans les trois mois de la signature."))
+                          "caractéristiques de localisation ou de confort déterminantes ; le locataire peut le contester "
+                          "devant la commission départementale de conciliation dans le délai d’un an à compter de la "
+                          "signature du bail."))
     revision_day = (f"le {_day_month(tenant.revision_date)}" if tenant.revision_date else
                     f"le {_day_month(tenant.lease_start)}" if tenant.lease_start else "à la date anniversaire du contrat")
     irl = f"IRL du {get('irl_quarter', default_irl_quarter(tenant.lease_start))}" + (
@@ -581,8 +687,7 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
               Line(f"Trimestre de référence pour la révision : {irl}.", bold=True),
               sub("C. Charges récupérables")]
     if mobility:
-        lines.append(Line(f"Forfait de charges mensuel : {_amount(charges)}, non régularisable (article 25-16 de la "
-                          "loi), sans être manifestement disproportionné au regard des charges dues."))
+        lines.append(Line(f"Forfait de charges mensuel : {_amount(charges)}, non régularisable (bail mobilité), sans être manifestement disproportionné au regard des charges dues."))
     elif o["charges_mode"] == "forfait":
         lines.append(Line(f"Forfait de charges mensuel : {_amount(charges)}, non régularisable, révisé chaque année "
                           "dans les mêmes conditions que le loyer."))
@@ -628,20 +733,20 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
                    f"depuis la fin du dernier contrat de location : {get('works', 'néant').rstrip('.')}.")]
     if get("works_increase"):
         lines.append(Line("Majoration du loyer en cours de bail consécutive à des travaux d’amélioration réalisés par "
-                          f"le bailleur (article 17-1 II de la loi) : {get('works_increase').rstrip('.')}."))
+                          f"le bailleur, convenue par la présente clause expresse : {get('works_increase').rstrip('.')}."))
     if get("works_decrease"):
-        lines.append(Line("Diminution de loyer en cours de bail consécutive à des travaux réalisés par le locataire "
-                          f"(article 6 a de la loi) : {get('works_decrease').rstrip('.')}."))
+        lines.append(Line("Diminution de loyer en cours de bail consécutive à des travaux réalisés par le locataire, "
+                          f"convenue par la présente clause expresse : {get('works_decrease').rstrip('.')}."))
     if get("savings_contribution") and not furnished:
         lines.append(Line("Contribution du locataire au partage des économies de charges après des travaux "
-                          "d’économie d’énergie réalisés par le bailleur (article 23-1 de la loi) : "
+                          "d’économie d’énergie réalisés par le bailleur : "
                           f"{get('savings_contribution').rstrip('.')}. Elle figure distinctement sur l’avis d’échéance "
                           "et la quittance, pendant au plus quinze ans, et n’est due qu’une fois les travaux achevés."))
 
     # Deposit
     if mobility:
         lines += [h("Dépôt de garantie"),
-                  Line("Aucun dépôt de garantie ne peut être exigé pour un bail mobilité (article 25-17 de la loi).")]
+                  Line("Aucun dépôt de garantie ne peut être exigé pour un bail mobilité.")]
     else:
         lines += [h("Dépôt de garantie"),
               Line(f"Montant : {_amount(tenant.deposit_cents or 0)} (au plus {'deux mois' if furnished else 'un mois'} "
@@ -655,13 +760,15 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
 
     # VI. Solidarity and termination
     lines += [h("Clause de solidarité et clause résolutoire"),
-              Line("Les locataires et, le cas échéant, leurs garants sont tenus solidairement et indivisiblement de "
+              Line("Le bail mobilité ne comporte pas de clause de solidarité entre les colocataires ou leurs "
+                   "cautions : chacun répond de sa part." if plural and mobility else
+                   "Les locataires et, le cas échéant, leurs garants sont tenus solidairement et indivisiblement de "
                    "l’exécution du bail." if plural else
                    "Le locataire et, le cas échéant, ses garants sont tenus solidairement de l’exécution du bail."),
               *([Line("Lorsqu’un colocataire donne congé, sa solidarité et celle de sa caution prennent fin à la date "
                       "d’effet du congé si un nouveau colocataire figure au bail, et au plus tard six mois après cette "
                       "date (article 8-1 de la loi). L’engagement de chaque caution identifie le colocataire qu’elle "
-                      "garantit.")] if plural else []),
+                      "garantit.")] if plural and not mobility else []),
               Line("Le présent contrat sera résilié de plein droit (article 24 de la loi du 6 juillet 1989) dans "
                    "les cas suivants :"),
               Line("• défaut de paiement : six semaines après un commandement de payer demeuré infructueux, à défaut "
@@ -683,7 +790,7 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
                    "de la clause. Le locataire peut, dès réception du commandement, régler sa dette ou demander au juge "
                    "des délais de paiement, qui suspendent les effets de la clause tant qu’ils sont respectés. Pour le "
                    "défaut d’assurance, le bailleur peut aussi souscrire une assurance pour le compte du locataire et "
-                   "lui en répercuter le coût, majoré dans la limite légale (article 7 g de la loi).", size=9.5),
+                   "lui en répercuter le coût, majoré dans la limite légale (article 7 de la loi).", size=9.5),
               Line("Une fois la clause acquise, le locataire doit libérer les lieux ; à défaut, son expulsion peut "
                    "être ordonnée par le juge des référés. Une offre de paiement ou d’exécution après l’expiration des "
                    "délais ne fait pas obstacle à la résiliation. Un paiement par chèque ne vaut règlement qu’après "
@@ -700,7 +807,8 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
                    "même partiellement, et ne cède pas le bail sans accord écrit du bailleur."),
               Line("Il occupe personnellement le logement à titre de résidence principale, au moins huit mois par an, "
                    "laisse exécuter les travaux urgents, d’entretien et d’amélioration des parties communes ou "
-                   "privatives (article 7 e de la loi) et entretient le détecteur de fumée installé par le bailleur."
+                   "privatives (article 7 de la loi)"
+                   + ("." if furnished else " et entretient le détecteur de fumée installé par le bailleur.")
                    + (" Il répond aussi des dégradations du mobilier et signale sans délai toute panne des appareils "
                       "fournis ; leur usure normale est à la charge du bailleur, une panne due à un mauvais usage à la "
                       "sienne." if furnished or equipped else "")),
@@ -717,16 +825,38 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
                    "canalisations aucun objet de nature à les obstruer."
                    + (" Il ne perce ni le carrelage ni la faïence et laisse dégagées les bouches de ventilation (VMC)."
                       if flag("no_drilling") else "")),
-              *([Line("Il fait entretenir chaque année la chaudière par un professionnel et ramoner les conduits de "
-                      "fumée, et en remet l’attestation au bailleur chaque année.")] if flag("boiler") else []),
-              *([Line("Il entretient le jardin privatif : tonte de la pelouse, taille des haies et arbustes, "
-                      "désherbage, ramassage des feuilles.")] if flag("garden") else []),
+              *[Line(text) for key, text in (
+                  ("boiler", "Il fait entretenir chaque année la chaudière par un professionnel et en remet "
+                             "l’attestation au bailleur."),
+                  ("chimney", "Il fait ramoner les conduits de fumée (cheminée, poêle) selon le règlement sanitaire "
+                              "départemental et en remet l’attestation au bailleur."),
+                  ("heat_pump", "Il fait entretenir périodiquement la pompe à chaleur ou la climatisation par un "
+                                "professionnel et en remet l’attestation au bailleur."),
+                  ("garden", "Il entretient le jardin privatif : tonte de la pelouse, taille des haies et arbustes, "
+                             "désherbage, ramassage des feuilles."),
+                  ("gutters", "Il dégorge les conduits de descentes d’eaux pluviales, chéneaux et gouttières "
+                              "accessibles."),
+                  ("pool", "Il assure l’entretien courant de la piscine : nettoyage, produits de traitement, "
+                           "surveillance du niveau d’eau."),
+                  ("snow", "Il assure le déneigement et la propreté du trottoir devant le logement, selon la "
+                           "réglementation municipale."),
+                  ("septic", "Le logement relève d’un assainissement individuel : le locataire en assure l’entretien "
+                             "courant et le coût de la vidange de la fosse est une charge récupérable."),
+                  ("sublet_allowed", "Par dérogation, le bailleur accepte le principe d’une sous-location : le "
+                                     "locataire lui soumet par écrit le prix demandé, qui ne peut excéder au mètre "
+                                     "carré celui du présent bail, et remet au sous-locataire l’accord écrit du "
+                                     "bailleur et une copie du bail."),
+                  ("domiciliation", "Le locataire peut domicilier au logement le siège de l’entreprise dont il est le "
+                                    "représentant légal, sans y recevoir de clientèle ni de marchandises."),
+              ) if flag(key)],
               Line("Il respecte le règlement de copropriété ou de l’immeuble, la tranquillité du voisinage et ne "
                    "détient que des animaux domestiques ne causant ni dégât ni trouble ; la détention d’un chien de "
-                   "première catégorie (article L. 211-12 du code rural) est interdite. Il informe le bailleur de son "
+                   "première catégorie (chien d’attaque, code rural et de la pêche maritime) est interdite. Il informe le bailleur de son "
                    "mariage ou de son PACS pour que le bail soit opposable au conjoint ou partenaire."),
               Line("Le bailleur délivre un logement décent en bon état d’usage et de réparation, en assure la "
-                   "jouissance paisible et effectue les réparations autres que locatives.")]
+                   "jouissance paisible et effectue les réparations autres que locatives."
+                   + (" En location meublée, il assure aussi l’entretien et le remplacement du détecteur de fumée."
+                      if furnished else ""))]
 
     # VIII. Notices by e-mail
     lines += [h("Notifications"),
@@ -734,13 +864,13 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
                    "charges, révision du loyer) se fassent par e-mail aux adresses indiquées. Les congés et mises en "
                    "demeure restent adressés par lettre recommandée, acte de commissaire de justice ou remise en main "
                    "propre contre récépissé."
-                   + (" Chaque partie accepte de recevoir les lettres recommandées par voie électronique (article "
-                      "L. 100 du code des postes et des communications électroniques et article 1126 du code civil), "
-                      "à l’adresse e-mail indiquée." if flag("electronic_registered") else "")
+                   + (" Chaque partie accepte de recevoir les lettres recommandées par voie électronique (articles "
+                      "L. 100 et suivants du code des postes et des communications électroniques), à l’adresse e-mail "
+                      "indiquée." if flag("electronic_registered") else "")
                    + " Pour l’exécution du bail, le bailleur élit domicile à son adresse "
                    "ci-dessus et le locataire dans les lieux loués.")]
     if get("clauses"):
-        lines += [h("Clauses particulières"), Line(o["clauses"])]
+        lines += [h("Clauses particulières"), Line(get("clauses"))]
     lines += [h("Informations du locataire"),
               Line("L’état des risques annexé indique, le cas échéant, les sinistres ayant donné lieu à indemnisation "
                    "au titre des catastrophes naturelles ou technologiques. Les diagnostics annexés sont communiqués à "
