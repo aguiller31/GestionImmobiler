@@ -1835,3 +1835,21 @@ class Diagnostic(SQLModel, table=True):
     valid_until: date | None = Field(default=None)  # None: no expiry
     dpe_class: str | None = Field(default=None, max_length=1)  # A to G, DPE only
     notes: str | None = Field(default=None, max_length=500)
+
+
+class MaintenanceContract(SQLModel, table=True):
+    """A recurring maintenance (boiler, chimney sweeping, gutters…): the app creates the task
+    a month before each due date."""
+
+    __tablename__ = "maintenance_contracts"
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(sa_column=_fk("properties.id", "CASCADE", nullable=False))
+    label: str = Field(max_length=150)
+    company: str | None = Field(default=None, max_length=150)
+    phone: str | None = Field(default=None, max_length=50)
+    every_months: int = Field(default=12)
+    next_due: date
+    cost_cents: int | None = Field(default=None)
+    notes: str | None = Field(default=None, max_length=1000)
+    last_task_id: int | None = Field(default=None, sa_column=_fk("tasks.id", "SET NULL", nullable=True, index=False))

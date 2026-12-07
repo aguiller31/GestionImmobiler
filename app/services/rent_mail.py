@@ -430,6 +430,13 @@ def start_rent_mail_scheduler(engine, config) -> None:
                     run_automatic(session, timeout=config.mail_timeout_sec)
             except Exception:
                 logger.exception("automatic rent e-mails failed")
+            try:
+                from app.services.maintenance import create_due_tasks
+
+                with Session(engine) as session:
+                    create_due_tasks(session)
+            except Exception:
+                logger.exception("maintenance tasks failed")
 
     _thread = threading.Thread(target=loop, name="rent-mail", daemon=True)
     _thread.start()

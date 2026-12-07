@@ -148,6 +148,12 @@ expenses the landlord keeps, loan interest aside, over the purchase price) and t
 the year: everything received minus every expense and the year's payments of accepted loans
 (capital, interest, insurance), also shown per month.
 
+**Maintenance contracts.** « Contrats d’entretien » (property page, « À faire » section) lists
+recurring maintenance (boiler service, chimney sweeping, air conditioning…) with its company,
+phone, frequency, next date and cost. A month before each date, the hourly job adds the task to
+the property's to-do list and moves the contract to its next date; the next task only comes once
+that one is checked.
+
 **Guarantees.** Each lease lists what secures it: guarantors (caution solidaire), a Visale visa or
 an unpaid-rent insurance (GLI), with their reference, amount, end date and contact details.
 Guarantors and Visale are named in the generated lease, and an end date appears in the agenda.

@@ -93,7 +93,10 @@
   </section>
 
   <section id="sec-tasks" aria-labelledby="tasks-title" class="event-section">
-    <h2 id="tasks-title">À faire</h2>
+    <div class="card-title-row">
+      <h2 id="tasks-title">À faire</h2>
+      <a class="compact secondary outline" role="button" href="/properties/{{ property.id }}/maintenance">Contrats d’entretien</a>
+    </div>
     <div id="task-list">
       {% include "partials/task_list.html" %}
     </div>
