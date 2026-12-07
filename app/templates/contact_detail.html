@@ -169,6 +169,8 @@
     </form>
   </details>
 
+  <p><a href="/contacts/{{ contact.id }}/personal-data.json" download>{{ icon('download') }} Ses données (RGPD)</a> <span class="muted">— tout ce que l’application contient sur cette personne, pour répondre à une demande d’accès.</span></p>
+
   <details>
     <summary>Fusionner un doublon avec ce contact</summary>
     <form method="post" action="/contacts/{{ contact.id }}/merge/confirm">

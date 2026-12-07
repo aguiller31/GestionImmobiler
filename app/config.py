@@ -59,6 +59,7 @@ class Settings:
     backup_retain: int = 7
     backup_hour: int = 3
     backup_passphrase: str | None = None
+    privacy_retention_years: int = 5
 
     @property
     def database_path(self) -> Path:
@@ -182,6 +183,12 @@ def load_settings() -> Settings:
         raise ValueError("BACKUP_RETAIN and BACKUP_HOUR must be integers") from exc
     if not 1 <= backup_retain <= 365:
         raise ValueError("BACKUP_RETAIN must be between 1 and 365")
+    try:
+        privacy_retention_years = int(os.getenv("PRIVACY_RETENTION_YEARS", "5"))
+    except ValueError as exc:
+        raise ValueError("PRIVACY_RETENTION_YEARS must be an integer") from exc
+    if not 1 <= privacy_retention_years <= 30:
+        raise ValueError("PRIVACY_RETENTION_YEARS must be between 1 and 30")
     if not -1 <= backup_hour <= 23:
         raise ValueError("BACKUP_HOUR must be -1 (no automatic backup) or between 0 and 23")
 
@@ -231,6 +238,7 @@ def load_settings() -> Settings:
         backup_retain=backup_retain,
         backup_hour=backup_hour,
         backup_passphrase=os.getenv("APP_BACKUP_PASSPHRASE", "") or None,
+        privacy_retention_years=privacy_retention_years,
     )
 
 

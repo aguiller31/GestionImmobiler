@@ -16,3 +16,26 @@ def database_engine(tmp_path):
 def session(database_engine):
     with Session(database_engine) as database_session:
         yield database_session
+
+
+@pytest.fixture
+def client_for(session):
+    """TestClient on the whole app (no background workers), logged in as ``user``."""
+    from fastapi.testclient import TestClient
+
+    from app.db import get_session
+    from app.main import app
+
+    def override():
+        yield session
+
+    app.dependency_overrides[get_session] = override
+
+    def make(user=None):
+        client = TestClient(app)
+        if user is not None:
+            client.cookies.set("current_user_id", str(user.id))
+        return client
+
+    yield make
+    app.dependency_overrides.clear()

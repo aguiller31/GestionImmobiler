@@ -50,6 +50,7 @@
       ("/settings/account", "settings", "Mes réglages", path.startswith("/settings/account") or path.startswith("/settings/mail")),
       ("/users", "key", "Utilisateurs", path.startswith("/users")),
       ("/settings/backups", "download", "Sauvegardes et export", path.startswith("/settings/backups")),
+      ("/settings/privacy", "users", "Données personnelles", path.startswith("/settings/privacy")),
       ("/status", "info", "État du service", path == "/status"),
     ] %}
     {% macro nav_links(items) -%}

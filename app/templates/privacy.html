@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Données personnelles — Gestion immobilière{% endblock %}
+{% block content %}
+  <div class="page-heading">
+    <div><p class="eyebrow">Outils</p><h1>Données personnelles</h1></div>
+  </div>
+  <p class="page-intro">Les données de vos locataires ne doivent pas être gardées indéfiniment. Une fois le bail terminé depuis {{ years }} ans (délai de prescription des loyers et des actions liées au bail), anonymisez-les : les montants, les dates et les quittances restent pour vos comptes, mais le nom, le téléphone, l’e-mail, les notes et les échanges sont effacés.</p>
+  {% if done %}<p class="notice success" role="status">{{ icon('check') }} Locataire anonymisé.</p>{% endif %}
+
+  <section class="card">
+    <h2>Anciens locataires à anonymiser</h2>
+    {% if expired %}
+      <table>
+        <thead><tr><th scope="col">Locataire</th><th scope="col">Bien</th><th scope="col">Fin du bail</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
+        <tbody>
+          {% for tenant, property in expired %}
+            <tr>
+              <td>{{ tenant.name }}</td>
+              <td><a href="/properties/{{ property.id }}">{{ property.name }}</a></td>
+              <td>{{ tenant.lease_end.strftime('%d/%m/%Y') }}</td>
+              <td>
+                <form method="post" action="/settings/privacy/tenants/{{ tenant.id }}/anonymize" class="inline-form"
+                      onsubmit="return confirm('Anonymiser {{ tenant.name|e }} ? Cette action est définitive.')">
+                  <button type="submit" class="compact secondary outline">Anonymiser</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="muted">{{ icon('check') }} Aucun ancien locataire au-delà de {{ years }} ans.</p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Une personne demande ses données</h2>
+    <p>Sur la fiche du contact, « Ses données (RGPD) » télécharge tout ce que l’application contient sur elle : coordonnées, rôles, baux, paiements et échanges, dans un fichier JSON lisible.</p>
+  </section>
+{% endblock %}

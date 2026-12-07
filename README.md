@@ -296,6 +296,15 @@ backup folder off the SD card (USB disk, or a folder synced by Nextcloud for an 
 library (documents and photos by property and folder, original names) and a short French readme.
 It needs no backup folder and is readable without the app.
 
+## Personal data (RGPD)
+
+**Données personnelles** (Outils) lists former tenants whose lease ended more than
+`PRIVACY_RETENTION_YEARS` years ago (default 5) and anonymizes them in one click: name, phone,
+e-mail and notes are cleared, and so is the linked contact (its e-mails, phones, aliases and the
+text of its exchanges) when no other lease uses it. Amounts, months paid and receipts stay for the
+accounts. On a contact page, « Ses données (RGPD) » downloads everything the app holds about that
+person as JSON (right of access).
+
 ## Installable app (PWA)
 
 The application is a Progressive Web App:
