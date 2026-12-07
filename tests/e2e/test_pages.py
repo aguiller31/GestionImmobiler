@@ -135,3 +135,11 @@ def test_dashboard_renders_in_both_themes(browser, base_url, scheme):
     page.goto("/")
     assert page.locator("h1").first.is_visible()
     context.close()
+
+
+def test_tenant_portal_uses_the_page_width(page):
+    html = page.request.post("/properties/1/tenants/1/portal").text()
+    link = re.search(r"/locataire/[A-Za-z0-9_-]+", html).group(0)
+    assert _check(page, link) == []
+    assert page.locator("main").bounding_box()["width"] > 600
+    assert page.get_by_role("heading", name="Mes quittances").is_visible()

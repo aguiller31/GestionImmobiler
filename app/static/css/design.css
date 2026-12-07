@@ -233,7 +233,7 @@ body {
   grid-template-areas: "side main";
 }
 
-body.offline-page { display: block; } /* offline and login pages: no sidebar */
+body.offline-page, body.portal { display: block; } /* offline, login and tenant portal pages: no sidebar */
 
 .app-sidebar {
   grid-area: side;

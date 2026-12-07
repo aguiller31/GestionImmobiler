@@ -5011,7 +5011,7 @@ body {
 .tax-lines .amount { text-align: end; white-space: nowrap; }
 
 /* Tenant portal: one narrow column, no app navigation */
-.portal-main { max-width: 42rem; padding-block: 1.5rem 3rem; }
+main.container.portal-main { width: min(100% - 2rem, 44rem); margin-inline: auto; padding-block: 1.5rem 3rem; }
 .portal-receipts { list-style: none; padding: 0; margin: 0; }
 .portal-receipts li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.45rem 0; border-bottom: 1px solid var(--pico-muted-border-color); }
 .portal-line { margin: 0; }
