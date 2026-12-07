@@ -11,7 +11,7 @@ from PIL import Image
 from sqlalchemy import func
 from sqlmodel import Session, select
 
-from app.models import Document, DocumentCategory, DocumentTag, Folder, Photo, Property, Tag
+from app.models import INVOICE_CATEGORIES, Document, DocumentCategory, DocumentTag, Folder, Photo, Property, Tag
 from app.services import library
 from app.services.text_index import clear_document_index
 
@@ -200,7 +200,7 @@ def _documents_query(
         Document.trashed_at.is_(None),
     )
     if invoices_only:
-        query = query.where(Document.category == DocumentCategory.INVOICES_WORKS)
+        query = query.where(Document.category.in_(INVOICE_CATEGORIES))
     elif category:
         try:
             query = query.where(Document.category == DocumentCategory(category))
@@ -507,7 +507,7 @@ def invoices_by_year(session: Session, property_id: int) -> dict[int, int]:
     rows = session.exec(
         select(Document.doc_date, Document.amount_cents).where(
             Document.property_id == property_id,
-            Document.category == DocumentCategory.INVOICES_WORKS,
+            Document.category.in_(INVOICE_CATEGORIES),
             Document.doc_date.is_not(None),
             Document.trashed_at.is_(None),
         )

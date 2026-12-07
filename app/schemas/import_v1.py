@@ -122,7 +122,7 @@ class DocumentMatch(ImportModel):
 class DocumentData(ImportModel):
     match: DocumentMatch = Field(default_factory=DocumentMatch, description="How to identify an existing document.")
     display_name: str | None = Field(default=None, description="Display name.")
-    category: Literal["Acquisition", "Diagnostics", "Copropriété", "Bail & locataires", "Factures & travaux", "Assurance", "Financement", "Impôts", "Parking", "Autre"] | None = Field(default=None, description="Database document category.")
+    category: Literal["Acquisition", "Diagnostics", "Copropriété", "Bail & locataires", "Factures & travaux", "Factures courantes", "Assurance", "Attestations", "Financement", "Impôts", "Parking", "Autre"] | None = Field(default=None, description="Database document category.")
     folder: str | None = Field(default=None, description="Existing virtual folder path.")
     doc_date: Date | None = Field(default=None, description="Document date (YYYY-MM-DD).")
     supplier: str | None = Field(default=None, description="Supplier or issuer.")

@@ -421,6 +421,12 @@ body.offline-page, body.portal { display: block; } /* offline, login and tenant 
 .contract-card .form-actions form { margin: 0; }
 .contract-pay[open] { flex-basis: 100%; }
 .contract-pay summary { list-style: none; }
+.contract-payments { margin: 0.5rem 0; font-size: 0.9rem; }
+.contract-payment-list { list-style: none; padding: 0; margin: 0.4rem 0; display: grid; gap: 0.35rem; }
+.contract-payment-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
+.contract-payment-list form { display: flex; gap: 0.4rem; align-items: center; margin: 0; }
+.contract-payment-list select { width: auto; max-width: 20rem; margin: 0; }
+.contract-hint { color: var(--warn); }
 .contract-pay form { margin-top: 0.5rem; display: flex; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap; }
 
 /* Fields that only make sense for a parking space */

@@ -29,6 +29,8 @@ def _page(request, session, property_, error=None, form=None, status_code=200, e
         hints=contracts_svc.KEY_INFO_HINTS, vacant=vacant,
         summary=contracts_svc.summary(contracts, vacant), is_active=contracts_svc.is_active,
         next_renewal=contracts_svc.next_renewal, editing=editing, error=error, form=form or {},
+        payments=contracts_svc.payments_by_contract(session, property_.id),
+        free_invoices=contracts_svc.free_invoices(session, property_.id),
     )
     response.status_code = status_code
     return response
@@ -103,6 +105,22 @@ async def record_payment(property_id: int, contract_id: int, request: Request, s
         return _page(request, session, property_, error=str(exc), status_code=400)
     log_activity(session, property_id, user.id, "expense_add", f"Dépense : {expense.label}", "expense", expense.id)
     return RedirectResponse(f"/properties/{property_id}/contracts?paid={contract.id}#contract-{contract.id}", status_code=303)
+
+
+@router.post("/properties/{property_id}/contracts/{contract_id}/payments/{expense_id}/invoice", response_class=HTMLResponse)
+async def link_payment_invoice(property_id: int, contract_id: int, expense_id: int, request: Request,
+                               session: Session = Depends(get_session)):
+    """Attach the bill of a payment, so it is not counted a second time as an expense."""
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    try:
+        contract = contracts_svc.get(session, property_id, contract_id)
+        contracts_svc.link_invoice(session, contract, expense_id, str((await request.form()).get("invoice_id", "")))
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        return _page(request, session, property_, error=str(exc), status_code=400)
+    return RedirectResponse(f"/properties/{property_id}/contracts#contract-{contract_id}", status_code=303)
 
 
 @router.post("/properties/{property_id}/contracts/{contract_id}/delete")

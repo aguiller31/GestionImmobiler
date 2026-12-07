@@ -6,7 +6,7 @@ unless `APP_VERSION` is set in `.env`.
 
 ## 2.0.0 — 2026-12
 
-Landlord features, security and integrations. Database migrations 9 to 30 run by themselves at
+Landlord features, security and integrations. Database migrations 9 to 31 run by themselves at
 start-up; take a backup before upgrading.
 
 ### Data and security
@@ -26,7 +26,8 @@ start-up; take a backup before upgrading.
 - Tenant portal behind a secret link: payments, receipts, problem reports.
 
 ### Rental management
-- Insurances and subscriptions per property (PNO, unpaid rent, electricity, gas, water…): key details, document, due dates in the agenda, subscriptions taken between two tenants, and payments recorded as expenses.
+- Insurances and subscriptions per property (PNO, unpaid rent, electricity, gas, water…): key details, document, due dates in the agenda, subscriptions taken between two tenants, and payments recorded as expenses. A bill can be linked to a contract payment (when recording it or afterwards), and is then no longer offered as an expense, so it is not counted twice (migration 31).
+- Document categories « Factures courantes » (electricity, water, internet, insurance premiums…), listed with the invoices, and « Attestations ».
 - Pages follow the kind of property: an open parking space has no inventory, check-in report or short-term rentals (« Box fermé » brings them back); keys, badges and remotes with their holder and return date, flagged when still out after the lease, and editable (migration 28).
 - Rent receipts, payment notices and reminders for a parking space or a cellar name the space (« Emplacement loué », level, lot) and the Code civil instead of the housing law.
 - Candidate situations, which can be combined (fixed-term job + work-study + student…): the documents asked follow each situation (work-study contract, temp missions, France Travail statement…), the Visale visa is listed (optional with a guarantor) and e-mails say, as a suggestion, that a guarantor or Visale strengthens the file. Candidate occupation: the guarantor request explains the reason for that situation, thanks for the visit (to come or done), says what was already received and lists the rest; candidate e-mails end with the landlord's name, phone and e-mail.

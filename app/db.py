@@ -409,6 +409,10 @@ def _migration_diagnostic_document(connection) -> None:
     _add_column(connection, "diagnostics", "document_id", "INTEGER REFERENCES documents(id) ON DELETE SET NULL")
 
 
+def _migration_expense_contract(connection) -> None:
+    _add_column(connection, "expenses", "contract_id", "INTEGER REFERENCES property_contracts(id) ON DELETE SET NULL")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -440,6 +444,7 @@ MIGRATIONS = [
     (28, _migration_property_enclosed),
     (29, _migration_revision_letter),
     (30, _migration_diagnostic_document),
+    (31, _migration_expense_contract),
 ]
 
 

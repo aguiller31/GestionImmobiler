@@ -39,7 +39,10 @@ class DocumentCategory(str, Enum):
     COPROPRIETE = "Copropriété"
     LEASE_TENANTS = "Bail & locataires"
     INVOICES_WORKS = "Factures & travaux"
+    # Recurring bills: electricity, gas, water, internet, insurance premiums…
+    UTILITY_BILLS = "Factures courantes"
     INSURANCE = "Assurance"
+    CERTIFICATES = "Attestations"
     FINANCING = "Financement"
     TAXES = "Impôts"
     PARKING = "Parking"
@@ -1608,9 +1611,17 @@ class Expense(SQLModel, table=True):
     document_id: int | None = Field(
         default=None, sa_column=_fk("documents.id", "SET NULL", nullable=True, index=False)
     )
+    # A payment recorded from an insurance or subscription of the property.
+    contract_id: int | None = Field(
+        default=None, sa_column=_fk("property_contracts.id", "SET NULL", nullable=True, index=False)
+    )
     created_by: int | None = Field(
         default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False)
     )
+
+
+# Documents that are bills: listed on « Factures » and offered as expenses.
+INVOICE_CATEGORIES = (DocumentCategory.INVOICES_WORKS, DocumentCategory.UTILITY_BILLS)
 
 
 class Task(SQLModel, table=True):

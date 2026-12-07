@@ -20,7 +20,7 @@ from app.inventory_enums import (
     InventoryCategory,
     InventoryCondition,
 )
-from app.models import Document, DocumentCategory, InventoryItem, InventoryRoom, User
+from app.models import INVOICE_CATEGORIES, Document, DocumentCategory, InventoryItem, InventoryRoom, User
 from app.services.inventory import (
     apply_room_template,
     attach_photo,
@@ -122,7 +122,7 @@ def _inventory_context(
             Document.trashed_at.is_(None),
         )
         .order_by(
-            (Document.category != DocumentCategory.INVOICES_WORKS),
+            Document.category.not_in(INVOICE_CATEGORIES),
             Document.doc_date.desc().nullslast(),
             Document.id.desc(),
         )

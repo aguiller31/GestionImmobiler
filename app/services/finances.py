@@ -7,6 +7,7 @@ properties, tenants, months or expenses.
 """
 
 import csv
+import re
 import io
 from datetime import date
 
@@ -15,6 +16,8 @@ from sqlmodel import Session, select
 from pathlib import PurePath
 
 from app.models import (
+    INVOICE_CATEGORIES,
+    PropertyContract,
     Contact,
     ContactKind,
     Document,
@@ -213,15 +216,20 @@ def invoice_candidates(session: Session, property_id: int, year: int) -> list[di
     added_ever = select(Expense.document_id).where(
         Expense.property_id == property_id, Expense.document_id.is_not(None)
     )
+    # A bill linked to the payment of a contract is already counted, whatever the year.
+    paid_by_contract = select(Expense.document_id).where(
+        Expense.property_id == property_id, Expense.document_id.is_not(None), Expense.contract_id.is_not(None)
+    )
     query = select(Document).where(
         Document.property_id == property_id,
         Document.trashed_at.is_(None),
-        Document.category == DocumentCategory.INVOICES_WORKS,
+        Document.category.in_(INVOICE_CATEGORIES),
         (
             (Document.doc_date >= start) & (Document.doc_date <= end)
             & Document.id.not_in(added_this_year)
         )
         | (Document.doc_date.is_(None) & Document.id.not_in(added_ever)),
+        Document.id.not_in(paid_by_contract),
     )
     if excluded_tags:
         query = query.where(
@@ -233,15 +241,29 @@ def invoice_candidates(session: Session, property_id: int, year: int) -> list[di
         query.order_by(Document.doc_date.is_(None), Document.doc_date, Document.id)
         .limit(MAX_INVOICE_CANDIDATES)
     ).all()
+    contracts = session.exec(select(PropertyContract).where(
+        PropertyContract.property_id == property_id, PropertyContract.paid_by == "landlord")).all() if documents else []
     return [
         {
             "document": document,
             "label": _invoice_label(document),
             "company": (document.supplier or "").strip(),
             "category": suggest_category(document.display_name, document.supplier, document.notes),
+            "contract": _matching_contract(document, contracts),
         }
         for document in documents
     ]
+
+
+def _matching_contract(document: Document, contracts) -> "PropertyContract | None":
+    """The contract whose provider the bill names (« EDF » in « Facture EDF mars »): its payments
+    are recorded on the contract, so the bill should be linked there, not added again."""
+    text = normalize(" ".join(filter(None, (document.display_name, document.supplier))))
+    for contract in contracts:
+        provider = normalize(contract.provider or "")
+        if len(provider) >= 3 and re.search(rf"\b{re.escape(provider)}\b", text):
+            return contract
+    return None
 
 
 def add_expenses_from_invoices(

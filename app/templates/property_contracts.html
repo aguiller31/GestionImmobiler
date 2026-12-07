@@ -60,6 +60,34 @@
               {% if c.document_id and c.document_id in document_names %}<div><dt>Document</dt><dd><a href="/properties/{{ property.id }}/documents/{{ c.document_id }}/preview">{{ document_names[c.document_id] }}</a></dd></div>{% endif %}
               {% if c.key_info %}<div class="wide"><dt>Infos clés</dt><dd class="preserve-lines">{{ c.key_info }}</dd></div>{% endif %}
             </dl>
+            {% set paid = payments.get(c.id, []) %}
+            {% if paid %}
+              <details class="contract-payments"{% if paid|selectattr('document_id', 'none')|list and free_invoices %} open{% endif %}>
+                <summary>Paiements enregistrés ({{ paid|length }})</summary>
+                <ul class="contract-payment-list">
+                  {% for e in paid[:12] %}
+                    <li>
+                      <span>{{ e.spent_on.strftime('%d/%m/%Y') }} : {{ e.amount_cents|euros }} €</span>
+                      {% if e.document_id and e.document_id in document_names %}
+                        <a href="/properties/{{ property.id }}/documents/{{ e.document_id }}/preview">{{ icon('file') }} {{ document_names[e.document_id] }}</a>
+                      {% endif %}
+                      {% if not read_only %}
+                        <form method="post" action="/properties/{{ property.id }}/contracts/{{ c.id }}/payments/{{ e.id }}/invoice" class="inline-form">
+                          <label class="sr-only" for="invoice-{{ e.id }}">Facture du paiement du {{ e.spent_on.strftime('%d/%m/%Y') }}</label>
+                          <select id="invoice-{{ e.id }}" name="invoice_id">
+                            <option value="">{{ 'Retirer la facture' if e.document_id else 'Lier une facture…' }}</option>
+                            {% if e.document_id %}<option value="{{ e.document_id }}" selected>{{ document_names.get(e.document_id, 'Facture liée') }}</option>{% endif %}
+                            {% for doc in free_invoices %}<option value="{{ doc.id }}">{{ doc.display_name }}{% if doc.doc_date %} — {{ doc.doc_date.strftime('%d/%m/%Y') }}{% endif %}</option>{% endfor %}
+                          </select>
+                          <button type="submit" class="compact secondary outline">{{ 'Changer' if e.document_id else 'Lier' }}</button>
+                        </form>
+                      {% endif %}
+                    </li>
+                  {% endfor %}
+                </ul>
+                <p class="muted"><small>Une facture liée à un paiement n’est plus proposée en dépense dans Finances : elle n’est pas comptée deux fois.</small></p>
+              </details>
+            {% endif %}
             {% if not read_only %}
               <div class="form-actions">
                 {% if active and c.paid_by == 'landlord' %}
@@ -68,6 +96,8 @@
                     <form method="post" action="/properties/{{ property.id }}/contracts/{{ c.id }}/payment" class="inline-form">
                       <label>Montant (€)<input name="amount" inputmode="decimal" value="{{ ((c.cost_cents / 100)|round(2))|string|replace('.', ',') if c.cost_cents else '' }}" required></label>
                       <label>Payé le<input type="date" name="paid_on" required></label>
+                      <label>Facture <small class="muted">(facultatif)</small>
+                        <select name="invoice_id"><option value="">Aucune</option>{% for doc in free_invoices %}<option value="{{ doc.id }}">{{ doc.display_name }}{% if doc.doc_date %} — {{ doc.doc_date.strftime('%d/%m/%Y') }}{% endif %}</option>{% endfor %}</select></label>
                       <button type="submit" class="compact">Enregistrer</button>
                     </form>
                   </details>

@@ -71,7 +71,9 @@ for 30 days by default (`TRASH_RETENTION_DAYS`).
 share contacts). Each user configures their own Gmail accounts and phone-calls folder in
 **Mes réglages** (`/settings/account`); with no calls folder, every call-related menu, filter and
 form is hidden for that user. **Documents** in the top menu lists the files of all your
-properties (filters: property, category, e-mail attachments, name). Each property page ends with
+properties (filters: property, category, e-mail attachments, name). Categories include
+« Factures courantes » (recurring bills, shown on « Factures » with works invoices) and
+« Attestations » (insurance certificates, attestations…). Each property page ends with
 an **Historique du bien** timeline (user actions, e-mails/notes with your contacts, calls if
 enabled, events). Background Gmail sync runs every `MAIL_SYNC_INTERVAL_MIN` minutes (default 60,
 `0` disables it); one failing account is recorded and does not stop the others.
@@ -124,8 +126,11 @@ provider, contract number, cost, yearly due date, phone, customer area, key deta
 excess, meter numbers) and a document of the property. Ticking « Seulement entre deux
 locataires » marks a subscription taken in your name during a vacancy: the page reminds you of
 it while the property is empty and asks to close it once it is let. « Enregistrer un paiement »
-adds the amount to the property's expenses (charges paid between two tenants), and due dates
-show in the agenda.
+adds the amount to the property's expenses (charges paid between two tenants), with its bill if
+you pick one; « Paiements enregistrés » lists the payments of each contract and links a bill to
+one afterwards. A bill linked to a payment is no longer offered in Finances, so it is never
+counted twice, and Finances flags a bill naming a contract's provider (« Facture EDF ») to link
+it there instead. Due dates show in the agenda.
 
 **Lease and amendments.** « Bail et avenants » on a lease fills the standard residential lease
 (loi du 6 juillet 1989, furnished or unfurnished) with its rent, charges, deposit and dates, plus a
@@ -309,7 +314,8 @@ exports everything as a CSV for a spreadsheet (semicolons, comma decimals).
 Each expense can carry the company, its address and a free note, and can be edited later; a
 company already known (an organization contact, or an earlier expense) is suggested and its
 address filled in. The CSV export includes these columns. On a property's Finances page, « Ajouter depuis les factures du bien » lists the property's
-invoices (« Factures & travaux ») dated in the selected year or undated, with the amount, a
+invoices (« Factures & travaux » and « Factures courantes »: electricity, water, internet,
+insurance premiums…) dated in the selected year or undated, with the amount, a
 label and a suggested category prefilled: tick some and they become expenses linked to the
 invoice. Invoices already turned into an expense that year, and those tagged « Avant achat »,
 are not offered.

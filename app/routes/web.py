@@ -15,6 +15,7 @@ from starlette.templating import Jinja2Templates
 from app.config import settings
 from app.db import engine, get_session
 from app.models import (
+    INVOICE_CATEGORIES,
     MemberRole,
     Document,
     DocumentCategory,
@@ -1195,7 +1196,7 @@ def property_page(
             select(Document)
             .where(
                 Document.property_id == property_id,
-                Document.category == DocumentCategory.INVOICES_WORKS,
+                Document.category.in_(INVOICE_CATEGORIES),
                 Document.trashed_at.is_(None),
             )
             .order_by(Document.doc_date.desc().nullslast(), Document.id.desc())

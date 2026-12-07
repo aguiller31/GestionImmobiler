@@ -71,3 +71,54 @@ def test_vacancy_subscription_to_close_once_let_and_agenda(session):
     session.add(edf)
     session.commit()
     assert contracts.summary(contracts.list_for(session, home.id), vacant=False)["to_close"] == []
+
+
+def test_bill_linked_to_a_contract_payment_is_not_counted_twice(client_for, session):
+    from app.models import Document, DocumentCategory
+    from app.services import finances
+
+    owner, home = _home(session)
+    client = client_for(owner)
+
+    def bill(name, category=DocumentCategory.UTILITY_BILLS, day=date(2026, 3, 1)):
+        row = Document(property_id=home.id, display_name=name, original_name=f"{name}.pdf", sha256=name[0] * 64,
+                       mime="application/pdf", size_bytes=1, category=category, uploaded_by=owner.id,
+                       doc_date=day, amount_cents=8000)
+        session.add(row)
+        session.commit()
+        return row
+
+    march, april = bill("Facture EDF mars"), bill("Facture EDF avril", day=date(2026, 4, 1))
+    bill("Attestation assurance", DocumentCategory.CERTIFICATES)
+    # The new categories: bills are on the « Factures » page, certificates are not.
+    invoices = client.get(f"/properties/{home.id}/invoices").text
+    assert "Facture EDF mars" in invoices and "Attestation assurance" not in invoices
+
+    client.post(f"/properties/{home.id}/contracts", data={
+        "kind": "electricity", "provider": "EDF", "cost": "80", "cost_period": "month", "paid_by": "landlord"})
+    edf = session.query(PropertyContract).one()
+    candidates = finances.invoice_candidates(session, home.id, 2026)
+    assert {item["document"].id: item["contract"].id for item in candidates} == {march.id: edf.id, april.id: edf.id}
+
+    client.post(f"/properties/{home.id}/contracts/{edf.id}/payment",
+                data={"amount": "80", "paid_on": "2026-03-05", "invoice_id": str(march.id)})
+    paid = session.query(Expense).one()
+    assert (paid.contract_id, paid.document_id) == (edf.id, march.id)
+    assert [item["document"].id for item in finances.invoice_candidates(session, home.id, 2026)] == [april.id]
+
+    # A payment recorded without its bill: linked afterwards from the contract page.
+    client.post(f"/properties/{home.id}/contracts/{edf.id}/payment", data={"amount": "80", "paid_on": "2026-04-05"})
+    second = session.query(Expense).filter(Expense.document_id.is_(None)).one()
+    page = client.get(f"/properties/{home.id}/contracts").text
+    assert "Paiements enregistrés (2)" in page and f'/payments/{second.id}/invoice' in page
+    client.post(f"/properties/{home.id}/contracts/{edf.id}/payments/{second.id}/invoice", data={"invoice_id": str(april.id)})
+    session.refresh(second)
+    assert second.document_id == april.id
+    assert finances.invoice_candidates(session, home.id, 2026) == []
+    # The same bill cannot be counted in two payments.
+    twice = client.post(f"/properties/{home.id}/contracts/{edf.id}/payments/{paid.id}/invoice",
+                        data={"invoice_id": str(april.id)})
+    assert twice.status_code == 400 and "déjà comptée" in twice.text
+    # Unlinking gives it back to Finances.
+    client.post(f"/properties/{home.id}/contracts/{edf.id}/payments/{second.id}/invoice", data={"invoice_id": ""})
+    assert [item["document"].id for item in finances.invoice_candidates(session, home.id, 2026)] == [april.id]

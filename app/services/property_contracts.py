@@ -12,7 +12,7 @@ from datetime import date, timedelta
 
 from sqlmodel import Session, select
 
-from app.models import Document, Expense, ExpenseCategory, PropertyContract
+from app.models import INVOICE_CATEGORIES, Document, Expense, ExpenseCategory, PropertyContract
 from app.services.charges import parse_amount
 
 KINDS = {
@@ -170,16 +170,63 @@ def record_payment(session: Session, contract: PropertyContract, form, user_id: 
     if not amount:
         raise ValueError("Indiquez le montant payé.")
     paid_on = _day(form, "paid_on") or date.today()
+    raw_invoice = str(form.get("invoice_id", "")).strip()
+    invoice_id = check_invoice(session, contract.property_id, int(raw_invoice)) if raw_invoice.isdigit() else None
     category = ExpenseCategory.INSURANCE if contract.kind in INSURANCES else ExpenseCategory.OTHER
     expense = Expense(
         property_id=contract.property_id, spent_on=paid_on, category=category,
         label=f"{KINDS[contract.kind]} — {contract.provider}"[:200], amount_cents=amount,
-        company=contract.provider[:200], document_id=contract.document_id, created_by=user_id,
+        company=contract.provider[:200], document_id=invoice_id, contract_id=contract.id, created_by=user_id,
         notes=(f"Contrat n° {contract.contract_number}" if contract.contract_number else None),
     )
     session.add(expense)
     session.commit()
     session.refresh(expense)
+    return expense
+
+
+def check_invoice(session: Session, property_id: int, document_id: int, expense_id: int | None = None) -> int:
+    """A bill of this property not already counted in another expense (no double count)."""
+    document = session.get(Document, document_id)
+    if document is None or document.property_id != property_id or document.trashed_at is not None:
+        raise ValueError("Cette facture n’appartient pas à ce bien.")
+    other = session.exec(select(Expense).where(
+        Expense.document_id == document_id, Expense.id != (expense_id or 0))).first()
+    if other is not None:
+        raise ValueError(f"Cette facture est déjà comptée dans la dépense « {other.label} » du "
+                         f"{other.spent_on.strftime('%d/%m/%Y')}.")
+    return document_id
+
+
+def free_invoices(session: Session, property_id: int) -> list[Document]:
+    """Bills of the property not yet counted in an expense, newest first."""
+    used = select(Expense.document_id).where(Expense.property_id == property_id, Expense.document_id.is_not(None))
+    return list(session.exec(select(Document).where(
+        Document.property_id == property_id, Document.trashed_at.is_(None),
+        Document.category.in_(INVOICE_CATEGORIES), Document.id.not_in(used),
+    ).order_by(Document.doc_date.desc().nullslast(), Document.id.desc()).limit(200)).all())
+
+
+def payments_by_contract(session: Session, property_id: int) -> dict[int, list[Expense]]:
+    """Payments recorded from each contract, newest first (one query)."""
+    result: dict[int, list[Expense]] = {}
+    for expense in session.exec(select(Expense).where(
+            Expense.property_id == property_id, Expense.contract_id.is_not(None),
+    ).order_by(Expense.spent_on.desc(), Expense.id.desc())).all():
+        result.setdefault(expense.contract_id, []).append(expense)
+    return result
+
+
+def link_invoice(session: Session, contract: PropertyContract, expense_id: int, raw_document: str) -> Expense:
+    """Attach a bill to a payment of the contract (or detach it with an empty value)."""
+    expense = session.get(Expense, expense_id)
+    if expense is None or expense.contract_id != contract.id:
+        raise LookupError("Paiement introuvable.")
+    raw_document = (raw_document or "").strip()
+    expense.document_id = (check_invoice(session, contract.property_id, int(raw_document), expense.id)
+                           if raw_document.isdigit() else None)
+    session.add(expense)
+    session.commit()
     return expense
 
 

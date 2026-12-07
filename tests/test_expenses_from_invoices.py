@@ -80,7 +80,7 @@ def test_candidates_hide_purchase_invoices_and_already_added_ones(session, setup
     assert names == ["Taxe foncière 2026.pdf"]  # undated one already used (in 2025)
 
 
-def test_candidates_cost_two_queries(session, setup, database_engine):
+def test_candidates_cost_three_queries(session, setup, database_engine):
     engine = database_engine
     _user, home, _docs = setup
     property_id = home.id
@@ -91,7 +91,7 @@ def test_candidates_cost_two_queries(session, setup, database_engine):
         finances.invoice_candidates(session, property_id, 2026)
     finally:
         event.remove(engine, "before_cursor_execute", listener)
-    assert len(statements) == 2
+    assert len(statements) == 3  # tags, documents, contracts (to flag bills paid by a contract)
 
 
 def test_category_suggestions():

@@ -45,5 +45,5 @@
 {% elif search or category_filter or year_filter or tag_filters or sensitive_filter %}
   <p class="empty-state">Aucun document ne correspond à ces critères. <a href="{{ list_path }}">Effacer les filtres</a></p>
 {% else %}
-  <p class="empty-state">Aucun document ici pour l’instant. {% if not invoices_only %}Utilisez la zone « Ajouter des documents » ci-dessus : vous pouvez y glisser plusieurs fichiers à la fois.{% else %}Les factures sont les documents de catégorie « Factures &amp; travaux » ; changez la catégorie d’un document pour qu’il apparaisse ici.{% endif %}</p>
+  <p class="empty-state">Aucun document ici pour l’instant. {% if not invoices_only %}Utilisez la zone « Ajouter des documents » ci-dessus : vous pouvez y glisser plusieurs fichiers à la fois.{% else %}Les factures sont les documents de catégorie « Factures &amp; travaux » ou « Factures courantes » (électricité, eau, internet, assurance…) ; changez la catégorie d’un document pour qu’il apparaisse ici.{% endif %}</p>
 {% endif %}
