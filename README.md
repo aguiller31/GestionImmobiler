@@ -97,6 +97,11 @@ e-mail (the user name when the profile is empty), and the tenant with their post
 address of their contact card, else the rented home (except for a parking or a cellar, where
 nothing is printed). E-mails are sent under the same « Prénom Nom ».
 
+**Signature.** In **Mes réglages → Ma signature**, import a photo or scan of your handwritten
+signature (PNG or JPEG): the background is cropped and the image, kept as a small JPEG in the
+database, is printed on receipts, notices, reminders, leases, amendments, deposit and charge
+statements.
+
 **Unpaid rent.** When a lease has late months, its card shows the amount due and offers a
 friendly reminder (by e-mail, or as PDF) and a formal notice (« mise en demeure », PDF to send by
 registered mail, and by e-mail), with an 8-day deadline. Each sending is kept in the lease

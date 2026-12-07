@@ -19,6 +19,7 @@ start-up; take a backup before upgrading.
 - Cross-site request protection, per-address rate limiting and security headers.
 
 ### Communication
+- A scanned signature per user (Mes réglages → Ma signature), printed on the PDF and printable documents: receipts, notices, reminders, leases, amendments, deposit and charge statements.
 - E-mail through each user's own SMTP account: payment notices and rent receipts as PDF, by hand
   or automatically; unpaid rent reminders and formal notices.
 - Web push notifications with a daily digest of deadlines; supervision checks with alerts.

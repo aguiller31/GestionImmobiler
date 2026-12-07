@@ -4210,6 +4210,14 @@ details.add-more > summary {
   background: none;
 }
 
+.signature-image {
+  display: block;
+  max-width: 16rem;
+  max-height: 5rem;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+
 .signature-box {
   width: 16rem;
   height: 5rem;

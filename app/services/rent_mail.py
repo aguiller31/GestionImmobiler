@@ -26,6 +26,7 @@ from app.models import (
 )
 from app.services import mailer
 from app.services import rent as rent_svc
+from app.services import signature as signature_svc
 from app.services.identity import display_name, landlord_lines, tenant_address
 from app.services.simple_pdf import Line, render
 from app.services.tenancy import is_tenant_current
@@ -160,6 +161,7 @@ def receipt_pdf(data: dict) -> bytes:
         ))
     lines += [
         Line(f"Fait le {_fr(data['issued_on'])}", space_before=18),
+        *signature_svc.pdf_lines(landlord),
         Line(display_name(landlord, property_), bold=True),
         Line(
             "Cette quittance annule tous les reçus qui auraient pu être établis précédemment en cas de paiement "
@@ -202,6 +204,7 @@ def notice_pdf(data: dict) -> bytes:
             space_before=14,
         ),
         Line(f"Établi le {_fr(data['issued_on'])}", space_before=18),
+        *signature_svc.pdf_lines(landlord),
         Line(display_name(landlord, property_), bold=True),
     ]
     return render(lines, title=f"Avis d’échéance {data['month_label']}")
@@ -265,6 +268,7 @@ def _reminder_lines(level: str, data: dict) -> list[Line]:
         Line(f"Total : {total}", bold=True),
         Line(text, space_before=14),
         Line(f"Fait le {_fr(data['issued_on'])}", space_before=18),
+        *signature_svc.pdf_lines(landlord),
         Line(display_name(landlord, property_), bold=True),
     ]
 

@@ -19,6 +19,9 @@ class Line:
     bold: bool = False
     align: str = "left"  # left, right, center
     space_before: float = 0.0
+    # A JPEG (bytes, width px, height px) drawn instead of text, e.g. a signature.
+    image: tuple[bytes, int, int] | None = None
+    image_height: float = 48.0
 
 
 def _encode(text: str) -> bytes:
@@ -59,8 +62,26 @@ def render(lines: list[Line], title: str = "") -> bytes:
     usable = width - 2 * MARGIN
     pages: list[list[bytes]] = [[]]
     y = height - MARGIN
+    images: list[tuple[bytes, int, int]] = []
     for line in lines:
         y -= line.space_before
+        if line.image is not None:
+            jpeg, pixel_width, pixel_height = line.image
+            draw_height = line.image_height
+            draw_width = min(draw_height * pixel_width / max(pixel_height, 1), usable / 2)
+            draw_height = draw_width * pixel_height / max(pixel_width, 1)
+            if y - draw_height < MARGIN:
+                pages.append([])
+                y = height - MARGIN
+            y -= draw_height
+            x = MARGIN
+            if line.align == "right":
+                x = width - MARGIN - draw_width
+            elif line.align == "center":
+                x = (width - draw_width) / 2
+            images.append(line.image)
+            pages[-1].append(b"q %.2f 0 0 %.2f %.2f %.2f cm /Im%d Do Q" % (draw_width, draw_height, x, y, len(images)))
+            continue
         for row in _wrap(line, usable):
             leading = line.size * 1.35
             if y - leading < MARGIN:
@@ -88,13 +109,20 @@ def render(lines: list[Line], title: str = "") -> bytes:
     pages_id = add(b"")
     regular = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
     bold = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
+    image_ids = [
+        add(b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 "
+            b"/Filter /DCTDecode /Length %d >>\nstream\n" % (pixel_width, pixel_height, len(jpeg)) + jpeg + b"\nendstream")
+        for jpeg, pixel_width, pixel_height in images
+    ]
+    xobjects = b"".join(b"/Im%d %d 0 R " % (number, ref) for number, ref in enumerate(image_ids, start=1))
+    resources = b"/Font << /F1 %d 0 R /F2 %d 0 R >>" % (regular, bold) + (b" /XObject << " + xobjects + b">>" if xobjects else b"")
     page_ids = []
     for content in pages:
         stream = b"\n".join(content)
         stream_id = add(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
         page_ids.append(add(
             b"<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %.2f %.2f] " % (pages_id, width, height)
-            + b"/Resources << /Font << /F1 %d 0 R /F2 %d 0 R >> >> /Contents %d 0 R >>" % (regular, bold, stream_id)
+            + b"/Resources << " + resources + b" >> /Contents %d 0 R >>" % stream_id
         ))
     objects[catalog - 1] = b"<< /Type /Catalog /Pages %d 0 R >>" % pages_id
     kids = b" ".join(b"%d 0 R" % page for page in page_ids)

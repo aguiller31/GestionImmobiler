@@ -9,6 +9,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -1944,3 +1945,16 @@ class Entity(SQLModel, table=True):
     kind: str = Field(default="sci_ir", max_length=20)
     siren: str | None = Field(default=None, max_length=14)
     address: str | None = Field(default=None, max_length=300)
+
+
+class UserSignature(SQLModel, table=True):
+    """Scanned handwritten signature of a user, printed on the documents they generate
+    (receipts, notices, leases…). A small JPEG kept apart so pages never load it."""
+
+    __tablename__ = "user_signatures"
+
+    user_id: int = Field(sa_column=Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True))
+    jpeg: bytes = Field(sa_column=Column(LargeBinary, nullable=False))
+    width: int
+    height: int
+    updated_at: datetime = Field(default_factory=datetime.utcnow)

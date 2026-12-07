@@ -38,6 +38,21 @@
     </form>
   </section>
 
+  <section aria-labelledby="signature-title" id="signature">
+    <h2 id="signature-title">Ma signature</h2>
+    <p class="muted">Imprimée sur les quittances, avis d’échéance, relances, baux, avenants et décomptes que vous générez. Signez sur une feuille blanche, prenez-la en photo ou scannez-la : le fond est recadré automatiquement. L’image reste sur ce serveur.</p>
+    {% if request.query_params.get('signature') %}<p class="notice success" role="status">Signature enregistrée.</p>{% endif %}
+    {% set signature_src = signature_url(current_user) %}
+    {% if signature_src %}<p><img class="signature-image" src="{{ signature_src }}" alt="Votre signature"></p>{% endif %}
+    <form method="post" action="/settings/account/signature" enctype="multipart/form-data" class="form-grid">
+      <label class="wide">{{ 'Remplacer l’image' if signature_src else 'Image de la signature' }} (PNG ou JPEG)
+        <input type="file" name="signature" accept="image/png,image/jpeg,image/webp" required>
+      </label>
+      <div class="form-actions wide"><button type="submit" class="compact">Enregistrer la signature</button>
+        {% if signature_src %}<button type="submit" class="compact secondary outline" formaction="/settings/account/signature/delete" formnovalidate formenctype="application/x-www-form-urlencoded">Supprimer</button>{% endif %}</div>
+    </form>
+  </section>
+
   {% set cal = calendar_account %}
   <section aria-labelledby="calendar-title" id="calendar">
     <h2 id="calendar-title">Agenda et tâches Nextcloud</h2>

@@ -30,6 +30,7 @@ from app.services import charges as charges_svc
 from app.services import finances as finances_svc
 from app.services import rent as rent_svc
 from app.services import revisions as revisions_svc
+from app.services import signature as signature_svc
 from app.services.activity import log_activity
 from app.services.properties import list_user_properties
 from app.services.tenancy import parse_event_form, save_event
@@ -772,6 +773,36 @@ async def save_profile(request: Request, session: Session = Depends(get_session)
     session.add(user)
     session.commit()
     return RedirectResponse(_safe_next(form.get("next"), "/settings/account?profile=1#profile-title"), status_code=303)
+
+
+@router.post("/settings/account/signature")
+async def save_signature(request: Request, session: Session = Depends(get_session)):
+    """Scanned signature printed on receipts, notices, leases and letters."""
+    user = _require_user(request, session)
+    form = await request.form()
+    upload = form.get("signature")
+    raw = await upload.read() if hasattr(upload, "read") else b""
+    try:
+        signature_svc.save(session, user.id, raw)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return RedirectResponse("/settings/account?signature=1#signature-title", status_code=303)
+
+
+@router.post("/settings/account/signature/delete")
+def delete_signature(request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    signature_svc.delete(session, user.id)
+    return RedirectResponse("/settings/account#signature-title", status_code=303)
+
+
+@router.get("/settings/account/signature.jpg")
+def signature_image(request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    row = signature_svc.get(session, user.id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Aucune signature enregistrée.")
+    return Response(row.jpeg, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 
 # Older form (address only), kept for links and bookmarks.

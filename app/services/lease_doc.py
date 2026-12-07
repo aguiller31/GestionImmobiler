@@ -17,6 +17,7 @@ from datetime import date
 from app.models import Property, PropertyKind, Tenant, User
 from app.services.bookings import MONTHS
 from app.services.identity import display_name, landlord_lines, tenant_address
+from app.services import signature as signature_svc
 from app.services.simple_pdf import Line, render
 
 ANNEXES = [
@@ -196,6 +197,7 @@ def parking_lease_pdf(landlord: User, property_: Property, tenant: Tenant, optio
     lines += [
         Line(f"Fait en deux exemplaires originaux, {options['signed_at'].rstrip('.') or 'à …, le …'}.", space_before=18),
         Line("Le bailleur (« lu et approuvé »)                                        Le locataire (« lu et approuvé »)", space_before=10),
+        *signature_svc.pdf_lines(landlord),
         Line(" ", space_before=40),
     ]
     return render(lines, title=f"Bail {property_.name} — {tenant.name}")
@@ -291,6 +293,7 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
     lines += [
         Line(f"Fait en deux exemplaires originaux, {options['signed_at'] or 'à …, le …'}.", space_before=18),
         Line("Le bailleur (« lu et approuvé »)                                        Le locataire (« lu et approuvé »)", space_before=10),
+        *signature_svc.pdf_lines(landlord),
         Line(" ", space_before=40),
     ]
     return render(lines, title=f"Bail {property_.name} — {tenant.name}")
@@ -310,5 +313,6 @@ def amendment_pdf(landlord: User, property_: Property, tenant: Tenant, subject: 
         Line("Les autres clauses du contrat de location demeurent inchangées.", space_before=10),
         Line("Fait en deux exemplaires originaux, à …, le …", space_before=18),
         Line("Le bailleur                                                                       Le locataire", space_before=10),
+        *signature_svc.pdf_lines(landlord),
     ]
     return render(lines, title=f"Avenant — {subject}")

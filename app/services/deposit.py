@@ -17,6 +17,7 @@ from app.models import Property, Tenant, User
 from app.services import rent as rent_svc
 from app.services.charges import parse_amount
 from app.services.identity import display_name, landlord_lines, tenant_address
+from app.services import signature as signature_svc
 from app.services.simple_pdf import Line, render
 
 MAX_LINES = 12
@@ -166,5 +167,6 @@ def statement_pdf(landlord: User, property_: Property, tenant: Tenant, data: dic
     lines += [
         Line("Fait le " + date.today().strftime("%d/%m/%Y") + ".", space_before=18),
         Line("Le bailleur", space_before=6),
+        *signature_svc.pdf_lines(landlord),
     ]
     return render(lines, title=f"Dépôt de garantie — {tenant.name}")
