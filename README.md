@@ -95,6 +95,12 @@ friendly reminder (by e-mail, or as PDF) and a formal notice (« mise en demeure
 registered mail, and by e-mail), with an 8-day deadline. Each sending is kept in the lease
 history, and the card shows the date of the last reminder.
 
+**Lease and amendments.** « Bail et avenants » on a lease fills the standard residential lease
+(loi du 6 juillet 1989, furnished or unfurnished) with its rent, charges, deposit and dates, plus a
+short form (surface, duration, special clauses, annexes checklist), and writes amendments
+(« avenants »). Each one downloads as PDF or is saved in the « Locataires et baux » folder. It is a
+starting point to reread, not legal advice.
+
 **Bank statement.** **Finances → Relevé bancaire** reads a statement exported from the bank's
 website (CSV with Date / Libellé / Montant or Crédit columns, `;` or `,`, French or English
 amounts; or OFX). For each credit it suggests the tenant (same amount as rent + charges, or the

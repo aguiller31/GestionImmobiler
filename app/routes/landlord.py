@@ -714,3 +714,86 @@ async def save_landlord_address(request: Request, session: Session = Depends(get
     return RedirectResponse(
         _safe_next(form.get("next"), "/settings/account#landlord-title"), status_code=303
     )
+
+
+# ------------------------------------------------------ lease and amendments
+
+
+def _lease_pdf_response(request, session, property_, user, pdf: bytes, filename: str, form):
+    """Download the PDF, or keep a copy in the property's documents (« Enregistrer »)."""
+    import re
+
+    from app.services.text import normalize
+
+    filename = re.sub(r"[^a-z0-9.]+", "-", normalize(filename)).strip("-")
+    if form.get("action") != "save":
+        return Response(pdf, media_type="application/pdf",
+                        headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+    import io
+
+    from app.models import DocumentCategory
+    from app.services.documents import upload_document
+    from app.services.folders import ensure_path
+
+    folder = ensure_path(session, property_.id, "Locataires et baux", default_category=DocumentCategory.LEASE_TENANTS)
+    document, message = upload_document(
+        session, property_.id, user.id, filename, io.BytesIO(pdf), settings.data_dir,
+        settings.max_upload_size_bytes, folder_id=folder.id, library_root=settings.library_path, add_duplicate=True,
+    )
+    if document is None:
+        raise HTTPException(status_code=400, detail=message)
+    log_activity(session, property_.id, user.id, "document", f"{filename} généré et enregistré", "document", document.id)
+    return RedirectResponse(f"/properties/{property_.id}/documents?folder={folder.id}", status_code=303)
+
+
+@router.get("/properties/{property_id}/tenants/{tenant_id}/lease", response_class=HTMLResponse)
+def lease_page(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    from app.services import lease_doc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    return _render(
+        request, "lease.html", session, property=property_, tenant=tenant, annexes=lease_doc.ANNEXES,
+        durations=lease_doc.DURATIONS, furnished=bool(property_.is_furnished), error=request.query_params.get("error"),
+    )
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/lease")
+async def lease_generate(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    from app.services import lease_doc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    form = await request.form()
+    try:
+        options = lease_doc.parse_form(form, property_, tenant)
+    except ValueError as exc:
+        return RedirectResponse(f"/properties/{property_id}/tenants/{tenant_id}/lease?error={quote(str(exc))}", status_code=303)
+    pdf = lease_doc.lease_pdf(user, property_, tenant, options)
+    filename = f"bail-{tenant.lease_start.isoformat()}-{tenant.name}.pdf"
+    return _lease_pdf_response(request, session, property_, user, pdf, filename, form)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/amendment")
+async def amendment_generate(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    from app.services import lease_doc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    form = await request.form()
+    subject = str(form.get("subject", "")).strip()[:200]
+    text = str(form.get("text", "")).strip()[:5000]
+    raw_date = str(form.get("effective", "")).strip()
+    back = f"/properties/{property_id}/tenants/{tenant_id}/lease"
+    if not subject or not text:
+        return RedirectResponse(f"{back}?error={quote('Indiquez l’objet et le texte de l’avenant.')}#avenant", status_code=303)
+    try:
+        effective = date.fromisoformat(raw_date) if raw_date else None
+    except ValueError:
+        return RedirectResponse(f"{back}?error={quote('Date d’effet invalide.')}#avenant", status_code=303)
+    pdf = lease_doc.amendment_pdf(user, property_, tenant, subject, text, effective)
+    filename = f"avenant-{(effective or date.today()).isoformat()}-{tenant.name}.pdf"
+    return _lease_pdf_response(request, session, property_, user, pdf, filename, form)

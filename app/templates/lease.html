@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Bail et avenants — {{ tenant.name }}{% endblock %}
+{% block content %}
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="/">Mes biens</a> <span aria-hidden="true">›</span>
+    <a href="/properties/{{ property.id }}">{{ property.name }}</a> <span aria-hidden="true">›</span>
+    <span aria-current="page">Bail — {{ tenant.name }}</span>
+  </nav>
+  <header class="page-heading">
+    <div>
+      <h1>Bail et avenants</h1>
+      <p class="page-intro">Un contrat conforme au modèle type (loi du 6 juillet 1989), rempli avec les montants du bail de {{ tenant.name }}. Relisez-le avant signature : c’est une base, pas un conseil juridique.</p>
+    </div>
+  </header>
+  {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+
+  <section class="card">
+    <h2>Contrat de location</h2>
+    <p class="muted"><small>Loyer {{ tenant.rent_cents|euros }} €, charges {{ tenant.charges_cents|euros }} €, dépôt {{ tenant.deposit_cents|euros }} €, début le {{ tenant.lease_start.strftime('%d/%m/%Y') }}. Pour les changer, modifiez le bail sur la page du bien.</small></p>
+    <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease" class="form-grid">
+      <label>Type de logement
+        <select name="furnished">
+          <option value="0" {% if not furnished %}selected{% endif %}>Nu (non meublé)</option>
+          <option value="1" {% if furnished %}selected{% endif %}>Meublé</option>
+        </select>
+      </label>
+      <label>Durée
+        <select name="duration">
+          {% for key, label in durations.items() %}
+            <option value="{{ key }}" {% if key == ('1y' if furnished else '3y') %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Surface habitable (m²)
+        <input name="surface" inputmode="decimal" value="{{ ('%g'|format(property.surface_m2))|replace('.', ',') if property.surface_m2 else '' }}">
+      </label>
+      <label>Pièces principales
+        <input name="rooms" inputmode="numeric" maxlength="10">
+      </label>
+      <label>Charges
+        <select name="charges_mode">
+          <option value="provision">Provision avec régularisation annuelle</option>
+          <option value="forfait" {% if furnished %}selected{% endif %}>Forfait</option>
+        </select>
+      </label>
+      <label>Trimestre IRL de référence
+        <input name="irl_quarter" placeholder="ex. 2e trimestre 2026" maxlength="40">
+      </label>
+      <label class="wide">Description, équipements, annexes (cave, parking…)
+        <textarea name="description" rows="3" maxlength="3000"></textarea>
+      </label>
+      <label class="wide">Loyer du précédent locataire <small class="muted">(s’il est parti il y a moins de 18 mois)</small>
+        <input name="previous_rent" maxlength="40">
+      </label>
+      <label class="wide">Clauses particulières
+        <textarea name="clauses" rows="3" maxlength="5000"></textarea>
+      </label>
+      <fieldset class="wide">
+        <legend>Annexes jointes</legend>
+        {% for key, label in annexes %}
+          <label><input type="checkbox" name="annex_{{ key }}" {% if key in ('dpe', 'erp', 'notice', 'inspection') or (key == 'inventory' and furnished) %}checked{% endif %}> {{ label }}</label>
+        {% endfor %}
+      </fieldset>
+      <label class="wide">Lieu et date de signature
+        <input name="signed_at" placeholder="à Toulouse, le 01/09/2026" maxlength="100">
+      </label>
+      <div class="form-actions wide">
+        <button type="submit" name="action" value="download">Télécharger le PDF</button>
+        <button type="submit" name="action" value="save" class="secondary">Enregistrer dans les documents</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card" id="avenant">
+    <h2>Avenant</h2>
+    <p class="muted"><small>Pour modifier le bail en cours d’accord avec le locataire : ajout d’un colocataire, d’un parking, changement d’échéance…</small></p>
+    <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/amendment" class="form-grid">
+      <label>Objet
+        <input name="subject" required maxlength="200" placeholder="ex. Location d’un emplacement de parking">
+      </label>
+      <label>Date d’effet
+        <input type="date" name="effective">
+      </label>
+      <label class="wide">Texte de l’avenant
+        <textarea name="text" rows="5" required maxlength="5000"></textarea>
+      </label>
+      <div class="form-actions wide">
+        <button type="submit" name="action" value="download">Télécharger le PDF</button>
+        <button type="submit" name="action" value="save" class="secondary">Enregistrer dans les documents</button>
+      </div>
+    </form>
+  </section>
+{% endblock %}
