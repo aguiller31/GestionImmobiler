@@ -10,8 +10,8 @@ const IN = Easing.bezier(0.55, 0, 0.75, 0.2);
 // One word per beat, then the pile overflows and is sucked into the house on the drop.
 const WORDS = ["Baux.", "Quittances.", "Factures.", "Photos.", "Relances.", "Échéances."];
 const OVERFLOW = 6 * BEAT;
-const SUCK = 7 * BEAT;
-const DROP = 8 * BEAT;
+const SUCK = 8 * BEAT;
+const DROP = 9 * BEAT;
 
 // Papers of a landlord's life: [label, kind, x, y, rotation]
 const CHIPS: [string, string, number, number, number][] = [
@@ -111,7 +111,7 @@ export const Hook: React.FC = () => {
           </div>
           <div style={{ position: "absolute", left: 0, right: 0, top: 450, display: "flex", justifyContent: "center", gap: 36 }}>
             {tagline.map((w, i) => {
-              const at = DROP + 4 + i * 5;
+              const at = DROP + 4 + i * 6;
               return (
                 <div
                   key={w}
@@ -129,8 +129,8 @@ export const Hook: React.FC = () => {
           <div
             style={{
               position: "absolute", left: 0, right: 0, top: 680, textAlign: "center", fontFamily: FONT, fontSize: 48, fontWeight: 560, color: C.muted,
-              opacity: interpolate(frame, [DROP + 30, DROP + 38], [0, 1], clamp),
-              translate: interpolate(frame, [DROP + 30, DROP + 42], ["0px 30px", "0px 0px"], { ...clamp, easing: OUT }),
+              opacity: interpolate(frame, [DROP + 34, DROP + 44], [0, 1], clamp),
+              translate: interpolate(frame, [DROP + 34, DROP + 48], ["0px 30px", "0px 0px"], { ...clamp, easing: OUT }),
             }}
           >
             Gestion immobilière, l’appli de vos locations

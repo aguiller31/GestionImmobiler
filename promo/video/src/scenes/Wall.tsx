@@ -4,7 +4,7 @@ import { C, FONT, display } from "../theme";
 
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 
-// Smaller features, one tile per half beat.
+// Smaller features, one tile per beat.
 const TILES: [string, string][] = [
   ["Plusieurs utilisateurs", "chacun ses contacts"],
   ["Hors connexion", "l’appli reste lisible"],
@@ -23,7 +23,7 @@ const COLS = 4;
 
 export const Wall: React.FC = () => {
   const frame = useCurrentFrame();
-  const titleAt = 6 * BEAT + 8;
+  const titleAt = 12 * BEAT;
   return (
     <AbsoluteFill style={{ backgroundColor: C.blue, overflow: "hidden" }}>
       <div
@@ -35,8 +35,8 @@ export const Wall: React.FC = () => {
         }}
       >
         {TILES.map(([title, sub], i) => {
-          const at = Math.round(i * BEAT / 2);
-          const p = interpolate(frame, [at, at + 9], [0, 1], { ...clamp, easing: Easing.spring({ damping: 12 }) });
+          const at = i * BEAT;
+          const p = interpolate(frame, [at, at + 12], [0, 1], { ...clamp, easing: Easing.spring({ damping: 12 }) });
           const fromLeft = i % COLS < COLS / 2;
           return (
             <div

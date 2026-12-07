@@ -17,8 +17,8 @@ export const Caption: React.FC<{
 }> = ({ topic, lines, support, start = 6, width = 700, style }) => {
   const frame = useCurrentFrame();
   const rise = (delay: number): React.CSSProperties => ({
-    opacity: interpolate(frame, [start + delay, start + delay + 8], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: OUT }),
-    translate: interpolate(frame, [start + delay, start + delay + 12], ["0px 46px", "0px 0px"], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: OUT }),
+    opacity: interpolate(frame, [start + delay, start + delay + 10], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: OUT }),
+    translate: interpolate(frame, [start + delay, start + delay + 16], ["0px 46px", "0px 0px"], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: OUT }),
   });
   return (
     <div style={{ position: "absolute", left: 120, top: 0, bottom: 0, width, display: "flex", flexDirection: "column", justifyContent: "center", ...style }}>
@@ -28,10 +28,10 @@ export const Caption: React.FC<{
       </div>
       {lines.map((line, i) => (
         <div key={line} style={{ overflow: "hidden", paddingBottom: 6 }}>
-          <div style={{ ...display(75, 690), ...rise(3 + i * 3), fontSize: 104, lineHeight: 1, color: C.ink }}>{line}</div>
+          <div style={{ ...display(75, 690), ...rise(4 + i * 4), fontSize: 104, lineHeight: 1, color: C.ink }}>{line}</div>
         </div>
       ))}
-      <div style={{ ...rise(6 + lines.length * 3), marginTop: 34, fontFamily: FONT, fontSize: 40, lineHeight: 1.32, color: C.muted, maxWidth: width - 40, textWrap: "pretty" }}>
+      <div style={{ ...rise(8 + lines.length * 4), marginTop: 34, fontFamily: FONT, fontSize: 40, lineHeight: 1.32, color: C.muted, maxWidth: width - 40, textWrap: "pretty" }}>
         {support}
       </div>
     </div>

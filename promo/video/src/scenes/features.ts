@@ -47,7 +47,7 @@ export const FEATURES: Item[] = [
   {
     id: "Contacts", topic: "Contacts", lines: ["Chaque échange", "retrouvé."],
     support: "Appels, e-mails Gmail, visites : l’historique par contact.",
-    src: "shots/contact.jpg", from: [230, 0, 1440, 1000], to: [252, 60, 1396, 700], mark: [272, 500, 1376, 690],
+    src: "shots/contact.jpg", from: [230, 0, 1440, 1000], to: [252, 170, 1396, 900], mark: [276, 548, 1376, 895],
   },
   {
     id: "Inventaire", topic: "Inventaire", lines: ["L’inventaire", "du meublé."],

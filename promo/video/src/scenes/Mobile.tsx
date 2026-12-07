@@ -34,10 +34,10 @@ export const Mobile: React.FC = () => {
         <Phone
           key={src}
           src={src}
-          scroll={interpolate(frame, [14 + delay, 110], [0, dist], { ...clamp, easing: EASE })}
+          scroll={interpolate(frame, [20 + delay, 140], [0, dist], { ...clamp, easing: EASE })}
           style={{
             left, top, rotate: `${rot}deg`, scale: "0.92",
-            translate: interpolate(frame, [delay, delay + 14], ["0px 1000px", "0px 0px"], { ...clamp, easing: OUT }),
+            translate: interpolate(frame, [delay, delay + 18], ["0px 1000px", "0px 0px"], { ...clamp, easing: OUT }),
           }}
         />
       ))}

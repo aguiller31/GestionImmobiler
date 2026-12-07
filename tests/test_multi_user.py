@@ -181,6 +181,22 @@ def test_call_ui_hidden_without_folder_and_shown_with_one(session, tmp_path):
         assert "Appels" in client.get(f"/properties/{property_.id}/timeline").text
 
 
+def test_call_cannot_be_noted_while_call_features_are_hidden(session, tmp_path):
+    """A call saved without a calls folder would never be shown: it is refused."""
+    user = create_user(session, "Alice")
+    contact = create_contact(session, ContactKind.PERSON, "Plombier", user.id)
+    form = {"kind": "call", "direction": "outgoing", "summary": "Fuite", "occurred_at": "2026-05-12T09:30"}
+    with _client(session) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        refused = client.post(f"/contacts/{contact.id}/interactions", data=form)
+        assert refused.status_code == 400
+        assert "dossier des appels" in refused.text
+        user.call_import_dir = str(tmp_path)
+        session.add(user)
+        session.commit()
+        assert client.post(f"/contacts/{contact.id}/interactions", data=form).status_code == 200
+
+
 # ---------------------------------------------------------------------- Gmail
 
 
@@ -369,7 +385,7 @@ def test_migration_7_assigns_contact_owners_and_renormalizes_phones(tmp_path, mo
     assert owners == {creator_id: bob_id, linked_id: bob_id, orphan_id: alice_id}
     assert norm == "33612345678"
     assert folder == "/srv/calls"
-    assert version == 13
+    assert version == 14
 
 
 def test_tasker_file_with_comma_header_and_semicolon_rows_is_imported(session, tmp_path):

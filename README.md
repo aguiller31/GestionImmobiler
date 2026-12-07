@@ -340,7 +340,7 @@ No build step and no JavaScript framework: Jinja2 + HTMX + plain CSS.
 
 ## Vidéo de présentation
 
-`promo/` contient une vidéo promotionnelle de 50 s faite avec Remotion, indépendante de
+`promo/` contient une vidéo promotionnelle d’1 min 25 faite avec Remotion, indépendante de
 l’application, ainsi que les scripts qui la rendent reproductible : données de démo créées à
 travers l’application, captures d’écran Playwright et bande-son synthétisée. Voir
 [promo/README.md](promo/README.md).

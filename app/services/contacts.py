@@ -71,6 +71,25 @@ def _add_phone_row(session: Session, contact_id: int, phone: str) -> bool:
     return True
 
 
+def missing_point_rows(session: Session, contact: Contact) -> list[ContactEmail | ContactPhone]:
+    """Rows mirroring Contact.email/phone that the multi-value tables lack (not added
+    to the session: the caller saves them, e.g. so that an import can undo them)."""
+    rows: list[ContactEmail | ContactPhone] = []
+    email = (contact.email or "").strip()
+    email_norm = normalize_email(email)
+    if email_norm and session.exec(select(ContactEmail.id).where(
+        ContactEmail.contact_id == contact.id, ContactEmail.email_norm == email_norm
+    )).first() is None:
+        rows.append(ContactEmail(contact_id=contact.id, email=email, email_norm=email_norm))
+    phone = (contact.phone or "").strip()
+    phone_norm = normalize_phone(phone)
+    if phone_norm and session.exec(select(ContactPhone.id).where(
+        ContactPhone.contact_id == contact.id, ContactPhone.phone_norm == phone_norm
+    )).first() is None:
+        rows.append(ContactPhone(contact_id=contact.id, phone=phone, phone_norm=phone_norm))
+    return rows
+
+
 def refresh_primary_points(session: Session, contact: Contact) -> None:
     """Keep Contact.email/phone equal to the first stored value (display only)."""
     first_email = session.exec(

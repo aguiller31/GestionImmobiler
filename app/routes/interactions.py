@@ -56,6 +56,18 @@ def _parse_when(value: str | None) -> datetime:
         raise HTTPException(status_code=400, detail="Date invalide.") from exc
 
 
+def _form_kind(form, user, current: str | None = None) -> str | None:
+    """Kind sent by a form. Calls are refused while the user's call features are
+    hidden (no calls folder): such a call would be saved but never shown."""
+    kind = str(form.get("kind")) if form.get("kind") else None
+    if kind == "call" and current != "call" and not svc.calls_enabled_for(user):
+        raise HTTPException(
+            status_code=400,
+            detail="Les appels sont masqués : indiquez d’abord un dossier des appels dans Mes réglages.",
+        )
+    return kind
+
+
 def _opt_int(value: str | None) -> int | None:
     value = (value or "").strip()
     if not value:
@@ -345,7 +357,7 @@ async def create_contact_interaction(
             session,
             contact_id=contact_id,
             user_id=user.id,
-            kind=str(form.get("kind", "note")),
+            kind=_form_kind(form, user) or "note",
             occurred_at=_parse_when(str(form.get("occurred_at", ""))),
             direction=str(form.get("direction", "none")),
             duration_seconds=minutes * 60 if minutes is not None else None,
@@ -376,7 +388,7 @@ async def create_property_interaction(
             session,
             contact_id=contact_id,
             user_id=user.id,
-            kind=str(form.get("kind", "note")),
+            kind=_form_kind(form, user) or "note",
             occurred_at=_parse_when(str(form.get("occurred_at", ""))),
             direction=str(form.get("direction", "none")),
             duration_seconds=minutes * 60 if minutes is not None else None,
@@ -505,8 +517,9 @@ def interaction_edit_form(interaction_id: int, request: Request, session: Sessio
 @router.post("/interactions/{interaction_id}", response_class=HTMLResponse)
 async def interaction_update(interaction_id: int, request: Request, session: Session = Depends(get_session)):
     user = _require_user(request, session)
-    _interaction_or_404(session, interaction_id, user.id)
+    current = _interaction_or_404(session, interaction_id, user.id)
     form = await request.form()
+    kind = _form_kind(form, user, current.kind)
     minutes = _opt_int(str(form.get("duration_minutes", "")))
     when = str(form.get("occurred_at", "")).strip()
     try:
@@ -514,7 +527,7 @@ async def interaction_update(interaction_id: int, request: Request, session: Ses
             session,
             interaction_id,
             user.id,
-            kind=str(form.get("kind")) if form.get("kind") else None,
+            kind=kind,
             direction=str(form.get("direction")) if form.get("direction") else None,
             occurred_at=_parse_when(when) if when else None,
             duration_seconds=minutes * 60 if minutes is not None else None,

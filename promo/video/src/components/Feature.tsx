@@ -31,19 +31,21 @@ const BOX = { width: WIN.width, height: WIN.height - 46 };
 export const Feature: React.FC<FeatureProps> = ({ topic, lines, support, src, from, to, mark, side, index }) => {
   const frame = useCurrentFrame();
   const view = camera(frame, [
-    [4, focus(from, BOX)],
-    [40, focus(to, BOX)],
+    [8, focus(from, BOX)],
+    [54, focus(to, BOX)],
   ]);
+  // A slow drift once arrived keeps the shot alive while the caption is read.
+  view.scale *= interpolate(frame, [54, 120], [1, 1.035], clamp);
   const dir = side === "right" ? 1 : -1;
   const captionLeft = side === "right" ? 110 : 1250;
   const windowLeft = side === "right" ? 740 : 60;
   const rise = (at: number, dist = 60): React.CSSProperties => ({
-    opacity: interpolate(frame, [at, at + 6], [0, 1], clamp),
-    translate: interpolate(frame, [at, at + 12], [`0px ${dist}px`, "0px 0px"], { ...clamp, easing: OUT }),
+    opacity: interpolate(frame, [at, at + 8], [0, 1], clamp),
+    translate: interpolate(frame, [at, at + 16], [`0px ${dist}px`, "0px 0px"], { ...clamp, easing: OUT }),
   });
   const a = mark ? toWindow(view, mark[0], mark[1]) : null;
   const b = mark ? toWindow(view, mark[2], mark[3]) : null;
-  const pop = interpolate(frame, [36, 46], [0, 1], { ...clamp, easing: Easing.spring({ damping: 11 }) });
+  const pop = interpolate(frame, [56, 68], [0, 1], { ...clamp, easing: Easing.spring({ damping: 11 }) });
 
   return (
     <AbsoluteFill style={{ backgroundColor: C.page, overflow: "hidden" }}>
@@ -54,10 +56,10 @@ export const Feature: React.FC<FeatureProps> = ({ topic, lines, support, src, fr
         </div>
         {lines.map((line, i) => (
           <div key={line} style={{ overflow: "hidden", paddingBottom: 4 }}>
-            <div style={{ ...display(72, 700), ...rise(5 + i * 3, 100), fontSize: 96, lineHeight: 1, color: C.ink, whiteSpace: "nowrap" }}>{line}</div>
+            <div style={{ ...display(72, 700), ...rise(6 + i * 4, 100), fontSize: 96, lineHeight: 1, color: C.ink, whiteSpace: "nowrap" }}>{line}</div>
           </div>
         ))}
-        <div style={{ ...rise(14, 30), marginTop: 28, fontFamily: FONT, fontSize: 36, lineHeight: 1.3, color: C.muted, textWrap: "pretty" }}>
+        <div style={{ ...rise(18, 30), marginTop: 28, fontFamily: FONT, fontSize: 36, lineHeight: 1.3, color: C.muted, textWrap: "pretty" }}>
           {support}
         </div>
       </div>
@@ -69,8 +71,8 @@ export const Feature: React.FC<FeatureProps> = ({ topic, lines, support, src, fr
         style={{
           left: windowLeft,
           top: 110,
-          translate: interpolate(frame, [0, 12], [`${dir * 260}px 0px`, "0px 0px"], { ...clamp, easing: OUT }),
-          rotate: `${interpolate(frame, [0, 12], [dir * 3, 0], { ...clamp, easing: OUT })}deg`,
+          translate: interpolate(frame, [0, 16], [`${dir * 260}px 0px`, "0px 0px"], { ...clamp, easing: OUT }),
+          rotate: `${interpolate(frame, [0, 16], [dir * 3, 0], { ...clamp, easing: OUT })}deg`,
         }}
       >
         {a && b ? (
@@ -82,7 +84,7 @@ export const Feature: React.FC<FeatureProps> = ({ topic, lines, support, src, fr
           />
         ) : null}
       </Window>
-      <Swipe color={index % 2 ? C.brick : C.blue} direction={dir as 1 | -1} />
+      <Swipe color={index % 2 ? C.brick : C.blue} direction={dir as 1 | -1} frames={10} />
     </AbsoluteFill>
   );
 };

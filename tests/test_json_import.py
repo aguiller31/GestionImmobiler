@@ -12,7 +12,9 @@ from starlette.staticfiles import StaticFiles
 from app.db import get_session
 from app.models import (
     Contact,
+    ContactEmail,
     ContactKind,
+    ContactPhone,
     Document,
     DocumentCategory,
     DocumentContact,
@@ -446,3 +448,60 @@ def test_imported_new_property_gets_library_folder_and_filing_folders(session, d
     session.expire_all()
     assert session.exec(select(Property).where(Property.name == "Bien importé")).first() is None
     assert session.exec(select(Folder).where(Folder.property_id == property_id)).first() is None
+
+
+def test_imported_contact_shows_its_email_and_phone_and_undo_removes_them(session, database_engine):
+    """The contact page lists e-mails and phones from their own tables: the import fills them."""
+    user = User(name="Owner")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    property_ = Property(kind="apartment", name="Bien", address="Toulouse")
+    session.add(property_)
+    session.commit()
+    session.refresh(property_)
+    session.add(PropertyMember(user_id=user.id, property_id=property_.id, role=MemberRole.OWNER))
+    session.commit()
+    client = _client(database_engine, session, user)
+    raw = json.dumps({
+        "schema": "gestion-locative/1",
+        "contacts": [{
+            "kind": "organization", "display_name": "Plombier", "organization_name": "Plombier",
+            "email": "contact@plombier.example", "phone": "05 61 11 22 33",
+            "roles": [{"role": "contractor"}],
+        }],
+    })
+    response = client.post(
+        "/imports/apply",
+        data={
+            "scope": "contacts", "property_id": str(property_.id),
+            "policy": "fill_empty_only", "selected": "contacts:0", "raw_json": raw,
+        },
+    )
+    assert response.status_code == 303
+    assert session.exec(select(Contact).where(Contact.display_name == "Plombier")).one()
+    assert [row.email for row in session.exec(select(ContactEmail)).all()] == ["contact@plombier.example"]
+    assert [row.phone for row in session.exec(select(ContactPhone)).all()] == ["05 61 11 22 33"]
+
+    batch = session.exec(select(ImportBatch)).one()
+    assert client.post(f"/imports/{batch.id}/undo", data={}).status_code == 303
+    session.expire_all()
+    assert session.exec(select(Contact)).first() is None
+    assert session.exec(select(ContactEmail)).first() is None
+    assert session.exec(select(ContactPhone)).first() is None
+
+
+def test_migration_copies_points_of_previously_imported_contacts(database_engine):
+    from app.db import _migration_imported_contact_points
+
+    with Session(database_engine) as session:
+        contact = Contact(kind=ContactKind.PERSON, display_name="Ancien import",
+                          email="ancien@example.org", phone="06 00 00 00 01")
+        session.add(contact)
+        session.commit()
+    with database_engine.begin() as connection:
+        _migration_imported_contact_points(connection)
+        _migration_imported_contact_points(connection)  # idempotent
+    with Session(database_engine) as session:
+        assert [row.email for row in session.exec(select(ContactEmail)).all()] == ["ancien@example.org"]
+        assert len(session.exec(select(ContactPhone)).all()) == 1

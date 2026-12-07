@@ -5,7 +5,8 @@ what a real user would produce. Run from the repository root with the dev requir
 
     APP_DATA_DIR=promo/.demo-data python promo/scripts/seed_demo.py
 
-The data directory must be empty: the script creates the user, three properties, tenants,
+The data directory must be empty (a sibling `<name>-calls` folder is used for the call
+journal). The script creates the user, three properties, tenants,
 contacts, documents (real text PDFs, so full-text search works), photos, rents, expenses,
 tasks, exchanges, an inventory, an entry inspection and a listing.
 """
@@ -229,6 +230,11 @@ def main() -> None:
         client.cookies.set("current_user_id", str(user_id))
         check(client.post("/settings/account/address", data={"postal_address": "3 allée Jean Jaurès, 31000 Toulouse"},
                           follow_redirects=False), "landlord address")
+        # A phone-calls folder turns on the call journal (calls are hidden without one).
+        calls_dir = DATA_DIR.parent / f"{DATA_DIR.name}-calls"
+        calls_dir.mkdir(exist_ok=True)
+        check(client.post("/settings/account/calls", data={"call_import_dir": str(calls_dir)},
+                          follow_redirects=False), "calls folder")
 
         for spec in PROPERTIES:
             tenant = spec["tenant"]

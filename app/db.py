@@ -323,6 +323,12 @@ def _migration_expense_company(connection) -> None:
     _add_column(connection, "expenses", "notes", "TEXT")
 
 
+def _migration_imported_contact_points(connection) -> None:
+    """Contacts created by the JSON import had Contact.email/phone but no rows in
+    the multi-value tables, so « Coordonnées » showed nothing: copy them again."""
+    _migration_add_interactions(connection)
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -337,6 +343,7 @@ MIGRATIONS = [
     (11, _migration_calendar_insecure_tls),
     (12, _migration_revision_skip),
     (13, _migration_expense_company),
+    (14, _migration_imported_contact_points),
 ]
 
 

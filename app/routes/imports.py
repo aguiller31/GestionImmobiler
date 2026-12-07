@@ -18,7 +18,9 @@ from app.models import (
     ApplicationSection,
     Contact,
     ContactAlias,
+    ContactEmail,
     ContactKind,
+    ContactPhone,
     ContactProperty,
     ContactRole,
     Document,
@@ -46,7 +48,7 @@ from app.models import (
     User,
 )
 from app.schemas.import_v1 import ImportEnvelope, NESTED_FIELD_MODELS, SECTION_MODELS, template_dict
-from app.services.contacts import add_alias, find_candidates
+from app.services.contacts import add_alias, find_candidates, missing_point_rows
 from app.services.json_import import (
     euros_to_cents,
     has_import_content,
@@ -88,6 +90,8 @@ TABLE_MODELS = {
     "loan_applications": LoanApplication,
     "contacts": Contact,
     "contact_aliases": ContactAlias,
+    "contact_emails": ContactEmail,
+    "contact_phones": ContactPhone,
     "contact_properties": ContactProperty,
     "document_contacts": DocumentContact,
     "tags": Tag,
@@ -1068,6 +1072,9 @@ def _apply_data(session: Session, data: dict, selected: set[str], property_id: i
                     _assign_nonempty(record, values, {key: key for key in values}, policy, changes)
                 if created:
                     _save(session, record, changes, created=True)
+                # The contact page lists e-mails and phones from their own tables.
+                for point in missing_point_rows(session, record):
+                    _save(session, point, changes, created=True)
                 for alias in item.get("aliases", []):
                     alias = alias.strip()
                     if alias:

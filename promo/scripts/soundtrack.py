@@ -6,7 +6,7 @@ The frame numbers below follow promo/video/src/timeline.ts (120 bpm = one beat e
 import sys, wave
 import numpy as np
 
-SR, FPS, TOTAL = 44100, 30, 1500
+SR, FPS, TOTAL = 44100, 30, 2550
 N = int(TOTAL / FPS * SR) + SR
 L = np.zeros(N); R = np.zeros(N)
 rng = np.random.default_rng(7)
@@ -75,26 +75,29 @@ def click(gain=0.25):
 
 BF = 15                      # frames per beat
 BEAT = BF / FPS              # 0.5 s
-DROP = 120                   # house reveal, the bed starts
-DASH = 180                   # dashboard scene
-CLICK = DASH + 75            # "Marquer payé"
-FEATURES = [330 + i * 60 for i in range(13)]
-WALL = 1110
-WALL_TITLE = WALL + 6 * BF + 8
-MOBILE = WALL + 120
-OUTRO = MOBILE + 120
+OVERFLOW = 6 * BF            # "Ça déborde."
+SUCK = 8 * BF                # papers fly into the house
+DROP = 9 * BF                # house reveal, the bed starts
+DASH = 14 * BF               # dashboard scene
+CLICK = DASH + 8 * BF        # "Marquer payé"
+FEATURES = [DASH + 14 * BF + i * 8 * BF for i in range(13)]
+WALL = FEATURES[-1] + 8 * BF
+WALL_TITLE = WALL + 12 * BF
+MOBILE = WALL + 16 * BF
+OUTRO = MOBILE + 10 * BF
 
 # --- Hook: one hit per word, then the overflow and the suck into the house.
 for k in range(6):
     add(kick(0.45), t_of(k * BF))
     add(pluck(50 + [0, 0, 3, 5, 7, 10][k], dur=0.4, gain=0.12), t_of(k * BF))
     add(hat(0.05), t_of(k * BF + BF / 2), pan=0.3)
-add(pad([38, 44, 50], 1.2, gain=0.09), t_of(90))
-add(kick(0.55), t_of(90)); add(kick(0.3), t_of(90 + BF / 2))
-for k in range(8):   # snare roll into the drop
+add(pad([38, 44, 50], 1.8, gain=0.09), t_of(OVERFLOW))
+add(kick(0.55), t_of(OVERFLOW)); add(kick(0.3), t_of(OVERFLOW + BF / 2))
+add(kick(0.4), t_of(OVERFLOW + 2 * BF)); add(hat(0.05), t_of(OVERFLOW + BF))
+for k in range(16):  # snare roll into the drop
     n = idx(0.08); x = rng.standard_normal(n) * np.exp(-np.arange(n) / SR * 40)
-    add(x * 0.05 * (0.4 + k / 8), t_of(105) + k * BEAT / 8)
-add(whoosh(0.5, 0.2, up=True), t_of(105))
+    add(x * 0.05 * (0.4 + k / 16), t_of(SUCK) + k * BEAT / 16)
+add(whoosh(0.5, 0.2, up=True), t_of(SUCK))
 add(kick(0.6), t_of(DROP)); add(bell(86, 0.18), t_of(DROP)); add(bell(81, 0.12), t_of(DROP + 4))
 
 # --- Main bed from the drop to the outro: Dmaj9 - Bm7 - Gmaj7 - A6, one bar each.
@@ -121,13 +124,13 @@ for f in [DASH] + FEATURES + [MOBILE]:
     add(whoosh(0.3, 0.1, up=False), t_of(f) - 0.04)
 add(click(0.4), t_of(CLICK)); add(bell(88, 0.2), t_of(CLICK + 4)); add(bell(93, 0.12), t_of(CLICK + 8))
 for i in range(12):
-    add(pluck(78 + [0, 2, 4, 7][i % 4], dur=0.25, gain=0.05), t_of(WALL + round(i * BF / 2)), pan=0.3 if i % 2 else -0.3)
+    add(pluck(78 + [0, 2, 4, 7][i % 4], dur=0.3, gain=0.05), t_of(WALL + i * BF), pan=0.3 if i % 2 else -0.3)
 add(kick(0.55), t_of(WALL_TITLE)); add(bell(81, 0.14), t_of(WALL_TITLE))
 
 # --- Outro: resolve on a wide D chord.
 end = t_of(TOTAL)
 add(pad([38, 50, 57, 62, 66, 69, 74], end - t_of(OUTRO) + 0.3, gain=0.09), t_of(OUTRO))
-add(kick(0.55), t_of(OUTRO)); add(bell(74, 0.14), t_of(OUTRO + 30)); add(bell(81, 0.1), t_of(OUTRO + 34))
+add(kick(0.55), t_of(OUTRO)); add(bell(74, 0.14), t_of(OUTRO + 44)); add(bell(81, 0.1), t_of(OUTRO + 48))
 
 mix = np.stack([L, R], axis=1)[: idx(t_of(TOTAL))]
 fade = idx(1.5); mix[-fade:] *= np.linspace(1, 0, fade)[:, None]
