@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% from "partials/icons.html" import icon %}
-{% block title %}Sauvegardes — Gestion immobilière{% endblock %}
+{% block title %}Sauvegardes et export — Gestion immobilière{% endblock %}
 {% block content %}
   <div class="page-heading">
-    <div><p class="eyebrow">Outils</p><h1>Sauvegardes</h1></div>
+    <div><p class="eyebrow">Outils</p><h1>Sauvegardes et export</h1></div>
     {% if backup.configured %}
       <div class="heading-actions">
         <form method="post" action="/settings/backups/run" class="inline-form">
@@ -17,6 +17,14 @@
   {% if request.query_params.get('started') or backup.running %}
     <p class="notice" role="status">{{ icon('info') }} Sauvegarde en cours… Rechargez la page dans un instant.</p>
   {% endif %}
+
+  <section class="card" id="export">
+    <h2>Exporter toutes les données</h2>
+    <p>Un fichier ZIP avec la base complète et tous les documents et photos, rangés par bien avec leurs noms d’origine. Il se lit sans l’application : pratique pour garder une copie ailleurs ou changer d’outil.</p>
+    <form method="post" action="/settings/export" class="inline-form">
+      <button type="submit" class="secondary outline">{{ icon('download') }} Télécharger l’export (.zip)</button>
+    </form>
+  </section>
 
   {% if not backup.configured %}
     <section class="card">

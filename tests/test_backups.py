@@ -96,3 +96,21 @@ def test_backups_page_explains_how_to_enable(tmp_path):
             app.dependency_overrides.clear()
     assert page.status_code == 200
     assert "Sauvegardes" in page.text
+
+
+def test_full_export_holds_database_and_library(tmp_path):
+    import zipfile
+
+    from app.services.export_all import build_export
+
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    engine = create_db_engine(str(data_dir / "app.db"))
+    initialize_database(engine)
+    _create_document(engine, data_dir)
+    archive = build_export(data_dir, data_dir / "library", tmp_path / "tmp")
+    with zipfile.ZipFile(archive) as content:
+        names = content.namelist()
+        assert "app.db" in names and "LISEZ-MOI.txt" in names
+        assert "bibliotheque/Bien de test/_Non classés/document.pdf" in names
+        assert content.read("bibliotheque/Bien de test/_Non classés/document.pdf") == b"snapshot file"

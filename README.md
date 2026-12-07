@@ -292,6 +292,10 @@ backup folder off the SD card (USB disk, or a folder synced by Nextcloud for an 
 `scripts/backup.py` and `scripts/restore.py` use the same code (restore reads the phrase from
 `APP_BACKUP_PASSPHRASE`).
 
+**Full export:** the same page has « Télécharger l’export (.zip) »: the database plus the whole
+library (documents and photos by property and folder, original names) and a short French readme.
+It needs no backup folder and is readable without the app.
+
 ## Installable app (PWA)
 
 The application is a Progressive Web App:
