@@ -6,7 +6,7 @@ unless `APP_VERSION` is set in `.env`.
 
 ## 2.0.0 — 2026-12
 
-Landlord features, security and integrations. Database migrations 9 to 29 run by themselves at
+Landlord features, security and integrations. Database migrations 9 to 30 run by themselves at
 start-up; take a backup before upgrading.
 
 ### Data and security
@@ -27,7 +27,7 @@ start-up; take a backup before upgrading.
 
 ### Rental management
 - Insurances and subscriptions per property (PNO, unpaid rent, electricity, gas, water…): key details, document, due dates in the agenda, subscriptions taken between two tenants, and payments recorded as expenses.
-- Pages follow the kind of property: an open parking space has no inventory, check-in report or short-term rentals (« Box fermé » brings them back); keys, badges and remotes with their holder and return date, flagged when still out after the lease (migration 28).
+- Pages follow the kind of property: an open parking space has no inventory, check-in report or short-term rentals (« Box fermé » brings them back); keys, badges and remotes with their holder and return date, flagged when still out after the lease, and editable (migration 28).
 - Rent receipts, payment notices and reminders for a parking space or a cellar name the space (« Emplacement loué », level, lot) and the Code civil instead of the housing law.
 - Candidate situations, which can be combined (fixed-term job + work-study + student…): the documents asked follow each situation (work-study contract, temp missions, France Travail statement…), the Visale visa is listed (optional with a guarantor) and e-mails say, as a suggestion, that a guarantor or Visale strengthens the file. Candidate occupation: the guarantor request explains the reason for that situation, thanks for the visit (to come or done), says what was already received and lists the rest; candidate e-mails end with the landlord's name, phone and e-mail.
 - Candidate guarantors: income, ratio with guarantors, their own document checks, a reasoned request e-mail and a model sworn statement; the default list gives validity periods and covers students and candidates on a parent's tax notice.
@@ -39,7 +39,7 @@ start-up; take a backup before upgrading.
 - Guarantors, Visale and unpaid-rent insurance; deposit return statement with legal deadline.
 - Candidates with comparison; an editable, copyable list of the documents asked (candidate and guarantor), with per-candidate checkboxes and what is missing; shared tenancy with rent shares.
 - Short-term rentals: stays, calendar and yearly income.
-- Diagnostics with validity and DPE rental bans (the add form shows the energy class only for a DPE, with a hint per diagnostic); rent control (reference rents and cap).
+- Diagnostics with validity and DPE rental bans (the add form shows the energy class only for a DPE, with a hint per diagnostic), editable and linked to their report among the property's documents (migration 30); rent control (reference rents and cap).
 - Maintenance contracts that create their tasks; insurance claims.
 - User profile and postal addresses printed on documents.
 

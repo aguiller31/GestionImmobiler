@@ -64,3 +64,53 @@ def test_box_and_flat_keep_inventory_and_tabs(client_for, session):
     assert 'name="enclosed" checked' in edit
     session.refresh(box)
     assert isinstance(box, Property)
+
+
+def test_access_item_and_diagnostic_can_be_edited_and_linked(session, client_for):
+    from datetime import date
+
+    from app.models import AccessItem, Diagnostic, Document, DocumentCategory
+    from app.services.properties import create_property, parse_property_form
+    from app.services.users import create_user
+
+    user = create_user(session, "Alice")
+    home = create_property(session, user.id, parse_property_form(
+        {"kind": "apartment", "name": "Studio", "address": "1 rue A, 31000 Toulouse"}, user, session))
+    other = create_property(session, user.id, parse_property_form(
+        {"kind": "apartment", "name": "Autre", "address": "2 rue B, 31000 Toulouse"}, user, session))
+    client = client_for(user)
+    client.post(f"/properties/{home.id}/access-items", data={"kind": "key", "quantity": "2"})
+    item = session.query(AccessItem).one()
+    page = client.get(f"/properties/{home.id}").text
+    assert f'popovertarget="access-edit-{item.id}"' in page
+    response = client.post(f"/properties/{home.id}/access-items/{item.id}",
+                           data={"kind": "badge", "label": "n° 12", "quantity": "1", "notes": "portail"},
+                           follow_redirects=False)
+    assert response.status_code == 303
+    session.refresh(item)
+    assert (item.kind, item.label, item.quantity, item.notes) == ("badge", "n° 12", 1, "portail")
+    assert client.post(f"/properties/{other.id}/access-items/{item.id}", data={"kind": "key"}).status_code == 404
+
+    def document(property_id, name):
+        row = Document(property_id=property_id, display_name=name, original_name=f"{name}.pdf", sha256=name[0] * 64,
+                       mime="application/pdf", size_bytes=1, category=DocumentCategory.DIAGNOSTICS, uploaded_by=user.id)
+        session.add(row)
+        session.commit()
+        return row
+
+    report, foreign = document(home.id, "DPE 2025"), document(other.id, "Ailleurs")
+    client.post(f"/properties/{home.id}/diagnostics", data={"kind": "erp", "done_on": "2025-05-02"})
+    diagnostic = session.query(Diagnostic).one()
+    edit = client.get(f"/properties/{home.id}/diagnostics?edit={diagnostic.id}").text
+    assert "Modifier le diagnostic" in edit and 'value="2025-05-02"' in edit and "DPE 2025" in edit
+    response = client.post(f"/properties/{home.id}/diagnostics/{diagnostic.id}",
+                           data={"kind": "dpe", "done_on": "2025-05-03", "dpe_class": "C", "document_id": str(report.id)},
+                           follow_redirects=False)
+    assert response.status_code == 303
+    session.refresh(diagnostic)
+    assert (diagnostic.kind, diagnostic.done_on, diagnostic.dpe_class, diagnostic.document_id) == (
+        "dpe", date(2025, 5, 3), "C", report.id)
+    assert f"/documents/{report.id}/preview" in client.get(f"/properties/{home.id}/diagnostics").text
+    bad = client.post(f"/properties/{home.id}/diagnostics/{diagnostic.id}",
+                      data={"kind": "dpe", "done_on": "2025-05-03", "document_id": str(foreign.id)})
+    assert bad.status_code == 400 and "n’appartient pas à ce bien" in bad.text

@@ -115,7 +115,8 @@ Without JavaScript every section shows, one after the other.
 **Kinds of property.** A parking space has no inventory, check-in report or short-term rentals,
 unless « Box fermé » is ticked on its form. Every property has a « Clés, badges et
 télécommandes » list (what was handed to which tenant, and when it came back), shown first for a
-parking space or a cellar; an item still out after the end of a lease is flagged.
+parking space or a cellar; an item still out after the end of a lease is flagged. « Modifier » on a
+row changes it (type, number, holder, dates, notes).
 
 **Insurances and subscriptions.** « Contrats » on a property lists its insurances (PNO, unpaid
 rent, home, building) and subscriptions (electricity, gas, water, internet…). Each one keeps the
@@ -140,7 +141,8 @@ diagnostics of the home (DPE with its energy class, ERP, electricity, gas, lead,
 surface, noise, termites) with their end of validity, computed from the date when left empty
 (DPE 10 years, or the 2022/2024 cut-offs for older ones; electricity, gas and lead 6 years; ERP 6
 months). Diagnostics to redo appear in the agenda, and so does the rental ban of homes rated G
-(since 2025), F (2028) or E (2034). A missing DPE or ERP is flagged.
+(since 2025), F (2028) or E (2034). A missing DPE or ERP is flagged. « Modifier » changes a
+diagnostic and links it to its report, chosen among the property's documents.
 
 **Rent control.** In towns with « encadrement des loyers » (Paris, Lille, Lyon, Bordeaux,
 Montpellier…), enter the « loyer de référence » and « loyer de référence majoré » per m² from the

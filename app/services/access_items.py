@@ -70,6 +70,15 @@ def get(session: Session, property_id: int, item_id: int) -> AccessItem:
     return item
 
 
+def update(session: Session, item: AccessItem, values: dict) -> AccessItem:
+    for key, value in values.items():
+        setattr(item, key, value)
+    session.add(item)
+    session.commit()
+    session.refresh(item)
+    return item
+
+
 def mark_returned(session: Session, item: AccessItem, day: date | None = None) -> AccessItem:
     item.returned_on = day or date.today()
     session.add(item)

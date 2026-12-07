@@ -104,7 +104,8 @@
     </details>
   {% endif %}
   {% set latest = revision_history[0] if revision_history else none %}
-  {% if tenant_active and latest and today is defined and (today - latest.effective_date).days <= 60 %}
+  {% set just = (just_revised is defined and just_revised == tenant.id) or request.query_params.get('revised') == tenant.id|string %}
+  {% if tenant_active and latest and (just or (today is defined and (today - latest.effective_date).days <= 30)) %}
     <p class="notice info revision-letter">{{ icon('info') }} Loyer révisé au {{ latest.effective_date.strftime('%d/%m/%Y') }} ({{ latest.old_rent_cents|euros }} € → {{ latest.new_rent_cents|euros }} €) : prévenez le locataire par courrier. {{ revision_letter(latest) }}</p>
   {% endif %}
   {% if tenant_active %}

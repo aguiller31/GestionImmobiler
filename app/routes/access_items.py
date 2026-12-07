@@ -30,6 +30,24 @@ async def add_access_item(property_id: int, request: Request, session: Session =
     return _back(property_id)
 
 
+@router.post("/properties/{property_id}/access-items/{item_id}")
+async def edit_access_item(property_id: int, item_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    _editable_property(session, property_id, user.id)
+    try:
+        item = access_items_svc.get(session, property_id, item_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    try:
+        values = access_items_svc.parse_form(session, property_id, await request.form())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    access_items_svc.update(session, item, values)
+    label = access_items_svc.KINDS[item.kind] + (f" {item.label}" if item.label else "")
+    log_activity(session, property_id, user.id, "access_edit", f"Modifié : {label}", "access_item", item.id)
+    return _back(property_id)
+
+
 @router.post("/properties/{property_id}/access-items/{item_id}/returned")
 def return_access_item(property_id: int, item_id: int, request: Request, session: Session = Depends(get_session)):
     user = _require_user(request, session)

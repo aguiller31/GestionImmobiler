@@ -1875,6 +1875,8 @@ class Diagnostic(SQLModel, table=True):
     valid_until: date | None = Field(default=None)  # None: no expiry
     dpe_class: str | None = Field(default=None, max_length=1)  # A to G, DPE only
     notes: str | None = Field(default=None, max_length=500)
+    # The report among the property's documents.
+    document_id: int | None = Field(default=None, sa_column=_fk("documents.id", "SET NULL", nullable=True, index=False))
 
 
 class MaintenanceContract(SQLModel, table=True):

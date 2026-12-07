@@ -260,8 +260,8 @@ async def revise_rent(
         "tenant", tenant.id,
     )
     if request.headers.get("HX-Request"):
-        return _render_tenant_list_update(request, property_, session, user.id)
-    return RedirectResponse(f"/properties/{property_id}#tenant-{tenant.id}", status_code=303)
+        return _render_tenant_list_update(request, property_, session, user.id, just_revised=tenant.id)
+    return RedirectResponse(f"/properties/{property_id}?revised={tenant.id}#tenant-{tenant.id}", status_code=303)
 
 
 @router.get("/properties/{property_id}/tenants/{tenant_id}/revisions/{revision_id}/letter.pdf")

@@ -169,7 +169,7 @@
       <summary>Pièces de {{ c.name }} <span class="badge {{ 'success' if row.docs.complete else 'warning' }}">{{ row.docs.done }}/{{ row.docs.total }}</span></summary>
       <form method="post" action="/properties/{{ property.id }}/candidates/{{ c.id }}/documents">
         <div class="doc-lists">
-          <div><h3>Candidat</h3>{% if c.occupation %}<p class="muted"><small>Pièces adaptées à : {{ occupation_label(c)|lower }}.</small></p>{% endif %}{{ doc_checks(row.tenant, row.checked, read_only) }}</div>
+          <div><h3>Candidat</h3>{% if c.occupation %}<p class="muted"><small>Pièces adaptées à la situation : {{ occupation_label(c) }}.</small></p>{% endif %}{{ doc_checks(row.tenant, row.checked, read_only) }}</div>
           <div>
             {% for heading, sections, person in row.blocks %}
               <h3>{{ 'Garant : ' ~ heading if person else heading }}{% if person and person.relation %} <small class="muted">({{ person.relation }})</small>{% endif %}</h3>

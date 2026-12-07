@@ -15,7 +15,7 @@ from datetime import date
 
 from sqlmodel import Session, select
 
-from app.models import Diagnostic, Property, PropertyKind
+from app.models import Diagnostic, Document, Property, PropertyKind
 
 KINDS = {
     "dpe": "DPE (performance énergétique)",
@@ -68,7 +68,7 @@ def default_validity(kind: str, done_on: date) -> date | None:
     return None
 
 
-def parse_form(form) -> dict:
+def parse_form(form, session: Session | None = None, property_id: int | None = None) -> dict:
     kind = str(form.get("kind", ""))
     if kind not in KINDS:
         raise ValueError("Choisissez le type de diagnostic.")
@@ -93,9 +93,15 @@ def parse_form(form) -> dict:
         dpe_class = None
     elif dpe_class is not None and dpe_class not in DPE_CLASSES:
         raise ValueError("Classe énergie invalide (A à G).")
+    raw_document = str(form.get("document_id", "")).strip()
+    document_id = int(raw_document) if raw_document.isdigit() else None
+    if document_id is not None and session is not None:
+        document = session.get(Document, document_id)
+        if document is None or document.property_id != property_id or document.trashed_at is not None:
+            raise ValueError("Ce document n’appartient pas à ce bien.")
     return {
         "kind": kind, "done_on": done_on, "valid_until": valid_until, "dpe_class": dpe_class,
-        "notes": str(form.get("notes", "")).strip()[:500] or None,
+        "notes": str(form.get("notes", "")).strip()[:500] or None, "document_id": document_id,
     }
 
 
@@ -105,6 +111,25 @@ def add(session: Session, property_id: int, values: dict) -> Diagnostic:
     session.commit()
     session.refresh(diagnostic)
     return diagnostic
+
+
+def update(session: Session, diagnostic: Diagnostic, values: dict) -> Diagnostic:
+    for key, value in values.items():
+        setattr(diagnostic, key, value)
+    session.add(diagnostic)
+    session.commit()
+    session.refresh(diagnostic)
+    return diagnostic
+
+
+def form_of(diagnostic: Diagnostic) -> dict:
+    """The edit form's values."""
+    return {
+        "kind": diagnostic.kind, "done_on": diagnostic.done_on.isoformat(),
+        "valid_until": diagnostic.valid_until.isoformat() if diagnostic.valid_until else "",
+        "dpe_class": diagnostic.dpe_class or "", "notes": diagnostic.notes or "",
+        "document_id": str(diagnostic.document_id or ""),
+    }
 
 
 def get(session: Session, property_id: int, diagnostic_id: int) -> Diagnostic:

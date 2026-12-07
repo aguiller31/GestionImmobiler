@@ -257,12 +257,12 @@ def _render_tenant_list(
 
 
 def _render_tenant_list_update(
-    request: Request, property_: Property, session: Session, user_id: int
+    request: Request, property_: Property, session: Session, user_id: int, **extra
 ):
     return templates.TemplateResponse(
         request=request,
         name="partials/tenant_list_update.html",
-        context={**_tenant_context(property_, session, user_id), "oob": True},
+        context={**_tenant_context(property_, session, user_id), "oob": True, **extra},
     )
 
 
