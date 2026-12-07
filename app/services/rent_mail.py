@@ -36,6 +36,38 @@ NOTICE_DAYS_BEFORE = 7
 RECEIPT_MONTHS_BACK = 3
 
 
+def premises(property_: Property) -> dict:
+    """Wording of what is rented: a home (loi du 6 juillet 1989), or a parking space or a cellar
+    rented on its own (Code civil, articles 1709 and following)."""
+    kind = getattr(property_.kind, "value", property_.kind)
+    if kind == "parking":
+        return {
+            "heading": "Emplacement loué", "of_it": "de l’emplacement de stationnement désigné ci-dessus",
+            "located": "l’emplacement de stationnement situé", "rent_label": "Loyer de l’emplacement",
+            "for_what": "au titre de la location de l’emplacement de stationnement et des charges",
+            "legal": "Location d’un emplacement de stationnement régie par les articles 1709 et suivants du Code civil "
+                     "(hors loi du 6 juillet 1989).",
+        }
+    if kind == "cellar":
+        return {
+            "heading": "Cave louée", "of_it": "de la cave désignée ci-dessus", "located": "la cave située",
+            "rent_label": "Loyer de la cave", "for_what": "au titre de la location de la cave et des charges",
+            "legal": "Location d’une cave régie par les articles 1709 et suivants du Code civil "
+                     "(hors loi du 6 juillet 1989).",
+        }
+    return {
+        "heading": "Logement loué", "of_it": "du logement désigné ci-dessus", "located": "le logement situé",
+        "rent_label": "Loyer hors charges", "for_what": "au titre du loyer et des charges",
+        "legal": "Elle est délivrée gratuitement (loi du 6 juillet 1989, article 21).",
+    }
+
+
+def premises_line(property_: Property) -> str:
+    return (property_.address + (f" — lot {property_.lot}" if getattr(property_, "lot", None) else "")
+            + (f" — niveau {property_.floor}" if getattr(property_, "floor", None)
+               and getattr(property_.kind, "value", property_.kind) in ("parking", "cellar") else ""))
+
+
 def _euros(cents: int) -> str:
     sign = "-" if cents < 0 else ""
     whole, rest = divmod(abs(cents), 100)
@@ -76,6 +108,7 @@ def receipt_data(session: Session, property_: Property, tenant: Tenant, month: s
         "due_cents": due_rent + due_charges,
         "remaining_cents": due_rent + due_charges - received,
         "issued_on": date.today(),
+        "words": premises(property_), "premises_line": premises_line(property_),
     }
 
 
@@ -87,8 +120,8 @@ def _parties(landlord: User, tenant: Tenant, property_: Property) -> list[Line]:
         Line("Locataire", bold=True, space_before=10),
         Line(tenant.name),
         *[Line(line) for line in tenant_address(tenant, property_)],
-        Line("Logement loué", bold=True, space_before=10),
-        Line(property_.address + (f" — lot {property_.lot}" if getattr(property_, "lot", None) else "")),
+        Line(premises(property_)["heading"], bold=True, space_before=10),
+        Line(premises_line(property_)),
     ]
 
 
@@ -97,12 +130,13 @@ def receipt_pdf(data: dict) -> bytes:
     title = "Reçu de paiement partiel" if data["partial"] else "Quittance de loyer"
     total = data["rent_cents"] + data["charges_cents"]
     period = f"du {_fr(data['first_day'])} au {_fr(data['last_day'])}"
+    words = premises(property_)
     lines = [
         Line(title, size=18, bold=True),
         Line(f"Période : {data['month_label']} ({period})", size=11),
         *_parties(landlord, tenant, property_),
         Line("Détail", bold=True, space_before=14),
-        Line(f"Loyer hors charges : {_euros(data['rent_cents'])}"),
+        Line(f"{words['rent_label']} : {_euros(data['rent_cents'])}"),
         Line(f"Provision pour charges : {_euros(data['charges_cents'])}"),
         Line(f"Total reçu : {_euros(total)}", bold=True),
     ]
@@ -111,7 +145,7 @@ def receipt_pdf(data: dict) -> bytes:
             Line(f"Montant dû pour le mois : {_euros(data['due_cents'])}"),
             Line(f"Reste à payer : {_euros(data['remaining_cents'])}", bold=True),
             Line(
-                f"Je soussigné(e) {display_name(landlord, property_)}, bailleur du logement désigné ci-dessus, déclare avoir reçu de "
+                f"Je soussigné(e) {display_name(landlord, property_)}, bailleur {words['of_it']}, déclare avoir reçu de "
                 f"{tenant.name} la somme de {_euros(total)}, à valoir sur le loyer et les charges de la période "
                 f"{period}, dont le montant total est de {_euros(data['due_cents'])}. Ce reçu ne vaut pas quittance.",
                 space_before=14,
@@ -119,8 +153,8 @@ def receipt_pdf(data: dict) -> bytes:
         ]
     else:
         lines.append(Line(
-            f"Je soussigné(e) {display_name(landlord, property_)}, bailleur du logement désigné ci-dessus, déclare avoir reçu de "
-            f"{tenant.name} la somme de {_euros(total)} au titre du loyer et des charges pour la période {period}, "
+            f"Je soussigné(e) {display_name(landlord, property_)}, bailleur {words['of_it']}, déclare avoir reçu de "
+            f"{tenant.name} la somme de {_euros(total)} {words['for_what']} pour la période {period}, "
             "et lui en donne quittance, sous réserve de tous mes droits.",
             space_before=14,
         ))
@@ -129,7 +163,7 @@ def receipt_pdf(data: dict) -> bytes:
         Line(display_name(landlord, property_), bold=True),
         Line(
             "Cette quittance annule tous les reçus qui auraient pu être établis précédemment en cas de paiement "
-            "partiel du montant ci-dessus. Elle est délivrée gratuitement (loi du 6 juillet 1989, article 21).",
+            "partiel du montant ci-dessus. " + words["legal"],
             size=8.5, space_before=24,
         ),
     ]
@@ -159,7 +193,7 @@ def notice_pdf(data: dict) -> bytes:
         Line(f"Période : {data['month_label']} (du {_fr(data['first_day'])} au {_fr(data['last_day'])})", size=11),
         *_parties(landlord, tenant, property_),
         Line("Montant à payer", bold=True, space_before=14),
-        Line(f"Loyer hors charges : {_euros(data['rent_cents'])}"),
+        Line(f"{premises(property_)['rent_label']} : {_euros(data['rent_cents'])}"),
         Line(f"Provision pour charges : {_euros(data['charges_cents'])}"),
         Line(f"Total à payer avant le {_fr(data['due_date'])} : {_euros(total)}", bold=True),
         Line(
@@ -209,8 +243,8 @@ def _reminder_lines(level: str, data: dict) -> list[Line]:
             Line("Lettre recommandée avec accusé de réception", size=10),
         ]
         text = (
-            f"Madame, Monsieur,\n\nMalgré mes précédentes demandes, les sommes suivantes, dues au titre du bail du "
-            f"logement situé {property_.address}, restent impayées à ce jour. Je vous mets en demeure de me régler "
+            f"Madame, Monsieur,\n\nMalgré mes précédentes demandes, les sommes suivantes, dues au titre du bail de "
+            f"{premises(property_)['located']} {property_.address}, restent impayées à ce jour. Je vous mets en demeure de me régler "
             f"la somme de {total} au plus tard le {_fr(data['deadline'])}. À défaut, je me verrai contraint(e) "
             "d’engager les démarches prévues par le bail et la loi (commandement de payer par commissaire de justice, "
             "mise en jeu de la caution ou de l’assurance loyers impayés, puis action en justice)."
@@ -218,8 +252,8 @@ def _reminder_lines(level: str, data: dict) -> list[Line]:
     else:
         intro = [Line("Rappel de loyer", size=18, bold=True)]
         text = (
-            f"Bonjour,\n\nSauf erreur de ma part, je n’ai pas encore reçu le paiement des sommes suivantes pour le "
-            f"logement situé {property_.address}. Pourriez-vous procéder au règlement de {total} dès que possible, "
+            f"Bonjour,\n\nSauf erreur de ma part, je n’ai pas encore reçu le paiement des sommes suivantes pour "
+            f"{premises(property_)['located']} {property_.address}. Pourriez-vous procéder au règlement de {total} dès que possible, "
             f"et au plus tard le {_fr(data['deadline'])} ? Si le paiement a été fait entre-temps, merci de ne pas tenir "
             "compte de ce message. En cas de difficulté, n’hésitez pas à me contacter pour trouver une solution."
         )

@@ -151,3 +151,25 @@ def test_no_reminder_when_everything_is_paid(lease, session):
         rent_svc.set_payment(session, tenant, month, True, owner.id, today=date(2026, 3, 20))
     with pytest.raises(LookupError):
         rent_mail.reminder_data(session, property_, tenant, owner, date(2026, 3, 20))
+
+
+def test_parking_receipt_names_the_space_and_the_code_civil(client_for, lease, session):
+    owner, home, _ = lease
+    values = parse_property_form({"kind": "parking", "name": "Place 12", "address": "5 rue Bayard, Toulouse",
+                                  "lot": "112", "floor": "-1"}, owner, session)
+    parking = create_property(session, owner.id, values)
+    tenant = save_tenant(session, parking.id, {
+        "name": "Marc Durand", "rent_cents": 8000, "charges_cents": 0, "deposit_cents": 0,
+        "lease_start": date(2026, 1, 1), "rent_tracking_since": date(2026, 1, 1),
+    })
+    rent_svc.set_payment(session, tenant, "2026-03", True, owner.id)
+    page = client_for(owner).get(f"/properties/{parking.id}/tenants/{tenant.id}/receipts/2026-03").text
+    assert "Emplacement loué" in page and "Logement loué" not in page
+    assert "bailleur de l’emplacement de stationnement désigné ci-dessus" in page
+    assert "Loyer de l’emplacement" in page and "1709" in page and "niveau -1" in page
+    data = rent_mail.receipt_data(session, parking, tenant, "2026-03", owner)
+    pdf = rent_mail.receipt_pdf(data)
+    assert "Emplacement loué".encode("cp1252") in pdf and b"Code civil" in pdf
+    assert b"article 21" not in pdf
+    home_data = rent_mail.notice_data(home, _, "2026-03", owner)
+    assert "Logement loué".encode("cp1252") in rent_mail.notice_pdf(home_data)

@@ -25,6 +25,7 @@ start-up; take a backup before upgrading.
 - Tenant portal behind a secret link: payments, receipts, problem reports.
 
 ### Rental management
+- Rent receipts, payment notices and reminders for a parking space or a cellar name the space (« Emplacement loué », level, lot) and the Code civil instead of the housing law.
 - Candidate occupation (student, apprentice, fixed-term or odd jobs…): the guarantor request explains the reason for that situation, thanks for the visit (to come or done), says what was already received and lists the rest; candidate e-mails end with the landlord's name, phone and e-mail.
 - Candidate guarantors: income, ratio with guarantors, their own document checks, a reasoned request e-mail and a model sworn statement; the default list gives validity periods and covers students and candidates on a parent's tax notice.
 - Contact roles can be marked as former (« Ancien syndic »); former contacts leave the emergency sheet.

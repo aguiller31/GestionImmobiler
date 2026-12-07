@@ -38,12 +38,12 @@
       </section>
     </div>
     <section>
-      <h2>Logement loué</h2>
-      <p>{{ property.address }}{% if property.lot %} — lot {{ property.lot }}{% endif %}</p>
+      <h2>{{ words.heading }}</h2>
+      <p>{{ premises_line }}</p>
     </section>
     <table class="receipt-amounts">
       <tbody>
-        <tr><th scope="row">Loyer hors charges</th><td>{{ rent_cents|euros }} €</td></tr>
+        <tr><th scope="row">{{ words.rent_label }}</th><td>{{ rent_cents|euros }} €</td></tr>
         <tr><th scope="row">Provision pour charges</th><td>{{ charges_cents|euros }} €</td></tr>
       </tbody>
       <tfoot>
@@ -54,14 +54,14 @@
         {% endif %}
       </tfoot>
     </table>
-    <p>Je soussigné(e) <strong>{{ display_name(landlord, property) }}</strong>, bailleur du logement désigné ci-dessus,
+    <p>Je soussigné(e) <strong>{{ display_name(landlord, property) }}</strong>, bailleur {{ words.of_it }},
       déclare avoir reçu de <strong>{{ tenant.name }}</strong> la somme de
-      <strong>{{ (rent_cents + charges_cents)|euros }} €</strong> au titre du loyer et des charges
+      <strong>{{ (rent_cents + charges_cents)|euros }} €</strong> {{ words.for_what }}
       pour la période du {{ first_day.strftime('%d/%m/%Y') }} au {{ last_day.strftime('%d/%m/%Y') }}{% if partial %}, à valoir sur le loyer et les charges de cette période, dont le montant total est de {{ due_cents|euros }} €.
       Il reste à payer {{ remaining_cents|euros }} €.</p>
     <p class="receipt-legal">Ce reçu constate un paiement partiel ; il ne vaut pas quittance. Une quittance sera délivrée lorsque le terme aura été entièrement payé.</p>{% else %},
       et lui en donne quittance, sous réserve de tous mes droits.</p>
-    <p class="receipt-legal">Cette quittance annule tous les reçus qui auraient pu être établis précédemment en cas de paiement partiel du montant du présent terme. Elle est à conserver par le locataire.</p>{% endif %}
+    <p class="receipt-legal">Cette quittance annule tous les reçus qui auraient pu être établis précédemment en cas de paiement partiel du montant du présent terme. {{ words.legal }} Elle est à conserver par le locataire.</p>{% endif %}
     <footer class="receipt-signature">
       <p>Fait le {{ issued_on.strftime('%d/%m/%Y') }}</p>
       <p>Signature du bailleur :</p>
