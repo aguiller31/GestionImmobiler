@@ -71,7 +71,8 @@ def parse_form(form, property_: Property, tenant: Tenant) -> dict:
     }
 
 
-def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict, guarantors: list[str] = ()) -> bytes:
+def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict, guarantors: list[str] = (),
+              cotenants: list[str] = ()) -> bytes:
     kind = "meublé" if options["furnished"] else "nu (non meublé)"
     rent, charges = tenant.rent_cents, tenant.charges_cents
     h = lambda text: Line(text, size=12, bold=True, space_before=14)  # noqa: E731
@@ -81,7 +82,8 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
         Line("Loi n° 89-462 du 6 juillet 1989 modifiée — décret n° 2015-587 du 29 mai 2015", size=9, align="center"),
         h("I. Désignation des parties"),
         Line(f"Bailleur : {landlord.name}" + (f", {landlord.postal_address.replace(chr(10), ', ')}" if landlord.postal_address else "")),
-        Line(f"Locataire : {tenant.name}" + (f" ({tenant.email})" if tenant.email else "")),
+        Line(("Locataires : " if cotenants else "Locataire : ") + ", ".join([tenant.name, *cotenants])
+             + (f" ({tenant.email})" if tenant.email and not cotenants else "")),
         h("II. Objet du contrat"),
         Line(f"Adresse du logement : {property_.address}" + (f", lot {property_.lot}" if property_.lot else "")
              + (f", étage {property_.floor}" if property_.floor else "")),

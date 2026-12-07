@@ -44,6 +44,7 @@ from app.models import (
     Tag,
     User,
 )
+from app.services import cotenants as cotenants_svc
 from app.services import guarantees as guarantees_svc
 from app.services import rent_mail, sharing
 from app.services.documents import (
@@ -162,6 +163,8 @@ APP_DIR = Path(__file__).parent.parent
 templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
 register_filters(templates.env)
 templates.env.globals["is_tenant_current"] = is_tenant_current
+templates.env.globals["cotenant_share"] = cotenants_svc.share_amount
+templates.env.globals["cotenant_solidarity"] = cotenants_svc.solidarity_ends
 
 
 # Changes whenever a stylesheet or script changes, so that browsers (and the
@@ -246,6 +249,7 @@ def _tenant_context(
         "mailings": rent_mail.history(session, [tenant.id for tenant in tenants]),
         "guarantees": guarantees_svc.for_tenants(session, [tenant.id for tenant in tenants]),
         "guarantee_kinds": guarantees_svc.KINDS,
+        "cotenants": cotenants_svc.for_tenants(session, [tenant.id for tenant in tenants]),
         "error": error,
     }
 
@@ -1252,6 +1256,7 @@ def property_page(
         mailings=rent_mail.history(session, [tenant.id for tenant in tenants]),
         guarantees=guarantees_svc.for_tenants(session, [tenant.id for tenant in tenants]),
         guarantee_kinds=guarantees_svc.KINDS,
+        cotenants=cotenants_svc.for_tenants(session, [tenant.id for tenant in tenants]),
         events=list_events(session, property_id),
         tasks=agenda_svc.list_tasks(session, property_id),
         recent_documents=documents,

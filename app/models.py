@@ -1779,3 +1779,18 @@ class Candidate(SQLModel, table=True):
     notes: str | None = Field(default=None, max_length=2000)
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class CoTenant(SQLModel, table=True):
+    """A co-tenant on a shared lease (colocation), with their share of the rent."""
+
+    __tablename__ = "cotenants"
+
+    id: int | None = Field(default=None, primary_key=True)
+    tenant_id: int = Field(sa_column=_fk("tenants.id", "CASCADE", nullable=False))
+    name: str = Field(max_length=150)
+    email: str | None = Field(default=None, max_length=254)
+    phone: str | None = Field(default=None, max_length=50)
+    share_bp: int | None = Field(default=None)  # share of rent + charges, basis points
+    joined_on: date | None = Field(default=None)
+    left_on: date | None = Field(default=None)

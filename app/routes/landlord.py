@@ -773,7 +773,10 @@ async def lease_generate(property_id: int, tenant_id: int, request: Request, ses
         return RedirectResponse(f"/properties/{property_id}/tenants/{tenant_id}/lease?error={quote(str(exc))}", status_code=303)
     from app.services.guarantees import guarantor_names
 
-    pdf = lease_doc.lease_pdf(user, property_, tenant, options, guarantor_names(session, tenant))
+    from app.services.cotenants import names as cotenant_names
+
+    pdf = lease_doc.lease_pdf(user, property_, tenant, options, guarantor_names(session, tenant),
+                              cotenant_names(session, tenant))
     filename = f"bail-{tenant.lease_start.isoformat()}-{tenant.name}.pdf"
     return _lease_pdf_response(request, session, property_, user, pdf, filename, form)
 
@@ -899,3 +902,65 @@ async def deposit_save(property_id: int, tenant_id: int, request: Request, sessi
         log_activity(session, property_id, user.id, "deposit",
                      f"Dépôt de garantie de {tenant.name} restitué : {euros(data['total_to_pay_cents'])} €", "tenant", tenant.id)
     return RedirectResponse(f"/properties/{property_id}/tenants/{tenant_id}/deposit?saved=1", status_code=303)
+
+
+# ------------------------------------------------------------- co-tenants
+
+
+def _cotenant_response(request, session, property_, user, tenant):
+    if request.headers.get("HX-Request"):
+        return _render_tenant_list_update(request, property_, session, user.id)
+    return RedirectResponse(f"/properties/{property_.id}#tenant-{tenant.id}", status_code=303)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/cotenants")
+async def add_cotenant(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    from app.services import cotenants as cotenants_svc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    try:
+        row = cotenants_svc.add(session, tenant, await request.form())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    log_activity(session, property_id, user.id, "cotenant", f"Colocataire ajouté au bail de {tenant.name} : {row.name}", "tenant", tenant.id)
+    return _cotenant_response(request, session, property_, user, tenant)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/cotenants/{cotenant_id}/leave")
+async def cotenant_leaves(
+    property_id: int, tenant_id: int, cotenant_id: int, request: Request, session: Session = Depends(get_session),
+):
+    from app.services import cotenants as cotenants_svc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    form = await request.form()
+    try:
+        row = cotenants_svc.get(session, tenant, cotenant_id)
+        left_on = date.fromisoformat(str(form.get("left_on", "")).strip())
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Date de départ invalide.") from exc
+    cotenants_svc.leave(session, row, left_on)
+    log_activity(session, property_id, user.id, "cotenant", f"Départ de {row.name} le {left_on.strftime('%d/%m/%Y')}", "tenant", tenant.id)
+    return _cotenant_response(request, session, property_, user, tenant)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/cotenants/{cotenant_id}/delete")
+def delete_cotenant(
+    property_id: int, tenant_id: int, cotenant_id: int, request: Request, session: Session = Depends(get_session),
+):
+    from app.services import cotenants as cotenants_svc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    try:
+        cotenants_svc.delete(session, cotenants_svc.get(session, tenant, cotenant_id))
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return _cotenant_response(request, session, property_, user, tenant)

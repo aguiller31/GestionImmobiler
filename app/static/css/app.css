@@ -2991,8 +2991,9 @@ details.dropdown > summary::after {
 /* Areas of a property (documents, photos…): one row of tabs. */
 .property-tabs {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 0.1rem;
   margin: 0 0 0.75rem;
 }
 
@@ -4076,6 +4077,30 @@ details.tenant-guarantees > summary {
   grid-template-columns: minmax(0, 1fr) 8rem;
   gap: 0.5rem;
   margin-bottom: 0.4rem;
+}
+
+details.add-more > summary {
+  font-size: 0.9rem;
+  color: var(--primary);
+}
+
+.item-actions,
+.item-actions form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  margin: 0.3rem 0 0;
+}
+
+.item-actions label {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.item-actions input[type="date"] {
+  width: auto;
+  margin: 0;
 }
 
 .guarantee-ended {

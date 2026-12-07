@@ -1290,7 +1290,7 @@ p.error:empty, div.error:empty { display: none; }
   gap: 0.4rem;
   flex: none;
   margin: 0 0 -1px;
-  padding: 0.55rem 0.7rem;
+  padding: 0.55rem 0.55rem;
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;

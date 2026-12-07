@@ -75,10 +75,11 @@ def anonymize_tenant(session: Session, tenant: Tenant) -> None:
     tenant.phone = tenant.email = tenant.notes = None
     contact_id, tenant.contact_id = tenant.contact_id, None
     session.add(tenant)
-    from app.models import LeaseGuarantee
+    from app.models import CoTenant, LeaseGuarantee
 
-    for guarantee in session.exec(select(LeaseGuarantee).where(LeaseGuarantee.tenant_id == tenant.id)).all():
-        session.delete(guarantee)  # guarantors' personal data go with the lease
+    for model in (LeaseGuarantee, CoTenant):  # guarantors' and co-tenants' personal data go with the lease
+        for row in session.exec(select(model).where(model.tenant_id == tenant.id)).all():
+            session.delete(row)
     if contact_id is not None:
         others = session.exec(
             select(Tenant.id).where(Tenant.contact_id == contact_id, Tenant.id != tenant.id)

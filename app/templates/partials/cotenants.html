@@ -1,0 +1,47 @@
+{# Co-tenants (colocation) of one lease, inside tenant_row.html. #}
+{% set tenant_cotenants = cotenants.get(tenant.id, []) if cotenants is defined else [] %}
+{% set read_only = my_role is defined and my_role and my_role.value == 'viewer' %}
+{% set base = "/properties/" ~ property.id ~ "/tenants/" ~ tenant.id ~ "/cotenants" %}
+<details class="tenant-guarantees">
+  <summary>Colocation{% if tenant_cotenants %} ({{ tenant_cotenants|rejectattr('left_on')|list|length }} colocataire(s)){% else %} <small class="muted">— bail à un seul locataire</small>{% endif %}</summary>
+  {% if tenant_cotenants %}
+    <ul class="guarantee-list">
+      {% for item in tenant_cotenants %}
+        <li{% if item.left_on %} class="muted"{% endif %}>
+          <strong>{{ item.name }}</strong>
+          {% if item.share_bp %}<small>— {{ '%g'|format(item.share_bp / 100)|replace('.', ',') }} % soit {{ cotenant_share(tenant, item)|euros }} €/mois</small>{% endif %}
+          {% if item.joined_on %}<small class="muted">— arrivé(e) le {{ item.joined_on.strftime('%d/%m/%Y') }}</small>{% endif %}
+          {% if item.left_on %}<br><small>Parti(e) le {{ item.left_on.strftime('%d/%m/%Y') }} ; solidaire du paiement jusqu’au {{ cotenant_solidarity(item).strftime('%d/%m/%Y') }} au plus tard (ou jusqu’à son remplacement).</small>{% endif %}
+          {% if item.phone or item.email %}<br><small>{% if item.phone %}<a href="tel:{{ item.phone|replace(' ', '') }}">{{ item.phone }}</a>{% endif %}{% if item.phone and item.email %} · {% endif %}{% if item.email %}<a href="mailto:{{ item.email }}">{{ item.email }}</a>{% endif %}</small>{% endif %}
+          {% if not read_only %}
+            <div class="item-actions">
+              {% if not item.left_on %}
+                <form method="post" action="{{ base }}/{{ item.id }}/leave" hx-post="{{ base }}/{{ item.id }}/leave" hx-target="#tenant-list" hx-swap="innerHTML">
+                  <label for="left-{{ item.id }}">Départ le</label>
+                  <input type="date" id="left-{{ item.id }}" name="left_on" required>
+                  <button type="submit" class="compact secondary outline">Enregistrer le départ</button>
+                </form>
+              {% endif %}
+              <button type="button" class="link-button" hx-post="{{ base }}/{{ item.id }}/delete" hx-target="#tenant-list" hx-swap="innerHTML" hx-confirm="Retirer {{ item.name }} du bail ?">Retirer</button>
+            </div>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="muted"><small>Plusieurs locataires sur un même bail : ajoutez chacun avec sa part du loyer. Ils figurent dans le bail généré.</small></p>
+  {% endif %}
+  {% if not read_only %}
+    <details class="add-more"{% if not tenant_cotenants %} open{% endif %}>
+    <summary>Ajouter un colocataire</summary>
+    <form method="post" action="{{ base }}" hx-post="{{ base }}" hx-target="#tenant-list" hx-swap="innerHTML" class="form-grid">
+      <label>Nom du colocataire<input name="name" required maxlength="150"></label>
+      <label>Part du loyer (%)<input name="share" inputmode="decimal" placeholder="ex. 50"></label>
+      <label>Arrivée<input type="date" name="joined_on"></label>
+      <label>Téléphone<input name="phone" type="tel" maxlength="50"></label>
+      <label>E-mail<input name="email" type="email" maxlength="254"></label>
+      <div class="form-actions wide"><button type="submit" class="compact">Ajouter le colocataire</button></div>
+    </form>
+    </details>
+  {% endif %}
+</details>

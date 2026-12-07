@@ -15,7 +15,7 @@
           {% if item.address %}<br><small class="muted">{{ item.address }}</small>{% endif %}
           {% if item.notes %}<br><small class="muted">{{ item.notes }}</small>{% endif %}
           {% if not read_only %}
-            <button type="button" class="link-button" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/guarantees/{{ item.id }}/delete"
+            <br><button type="button" class="link-button" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/guarantees/{{ item.id }}/delete"
                     hx-target="#tenant-list" hx-swap="innerHTML" hx-confirm="Retirer cette garantie ?">Retirer</button>
           {% endif %}
         </li>
@@ -25,6 +25,8 @@
     <p class="muted"><small>Un garant (caution solidaire), un visa Visale ou une assurance loyers impayés protègent contre les impayés. Les garants apparaissent dans le bail généré.</small></p>
   {% endif %}
   {% if not read_only %}
+    <details class="add-more"{% if not tenant_guarantees %} open{% endif %}>
+    <summary>Ajouter une garantie</summary>
     <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/guarantees"
           hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/guarantees" hx-target="#tenant-list" hx-swap="innerHTML"
           class="form-grid">
@@ -58,5 +60,6 @@
         <button type="submit" class="compact">Ajouter la garantie</button>
       </div>
     </form>
+    </details>
   {% endif %}
 </details>

@@ -116,6 +116,11 @@ visit, status, monthly income and its ratio to the rent with charges, guarantee,
 checked (only those the law allows) and a link to their DossierFacile file. No candidate document
 is stored, and candidates not chosen are deleted three months later, as the CNIL recommends.
 
+**Shared tenancy.** A lease can have several co-tenants (colocation), each with a share of the rent
+(the amount per month is shown) and arrival and departure dates. After a departure the card shows
+until when that co-tenant remains jointly liable (six months at most). Co-tenants are named in the
+generated lease.
+
 **Bank statement.** **Finances → Relevé bancaire** reads a statement exported from the bank's
 website (CSV with Date / Libellé / Montant or Crédit columns, `;` or `,`, French or English
 amounts; or OFX). For each credit it suggests the tenant (same amount as rent + charges, or the
