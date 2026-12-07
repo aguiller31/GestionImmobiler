@@ -136,6 +136,8 @@ def search_document_text(
 ) -> list[dict]:
     if not _fts_available or not query.strip():
         return []
+    if session.execute(text("SELECT 1 FROM sqlite_master WHERE name = 'document_fts'")).first() is None:
+        return []  # index not built in this database (yet): no text results rather than an error
     phrase = '"' + query.strip().replace('"', '""')[:200] + '"'
     conditions = [
         "document_fts MATCH :query",

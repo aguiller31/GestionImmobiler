@@ -11,7 +11,7 @@ import re
 import time
 from contextlib import contextmanager
 from http.cookies import SimpleCookie
-from urllib.parse import quote, urlsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 from app.db import get_session
 from app.services import auth, sharing
@@ -47,6 +47,24 @@ def _with_cookies(scope, cookies: dict[str, str]):
     headers = [(n, v) for n, v in scope.get("headers", []) if n != b"cookie"]
     headers.append((b"cookie", "; ".join(f"{k}={v}" for k, v in cookies.items()).encode("latin-1")))
     return {**scope, "headers": headers}
+
+
+class EmptyQueryMiddleware:
+    """Drop empty query parameters (``?property_id=``, sent by « Tous les biens » options and
+    cleared search fields), so a route sees « not given » and uses its default instead of
+    answering 422 for an empty number or boolean."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope.get("query_string"):
+            raw = scope["query_string"].decode("latin-1")
+            pairs = parse_qsl(raw, keep_blank_values=True)
+            kept = [(key, value) for key, value in pairs if value != ""]
+            if len(kept) != len(pairs):
+                scope = dict(scope, query_string=urlencode(kept).encode("latin-1"))
+        await self.app(scope, receive, send)
 
 
 class SignInMiddleware:

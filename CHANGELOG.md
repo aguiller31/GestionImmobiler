@@ -48,6 +48,7 @@ start-up; take a backup before upgrading.
 - Docker image and `compose.yaml`; this changelog; version in the interface.
 
 ### Fixes
+- Searching or filtering with an empty choice (« Tous les biens »…) answered « L’action n’a pas pu être effectuée (422) »: contacts, documents, invoices, imports, inventory, inspections, timeline.
 - E-mails used a tenant's old address after a contact edit.
 - A contact edit did not reach a lease typed or imported without picking the contact; a renamed contact did not rename its leases.
 - The « Mettre à jour » button of the update notice did nothing.

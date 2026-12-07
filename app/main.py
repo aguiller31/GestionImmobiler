@@ -39,7 +39,7 @@ from app.routes.claims import router as claims_router
 from app.routes.entities import router as entities_router
 from app.routes.portal import router as portal_router
 from app.routes.api import router as api_router
-from app.middleware import ReadOnlyMiddleware, SecurityMiddleware, SignInMiddleware
+from app.middleware import EmptyQueryMiddleware, ReadOnlyMiddleware, SecurityMiddleware, SignInMiddleware
 from app.services.backups import start_backup_scheduler, stop_backup_scheduler
 from app.services.rent_mail import start_rent_mail_scheduler, stop_rent_mail_scheduler
 from app.services.push import start_push_scheduler, stop_push_scheduler
@@ -114,6 +114,7 @@ class CalendarChangesMiddleware:
             request_sync()
 
 
+app.add_middleware(EmptyQueryMiddleware)
 app.add_middleware(CalendarChangesMiddleware)
 app.add_middleware(ReadOnlyMiddleware)
 app.add_middleware(SignInMiddleware)
