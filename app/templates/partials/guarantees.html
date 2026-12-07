@@ -1,0 +1,62 @@
+{# Guarantors, Visale and unpaid-rent insurance of one lease (inside tenant_row.html). #}
+{% set tenant_guarantees = guarantees.get(tenant.id, []) if guarantees is defined else [] %}
+{% set read_only = my_role is defined and my_role and my_role.value == 'viewer' %}
+<details class="tenant-guarantees">
+  <summary>Garanties{% if tenant_guarantees %} ({{ tenant_guarantees|length }}){% else %} <small class="muted">— aucune</small>{% endif %}</summary>
+  {% if tenant_guarantees %}
+    <ul class="guarantee-list">
+      {% for item in tenant_guarantees %}
+        <li>
+          <strong>{{ item.name }}</strong> <span class="badge">{{ guarantee_kinds.get(item.kind, item.kind) }}</span>
+          {% if item.reference %}<small class="muted">n° {{ item.reference }}</small>{% endif %}
+          {% if item.limit_cents %}<small>— jusqu’à {{ item.limit_cents|euros }} €</small>{% endif %}
+          {% if item.ends_on %}<small{% if today is defined and item.ends_on < today %} class="guarantee-ended"{% endif %}>— fin le {{ item.ends_on.strftime('%d/%m/%Y') }}</small>{% endif %}
+          {% if item.phone or item.email %}<br><small>{% if item.phone %}<a href="tel:{{ item.phone|replace(' ', '') }}">{{ item.phone }}</a>{% endif %}{% if item.phone and item.email %} · {% endif %}{% if item.email %}<a href="mailto:{{ item.email }}">{{ item.email }}</a>{% endif %}</small>{% endif %}
+          {% if item.address %}<br><small class="muted">{{ item.address }}</small>{% endif %}
+          {% if item.notes %}<br><small class="muted">{{ item.notes }}</small>{% endif %}
+          {% if not read_only %}
+            <button type="button" class="link-button" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/guarantees/{{ item.id }}/delete"
+                    hx-target="#tenant-list" hx-swap="innerHTML" hx-confirm="Retirer cette garantie ?">Retirer</button>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="muted"><small>Un garant (caution solidaire), un visa Visale ou une assurance loyers impayés protègent contre les impayés. Les garants apparaissent dans le bail généré.</small></p>
+  {% endif %}
+  {% if not read_only %}
+    <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/guarantees"
+          hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/guarantees" hx-target="#tenant-list" hx-swap="innerHTML"
+          class="form-grid">
+      <label>Type
+        <select name="kind">
+          {% for key, label in guarantee_kinds.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Nom du garant ou de l’assureur
+        <input name="name" maxlength="150" placeholder="Visale : laisser vide">
+      </label>
+      <label>N° de visa ou de contrat
+        <input name="reference" maxlength="100">
+      </label>
+      <label>Montant garanti (€) <small class="muted">si limité</small>
+        <input name="limit" inputmode="decimal">
+      </label>
+      <label>Fin de la garantie
+        <input type="date" name="ends_on">
+      </label>
+      <label>Téléphone
+        <input name="phone" type="tel" maxlength="50">
+      </label>
+      <label>E-mail
+        <input name="email" type="email" maxlength="254">
+      </label>
+      <label>Adresse
+        <input name="address" maxlength="300">
+      </label>
+      <div class="form-actions wide">
+        <button type="submit" class="compact">Ajouter la garantie</button>
+      </div>
+    </form>
+  {% endif %}
+</details>

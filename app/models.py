@@ -1733,3 +1733,22 @@ class BankTransaction(SQLModel, table=True):
     tenant_id: int | None = Field(default=None, sa_column=_fk("tenants.id", "SET NULL", nullable=True, index=False))
     month: str = Field(max_length=7)
     recorded_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class LeaseGuarantee(SQLModel, table=True):
+    """What secures a lease: a guarantor (caution solidaire), a Visale visa, or an unpaid-rent
+    insurance (GLI)."""
+
+    __tablename__ = "lease_guarantees"
+
+    id: int | None = Field(default=None, primary_key=True)
+    tenant_id: int = Field(sa_column=_fk("tenants.id", "CASCADE", nullable=False))
+    kind: str = Field(max_length=10)  # person, visale, gli
+    name: str = Field(max_length=150)  # guarantor, or insurer
+    reference: str | None = Field(default=None, max_length=100)  # visa or policy number
+    email: str | None = Field(default=None, max_length=254)
+    phone: str | None = Field(default=None, max_length=50)
+    address: str | None = Field(default=None, max_length=300)
+    limit_cents: int | None = Field(default=None)  # amount guaranteed, if limited
+    ends_on: date | None = Field(default=None)
+    notes: str | None = Field(default=None, max_length=1000)

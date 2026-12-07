@@ -44,6 +44,7 @@ from app.models import (
     Tag,
     User,
 )
+from app.services import guarantees as guarantees_svc
 from app.services import rent_mail, sharing
 from app.services.documents import (
     CHUNK_SIZE,
@@ -243,6 +244,8 @@ def _tenant_context(
         "current_tenant": current_tenant(tenants),
         "contacts": list_contacts_for_property(session, property_.id, user_id),
         "mailings": rent_mail.history(session, [tenant.id for tenant in tenants]),
+        "guarantees": guarantees_svc.for_tenants(session, [tenant.id for tenant in tenants]),
+        "guarantee_kinds": guarantees_svc.KINDS,
         "error": error,
     }
 
@@ -1247,6 +1250,8 @@ def property_page(
         **revisions_svc.tenant_extras(session, tenants),
         current_tenant=current_tenant(tenants),
         mailings=rent_mail.history(session, [tenant.id for tenant in tenants]),
+        guarantees=guarantees_svc.for_tenants(session, [tenant.id for tenant in tenants]),
+        guarantee_kinds=guarantees_svc.KINDS,
         events=list_events(session, property_id),
         tasks=agenda_svc.list_tasks(session, property_id),
         recent_documents=documents,

@@ -771,7 +771,9 @@ async def lease_generate(property_id: int, tenant_id: int, request: Request, ses
         options = lease_doc.parse_form(form, property_, tenant)
     except ValueError as exc:
         return RedirectResponse(f"/properties/{property_id}/tenants/{tenant_id}/lease?error={quote(str(exc))}", status_code=303)
-    pdf = lease_doc.lease_pdf(user, property_, tenant, options)
+    from app.services.guarantees import guarantor_names
+
+    pdf = lease_doc.lease_pdf(user, property_, tenant, options, guarantor_names(session, tenant))
     filename = f"bail-{tenant.lease_start.isoformat()}-{tenant.name}.pdf"
     return _lease_pdf_response(request, session, property_, user, pdf, filename, form)
 
@@ -797,3 +799,44 @@ async def amendment_generate(property_id: int, tenant_id: int, request: Request,
     pdf = lease_doc.amendment_pdf(user, property_, tenant, subject, text, effective)
     filename = f"avenant-{(effective or date.today()).isoformat()}-{tenant.name}.pdf"
     return _lease_pdf_response(request, session, property_, user, pdf, filename, form)
+
+
+# ------------------------------------------------------------- guarantees
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/guarantees")
+async def add_guarantee(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    from app.services import guarantees as guarantees_svc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    form = await request.form()
+    try:
+        row = guarantees_svc.add(session, tenant, form)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    log_activity(session, property_id, user.id, "guarantee",
+                 f"{guarantees_svc.KINDS[row.kind]} ajoutée au bail de {tenant.name} : {row.name}", "tenant", tenant.id)
+    if request.headers.get("HX-Request"):
+        return _render_tenant_list_update(request, property_, session, user.id)
+    return RedirectResponse(f"/properties/{property_id}#tenant-{tenant.id}", status_code=303)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/guarantees/{guarantee_id}/delete")
+def delete_guarantee(
+    property_id: int, tenant_id: int, guarantee_id: int, request: Request, session: Session = Depends(get_session),
+):
+    from app.services import guarantees as guarantees_svc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    try:
+        row = guarantees_svc.delete(session, tenant, guarantee_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    log_activity(session, property_id, user.id, "guarantee", f"Garantie retirée du bail de {tenant.name} : {row.name}", "tenant", tenant.id)
+    if request.headers.get("HX-Request"):
+        return _render_tenant_list_update(request, property_, session, user.id)
+    return RedirectResponse(f"/properties/{property_id}#tenant-{tenant.id}", status_code=303)

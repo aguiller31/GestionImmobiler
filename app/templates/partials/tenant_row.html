@@ -132,6 +132,7 @@
       {% endif %}
     </details>
   {% endif %}
+  {% include "partials/guarantees.html" %}
   {% if tenant.notes %}<p class="preserve-lines">{{ tenant.notes }}</p>{% endif %}
   <div class="row-actions">
     <a role="button" class="secondary compact" href="/properties/{{ property.id }}/inspections?tenant_id={{ tenant.id }}">États des lieux</a>

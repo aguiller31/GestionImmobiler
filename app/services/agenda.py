@@ -182,6 +182,20 @@ def upcoming(
                 overdue=revision < today)
             items[-1]["skip_url"] = f"/properties/{tenant.property_id}/tenants/{tenant.id}/revision/skip"
 
+    from app.models import LeaseGuarantee
+    from app.services.guarantees import KINDS as GUARANTEE_KINDS
+
+    for guarantee, tenant in session.exec(
+        select(LeaseGuarantee, Tenant).join(Tenant, Tenant.id == LeaseGuarantee.tenant_id).where(
+            Tenant.property_id.in_(property_ids), LeaseGuarantee.ends_on.is_not(None),
+            LeaseGuarantee.ends_on >= today, LeaseGuarantee.ends_on <= limit,
+            (Tenant.lease_end.is_(None)) | (Tenant.lease_end > LeaseGuarantee.ends_on),
+        )
+    ).all():
+        add(guarantee.ends_on, "guarantee", f"Fin de la garantie de {tenant.name}", tenant.property_id,
+            f"/properties/{tenant.property_id}#tenant-{tenant.id}", f"guarantee-{guarantee.id}",
+            f"{GUARANTEE_KINDS.get(guarantee.kind, '')} : {guarantee.name}. À renouveler ou remplacer.")
+
     items.sort(key=lambda item: (item["date"], item["property_name"], item["title"]))
     return items
 
@@ -192,6 +206,7 @@ KIND_LABELS = {
     "lease_end": "Fin de bail",
     "deposit": "Dépôt de garantie",
     "revision": "Révision du loyer",
+    "guarantee": "Garantie",
 }
 
 

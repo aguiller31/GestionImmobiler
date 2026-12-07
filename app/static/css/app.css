@@ -4042,7 +4042,9 @@ form.contact-filters label[for="contact-query"] {
 }
 
 details.tenant-receipts,
-details.tenant-revision {
+details.tenant-revision,
+details.tenant-mail,
+details.tenant-guarantees {
   margin: 0.6rem 0 0;
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--pico-muted-border-color);
@@ -4051,9 +4053,26 @@ details.tenant-revision {
 }
 
 details.tenant-receipts > summary,
-details.tenant-revision > summary {
+details.tenant-revision > summary,
+details.tenant-mail > summary,
+details.tenant-guarantees > summary {
   font-size: 0.95rem;
   font-weight: 600;
+}
+
+.guarantee-list {
+  margin: 0.3rem 0 0.6rem;
+  padding: 0;
+  list-style: none;
+}
+
+.guarantee-list li {
+  margin: 0 0 0.4rem;
+  list-style: none;
+}
+
+.guarantee-ended {
+  color: var(--danger);
 }
 
 .receipt-links {

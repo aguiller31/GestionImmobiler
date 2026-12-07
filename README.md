@@ -101,6 +101,10 @@ short form (surface, duration, special clauses, annexes checklist), and writes a
 (« avenants »). Each one downloads as PDF or is saved in the « Locataires et baux » folder. It is a
 starting point to reread, not legal advice.
 
+**Guarantees.** Each lease lists what secures it: guarantors (caution solidaire), a Visale visa or
+an unpaid-rent insurance (GLI), with their reference, amount, end date and contact details.
+Guarantors and Visale are named in the generated lease, and an end date appears in the agenda.
+
 **Bank statement.** **Finances → Relevé bancaire** reads a statement exported from the bank's
 website (CSV with Date / Libellé / Montant or Crédit columns, `;` or `,`, French or English
 amounts; or OFX). For each credit it suggests the tenant (same amount as rent + charges, or the

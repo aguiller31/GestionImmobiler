@@ -412,7 +412,7 @@ def test_task_routes(session, client):
     assert session.exec(select(Task)).first() is None
 
 
-def test_upcoming_gathers_every_deadline_in_three_queries(session, database_engine):
+def test_upcoming_gathers_every_deadline_in_four_queries(session, database_engine):
     user = create_user(session, "Alice")
     home = _property(session, user, "Appart")
     today = date(2026, 12, 5)
@@ -430,7 +430,7 @@ def test_upcoming_gathers_every_deadline_in_three_queries(session, database_engi
     session.refresh(home)
 
     items, queries = _count_queries(database_engine, lambda: agenda.upcoming(session, [home], today))
-    assert queries == 3
+    assert queries == 4  # events, tasks, leases, guarantees
     found = [(item["kind"], item["title"], item["date"], item["overdue"]) for item in items]
     assert found == [
         ("task", "Relancer le syndic", date(2026, 12, 1), True),
