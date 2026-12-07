@@ -423,6 +423,9 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
         lines.append(Line(f"{name}, colocataire."))
     if guarantors:
         lines.append(Line("Garanties : " + ", ".join(guarantors) + " (acte de cautionnement ou visa annexé)."))
+        if any(not name.startswith("Visale") for name in guarantors):
+            lines.append(Line("L’acte de cautionnement est signé à la main par la caution, avant la signature du bail.",
+                              bold=True))
 
     # II. Object
     lines += [h("Objet du contrat"), sub("A. Consistance du logement"),
@@ -662,8 +665,8 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
 
     lines += [Line("À prévoir pour la signature", size=13, bold=True, space_before=18)]
     if signing:
-        lines += [Line(f"• {item}", bold=index == (1 if signing.get("missing") else 0))
-                  for index, item in enumerate(signing["items"])]
+        strong = signing.get("strong", ())
+        lines += [Line(f"• {item}", bold=item in strong) for item in signing["items"]]
         lines += [Line("Déroulé de la signature", size=13, bold=True, space_before=14),
                   *[Line(f"{number}. {step}") for number, step in enumerate(signing["steps"], start=1)]]
     else:

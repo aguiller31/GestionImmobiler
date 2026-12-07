@@ -22,6 +22,8 @@ class Line:
     # A JPEG (bytes, width px, height px) drawn instead of text, e.g. a signature.
     image: tuple[bytes, int, int] | None = None
     image_height: float = 48.0
+    # Start this line on a new page (e.g. one form per person in the same PDF).
+    new_page: bool = False
 
 
 def _encode(text: str) -> bytes:
@@ -72,6 +74,9 @@ def render(lines: list[Line], title: str = "", header: str = "", footer: str = "
     y = height - MARGIN
     images: list[tuple[bytes, int, int]] = []
     for line in lines:
+        if line.new_page and pages[-1]:
+            pages.append([])
+            y = height - MARGIN
         y -= line.space_before
         if line.image is not None:
             jpeg, pixel_width, pixel_height = line.image

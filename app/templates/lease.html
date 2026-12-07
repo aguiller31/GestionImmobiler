@@ -196,10 +196,19 @@
       <details>
         <summary>À prévoir et déroulé de la signature (repris dans le projet et l’e-mail)</summary>
         <h3>À prévoir pour la signature</h3>
-        <ul>{% for item in signing["items"] %}<li>{{ item }}</li>{% endfor %}</ul>
+        <ul>{% for item in signing["items"] %}<li>{% if item in signing.strong %}<strong>{{ item }}</strong>{% else %}{{ item }}{% endif %}</li>{% endfor %}</ul>
         <h3>Déroulé de la signature</h3>
         <ol>{% for step in signing.steps %}<li>{{ step }}</li>{% endfor %}</ol>
       </details>
+      <h3>À faire remplir et signer avant la signature</h3>
+      <p class="muted"><small>Pré-remplis avec le bail, ses garanties et le dossier du candidat retenu ; joints à l’e-mail du projet.</small></p>
+      <ul>
+        <li><a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/info-sheets" download>Fiches de renseignements</a> (locataire{% if sureties %} et caution{% endif %}, PDF)</li>
+        {% for surety in sureties %}
+        <li><a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/surety/{{ surety.key }}" download>Acte de cautionnement de {{ surety.name }}</a> (PDF) — <strong>à signer à la main par la caution, avant la signature du bail</strong></li>
+        {% endfor %}
+      </ul>
+      {% if not sureties %}<p class="muted"><small>Aucune caution : ajoutez-la dans « Garanties » du bail ou dans le dossier du candidat pour obtenir son acte de cautionnement.</small></p>{% endif %}
       <h3>Vos tâches</h3>
     {% endif %}
     <ol>{% for title, due in entry_steps %}<li>{{ title }}{% if due %} <small class="muted">— {{ due.strftime('%d/%m/%Y') }}</small>{% endif %}</li>{% endfor %}</ol>

@@ -30,7 +30,13 @@ def entry_titles(session: Session, property_: Property, tenant: Tenant) -> list[
         (f"{tenant.name} : contrat d’électricité à son nom au {start.strftime('%d/%m/%Y')}"
          + (f" — résilier le contrat de vacance ({to_close})" if to_close else ""), start + timedelta(days=7)),
         (f"État des lieux d’entrée de {tenant.name} (relever les compteurs)", start),
+        (f"{tenant.name} : fiche(s) de renseignements remplie(s) et signée(s) reçue(s)", start),
     ]
+    from app.services.surety_docs import sureties  # noqa: PLC0415
+
+    for surety in sureties(session, tenant):
+        steps.insert(1, (f"Caution {surety.name} : fiche de renseignements et acte de cautionnement signé à la main "
+                         "(original) reçus avant la signature", start))
     if lease_doc.load_options(property_, tenant)["teom"]:
         november = date(start.year, 11, 1)
         november = november if november >= start else date(start.year + 1, 11, 1)
@@ -72,38 +78,52 @@ def signing(session: Session, property_: Property, tenant: Tenant, user) -> dict
     """What the tenant prepares for the signing, and how the signing goes: the same list for the
     draft lease, the e-mail sending it and the lease page."""
     from app.services.guarantees import guarantor_names  # noqa: PLC0415
+    from app.services.surety_docs import HAND_SIGNED, sureties as surety_list  # noqa: PLC0415
 
     first = lease_doc.first_period(tenant)
     start = tenant.lease_start.strftime("%d/%m/%Y")
     guarantors = guarantor_names(session, tenant)
-    sureties = [name for name in guarantors if not name.startswith("Visale")]
+    sureties = [surety.name for surety in surety_list(session, tenant)]
     missing = missing_documents(session, property_, tenant, user)
-    items = []
+    items, strong = [], []
     if missing:
         items.append("Les pièces encore manquantes de votre dossier de location : " + " ; ".join(missing) + ".")
+        strong.append(items[-1])
+    insurance = ("L’attestation d’assurance habitation (risques locatifs) à votre nom pour le logement, valable à "
+                 f"compter du {start} : elle est obligatoire le jour de la signature du bail, sans elle le bail n’est "
+                 "pas signé.")
+    strong.append(insurance)
     items += [
-        "L’attestation d’assurance habitation (risques locatifs) à votre nom pour le logement, valable à compter du "
-        f"{start} : elle est obligatoire le jour de la signature du bail, sans elle le bail n’est pas signé.",
+        insurance,
         f"Le virement de {_euros(first['at_signing'])} le jour de la signature : dépôt de garantie "
         f"{_euros(first['deposit'])} et premier loyer charges comprises {_euros(first['total'])}"
         + ("" if first["full"] else f" (au prorata, {first['days']} jours sur {first['days_in_month']})") + ".",
         "Une pièce d’identité de chaque signataire.",
+        "La fiche de renseignements de chaque locataire (ci-jointe, pré-remplie) : vérifiée, complétée, datée et "
+        "signée, à me remettre avant la signature.",
     ]
     if sureties:
-        items.append("L’acte de cautionnement signé par " + ", ".join(sureties)
-                     + ", avec la mention manuscrite, et sa pièce d’identité.")
+        items.append("Pour " + ", ".join(sureties) + " (caution) : la fiche de renseignements de la caution et "
+                     "l’acte de cautionnement (ci-joints, pré-remplis), remplis et signés avant la signature du bail, "
+                     "avec sa pièce d’identité. " + HAND_SIGNED)
+        strong.append(items[-1])
     if any(name.startswith("Visale") for name in guarantors):
         items.append("Le visa Visale à votre nom pour ce logement.")
     items.append(f"Un contrat d’électricité à votre nom à compter du {start} (et de gaz le cas échéant).")
     steps = [
         "Relecture du projet de bail : signalez-moi toute erreur ou question avant le rendez-vous.",
+        "Avant le rendez-vous : fiche(s) de renseignements remplie(s) et signée(s)"
+        + (", acte de cautionnement écrit et signé à la main par la caution, originaux remis au plus tard le jour "
+           "de la signature" if sureties else "") + ".",
         "Le jour de la signature : remise de l’attestation d’assurance et des pièces manquantes, vérification du "
         "virement reçu.",
         "Signature du bail en autant d’exemplaires que de signataires : paraphe de chaque page, mention « Lu et "
-        "approuvé », date et signature" + (" ; signature de l’acte de cautionnement." if sureties else "."),
+        "approuvé », date et signature" + (" ; remise de l’original de l’acte de cautionnement signé à la main."
+                                           if sureties else "."),
         "État des lieux d’entrée" + (" et inventaire du mobilier" if lease_doc.load_options(property_, tenant)["furnished"] else "")
         + ", relevé des compteurs, puis remise des clés.",
         "Après l’entrée : mise en service de l’électricité à votre nom avec le relevé des compteurs ; la taxe "
         "d’ordures ménagères vous sera demandée chaque année au 1er novembre, avec son justificatif.",
     ]
-    return {"items": items, "steps": steps, "missing": missing, "first": first}
+    return {"items": items, "strong": strong, "steps": steps, "missing": missing, "first": first,
+            "sureties": sureties}

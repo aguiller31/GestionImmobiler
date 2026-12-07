@@ -891,7 +891,7 @@ def _lease_pdf_response(request, session, property_, user, pdf: bytes, filename:
 
 @router.get("/properties/{property_id}/tenants/{tenant_id}/lease", response_class=HTMLResponse)
 def lease_page(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
-    from app.services import lease_doc, lease_entry
+    from app.services import lease_doc, lease_entry, surety_docs
 
     user = _require_user(request, session)
     property_ = _editable_property(session, property_id, user.id)
@@ -908,6 +908,7 @@ def lease_page(property_id: int, tenant_id: int, request: Request, session: Sess
         first=lease_doc.first_period(tenant) if tenant.lease_start else None,
         entry_steps=[] if standalone else lease_entry.entry_titles(session, property_, tenant),
         signing=None if standalone or not tenant.lease_start else lease_entry.signing(session, property_, tenant, user),
+        sureties=[] if standalone else surety_docs.sureties(session, tenant),
         retained=query.get("retained") == "1", mailed=query.get("mailed"), tasks_created=query.get("tasks"),
     )
 
@@ -922,7 +923,14 @@ def _lease_mail(user, property_, signing: dict) -> tuple[str, str]:
         "Bonjour,\n\n"
         "Vous trouverez ci-joint le projet de bail du logement, à relire avant la signature. "
         "N’hésitez pas à me signaler toute erreur ou question.\n\n"
-        "À prévoir pour la signature :\n"
+        "Sont également joints, pré-remplis avec les informations dont je dispose, à vérifier, compléter et signer "
+        "avant la signature du bail : la fiche de renseignements de chaque locataire"
+        + (" ainsi que, pour la caution (" + ", ".join(signing["sureties"]) + "), sa fiche de renseignements et "
+           "l’acte de cautionnement.\n\nIMPORTANT : l’acte de cautionnement doit être SIGNÉ À LA MAIN par la "
+           "caution (signature manuscrite sur papier, pas de signature électronique ni de copie), avec la mention "
+           "écrite de sa main, et l’original m’être remis au plus tard le jour de la signature.\n\n"
+           if signing.get("sureties") else ".\n\n")
+        + "À prévoir pour la signature :\n"
         + "".join(f"- {item}\n" for item in signing["items"])
         + "\nDéroulé de la signature :\n"
         + "".join(f"{number}. {step}\n" for number, step in enumerate(signing["steps"], start=1))
@@ -969,15 +977,74 @@ async def lease_generate(property_id: int, tenant_id: int, request: Request, ses
     from app.services.text import normalize
 
     subject, body = _lease_mail(user, property_, signing)
-    attachment = re.sub(r"[^a-z0-9.]+", "-", normalize(filename)).strip("-")
+    clean = lambda name: re.sub(r"[^a-z0-9.]+", "-", normalize(name)).strip("-")  # noqa: E731
+    attachments = [(clean(filename), pdf), *_signing_forms(session, user, property_, tenant, options, cotenants, clean)]
     try:
         url = mailer.save_draft_as_user(session, user, [tenant.email] if tenant.email else [], subject, body,
-                                        [(attachment, pdf)])
+                                        attachments)
     except ValueError as exc:
         return RedirectResponse(f"{back}?error={quote(str(exc))}", status_code=303)
     log_activity(session, property_id, user.id, "document", f"Projet de bail préparé en brouillon pour {tenant.name}",
                  "tenant", tenant.id)
     return RedirectResponse(f"{back}?mailed={quote(url or 'drafts')}", status_code=303)
+
+
+def _signing_forms(session, user, property_, tenant, options, cotenants, clean) -> list[tuple[str, bytes]]:
+    """The information sheets and each guarantor's deed, prefilled, as (file name, PDF)."""
+    from app.services import surety_docs
+
+    forms = [(clean(f"fiches-renseignements-{tenant.name}.pdf"),
+              surety_docs.info_sheets_pdf(session, user, property_, tenant, options, cotenants))]
+    for surety in surety_docs.sureties(session, tenant):
+        forms.append((clean(f"acte-cautionnement-{surety.name}.pdf"),
+                      surety_docs.surety_act_pdf(user, property_, tenant, options, surety, cotenants)))
+    return forms
+
+
+def _housing_lease(session, request, property_id: int, tenant_id: int):
+    from app.services import lease_doc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    if lease_doc.is_standalone(property_):
+        raise HTTPException(status_code=404)
+    return user, property_, tenant, lease_doc.load_options(property_, tenant)
+
+
+def _pdf_download(pdf: bytes, filename: str) -> Response:
+    import re
+
+    from app.services.text import normalize
+
+    filename = re.sub(r"[^a-z0-9.]+", "-", normalize(filename)).strip("-")
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+@router.get("/properties/{property_id}/tenants/{tenant_id}/lease/info-sheets")
+def lease_info_sheets(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    """Information sheets of the tenants and guarantors, prefilled, to fill in and sign."""
+    from app.services import surety_docs
+    from app.services.cotenants import names as cotenant_names
+
+    user, property_, tenant, options = _housing_lease(session, request, property_id, tenant_id)
+    pdf = surety_docs.info_sheets_pdf(session, user, property_, tenant, options, cotenant_names(session, tenant))
+    return _pdf_download(pdf, f"fiches-renseignements-{tenant.name}.pdf")
+
+
+@router.get("/properties/{property_id}/tenants/{tenant_id}/lease/surety/{key}")
+def lease_surety_act(property_id: int, tenant_id: int, key: str, request: Request, session: Session = Depends(get_session)):
+    """A guarantor's deed (acte de cautionnement), prefilled, to be signed by hand."""
+    from app.services import surety_docs
+    from app.services.cotenants import names as cotenant_names
+
+    user, property_, tenant, options = _housing_lease(session, request, property_id, tenant_id)
+    try:
+        surety = surety_docs.find(session, tenant, key)
+    except LookupError as exc:
+        raise HTTPException(status_code=404) from exc
+    pdf = surety_docs.surety_act_pdf(user, property_, tenant, options, surety, cotenant_names(session, tenant))
+    return _pdf_download(pdf, f"acte-cautionnement-{surety.name}.pdf")
 
 
 @router.post("/properties/{property_id}/tenants/{tenant_id}/lease/entry-tasks")

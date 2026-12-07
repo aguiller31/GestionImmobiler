@@ -132,7 +132,7 @@ def test_draft_e_mail_attaches_the_draft(client_for, session, flat, monkeypatch)
 def test_entry_tasks_are_created_once(session, flat):
     owner, property_ = flat
     tenant = _tenant(session, property_)
-    assert lease_entry.create_entry_tasks(session, property_, tenant, owner.id) == 5
+    assert lease_entry.create_entry_tasks(session, property_, tenant, owner.id) == 6
     assert lease_entry.create_entry_tasks(session, property_, tenant, owner.id) == 0
     titles = [task.title for task in session.exec(select(Task)).all()]
     assert any("virement de 1 132,44 €" in title for title in titles)
@@ -163,7 +163,7 @@ def test_retaining_a_candidate_creates_the_lease(client_for, session, flat):
     kinds = sorted((row.kind, row.name) for row in session.exec(select(LeaseGuarantee)).all())
     assert kinds == [("person", "Anne Durand"), ("visale", "Action Logement")]
     assert lease_doc.load_options(property_, tenant)["occupation"] == "CDI / fonctionnaire"
-    assert len(session.exec(select(Task)).all()) == 5
+    assert len(session.exec(select(Task)).all()) == 7
     assert "Bail créé pour Tom Durand" in client.get(response.headers["location"]).text
     assert client.post(url, data={"lease_start": "2026-10-01", "rent": "600"}).status_code == 400
     assert "préparer le bail" in client.get(f"/properties/{property_.id}/candidates").text

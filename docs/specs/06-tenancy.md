@@ -179,6 +179,32 @@ MAY be added, listed and deleted. Anonymizing the tenant SHALL remove their guar
 - `tests/test_guarantees.py::test_routes_add_list_and_delete`
 - `tests/test_guarantees.py::test_anonymizing_the_tenant_removes_guarantors`
 
+### TEN-022 Information sheets and guarantor's deed
+
+**Statement.** For a housing lease, the application SHALL produce, prefilled with what is known from
+the lease, its guarantees and the retained candidate's file (name, contact details, address,
+situation, income, relation), and with blanks for the rest:
+- an information sheet for each tenant and each guarantor, certified « Lu et approuvé » and signed;
+  no social security number SHALL be asked;
+- for each guarantor (caution personne physique), a deed of joint and several guarantee that
+  restates the rent and its revision terms (IRL quarter, revision date), the amount guaranteed in
+  figures and in words (the guarantee's limit, else rent and charges over the first term), its
+  duration, the penultimate paragraph of article 22-1 of the loi du 6 juillet 1989 and the
+  mention the guarantor writes by hand, and SHALL state in bold that it is signed by hand before
+  the lease is signed.
+
+Guarantors of the candidate's file SHALL be included even when not yet on the lease. The forms
+SHALL be downloadable by the property's members, attached to the e-mail sending the draft lease,
+listed in bold in what is prepared for the signing and in the signing steps, and their receipt
+SHALL be an entry task. The lease SHALL state in bold that the deed is signed by hand.
+
+**Verified by:**
+- `tests/test_surety_docs.py::test_guarantor_is_prefilled_from_the_lease_and_the_candidate_file`
+- `tests/test_surety_docs.py::test_info_sheets_hold_what_is_known_and_blanks_for_the_rest`
+- `tests/test_surety_docs.py::test_surety_act_restates_rent_and_revision_and_must_be_signed_by_hand`
+- `tests/test_surety_docs.py::test_signing_list_draft_and_e_mail_ask_for_the_signed_forms`
+- `tests/test_surety_docs.py::test_forms_are_downloaded_by_the_owner_only`
+
 ## Security deposit
 
 ### TEN-030 Return deadline and penalty
