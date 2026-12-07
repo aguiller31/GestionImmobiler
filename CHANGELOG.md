@@ -25,6 +25,10 @@ Database migration 33 runs by itself at start-up; take a backup before upgrading
 - Lease option: the furniture described only in the annexed inventory, part of the lease
   (article 25-5). More suggestions to tick (occupation, rooms, occupants, equipment, furniture,
   charges, works, clauses, annexes, common equipment).
+- Household waste tax (TEOM): claimed at a date chosen (1st November by default), on receipt of
+  the tax notice, with the charges adjustment, or included in the provisions; lease, entry task
+  and signing steps follow. Furniture: the lease can name part of it, the annexed inventory
+  giving the full detail and prevailing.
 - Lease wording checked against service-public.gouv.fr: a rent supplement is contested within a
   year (not three months) and refused for a DPE F or G home; a furnished home's smoke detector is
   kept by the landlord; no solidarity between co-tenants of a bail mobilité; article numbers that

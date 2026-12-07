@@ -211,7 +211,42 @@ def test_inventory_can_stand_in_the_annex_only():
     text = _text(lease_doc.lease_pdf(landlord, property_, tenant, options))
     assert "dont il fait partie intégrante" in text and "article 25-5 de la loi" in text
     assert "Mobilier fourni : un lit" not in text and "literie comprenant couette" not in text
+    # Some furniture named in the lease, the rest in the inventory, which prevails.
+    assert "Il comprend notamment : un lit" in text and "décrits en détail dans l’inventaire" in text
+    assert "en cas de différence, il prévaut" in text
     landlord, property_, tenant, _ = _lease(furnished=False, deposit=60000)
     options = lease_doc.parse_form({"furnished": "2", "inventory_annex": "1", "furniture_list": "un lit"}, property_, tenant)
     text = _text(lease_doc.lease_pdf(landlord, property_, tenant, options))
-    assert "mobilier décrit dans l’inventaire annexé" in text and "suivant : un lit" not in text
+    assert "comprenant notamment : un lit. Le détail complet figure dans l’inventaire annexé" in text
+    assert "suivant : un lit" not in text and "cet inventaire prévaut" in text
+    options = lease_doc.parse_form({"furnished": "2", "inventory_annex": "1", "furniture_list": ""}, property_, tenant)
+    assert "mobilier décrit dans l’inventaire annexé" in _text(lease_doc.lease_pdf(landlord, property_, tenant, options))
+
+
+def test_teom_is_claimed_when_the_landlord_chooses(session, retained):  # noqa: F811
+    from app.services import lease_entry
+
+    landlord, property_, tenant, _ = _lease(furnished=False, deposit=60000)
+    bold = lambda options: _bold(lease_doc.lease_pdf(landlord, property_, tenant, options))  # noqa: E731
+    assert "avis de taxe foncière) au 1er novembre" in bold(lease_doc.parse_form({}, property_, tenant))
+    options = lease_doc.parse_form(_Form({"picks_sent": "1", "teom_date": "15 octobre"}), property_, tenant)
+    assert "au 15 octobre" in bold(options) and lease_doc.teom_day(options) == (15, 10)
+    assert "dès sa réception" in bold(lease_doc.parse_form({"teom_mode": "notice"}, property_, tenant))
+    assert "avec la régularisation des charges" in bold(lease_doc.parse_form({"teom_mode": "regularisation"},
+                                                                              property_, tenant))
+    provisions = lease_doc.parse_form({"teom_mode": "provisions"}, property_, tenant)
+    assert "comprise dans la provision mensuelle" in bold(provisions) and "à payer en plus" not in bold(provisions)
+    with pytest.raises(ValueError, match="TEOM"):
+        lease_doc.parse_form({"teom_mode": "chaque lundi"}, property_, tenant)
+    # The entry task and the signing steps follow the choice.
+    client, owner, property_, tenant = retained
+    base = f"/properties/{property_.id}/tenants/{tenant.id}/lease"
+    assert "Quand la réclamer" in client.get(base).text
+    client.post(base, data={"action": "keep", "teom_mode": "date", "picks_sent": "1", "teom_date": "1er décembre"})
+    (title, due), = [(t, d) for t, d in lease_entry.entry_titles(session, property_, tenant) if "ordures" in t]
+    assert "chaque 1er décembre" in title and (due.day, due.month) == (1, 12)
+    steps = lease_entry.signing(session, property_, tenant, owner)["steps"]
+    assert any("demandée chaque année au 1er décembre" in step for step in steps)
+    client.post(base, data={"action": "keep", "teom_mode": "regularisation"})
+    (title, _), = [(t, d) for t, d in lease_entry.entry_titles(session, property_, tenant) if "ordures" in t]
+    assert "régularisation annuelle des charges" in title

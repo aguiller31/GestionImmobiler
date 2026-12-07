@@ -37,11 +37,19 @@ def entry_titles(session: Session, property_: Property, tenant: Tenant) -> list[
     for surety in sureties(session, tenant):
         steps.insert(1, (f"Caution {surety.name} : fiche de renseignements et acte de cautionnement signé à la main "
                          "(original) reçus avant la signature", start))
-    if lease_doc.load_options(property_, tenant)["teom"]:
-        november = date(start.year, 11, 1)
-        november = november if november >= start else date(start.year + 1, 11, 1)
+    options = lease_doc.load_options(property_, tenant)
+    if options["teom"] and options["charges_mode"] != "forfait" and options["duration"] != "mob":
+        mode = options.get("teom_mode", "date")
+        # The tax notice arrives in late summer: the claim is due after it, at the date chosen.
+        day, month = lease_doc.teom_day(options) if mode == "date" else (1, 10) if mode == "notice" else (1, 12)
+        when = date(start.year, month, day)
+        when = when if when >= start else date(start.year + 1, month, day)
+        what = {"date": f"à régler en plus — chaque {lease_doc.field(options, 'teom_date') or '1er novembre'}",
+                "notice": "à régler en plus — dès réception de l’avis de taxe foncière",
+                "regularisation": "à inclure dans la régularisation annuelle des charges",
+                "provisions": "comprise dans les provisions, à régulariser avec les charges"}[mode]
         steps.append((f"{tenant.name} : envoyer le justificatif de la taxe d’ordures ménagères (avis de taxe "
-                      f"foncière) à régler en plus — chaque 1er novembre", november))
+                      f"foncière) {what}", when))
     return [(title[:200], due) for title, due in steps]
 
 
@@ -110,6 +118,8 @@ def signing(session: Session, property_: Property, tenant: Tenant, user) -> dict
     if any(name.startswith("Visale") for name in guarantors):
         items.append("Le visa Visale à votre nom pour ce logement.")
     items.append(f"Un contrat d’électricité à votre nom à compter du {start} (et de gaz le cas échéant).")
+    options = lease_doc.load_options(property_, tenant)
+    teom = options["teom"] and options["charges_mode"] != "forfait" and options["duration"] != "mob"
     steps = [
         "Relecture du projet de bail : signalez-moi toute erreur ou question avant le rendez-vous.",
         "Avant le rendez-vous : fiche(s) de renseignements remplie(s) et signée(s)"
@@ -122,8 +132,8 @@ def signing(session: Session, property_: Property, tenant: Tenant, user) -> dict
                                            if sureties else "."),
         "État des lieux d’entrée" + (" et inventaire du mobilier" if lease_doc.load_options(property_, tenant)["furnished"] else "")
         + ", relevé des compteurs, puis remise des clés.",
-        "Après l’entrée : mise en service de l’électricité à votre nom avec le relevé des compteurs ; la taxe "
-        "d’ordures ménagères vous sera demandée chaque année au 1er novembre, avec son justificatif.",
+        "Après l’entrée : mise en service de l’électricité à votre nom avec le relevé des compteurs"
+        + (f" ; la taxe d’ordures ménagères vous sera demandée {lease_doc.teom_phrase(options)}." if teom else "."),
     ]
     return {"items": items, "strong": strong, "steps": steps, "missing": missing, "first": first,
             "sureties": sureties}

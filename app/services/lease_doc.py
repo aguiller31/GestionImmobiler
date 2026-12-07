@@ -101,7 +101,7 @@ TEXT_FIELDS = {
     "fiscal_id": 40, "habitat": 20, "regime": 20, "lot": 40, "tantiemes": 40, "tantiemes_total": 12, "period": 60,
     "heating": 120, "hot_water": 120, "private_annexes": 300, "common_equipment": 300, "internet": 120,
     "charges_detail": 1000, "payment_method": 120, "energy_estimate": 80, "energy_year": 10, "visit_hours": 40,
-    "furniture_list": 2000, "teom_amount": 80, "dpe_class": 2, "max_occupants": 3, "works": 1000,
+    "furniture_list": 2000, "teom_amount": 80, "teom_date": 40, "dpe_class": 2, "max_occupants": 3, "works": 1000,
     "mobility_months": 2, "mobility_reason": 120, "rent_complement": 500, "works_increase": 500,
     "works_decrease": 500, "savings_contribution": 500,
 }
@@ -119,6 +119,7 @@ SUGGESTIONS = {
     "period": (False, ("avant 1949", "de 1949 à 1974", "de 1975 à 1989", "de 1989 à 2005", "depuis 2005")),
     "tantiemes_total": (False, ("1 000", "10 000", "100 000")),
     "dpe_class": (False, ("A", "B", "C", "D", "E", "F", "G")),
+    "teom_date": (False, ("1er octobre", "15 octobre", "1er novembre", "1er décembre", "1er janvier")),
     "heating": (True, ("individuel", "collectif", "électrique", "gaz", "fioul", "bois ou granulés", "pompe à chaleur",
                        "réseau de chaleur", "plancher chauffant")),
     "hot_water": (True, ("individuelle", "collective", "ballon électrique", "chaudière gaz", "chauffe-eau thermodynamique",
@@ -179,10 +180,18 @@ SUGGESTIONS = {
         "Le stationnement se fait uniquement sur l’emplacement attribué.",
     )),
 }
+# How the household waste tax (TEOM, a recoverable charge: décret n° 87-713) is claimed; no date is
+# set by law, the landlord chooses.
+TEOM_MODES = {
+    "date": "Chaque année à une date fixe, avec le justificatif",
+    "notice": "Dès réception de l’avis de taxe foncière",
+    "regularisation": "Avec la régularisation annuelle des charges",
+    "provisions": "Comprise dans les provisions mensuelles, régularisée chaque année",
+}
 # Optional clauses, taken from the example leases: name → (label on the form, checked by default).
 CLAUSE_FLAGS = {
-    "inventory_annex": ("Mobilier décrit seulement dans l’inventaire annexé, qui fait partie intégrante du bail "
-                        "(article 25-5 de la loi), sans liste dans le corps du bail", False),
+    "inventory_annex": ("Mobilier détaillé dans l’inventaire annexé, qui fait partie intégrante du bail : le bail "
+                        "cite seulement les meubles indiqués ci-dessus (ou aucun)", False),
     "no_drilling": ("Ne pas percer le carrelage ni la faïence, laisser dégagées les bouches de ventilation (VMC)", True),
     "boiler": ("Entretien annuel de la chaudière par un professionnel, attestation remise chaque année", False),
     "chimney": ("Ramonage des conduits de fumée (cheminée, poêle), attestation remise", False),
@@ -213,7 +222,8 @@ def defaults(property_: Property, tenant: Tenant) -> dict:
         "furnished": furnished, "duration": "1y" if furnished else "3y", "surface": property_.surface_m2,
         "charges_mode": "provision", "irl_quarter": default_irl_quarter(tenant.lease_start),
         "habitat": "collectif", "regime": "copropriété", "lot": property_.lot or "", "works": "Néant", "equipped": False, "first_letting": False, "tense_zone": bool(property_.rent_reference_cents or property_.rent_reference_max_cents),
-        "teom": True, **{key: default for key, (_, default) in CLAUSE_FLAGS.items()}, "picks": {"payment_method": ["virement"], "visit_hours": ["17 h et 19 h"]}, "annexes": [*DEFAULT_ANNEXES, *(("inventory",) if furnished else ())],
+        "teom": True, **{key: default for key, (_, default) in CLAUSE_FLAGS.items()}, "teom_mode": "date",
+        "picks": {"payment_method": ["virement"], "visit_hours": ["17 h et 19 h"], "teom_date": ["1er novembre"]}, "annexes": [*DEFAULT_ANNEXES, *(("inventory",) if furnished else ())],
         # Guarantor (normalized name) → parts of their forms left blank (services/surety_docs.py).
         "surety_blank": {},
     })
@@ -239,6 +249,28 @@ def load_options(property_: Property, tenant: Tenant) -> dict:
 
 def remember(tenant: Tenant, options: dict) -> None:
     tenant.lease_options = json.dumps(options, ensure_ascii=False)
+
+
+def teom_day(options: dict) -> tuple[int, int]:
+    """(day, month) of the yearly TEOM claim in « date » mode; 1st November when unreadable."""
+    import re
+
+    from app.services.bookings import MONTHS as NAMES
+
+    match = re.match(r"\s*(\d{1,2})(?:er)?\s+(\w+)", field(options, "teom_date") or "")
+    if match and match.group(2).lower() in NAMES and 1 <= int(match.group(1)) <= 28:
+        return int(match.group(1)), NAMES.index(match.group(2).lower()) + 1
+    return 1, 11
+
+
+def teom_phrase(options: dict) -> str:
+    """When the tenant is asked for the TEOM, for the e-mails and the signing steps."""
+    mode = options.get("teom_mode", "date")
+    if mode == "notice":
+        return "dès réception de l’avis de taxe foncière, avec son justificatif"
+    if mode in ("regularisation", "provisions"):
+        return "avec la régularisation annuelle des charges, sur justificatif"
+    return f"chaque année au {field(options, 'teom_date') or '1er novembre'}, avec son justificatif"
 
 
 def field(options: dict, key: str) -> str:
@@ -332,6 +364,11 @@ def parse_form(form, property_: Property, tenant: Tenant) -> dict:
     months = options["mobility_months"]
     if months and (not months.isdigit() or not 1 <= int(months) <= 10):
         raise ValueError("Bail mobilité : durée de 1 à 10 mois.")
+    if "teom_mode" in form:
+        mode = str(form.get("teom_mode"))
+        if mode not in TEOM_MODES:
+            raise ValueError("Mode de paiement de la TEOM invalide.")
+        options["teom_mode"] = mode
     if "charges_mode" in form:
         options["charges_mode"] = "forfait" if str(form.get("charges_mode")) == "forfait" else "provision"
     if "annexes_sent" in form or any(f"annex_{key}" in form for key, _ in ANNEXES):
@@ -643,9 +680,12 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
     annexed = flag("inventory_annex")
     if equipped:
         lines += [sub("Mobilier mis à disposition"),
-                  Line("Le bailleur laisse à la disposition du locataire le mobilier décrit dans l’inventaire annexé au "
-                       "présent contrat, établi contradictoirement à la remise des clés et signé par les parties, qui "
-                       "fait partie intégrante du bail." if annexed else
+                  Line("Le bailleur laisse à la disposition du locataire le mobilier "
+                       + (f"comprenant notamment : {get('furniture_list')}. Le détail complet figure dans l’inventaire"
+                          if get("furniture_list") else "décrit dans l’inventaire")
+                       + " annexé au présent contrat, établi contradictoirement à la remise des clés et signé par les "
+                       "parties, qui fait partie intégrante du bail ; en cas de différence, cet inventaire prévaut."
+                       if annexed else
                        "Le bailleur laisse à la disposition du locataire le mobilier suivant"
                        + (f" : {get('furniture_list')}." if get("furniture_list") else ", décrit dans l’état des lieux.")),
                   Line("Ce mobilier ne comprend pas l’ensemble des éléments exigés par le décret n° 2015-981 du 31 "
@@ -656,10 +696,14 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
     if furnished and annexed:
         lines += [sub("Mobilier"),
                   Line("Le logement est loué meublé, avec au moins les éléments fixés par le décret n° 2015-981 du 31 "
-                       "juillet 2015. Le mobilier et les équipements fournis sont décrits dans l’inventaire et état "
-                       "détaillé du mobilier (article 25-5 de la loi), établi contradictoirement à la remise des clés, "
-                       "signé par les parties et annexé au présent contrat, dont il fait partie intégrante : il a la "
-                       "même valeur que s’il était reproduit ici.")]
+                       "juillet 2015."
+                       + (f" Il comprend notamment : {get('furniture_list')}." if get("furniture_list") else "")
+                       + " Le mobilier et les équipements fournis sont décrits"
+                       + (" en détail" if get("furniture_list") else "")
+                       + " dans l’inventaire et état détaillé du mobilier (article 25-5 de la loi), établi "
+                       "contradictoirement à la remise des clés, signé par les parties et annexé au présent contrat, "
+                       "dont il fait partie intégrante : il a la même valeur que s’il était reproduit ici et, en cas de "
+                       "différence, il prévaut.")]
     elif furnished:
         lines += [sub("Mobilier"),
                   Line("Le logement est loué meublé, avec au moins les éléments fixés par le décret n° 2015-981 du "
@@ -751,11 +795,23 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
     if get("charges_detail"):
         lines.append(Line(f"Elle couvre : {get('charges_detail')}."))
     if o["teom"] and not mobility and o["charges_mode"] != "forfait":
-        lines += [Line("Taxe d’enlèvement des ordures ménagères (TEOM) à payer en plus du loyer et des charges : le "
-                       "bailleur en adresse chaque année le justificatif (avis de taxe foncière) au 1er novembre.",
-                       bold=True),
-                  Line("Charge récupérable, elle est due au prorata de la durée d’occupation de l’année et payable à "
-                       "réception du justificatif."
+        mode = o.get("teom_mode", "date")
+        claim = {
+            "date": "Taxe d’enlèvement des ordures ménagères (TEOM) à payer en plus du loyer et des charges : le "
+                    "bailleur en adresse chaque année le justificatif (avis de taxe foncière) au "
+                    f"{get('teom_date', '1er novembre')}.",
+            "notice": "Taxe d’enlèvement des ordures ménagères (TEOM) à payer en plus du loyer et des charges : le "
+                      "bailleur en adresse le justificatif (avis de taxe foncière) chaque année, dès sa réception.",
+            "regularisation": "Taxe d’enlèvement des ordures ménagères (TEOM) à payer en plus du loyer et des "
+                              "charges : elle est réclamée chaque année avec la régularisation des charges, sur "
+                              "justificatif (avis de taxe foncière).",
+            "provisions": "Taxe d’enlèvement des ordures ménagères (TEOM) comprise dans la provision mensuelle pour "
+                          "charges : elle est régularisée chaque année avec les charges, sur justificatif (avis de "
+                          "taxe foncière).",
+        }[mode]
+        lines += [Line(claim, bold=True),
+                  Line("Charge récupérable, elle est due au prorata de la durée d’occupation de l’année"
+                       + (" et payable à réception du justificatif." if mode in ("date", "notice") else ".")
                        + (f" Pour information, montant de la dernière année : {get('teom_amount')}." if get("teom_amount") else ""))]
     due = tenant.rent_due_day or 1
     lines += [sub("D. Modalités de paiement"),

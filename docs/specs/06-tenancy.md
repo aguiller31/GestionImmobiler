@@ -274,13 +274,26 @@ legend. The lease to sign SHALL have no highlight. Highlights SHALL follow the t
 font metrics).
 
 An option SHALL leave the furniture of a furnished home (or of an unfurnished home with some
-furniture) out of the lease body: the lease then refers to the inventory and detailed state of the
+furniture) out of the lease body, or name only part of it: the lease then refers to the inventory and detailed state of the
 furniture, drawn up when the keys are handed over, signed by the parties and annexed (article 25-5
-of the loi du 6 juillet 1989), which is part of the lease; the inventory annex is then ticked.
+of the loi du 6 juillet 1989), which is part of the lease and prevails over the furniture named; the inventory annex is then
+ticked.
 
 **Verified by:**
 - `tests/test_lease_clauses.py::test_draft_ends_with_the_signing_page_highlighted`
 - `tests/test_lease_clauses.py::test_inventory_can_stand_in_the_annex_only`
+
+### TEN-026 When the household waste tax is claimed
+
+**Statement.** The household waste tax (TEOM), a recoverable charge for which no date is set by
+law, SHALL be claimed as the landlord chooses: each year at a fixed date (1st November by default,
+another date ticked or typed), as soon as the property tax notice is received, with the yearly
+charges adjustment, or included in the monthly provision and adjusted each year. The lease, the
+entry task (its title and due date) and the signing steps SHALL follow that choice. It is not
+claimed apart with flat-rate charges or a bail mobilité.
+
+**Verified by:**
+- `tests/test_lease_clauses.py::test_teom_is_claimed_when_the_landlord_chooses`
 
 ## Security deposit
 

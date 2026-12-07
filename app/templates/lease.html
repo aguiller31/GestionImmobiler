@@ -167,7 +167,13 @@
             </select>
           </label>
           {{ text('payment_method', 'Mode de paiement', limit=120) }}
-          <label class="wide"><input type="hidden" name="teom" value="0"><input type="checkbox" name="teom" value="1" {% if opts.teom %}checked{% endif %}> Taxe d’ordures ménagères (TEOM) à payer en plus, justificatif envoyé chaque 1er novembre</label>
+          <label class="wide"><input type="hidden" name="teom" value="0"><input type="checkbox" name="teom" value="1" {% if opts.teom %}checked{% endif %}> Taxe d’ordures ménagères (TEOM) récupérée sur le locataire <small class="muted">(charge récupérable ; aucune date n’est fixée par la loi)</small></label>
+          <label>Quand la réclamer
+            <select name="teom_mode">
+              {% for key, label in teom_modes.items() %}<option value="{{ key }}" {% if opts.teom_mode == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+          </label>
+          {{ text('teom_date', 'Date fixe chaque année', 'autre date, ex. 15 novembre', 40, hint='si « à une date fixe »') }}
           {{ text('teom_amount', 'Montant TEOM de l’an dernier', 'ex. 89 € (7,50 € par mois)', 80, hint='pour information') }}
           {{ text('charges_detail', 'Contenu des charges', '', 1000, wide=True) }}
           <label class="wide"><input type="hidden" name="tense_zone" value="0"><input type="checkbox" name="tense_zone" value="1" {% if opts.tense_zone %}checked{% endif %}> Zone tendue (évolution du loyer encadrée à la relocation)</label>

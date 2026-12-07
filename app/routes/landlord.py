@@ -906,6 +906,7 @@ def lease_page(property_id: int, tenant_id: int, request: Request, session: Sess
         opts=None if standalone else lease_doc.load_options(property_, tenant),
         kinds=lease_doc.KINDS,
         clause_flags=lease_doc.CLAUSE_FLAGS, mobility_reasons=lease_doc.MOBILITY_REASONS,
+        teom_modes=lease_doc.TEOM_MODES,
         first=lease_doc.first_period(tenant) if tenant.lease_start else None,
         entry_steps=[] if standalone else lease_entry.entry_titles(session, property_, tenant),
         signing=None if standalone or not tenant.lease_start else lease_entry.signing(session, property_, tenant, user),
