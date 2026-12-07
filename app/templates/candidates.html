@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Candidats — {{ property.name }}{% endblock %}
+{% macro candidate_fields(c=none, done=[]) %}
+  <label>Nom
+    <input name="name" required maxlength="150" value="{{ c.name if c else '' }}">
+  </label>
+  <label>Téléphone
+    <input name="phone" type="tel" maxlength="50" value="{{ c.phone or '' if c else '' }}">
+  </label>
+  <label>E-mail
+    <input name="email" type="email" maxlength="254" value="{{ c.email or '' if c else '' }}">
+  </label>
+  <label>Statut
+    <select name="status">
+      {% for key, label in statuses.items() %}<option value="{{ key }}"{% if c and c.status == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Visite
+    <input type="datetime-local" name="visit_at" value="{{ c.visit_at.strftime('%Y-%m-%dT%H:%M') if c and c.visit_at else '' }}">
+  </label>
+  <label>Revenus nets mensuels (€)
+    <input name="income" inputmode="decimal" value="{{ (c.income_cents|euros)|replace(' ', '') if c and c.income_cents else '' }}">
+  </label>
+  <label>Garantie
+    <select name="guarantee">
+      {% for key, label in guarantees.items() %}<option value="{{ key }}"{% if c and (c.guarantee or '') == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Lien DossierFacile
+    <input name="dossier_url" type="url" maxlength="300" placeholder="https://locataire.dossierfacile.logement.gouv.fr/…" value="{{ c.dossier_url or '' if c else '' }}">
+  </label>
+  <fieldset class="wide">
+    <legend>Pièces vérifiées</legend>
+    {% for key, label in checklist %}
+      <label><input type="checkbox" name="doc_{{ key }}"{% if key in done %} checked{% endif %}> {{ label }}</label>
+    {% endfor %}
+  </fieldset>
+  <label class="wide">Notes
+    <textarea name="notes" rows="2" maxlength="2000">{{ c.notes or '' if c else '' }}</textarea>
+  </label>
+{% endmacro %}
+{% block content %}
+  {% set read_only = my_role is defined and my_role and my_role.value == 'viewer' %}
+  <div class="page-heading">
+    <div><p class="eyebrow">{{ property.name }}</p><h1>Candidats</h1></div>
+  </div>
+  <p class="page-intro">Suivez les candidats à la location et comparez leurs dossiers{% if monthly_cost_cents %} pour un loyer charges comprises de {{ monthly_cost_cents|euros }} €{% endif %}.
+    Seules les pièces de la liste légale peuvent être demandées ; le plus simple est de demander le lien de leur dossier <a href="https://www.dossierfacile.logement.gouv.fr/" target="_blank" rel="noopener">DossierFacile</a>.
+    Les candidats non retenus ou désistés sont effacés {{ retention_days }} jours après.</p>
+  {% if error %}<p class="notice error" role="alert">{{ icon('alert') }} {{ error }}</p>{% endif %}
+
+  <section class="card">
+    <h2>Comparaison</h2>
+    {% if rows %}
+      <div class="table-scroll">
+        <table>
+          <thead><tr>
+            <th scope="col">Candidat</th><th scope="col">Statut</th><th scope="col">Revenus</th>
+            <th scope="col" title="Revenus divisés par le loyer charges comprises">Taux</th>
+            <th scope="col">Garantie</th><th scope="col">Pièces</th><th scope="col">Dossier</th>
+          </tr></thead>
+          <tbody>
+            {% for row in rows %}
+              {% set c = row.candidate %}
+              <tr id="candidate-{{ c.id }}"{% if c.status in ('refused', 'withdrawn') %} class="muted"{% endif %}>
+                <td><strong>{{ c.name }}</strong>
+                  {% if c.phone %}<br><small><a href="tel:{{ c.phone|replace(' ', '') }}">{{ c.phone }}</a></small>{% endif %}
+                  {% if c.visit_at %}<br><small class="muted">Visite le {{ c.visit_at.strftime('%d/%m/%Y à %H:%M') }}</small>{% endif %}
+                </td>
+                <td>
+                  {% if read_only %}{{ statuses[c.status] }}{% else %}
+                    <form method="post" action="/properties/{{ property.id }}/candidates/{{ c.id }}" class="inline-form">
+                      <label class="sr-only" for="status-{{ c.id }}">Statut de {{ c.name }}</label>
+                      <select id="status-{{ c.id }}" name="status" onchange="this.form.requestSubmit()">
+                        {% for key, label in statuses.items() %}<option value="{{ key }}"{% if c.status == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                      </select>
+                      <noscript><button type="submit" class="compact secondary outline">OK</button></noscript>
+                    </form>
+                  {% endif %}
+                </td>
+                <td>{{ c.income_cents|euros ~ ' €' if c.income_cents else '—' }}</td>
+                <td>{% if row.ratio is not none %}<span class="badge {{ 'rented' if row.ratio >= 3 else 'error' }}">× {{ '%.1f'|format(row.ratio)|replace('.', ',') }}</span>{% else %}—{% endif %}</td>
+                <td>{{ guarantees.get(c.guarantee or '', '—') }}</td>
+                <td>{{ row.checked|length }}/{{ checklist|length }}</td>
+                <td>{% if c.dossier_url %}<a href="{{ c.dossier_url }}" target="_blank" rel="noopener noreferrer">Ouvrir</a>{% else %}—{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="muted"><small>Taux : revenus ÷ loyer charges comprises. Un taux d’au moins 3 est l’exigence habituelle des assurances loyers impayés.</small></p>
+    {% else %}
+      <p class="muted">Aucun candidat pour l’instant.</p>
+    {% endif %}
+  </section>
+
+  {% if not read_only %}
+    {% for row in rows %}
+      {% set c = row.candidate %}
+      <details class="card">
+        <summary>Modifier {{ c.name }}</summary>
+        <form method="post" action="/properties/{{ property.id }}/candidates/{{ c.id }}" class="form-grid">
+          {{ candidate_fields(c, row.checked) }}
+          <div class="form-actions wide">
+            <button type="submit">Enregistrer</button>
+            <button type="submit" formaction="/properties/{{ property.id }}/candidates/{{ c.id }}/delete" class="secondary outline"
+                    formnovalidate onclick="return confirm('Supprimer ce candidat ?')">Supprimer</button>
+          </div>
+        </form>
+      </details>
+    {% endfor %}
+    <section class="card">
+      <h2>Ajouter un candidat</h2>
+      <form method="post" action="/properties/{{ property.id }}/candidates" class="form-grid">
+        {{ candidate_fields() }}
+        <div class="form-actions wide"><button type="submit">Ajouter</button></div>
+      </form>
+    </section>
+  {% endif %}
+{% endblock %}

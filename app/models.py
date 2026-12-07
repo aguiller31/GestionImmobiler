@@ -1758,3 +1758,24 @@ class LeaseGuarantee(SQLModel, table=True):
     limit_cents: int | None = Field(default=None)  # amount guaranteed, if limited
     ends_on: date | None = Field(default=None)
     notes: str | None = Field(default=None, max_length=1000)
+
+
+class Candidate(SQLModel, table=True):
+    """Someone applying to rent a property (no document stored: see services/candidates.py)."""
+
+    __tablename__ = "candidates"
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(sa_column=_fk("properties.id", "CASCADE", nullable=False))
+    name: str = Field(max_length=150)
+    email: str | None = Field(default=None, max_length=254)
+    phone: str | None = Field(default=None, max_length=50)
+    status: str = Field(default="new", max_length=12)
+    visit_at: datetime | None = Field(default=None)
+    income_cents: int | None = Field(default=None)
+    guarantee: str | None = Field(default=None, max_length=10)
+    dossier_url: str | None = Field(default=None, max_length=300)
+    checklist: str | None = Field(default=None, max_length=500)  # JSON list of checked keys
+    notes: str | None = Field(default=None, max_length=2000)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)

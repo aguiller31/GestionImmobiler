@@ -111,6 +111,11 @@ two months otherwise), lists the deductions (unpaid rent is suggested), the amou
 when late, the 10 %-per-month penalty. It prints as a PDF statement; once the refund date is
 entered the deadline leaves the agenda.
 
+**Candidates.** The « Candidats » tab of a property follows people applying to rent it: contact,
+visit, status, monthly income and its ratio to the rent with charges, guarantee, the documents
+checked (only those the law allows) and a link to their DossierFacile file. No candidate document
+is stored, and candidates not chosen are deleted three months later, as the CNIL recommends.
+
 **Bank statement.** **Finances → Relevé bancaire** reads a statement exported from the bank's
 website (CSV with Date / Libellé / Montant or Crédit columns, `;` or `,`, French or English
 amounts; or OFX). For each credit it suggests the tenant (same amount as rent + charges, or the
