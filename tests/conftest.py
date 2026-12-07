@@ -31,7 +31,10 @@ def client_for(session):
 
     app.dependency_overrides[get_session] = override
 
+    from app.middleware import reset_rate_limits
+
     def make(user=None):
+        reset_rate_limits()
         client = TestClient(app)
         if user is not None:
             client.cookies.set("current_user_id", str(user.id))

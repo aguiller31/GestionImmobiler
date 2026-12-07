@@ -330,6 +330,12 @@ connecter avec une clé d’accès ». Browsers allow passkeys only on `https://
 a passkey is tied to the host name used when it was created: always open the app with the same
 address (see « Installable app » for HTTPS).
 
+**Always on:** changes (POST...) coming from another web site are refused (`Sec-Fetch-Site` or
+`Origin` must be this site), each address may send 1200 requests a minute (120 on the public
+tenant pages and API), and responses carry `nosniff`, `SAMEORIGIN` framing and a same-origin
+referrer policy. Behind a reverse proxy, keep the original `Host` header (Caddy and nginx's
+`proxy_set_header Host $host` do).
+
 The tenant pages (`/locataire/...`) and the API (`/api/...`) use their own links or tokens.
 
 ## Installable app (PWA)

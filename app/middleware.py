@@ -8,8 +8,10 @@ rewritten from the session, so it can no longer be chosen by hand.
 from __future__ import annotations
 
 import re
+import time
 from contextlib import contextmanager
 from http.cookies import SimpleCookie
+from urllib.parse import quote, urlsplit
 
 from app.db import get_session
 from app.services import auth, sharing
@@ -79,8 +81,6 @@ class SignInMiddleware:
     async def _refuse(self, scope, send):
         if scope["method"] in ("GET", "HEAD") and not _is_htmx(scope):
             path = scope["path"] + (("?" + scope["query_string"].decode()) if scope.get("query_string") else "")
-            from urllib.parse import quote
-
             location = "/login?next=" + quote(path, safe="")
             await send({"type": "http.response.start", "status": 303,
                         "headers": [(b"location", location.encode()), (b"cache-control", b"no-store")]})
@@ -129,3 +129,95 @@ class ReadOnlyMiddleware:
             await send({"type": "http.response.body", "body": body})
             return
         await self.app(scope, receive, send)
+
+
+class SecurityMiddleware:
+    """Three cheap protections, in front of everything else:
+
+    * changes coming from another site are refused (CSRF): browsers say where a request comes
+      from with ``Sec-Fetch-Site`` (or ``Origin`` for older ones);
+    * one address may not send more than ``limit`` requests a minute (``public_limit`` on the
+      public tenant pages and API), so a script cannot hammer the Raspberry Pi;
+    * a few response headers (no MIME sniffing, no framing by other sites, no full referrer).
+    """
+
+    SAFE = ("GET", "HEAD", "OPTIONS")
+    CSRF_EXEMPT = ("/api/", "/share-target")
+    PUBLIC = ("/locataire/", "/api/")
+    HEADERS = [
+        (b"x-content-type-options", b"nosniff"),
+        (b"x-frame-options", b"SAMEORIGIN"),
+        (b"referrer-policy", b"same-origin"),
+    ]
+
+    def __init__(self, app, limit: int = 1200, public_limit: int = 120):
+        self.app = app
+        self.limit, self.public_limit = limit, public_limit
+        self._counts: dict[tuple[str, bool], tuple[int, int]] = {}
+        _rate_limited.append(self)
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path = scope["path"]
+        if scope["method"] not in self.SAFE and not path.startswith(self.CSRF_EXEMPT) and _cross_site(scope):
+            await _plain(send, 403, "Requête refusée : elle ne vient pas de l’application.")
+            return
+        if self._over_limit(scope, path.startswith(self.PUBLIC)):
+            await _plain(send, 429, "Trop de requêtes : réessayez dans une minute.", [(b"retry-after", b"60")])
+            return
+
+        async def with_headers(message):
+            if message["type"] == "http.response.start":
+                present = {name.lower() for name, _ in message.get("headers", [])}
+                extra = [(n, v) for n, v in self.HEADERS if n not in present]
+                message = {**message, "headers": list(message.get("headers", [])) + extra}
+            await send(message)
+
+        await self.app(scope, receive, with_headers)
+
+    def _over_limit(self, scope, public: bool) -> bool:
+        client = (scope.get("client") or ("unknown", 0))[0]
+        minute = int(time.monotonic() // 60)
+        key = (client, public)
+        start, count = self._counts.get(key, (minute, 0))
+        if start != minute:
+            start, count = minute, 0
+        count += 1
+        if len(self._counts) > 10_000:  # forget old addresses
+            self._counts = {k: v for k, v in self._counts.items() if v[0] == minute}
+        self._counts[key] = (start, count)
+        return count > (self.public_limit if public else self.limit)
+
+
+_rate_limited: list[SecurityMiddleware] = []
+
+
+def reset_rate_limits() -> None:
+    """Forget every count (tests run hundreds of requests from one address)."""
+    for middleware in _rate_limited:
+        middleware._counts.clear()
+
+
+def _header(scope, name: bytes) -> str | None:
+    for key, value in scope.get("headers", []):
+        if key == name:
+            return value.decode("latin-1")
+    return None
+
+
+def _cross_site(scope) -> bool:
+    fetch_site = _header(scope, b"sec-fetch-site")
+    if fetch_site is not None:
+        return fetch_site not in ("same-origin", "none")
+    origin = _header(scope, b"origin")
+    if origin is None:
+        return False  # old browser or not a browser: nothing to compare
+    return urlsplit(origin).netloc != (_header(scope, b"host") or "")
+
+
+async def _plain(send, status: int, text: str, headers=None) -> None:
+    await send({"type": "http.response.start", "status": status,
+                "headers": [(b"content-type", b"text/plain; charset=utf-8"), *(headers or [])]})
+    await send({"type": "http.response.body", "body": text.encode()})
