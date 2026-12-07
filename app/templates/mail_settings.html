@@ -21,14 +21,20 @@
   </section>
   <script type="module" src="{{ url_for('static', path='js/notifications.js') }}?v={{ asset_version }}"></script>
 
-  <section aria-labelledby="landlord-title" id="landlord">
-    <h2 id="landlord-title">Vos coordonnées de bailleur</h2>
-    <p class="muted">Imprimées sur les quittances de loyer, qui doivent mentionner le nom et l’adresse du bailleur.</p>
-    <form method="post" action="/settings/account/address" class="form-grid">
+  <section aria-labelledby="profile-title" id="profile">
+    <h2 id="profile-title">Mon profil</h2>
+    <p class="muted">Ces coordonnées figurent sur les documents envoyés aux locataires (quittances, avis d’échéance, baux, relances). Une quittance doit mentionner le nom et l’adresse du bailleur.</p>
+    {% if request.query_params.get('profile') %}<p class="notice success" role="status">Profil enregistré.</p>{% endif %}
+    <form method="post" action="/settings/account/profile" class="form-grid">
+      <label>Prénom<input name="first_name" maxlength="100" autocomplete="given-name" value="{{ current_user.first_name or '' }}"></label>
+      <label>Nom<input name="last_name" maxlength="100" autocomplete="family-name" value="{{ current_user.last_name or '' }}"></label>
+      <label>Téléphone<input name="phone" type="tel" maxlength="50" autocomplete="tel" value="{{ current_user.phone or '' }}"></label>
+      <label>E-mail<input name="email" type="email" maxlength="254" autocomplete="email" value="{{ current_user.email or '' }}"></label>
       <label class="wide">Adresse postale
-        <textarea name="postal_address" rows="3" maxlength="300" placeholder="Ex. : 4 avenue des Pins&#10;31000 Toulouse">{{ current_user.postal_address or '' }}</textarea>
+        <textarea name="postal_address" rows="3" maxlength="300" autocomplete="street-address" placeholder="Ex. : 4 avenue des Pins&#10;31000 Toulouse">{{ current_user.postal_address or '' }}</textarea>
       </label>
-      <div class="form-actions wide"><button type="submit" class="compact">Enregistrer l’adresse</button></div>
+      <p class="muted wide"><small>Sur les documents : « {{ display_name(current_user) }} ». Sans prénom ni nom, c’est le nom d’utilisateur qui est utilisé.</small></p>
+      <div class="form-actions wide"><button type="submit" class="compact">Enregistrer le profil</button></div>
     </form>
   </section>
 

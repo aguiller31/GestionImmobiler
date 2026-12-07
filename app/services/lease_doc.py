@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import date
 
 from app.models import Property, Tenant, User
+from app.services.identity import display_name, landlord_lines, tenant_address
 from app.services.simple_pdf import Line, render
 
 ANNEXES = [
@@ -81,7 +82,7 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
         Line(f"Logement {kind} à usage de résidence principale", size=11, align="center"),
         Line("Loi n° 89-462 du 6 juillet 1989 modifiée — décret n° 2015-587 du 29 mai 2015", size=9, align="center"),
         h("I. Désignation des parties"),
-        Line(f"Bailleur : {landlord.name}" + (f", {landlord.postal_address.replace(chr(10), ', ')}" if landlord.postal_address else "")),
+        Line(f"Bailleur : {', '.join([display_name(landlord), *landlord_lines(landlord)])}"),
         Line(("Locataires : " if cotenants else "Locataire : ") + ", ".join([tenant.name, *cotenants])
              + (f" ({tenant.email})" if tenant.email and not cotenants else "")),
         h("II. Objet du contrat"),
@@ -156,8 +157,8 @@ def amendment_pdf(landlord: User, property_: Property, tenant: Tenant, subject: 
         Line("Avenant au contrat de location", size=18, bold=True, align="center"),
         Line(f"Bail du {_fr(tenant.lease_start)} — {property_.address}", size=11, align="center"),
         Line("Entre les soussignés", bold=True, space_before=14),
-        Line(f"Bailleur : {landlord.name}"),
-        Line(f"Locataire : {tenant.name}"),
+        Line(f"Bailleur : {', '.join([display_name(landlord), *landlord_lines(landlord)])}"),
+        Line(f"Locataire : {', '.join([tenant.name, *tenant_address(tenant, property_)])}"),
         Line(f"Objet : {subject}", bold=True, space_before=14),
         Line(text, space_before=6),
         Line(f"Date d’effet : {_fr(effective)}." if effective else "Date d’effet : à la signature.", space_before=10),

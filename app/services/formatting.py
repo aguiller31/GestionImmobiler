@@ -22,3 +22,8 @@ def decimal_fr(value: float | int | None, digits: int = 2) -> str:
 def register_filters(env: Environment) -> None:
     env.filters["euros"] = euros
     env.filters["decimal_fr"] = decimal_fr
+    from app.services import identity  # local import: identity imports models
+
+    env.globals["display_name"] = identity.display_name
+    env.globals["landlord_lines"] = identity.landlord_lines
+    env.globals["tenant_address"] = identity.tenant_address

@@ -353,6 +353,11 @@ def _migration_deposit_return(connection) -> None:
     _add_column(connection, "tenants", "deposit_returned_on", "DATE")
 
 
+def _migration_user_profile(connection) -> None:
+    for column in ("first_name", "last_name", "phone", "email"):
+        _add_column(connection, "users", column, "VARCHAR")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -372,6 +377,7 @@ MIGRATIONS = [
     (16, _migration_smtp_host),
     (17, _migration_rent_mail),
     (18, _migration_deposit_return),
+    (19, _migration_user_profile),
 ]
 
 

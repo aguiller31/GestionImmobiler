@@ -16,6 +16,7 @@ from sqlmodel import Session
 from app.models import Property, Tenant, User
 from app.services import rent as rent_svc
 from app.services.charges import parse_amount
+from app.services.identity import display_name, landlord_lines, tenant_address
 from app.services.simple_pdf import Line, render
 
 MAX_LINES = 12
@@ -137,8 +138,8 @@ def statement_pdf(landlord: User, property_: Property, tenant: Tenant, data: dic
     lines = [
         Line("Décompte de restitution du dépôt de garantie", size=16, bold=True, align="center"),
         Line(f"{property_.address}", size=11, align="center"),
-        Line(f"Bailleur : {landlord.name}", space_before=14),
-        Line(f"Locataire : {tenant.name}"),
+        Line(f"Bailleur : {', '.join([display_name(landlord), *landlord_lines(landlord)])}", space_before=14),
+        Line(f"Locataire : {', '.join([tenant.name, *tenant_address(tenant, property_)])}"),
         Line(f"Bail du {fr(tenant.lease_start)} au {fr(tenant.lease_end)} — clés remises le {fr(data['keys_returned'])}"),
         Line("État des lieux de sortie " + ("conforme à celui d’entrée : délai d’un mois."
                                             if data["conform"] else "différent de celui d’entrée : délai de deux mois.")

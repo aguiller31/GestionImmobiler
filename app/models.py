@@ -146,6 +146,11 @@ class User(SQLModel, table=True):
     call_import_dir: str | None = Field(default=None, max_length=500)
     # Landlord postal address printed on rent receipts (quittances).
     postal_address: str | None = Field(default=None, max_length=300)
+    # Profile printed on documents (receipts, leases, letters): « Prénom Nom », phone, e-mail.
+    first_name: str | None = Field(default=None, max_length=100)
+    last_name: str | None = Field(default=None, max_length=100)
+    phone: str | None = Field(default=None, max_length=50)
+    email: str | None = Field(default=None, max_length=254)
     # Sign-in (optional): once any user has a password, every page asks to sign in.
     password_hash: str | None = Field(default=None, max_length=300)
     # Base32 secret of the authenticator app (6-digit codes); None = no second factor.

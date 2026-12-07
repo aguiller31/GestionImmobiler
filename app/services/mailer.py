@@ -114,6 +114,8 @@ def send_as_user(
     to = [address.strip() for address in to if address and "@" in address]
     if not to:
         raise ValueError("Aucune adresse e-mail pour ce destinataire.")
-    message = build_message(account, user.name, to, subject, body, attachments)
+    from app.services.identity import display_name
+
+    message = build_message(account, display_name(user), to, subject, body, attachments)
     send(account, message, timeout, smtp_factory)
     return message

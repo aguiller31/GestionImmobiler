@@ -701,6 +701,26 @@ def agenda_ics(request: Request, session: Session = Depends(get_session)):
 # ------------------------------------------------------ landlord address
 
 
+@router.post("/settings/account/profile")
+async def save_profile(request: Request, session: Session = Depends(get_session)):
+    """Name, address, phone and e-mail printed on the documents sent to tenants."""
+    user = _require_user(request, session)
+    form = await request.form()
+    limits = {"first_name": 100, "last_name": 100, "phone": 50, "email": 254, "postal_address": 300}
+    values = {key: str(form.get(key, "")).strip() for key in limits}
+    for key, limit in limits.items():
+        if len(values[key]) > limit:
+            raise HTTPException(status_code=400, detail=f"Champ trop long ({limit} caractères au plus).")
+    if values["email"] and "@" not in values["email"]:
+        raise HTTPException(status_code=400, detail="Adresse e-mail invalide.")
+    for key, value in values.items():
+        setattr(user, key, value or None)
+    session.add(user)
+    session.commit()
+    return RedirectResponse(_safe_next(form.get("next"), "/settings/account?profile=1#profile-title"), status_code=303)
+
+
+# Older form (address only), kept for links and bookmarks.
 @router.post("/settings/account/address")
 async def save_landlord_address(request: Request, session: Session = Depends(get_session)):
     user = _require_user(request, session)
@@ -711,9 +731,7 @@ async def save_landlord_address(request: Request, session: Session = Depends(get
     user.postal_address = address or None
     session.add(user)
     session.commit()
-    return RedirectResponse(
-        _safe_next(form.get("next"), "/settings/account#landlord-title"), status_code=303
-    )
+    return RedirectResponse(_safe_next(form.get("next"), "/settings/account#profile-title"), status_code=303)
 
 
 # ------------------------------------------------------ lease and amendments

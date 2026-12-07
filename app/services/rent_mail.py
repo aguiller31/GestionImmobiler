@@ -26,6 +26,7 @@ from app.models import (
 )
 from app.services import mailer
 from app.services import rent as rent_svc
+from app.services.identity import display_name, landlord_lines, tenant_address
 from app.services.simple_pdf import Line, render
 from app.services.tenancy import is_tenant_current
 
@@ -79,13 +80,13 @@ def receipt_data(session: Session, property_: Property, tenant: Tenant, month: s
 
 
 def _parties(landlord: User, tenant: Tenant, property_: Property) -> list[Line]:
-    address = (landlord.postal_address or "").strip()
     return [
         Line("Bailleur", bold=True, space_before=14),
-        Line(landlord.name),
-        *([Line(address)] if address else []),
+        Line(display_name(landlord)),
+        *[Line(line) for line in landlord_lines(landlord)],
         Line("Locataire", bold=True, space_before=10),
         Line(tenant.name),
+        *[Line(line) for line in tenant_address(tenant, property_)],
         Line("Logement loué", bold=True, space_before=10),
         Line(property_.address + (f" — lot {property_.lot}" if getattr(property_, "lot", None) else "")),
     ]
@@ -110,7 +111,7 @@ def receipt_pdf(data: dict) -> bytes:
             Line(f"Montant dû pour le mois : {_euros(data['due_cents'])}"),
             Line(f"Reste à payer : {_euros(data['remaining_cents'])}", bold=True),
             Line(
-                f"Je soussigné(e) {landlord.name}, bailleur du logement désigné ci-dessus, déclare avoir reçu de "
+                f"Je soussigné(e) {display_name(landlord)}, bailleur du logement désigné ci-dessus, déclare avoir reçu de "
                 f"{tenant.name} la somme de {_euros(total)}, à valoir sur le loyer et les charges de la période "
                 f"{period}, dont le montant total est de {_euros(data['due_cents'])}. Ce reçu ne vaut pas quittance.",
                 space_before=14,
@@ -118,14 +119,14 @@ def receipt_pdf(data: dict) -> bytes:
         ]
     else:
         lines.append(Line(
-            f"Je soussigné(e) {landlord.name}, bailleur du logement désigné ci-dessus, déclare avoir reçu de "
+            f"Je soussigné(e) {display_name(landlord)}, bailleur du logement désigné ci-dessus, déclare avoir reçu de "
             f"{tenant.name} la somme de {_euros(total)} au titre du loyer et des charges pour la période {period}, "
             "et lui en donne quittance, sous réserve de tous mes droits.",
             space_before=14,
         ))
     lines += [
         Line(f"Fait le {_fr(data['issued_on'])}", space_before=18),
-        Line(landlord.name, bold=True),
+        Line(display_name(landlord), bold=True),
         Line(
             "Cette quittance annule tous les reçus qui auraient pu être établis précédemment en cas de paiement "
             "partiel du montant ci-dessus. Elle est délivrée gratuitement (loi du 6 juillet 1989, article 21).",
@@ -167,7 +168,7 @@ def notice_pdf(data: dict) -> bytes:
             space_before=14,
         ),
         Line(f"Établi le {_fr(data['issued_on'])}", space_before=18),
-        Line(landlord.name, bold=True),
+        Line(display_name(landlord), bold=True),
     ]
     return render(lines, title=f"Avis d’échéance {data['month_label']}")
 
@@ -230,7 +231,7 @@ def _reminder_lines(level: str, data: dict) -> list[Line]:
         Line(f"Total : {total}", bold=True),
         Line(text, space_before=14),
         Line(f"Fait le {_fr(data['issued_on'])}", space_before=18),
-        Line(landlord.name, bold=True),
+        Line(display_name(landlord), bold=True),
     ]
 
 
@@ -249,13 +250,13 @@ def send_reminder(
     if level == "formal":
         subject = f"Mise en demeure de payer — {property_.name}"
         body = (f"Madame, Monsieur,\n\nVous trouverez ci-joint une mise en demeure de régler {total} de loyers "
-                f"impayés avant le {_fr(data['deadline'])}. Elle vous est également adressée par lettre recommandée.\n\n{sender.name}\n")
+                f"impayés avant le {_fr(data['deadline'])}. Elle vous est également adressée par lettre recommandée.\n\n{display_name(sender)}\n")
     else:
         subject = f"Rappel : loyer en attente — {property_.name}"
         body = (f"Bonjour,\n\nSauf erreur de ma part, {total} de loyer restent à régler "
                 f"({', '.join(entry['label'] for entry in data['months'])}). Le détail est joint.\n"
                 f"Si le paiement est déjà parti, merci de ne pas tenir compte de ce message.\n\n"
-                f"Bien cordialement,\n{sender.name}\n")
+                f"Bien cordialement,\n{display_name(sender)}\n")
     month = data["months"][-1]["month"]
     return _deliver(session, sender, tenant, property_, month, level, subject, body,
                     (f"{'mise-en-demeure' if level == 'formal' else 'rappel-loyer'}-{data['issued_on'].isoformat()}.pdf",
@@ -319,7 +320,7 @@ def send_receipt(
     body = (
         f"Bonjour,\n\nVous trouverez ci-joint {'le reçu' if data['partial'] else 'la quittance'} de loyer "
         f"pour {data['month_label']} ({_euros(data['rent_cents'] + data['charges_cents'])} reçus).\n\n"
-        f"Bien cordialement,\n{sender.name}\n"
+        f"Bien cordialement,\n{display_name(sender)}\n"
     )
     name = f"{word.lower()}-{month}.pdf".replace("ç", "c")
     return _deliver(session, sender, tenant, property_, month, "receipt", subject, body,
@@ -336,7 +337,7 @@ def send_notice(
     body = (
         f"Bonjour,\n\nVoici l’avis d’échéance de {data['month_label']} : {_euros(total)} "
         f"(loyer et charges) à régler avant le {_fr(data['due_date'])}.\n\n"
-        f"Bien cordialement,\n{sender.name}\n"
+        f"Bien cordialement,\n{display_name(sender)}\n"
     )
     return _deliver(session, sender, tenant, property_, month, "notice", subject, body,
                     (f"avis-echeance-{month}.pdf", notice_pdf(data)), automatic, timeout, smtp_factory)

@@ -12,7 +12,7 @@
     <a role="button" class="secondary outline" href="/properties/{{ property.id }}#tenant-{{ tenant.id }}">Retour au bien</a>
     {% if not landlord.postal_address %}
       <p class="notice warning">Votre adresse n’est pas renseignée : elle doit figurer sur la quittance.
-        <a href="/settings/account#landlord-title">Ajoutez-la dans Mes réglages</a>.</p>
+        <a href="/settings/account#profile-title">Ajoutez-la dans Mes réglages</a>.</p>
     {% endif %}
     {% if partial %}
       <p class="notice warning">Le loyer de ce mois n’est pas entièrement payé (reste {{ remaining_cents|euros }} €) : la loi prévoit dans ce cas un <strong>reçu</strong>, pas une quittance. La quittance sera disponible une fois le mois soldé.</p>
@@ -28,12 +28,13 @@
     <div class="receipt-parties">
       <section>
         <h2>Bailleur</h2>
-        <p><strong>{{ landlord.name }}</strong><br>
-          {% if landlord.postal_address %}<span class="preserve-lines">{{ landlord.postal_address }}</span>{% else %}<span class="muted no-print">(adresse à compléter)</span>{% endif %}</p>
+        <p><strong>{{ display_name(landlord) }}</strong>
+          {% for line in landlord_lines(landlord) %}<br>{{ line }}{% endfor %}
+          {% if not landlord.postal_address %}<br><span class="muted no-print">(adresse à compléter)</span>{% endif %}</p>
       </section>
       <section>
         <h2>Locataire</h2>
-        <p><strong>{{ tenant.name }}</strong><br>{{ property.address }}</p>
+        <p><strong>{{ tenant.name }}</strong>{% for line in tenant_address(tenant, property) %}<br>{{ line }}{% endfor %}</p>
       </section>
     </div>
     <section>
@@ -53,7 +54,7 @@
         {% endif %}
       </tfoot>
     </table>
-    <p>Je soussigné(e) <strong>{{ landlord.name }}</strong>, bailleur du logement désigné ci-dessus,
+    <p>Je soussigné(e) <strong>{{ display_name(landlord) }}</strong>, bailleur du logement désigné ci-dessus,
       déclare avoir reçu de <strong>{{ tenant.name }}</strong> la somme de
       <strong>{{ (rent_cents + charges_cents)|euros }} €</strong> au titre du loyer et des charges
       pour la période du {{ first_day.strftime('%d/%m/%Y') }} au {{ last_day.strftime('%d/%m/%Y') }}{% if partial %}, à valoir sur le loyer et les charges de cette période, dont le montant total est de {{ due_cents|euros }} €.
