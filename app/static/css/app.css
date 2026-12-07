@@ -4960,3 +4960,35 @@ body {
 .table-scroll {
   overflow-x: auto;
 }
+
+/* Short-term rentals: month calendar */
+.booking-calendar {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.booking-calendar th,
+.booking-calendar td {
+  height: 3.2rem;
+  padding: 0.25rem;
+  vertical-align: top;
+  border: 1px solid var(--pico-muted-border-color);
+  font-size: 0.85rem;
+}
+
+.booking-calendar td.booked {
+  background: #e6efe9;
+}
+
+.booking-calendar td small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.booking-calendar td.outside {
+  background: transparent;
+  border-color: transparent;
+}

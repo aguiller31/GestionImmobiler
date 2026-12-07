@@ -121,6 +121,11 @@ is stored, and candidates not chosen are deleted three months later, as the CNIL
 until when that co-tenant remains jointly liable (six months at most). Co-tenants are named in the
 generated lease.
 
+**Short-term rentals.** « Locations courtes » on a property records stays (Airbnb, Booking.com,
+direct…) with amount, platform fee and tourist tax, refuses overlapping dates, shows a month
+calendar and the year's nights, occupancy, gross and net income, and warns near the 120-night
+limit of a main residence. The net income is added to the property's yearly finances.
+
 **Bank statement.** **Finances → Relevé bancaire** reads a statement exported from the bank's
 website (CSV with Date / Libellé / Montant or Crédit columns, `;` or `,`, French or English
 amounts; or OFX). For each credit it suggests the tenant (same amount as rent + charges, or the

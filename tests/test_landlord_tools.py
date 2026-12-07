@@ -316,7 +316,7 @@ def test_expense_form_validation(session):
             finances.parse_expense_form({**base, **broken}, session, home.id)
 
 
-def test_yearly_summary_in_two_queries(session, database_engine):
+def test_yearly_summary_in_three_queries(session, database_engine):
     user = create_user(session, "Alice")
     home = _property(session, user, "Appart", purchase_price="200000")
     garage = _property(session, user, "Parking")
@@ -337,7 +337,7 @@ def test_yearly_summary_in_two_queries(session, database_engine):
         session.refresh(item)
 
     summary, queries = _count_queries(database_engine, lambda: finances.yearly_summary(session, properties, 2026))
-    assert queries == 2
+    assert queries == 3  # payments, expenses, short stays
     rows = {row["property"].name: row for row in summary["rows"]}
     assert rows["Appart"]["rent"] == 100000 and rows["Appart"]["charges"] == 10000
     assert rows["Appart"]["expenses"] == 120000 and rows["Appart"]["recoverable"] == 30000

@@ -61,7 +61,10 @@
     </section>
 
     <section aria-labelledby="tenants-title" class="tenant-section">
-      <h2 id="tenants-title">Locataires et historique</h2>
+      <div class="card-title-row">
+        <h2 id="tenants-title">Locataires et historique</h2>
+        <a class="compact secondary outline" role="button" href="/properties/{{ property.id }}/bookings">Locations courtes</a>
+      </div>
       <div id="tenant-list">{% include "partials/tenant_list.html" %}</div>
     </section>
   </div>

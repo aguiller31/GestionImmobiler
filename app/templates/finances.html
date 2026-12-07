@@ -59,6 +59,7 @@
   <div class="finance-cards">
     <article><span>Loyers encaissés</span><strong>{{ totals.rent|euros }} €</strong><small>hors charges</small></article>
     <article><span>Charges encaissées</span><strong>{{ totals.charges|euros }} €</strong><small>provisions versées par les locataires</small></article>
+    {% if totals.stays %}<article><span>Locations courtes</span><strong>{{ totals.stays|euros }} €</strong><small>net des commissions</small></article>{% endif %}
     <article><span>Dépenses</span><strong>{{ totals.expenses|euros }} €</strong><small>&nbsp;</small></article>
     <article class="{{ 'positive' if totals.result >= 0 else 'negative' }}"><span>Résultat</span><strong>{{ totals.result|euros }} €</strong><small>encaissements − dépenses</small></article>
     {% if property %}

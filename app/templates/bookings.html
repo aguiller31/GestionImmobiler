@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Locations courtes — {{ property.name }}{% endblock %}
+{% block content %}
+  {% set read_only = my_role is defined and my_role and my_role.value == 'viewer' %}
+  {% set prev = (year, month - 1) if month > 1 else (year - 1, 12) %}
+  {% set next = (year, month + 1) if month < 12 else (year + 1, 1) %}
+  <div class="page-heading">
+    <div><p class="eyebrow">{{ property.name }}</p><h1>Locations courtes</h1></div>
+  </div>
+  <p class="page-intro">Les séjours de courte durée (Airbnb, Booking.com, en direct…), leur calendrier et leurs revenus.</p>
+  {% if error %}<p class="notice error" role="alert">{{ icon('alert') }} {{ error }}</p>{% endif %}
+
+  <section class="card">
+    <h2>Année {{ year }}</h2>
+    <dl class="tenant-details">
+      <div><dt>Séjours</dt><dd>{{ summary.stays }}</dd></div>
+      <div><dt>Nuits</dt><dd>{{ summary.nights }}</dd></div>
+      <div><dt>Occupation</dt><dd>{{ ('%.1f'|format(summary.occupancy))|replace('.', ',') }} %</dd></div>
+      <div><dt>Payé par les voyageurs</dt><dd>{{ summary.gross_cents|euros }} €</dd></div>
+      <div><dt>Commissions</dt><dd>{{ summary.fees_cents|euros }} €</dd></div>
+      <div><dt>Revenu net</dt><dd><strong>{{ summary.net_cents|euros }} €</strong></dd></div>
+      {% if summary.tax_cents %}<div><dt>Taxe de séjour collectée</dt><dd>{{ summary.tax_cents|euros }} €</dd></div>{% endif %}
+    </dl>
+    {% if summary.nights >= summary.limit - 20 %}
+      <p class="notice warning">{{ icon('alert') }} {{ summary.nights }} nuits louées en {{ year }}. Une résidence principale ne peut être louée ainsi que {{ summary.limit }} nuits par an au plus (parfois moins selon la commune).</p>
+    {% endif %}
+    <p class="muted"><small>Le revenu net s’ajoute aux revenus du bien dans Finances (année d’arrivée du séjour).</small></p>
+  </section>
+
+  <section class="card">
+    <div class="card-title-row">
+      <h2>{{ month_name|capitalize }} {{ year }}</h2>
+      <div class="inline-form">
+        <a role="button" class="compact secondary outline" href="?year={{ prev[0] }}&month={{ prev[1] }}" aria-label="Mois précédent">‹</a>
+        <a role="button" class="compact secondary outline" href="?year={{ next[0] }}&month={{ next[1] }}" aria-label="Mois suivant">›</a>
+      </div>
+    </div>
+    <table class="booking-calendar">
+      <thead><tr>{% for d in ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'] %}<th scope="col">{{ d }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for week in weeks %}
+          <tr>
+            {% for cell in week %}
+              {% if cell %}
+                <td class="{{ 'booked' if cell.booking else '' }}"{% if cell.booking %} title="{{ cell.booking.guest }} ({{ cell.booking.platform }})"{% endif %}>
+                  <span>{{ cell.day.day }}</span>
+                  {% if cell.booking and (cell.booking.check_in == cell.day or cell.day.day == 1) %}<small>{{ cell.booking.guest }}</small>{% endif %}
+                </td>
+              {% else %}<td class="outside"></td>{% endif %}
+            {% endfor %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>Séjours {{ year }}</h2>
+    {% if bookings %}
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">Voyageur</th><th scope="col">Dates</th><th scope="col">Nuits</th><th scope="col">Plateforme</th><th scope="col">Montant</th><th scope="col">Net</th>{% if not read_only %}<th scope="col"><span class="sr-only">Actions</span></th>{% endif %}</tr></thead>
+          <tbody>
+            {% for b in bookings %}
+              <tr>
+                <td>{{ b.guest }}{% if b.guests %} <small class="muted">({{ b.guests }} pers.)</small>{% endif %}</td>
+                <td>{{ b.check_in.strftime('%d/%m/%Y') }} → {{ b.check_out.strftime('%d/%m/%Y') }}</td>
+                <td>{{ nights(b) }}</td>
+                <td>{{ b.platform }}</td>
+                <td>{{ b.amount_cents|euros }} €</td>
+                <td>{{ net(b)|euros }} €</td>
+                {% if not read_only %}
+                  <td><form method="post" action="/properties/{{ property.id }}/bookings/{{ b.id }}/delete" onsubmit="return confirm('Supprimer ce séjour ?')">
+                    <button type="submit" class="link-button">Supprimer</button></form></td>
+                {% endif %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="muted">Aucun séjour en {{ year }}.</p>
+    {% endif %}
+  </section>
+
+  {% if not read_only %}
+  <section class="card">
+    <h2>Ajouter un séjour</h2>
+    <form method="post" action="/properties/{{ property.id }}/bookings" class="form-grid">
+      <label>Voyageur<input name="guest" required maxlength="150" value="{{ form.get('guest', '') }}"></label>
+      <label>Plateforme
+        <select name="platform">{% for p in platforms %}<option{% if form.get('platform') == p %} selected{% endif %}>{{ p }}</option>{% endfor %}</select>
+      </label>
+      <label>Arrivée<input type="date" name="check_in" required value="{{ form.get('check_in', '') }}"></label>
+      <label>Départ<input type="date" name="check_out" required value="{{ form.get('check_out', '') }}"></label>
+      <label>Voyageurs<input name="guests" inputmode="numeric" value="{{ form.get('guests', '') }}"></label>
+      <label>Montant payé (€)<input name="amount" inputmode="decimal" required value="{{ form.get('amount', '') }}"></label>
+      <label>Commission de la plateforme (€)<input name="fees" inputmode="decimal" value="{{ form.get('fees', '') }}"></label>
+      <label>Taxe de séjour (€)<input name="tourist_tax" inputmode="decimal" value="{{ form.get('tourist_tax', '') }}"></label>
+      <label class="wide">Notes<input name="notes" maxlength="1000" value="{{ form.get('notes', '') }}"></label>
+      <div class="form-actions wide"><button type="submit">Ajouter</button></div>
+    </form>
+  </section>
+  {% endif %}
+{% endblock %}

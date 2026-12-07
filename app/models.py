@@ -1794,3 +1794,21 @@ class CoTenant(SQLModel, table=True):
     share_bp: int | None = Field(default=None)  # share of rent + charges, basis points
     joined_on: date | None = Field(default=None)
     left_on: date | None = Field(default=None)
+
+
+class Booking(SQLModel, table=True):
+    """A short-term stay (Airbnb, Booking.com, direct…)."""
+
+    __tablename__ = "bookings"
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(sa_column=_fk("properties.id", "CASCADE", nullable=False))
+    guest: str = Field(max_length=150)
+    platform: str = Field(default="Direct", max_length=30)
+    check_in: date
+    check_out: date
+    guests: int | None = Field(default=None)
+    amount_cents: int  # paid by the guest
+    fees_cents: int | None = Field(default=None)  # platform commission
+    tourist_tax_cents: int | None = Field(default=None)
+    notes: str | None = Field(default=None, max_length=1000)

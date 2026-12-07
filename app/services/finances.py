@@ -317,6 +317,7 @@ def yearly_summary(session: Session, properties: list[Property], year: int) -> d
             "property": item,
             "rent": 0,
             "charges": 0,
+            "stays": 0,
             "months_paid": 0,
             "expenses": 0,
             "recoverable": 0,
@@ -362,13 +363,17 @@ def yearly_summary(session: Session, properties: list[Property], year: int) -> d
             row["by_category"][expense.category] = (
                 row["by_category"].get(expense.category, 0) + expense.amount_cents
             )
-    totals = {"rent": 0, "charges": 0, "income": 0, "expenses": 0, "result": 0, "by_category": {}}
+        from app.services.bookings import net_by_property
+
+        for property_id, net in net_by_property(session, property_ids, year).items():
+            rows[property_id]["stays"] = net
+    totals = {"rent": 0, "charges": 0, "stays": 0, "income": 0, "expenses": 0, "result": 0, "by_category": {}}
     for row in rows.values():
-        row["income"] = row["rent"] + row["charges"]
+        row["income"] = row["rent"] + row["charges"] + row["stays"]
         row["result"] = row["income"] - row["expenses"]
         price = row["property"].purchase_price_cents
         row["gross_yield"] = round(row["rent"] * 100 / price, 2) if price else None
-        for key in ("rent", "charges", "income", "expenses", "result"):
+        for key in ("rent", "charges", "stays", "income", "expenses", "result"):
             totals[key] += row[key]
         for category, amount in row["by_category"].items():
             totals["by_category"][category] = totals["by_category"].get(category, 0) + amount
