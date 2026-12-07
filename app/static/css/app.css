@@ -5015,3 +5015,14 @@ main.container.portal-main { width: min(100% - 2rem, 44rem); margin-inline: auto
 .portal-receipts { list-style: none; padding: 0; margin: 0; }
 .portal-receipts li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.45rem 0; border-bottom: 1px solid var(--pico-muted-border-color); }
 .portal-line { margin: 0; }
+
+/* Candidates: documents asked and checked (two columns on wide screens) */
+.doc-lists { display: grid; gap: 0 1.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); }
+.doc-lists h3 { margin-block: 0.75rem 0.25rem; }
+.doc-lists ul { margin-block: 0 0.5rem; }
+fieldset.doc-section { margin: 0 0 0.5rem; padding: 0; border: 0; }
+fieldset.doc-section > legend { font-weight: 600; margin-bottom: 0.25rem; }
+fieldset.doc-section label { display: flex; gap: 0.5rem; align-items: flex-start; margin-block: 0.25rem; font-weight: normal; }
+fieldset.doc-section input[type="checkbox"] { flex: none; margin-top: 0.2rem; }
+#documents .form-actions + details, #documents details + details { margin-top: 0.75rem; }
+p.doc-missing { margin-block: 0.75rem 0.25rem; }

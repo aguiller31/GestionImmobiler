@@ -155,6 +155,10 @@ class User(SQLModel, table=True):
     password_hash: str | None = Field(default=None, max_length=300)
     # Base32 secret of the authenticator app (6-digit codes); None = no second factor.
     totp_secret: str | None = Field(default=None, max_length=64)
+    # Documents asked of rental candidates and of their guarantor (services/candidate_docs.py).
+    # None = the default list.
+    candidate_docs_tenant: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    candidate_docs_guarantor: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
 
 
 class Contact(SQLModel, table=True):
@@ -1791,7 +1795,8 @@ class Candidate(SQLModel, table=True):
     income_cents: int | None = Field(default=None)
     guarantee: str | None = Field(default=None, max_length=10)
     dossier_url: str | None = Field(default=None, max_length=300)
-    checklist: str | None = Field(default=None, max_length=500)  # JSON list of checked keys
+    # JSON list of the documents checked, as keys of services/candidate_docs.py (no file stored).
+    checklist: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     notes: str | None = Field(default=None, max_length=2000)
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)

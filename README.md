@@ -193,9 +193,15 @@ when late, the 10 %-per-month penalty. It prints as a PDF statement; once the re
 entered the deadline leaves the agenda.
 
 **Candidates.** The « Candidats » tab of a property follows people applying to rent it: contact,
-visit, status, monthly income and its ratio to the rent with charges, guarantee, the documents
-checked (only those the law allows) and a link to their DossierFacile file. No candidate document
-is stored, and candidates not chosen are deleted three months later, as the CNIL recommends.
+visit, status, monthly income and its ratio to the rent with charges, guarantee and a link to
+their DossierFacile file. « Pièces à demander » holds the list of documents asked of candidates and
+of their guarantor: copy it or open it in an e-mail, and edit it as plain text (one document per
+line, `# Title` for a section, « (selon le cas) » in a title when one document of the section is
+enough, « (facultatif) » for a document not counted). The list belongs to the property's owner and
+serves all their properties; documents the law forbids asking for (décret n° 2015-1437: RIB,
+divorce judgment, photo…) are flagged. Each candidate has checkboxes for the documents received, a
+count, what is missing and an e-mail asking for it. Only the checks are kept, never the documents,
+and candidates not chosen are deleted three months later, as the CNIL recommends.
 
 **Shared tenancy.** A lease can have several co-tenants (colocation), each with a share of the rent
 (the amount per month is shown) and arrival and departure dates. After a departure the card shows

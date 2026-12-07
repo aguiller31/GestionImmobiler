@@ -1,7 +1,18 @@
 {% extends "base.html" %}
 {% from "partials/icons.html" import icon %}
 {% block title %}Candidats — {{ property.name }}{% endblock %}
-{% macro candidate_fields(c=none, done=[]) %}
+{% macro doc_checks(sections, done, disabled) %}
+  {% for section in sections %}
+    <fieldset class="doc-section">
+      <legend>{{ section.title|replace('(selon le cas)', '') }}{% if section.one_of %} <small class="muted">— une pièce selon le cas</small>{% endif %}</legend>
+      {% for item in section.items %}
+        <label><input type="checkbox" name="doc" value="{{ item.key }}"{% if item.key in done %} checked{% endif %}{% if disabled %} disabled{% endif %}>
+          {{ item.label }}</label>
+      {% endfor %}
+    </fieldset>
+  {% endfor %}
+{% endmacro %}
+{% macro candidate_fields(c=none) %}
   <label>Nom
     <input name="name" required maxlength="150" value="{{ c.name if c else '' }}">
   </label>
@@ -30,12 +41,6 @@
   <label>Lien DossierFacile
     <input name="dossier_url" type="url" maxlength="300" placeholder="https://locataire.dossierfacile.logement.gouv.fr/…" value="{{ c.dossier_url or '' if c else '' }}">
   </label>
-  <fieldset class="wide">
-    <legend>Pièces vérifiées</legend>
-    {% for key, label in checklist %}
-      <label><input type="checkbox" name="doc_{{ key }}"{% if key in done %} checked{% endif %}> {{ label }}</label>
-    {% endfor %}
-  </fieldset>
   <label class="wide">Notes
     <textarea name="notes" rows="2" maxlength="2000">{{ c.notes or '' if c else '' }}</textarea>
   </label>
@@ -82,7 +87,7 @@
                 <td>{{ c.income_cents|euros ~ ' €' if c.income_cents else '—' }}</td>
                 <td>{% if row.ratio is not none %}<span class="badge {{ 'rented' if row.ratio >= 3 else 'error' }}">× {{ '%.1f'|format(row.ratio)|replace('.', ',') }}</span>{% else %}—{% endif %}</td>
                 <td>{{ guarantees.get(c.guarantee or '', '—') }}</td>
-                <td>{{ row.checked|length }}/{{ checklist|length }}</td>
+                <td><a href="#docs-{{ c.id }}" class="badge {{ 'success' if row.docs.complete else 'warning' }}" title="Pièces reçues">{{ row.docs.done }}/{{ row.docs.total }}</a></td>
                 <td>{% if c.dossier_url %}<a href="{{ c.dossier_url }}" target="_blank" rel="noopener noreferrer">Ouvrir</a>{% else %}—{% endif %}</td>
               </tr>
             {% endfor %}
@@ -95,13 +100,91 @@
     {% endif %}
   </section>
 
+  <section class="card" id="documents">
+    <h2>Pièces à demander</h2>
+    <p class="muted">La liste à envoyer aux candidats. Cochez ensuite, pour chacun, les pièces reçues : seules les cases sont enregistrées, jamais les documents.</p>
+    <textarea id="docs-text" class="sr-only" readonly tabindex="-1" aria-hidden="true">{{ docs_text }}</textarea>
+    <div class="form-actions">
+      <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('docs-text').value).then(() => { this.textContent = 'Liste copiée' })">{{ icon('clipboard') }} Copier la liste</button>
+      <a role="button" class="secondary outline" href="mailto:?subject={{ ('Pièces à fournir — ' ~ property.name)|urlencode }}&body={{ docs_text|urlencode }}">Préparer un e-mail</a>
+    </div>
+    <details>
+      <summary>Voir la liste</summary>
+      <div class="doc-lists">
+        <div><h3>Candidat</h3>
+          {% for section in docs_tenant %}<p><strong>{{ section.title|replace('(selon le cas)', '— une pièce selon le cas') }}</strong></p>
+            <ul>{% for item in section.items %}<li>{{ item.label }}</li>{% endfor %}</ul>{% endfor %}
+        </div>
+        {% if docs_guarantor %}<div><h3>Garant (personne physique)</h3>
+          {% for section in docs_guarantor %}<p><strong>{{ section.title|replace('(selon le cas)', '— une pièce selon le cas') }}</strong></p>
+            <ul>{% for item in section.items %}<li>{{ item.label }}</li>{% endfor %}</ul>{% endfor %}
+        </div>{% endif %}
+      </div>
+    </details>
+    {% if docs_forbidden %}
+      <p class="notice warning" role="status">{{ icon('alert') }} La liste contient des pièces que la loi interdit de demander à un candidat (décret n° 2015-1437) : {{ docs_forbidden|join(', ') }}.</p>
+    {% endif %}
+    {% if docs_editable and not read_only %}
+      <details{% if docs_draft %} open{% endif %}>
+        <summary>Modifier la liste{% if docs_custom %} (personnalisée){% endif %}</summary>
+        <form method="post" action="/properties/{{ property.id }}/candidate-documents" class="form-grid">
+          <p class="wide muted"><small>Une pièce par ligne. Une ligne qui commence par <code>#</code> est un titre de rubrique.
+            « (selon le cas) » dans un titre : une seule pièce de la rubrique suffit. « (facultatif) » dans une pièce : elle n’est pas comptée.
+            Vous pouvez coller une liste venant de Word ; les puces sont retirées. Cette liste sert à tous vos biens.</small></p>
+          <label>Pièces du candidat
+            <textarea name="tenant" rows="14" maxlength="4000" required>{{ docs_tenant_text }}</textarea>
+          </label>
+          <label>Pièces du garant
+            <textarea name="guarantor" rows="14" maxlength="4000">{{ docs_guarantor_text }}</textarea>
+          </label>
+          <div class="form-actions wide">
+            <button type="submit">Enregistrer la liste</button>
+            <button type="submit" name="reset" value="1" class="secondary outline" formnovalidate
+                    onclick="return confirm('Revenir à la liste par défaut ?')">Revenir à la liste par défaut</button>
+          </div>
+        </form>
+      </details>
+    {% endif %}
+  </section>
+
+  {% for row in rows %}
+    {% set c = row.candidate %}
+    <details class="card" id="docs-{{ c.id }}">
+      <summary>Pièces de {{ c.name }} <span class="badge {{ 'success' if row.docs.complete else 'warning' }}">{{ row.docs.done }}/{{ row.docs.total }}</span></summary>
+      <form method="post" action="/properties/{{ property.id }}/candidates/{{ c.id }}/documents">
+        <div class="doc-lists">
+          <div><h3>Candidat</h3>{{ doc_checks(docs_tenant, row.checked, read_only) }}</div>
+          <div><h3>Garant</h3>
+            {% if c.guarantee == 'person' %}{{ doc_checks(docs_guarantor, row.checked, read_only) }}
+            {% elif c.guarantee == 'visale' %}<p class="muted">Garantie Visale : demandez le visa Visale, à vérifier sur le site d’Action Logement.</p>
+            {% else %}<p class="muted">Choisissez « Garant » dans la garantie du candidat pour suivre les pièces de son garant.</p>{% endif %}
+          </div>
+        </div>
+        {% if row.docs.missing %}
+          <p class="doc-missing"><strong>Il manque :</strong></p>
+          <ul>{% for label in row.docs.missing %}<li>{{ label }}</li>{% endfor %}</ul>
+        {% else %}
+          <p class="notice success">{{ icon('check') }} Dossier complet.</p>
+        {% endif %}
+        {% if not read_only %}
+          <div class="form-actions">
+            <button type="submit">Enregistrer les pièces</button>
+            {% if row.docs.missing and c.email %}
+              <a role="button" class="secondary outline" href="mailto:{{ c.email }}?subject={{ ('Votre dossier de location — ' ~ property.name)|urlencode }}&body={{ ('Bonjour,\n\nMerci pour votre dossier. Pour le compléter, il me manque :\n- ' ~ row.docs.missing|join('\n- ') ~ '\n\nBien cordialement,')|urlencode }}">Demander les pièces manquantes</a>
+            {% endif %}
+          </div>
+        {% endif %}
+      </form>
+    </details>
+  {% endfor %}
+
   {% if not read_only %}
     {% for row in rows %}
       {% set c = row.candidate %}
       <details class="card">
         <summary>Modifier {{ c.name }}</summary>
         <form method="post" action="/properties/{{ property.id }}/candidates/{{ c.id }}" class="form-grid">
-          {{ candidate_fields(c, row.checked) }}
+          {{ candidate_fields(c) }}
           <div class="form-actions wide">
             <button type="submit">Enregistrer</button>
             <button type="submit" formaction="/properties/{{ property.id }}/candidates/{{ c.id }}/delete" class="secondary outline"

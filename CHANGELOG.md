@@ -28,7 +28,7 @@ start-up; take a backup before upgrading.
 - Bank statement reconciliation (CSV or OFX).
 - Residential leases and amendments as PDF; Code civil contracts for parkings and cellars.
 - Guarantors, Visale and unpaid-rent insurance; deposit return statement with legal deadline.
-- Candidates with comparison and legal document checklist; shared tenancy with rent shares.
+- Candidates with comparison; an editable, copyable list of the documents asked (candidate and guarantor), with per-candidate checkboxes and what is missing; shared tenancy with rent shares.
 - Short-term rentals: stays, calendar and yearly income.
 - Diagnostics with validity and DPE rental bans; rent control (reference rents and cap).
 - Maintenance contracts that create their tasks; insurance claims.

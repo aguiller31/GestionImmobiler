@@ -1,5 +1,5 @@
 """Rental candidates of a property: contact, status, income, guarantee, the documents checked
-(décret n° 2015-1437: only these may be asked for) and a link to their DossierFacile file.
+against the editable list of services/candidate_docs.py and a link to their DossierFacile file.
 
 No document of a candidate is stored here: DossierFacile (the State's service) holds the files.
 As the CNIL recommends, candidates who were not chosen are deleted three months later.
@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 from sqlmodel import Session, select
 
 from app.models import Candidate, Property
+from app.services import candidate_docs
 from app.services.charges import parse_amount
 
 STATUSES = {
@@ -25,14 +26,6 @@ STATUSES = {
     "withdrawn": "Désisté",
 }
 CLOSED = ("refused", "withdrawn")
-CHECKLIST = [
-    ("identity", "Pièce d’identité"),
-    ("home", "Justificatif de domicile"),
-    ("activity", "Contrat de travail ou carte d’étudiant"),
-    ("income", "3 derniers bulletins de salaire ou justificatifs de revenus"),
-    ("tax", "Dernier avis d’imposition"),
-    ("guarantor", "Dossier du garant ou visa Visale"),
-]
 GUARANTEES = {"": "Aucune", "person": "Garant", "visale": "Visale", "other": "Autre (caution bancaire…)"}
 RETENTION_DAYS = 90
 
@@ -53,12 +46,22 @@ def purge_closed(session: Session, property_id: int, now: datetime | None = None
     return len(rows)
 
 
-def checked(candidate: Candidate) -> list[str]:
+def checked(candidate: Candidate) -> set[str]:
     try:
         keys = json.loads(candidate.checklist or "[]")
     except ValueError:
-        return []
-    return [key for key, _ in CHECKLIST if key in keys]
+        return set()
+    return {key for key in keys if isinstance(key, str)} if isinstance(keys, list) else set()
+
+
+def set_documents(session: Session, candidate: Candidate, keys: list[str], tenant, guarantor) -> Candidate:
+    """Store the documents checked; keys not in the current lists are dropped."""
+    known = {item.key for section in tenant + guarantor for item in section.items}
+    candidate.checklist = json.dumps(sorted(set(keys) & known), ensure_ascii=False)
+    candidate.updated_at = _now()
+    session.add(candidate)
+    session.commit()
+    return candidate
 
 
 def effort_ratio(candidate: Candidate, monthly_cost_cents: int) -> float | None:
@@ -68,12 +71,19 @@ def effort_ratio(candidate: Candidate, monthly_cost_cents: int) -> float | None:
     return candidate.income_cents / monthly_cost_cents
 
 
-def list_for(session: Session, property_: Property, monthly_cost_cents: int) -> list[dict]:
+def list_for(session: Session, property_: Property, monthly_cost_cents: int, tenant=(), guarantor=()) -> list[dict]:
     purge_closed(session, property_.id)
     rows = session.exec(select(Candidate).where(Candidate.property_id == property_.id)).all()
     order = list(STATUSES)
     rows = sorted(rows, key=lambda row: (row.status in CLOSED, -order.index(row.status) if row.status in order else 0, row.id))
-    return [{"candidate": row, "checked": checked(row), "ratio": effort_ratio(row, monthly_cost_cents)} for row in rows]
+    result = []
+    for row in rows:
+        done = checked(row)
+        result.append({
+            "candidate": row, "checked": done, "ratio": effort_ratio(row, monthly_cost_cents),
+            "docs": candidate_docs.progress(row, done, list(tenant), list(guarantor)),
+        })
+    return result
 
 
 def _text(form, key: str, limit: int) -> str | None:
@@ -108,7 +118,6 @@ def apply_form(candidate: Candidate, form) -> Candidate:
     candidate.guarantee = guarantee or None
     candidate.dossier_url = url
     candidate.visit_at = visit_at
-    candidate.checklist = json.dumps([key for key, _ in CHECKLIST if form.get(f"doc_{key}")])
     candidate.notes = _text(form, "notes", 2000)
     candidate.updated_at = _now()
     return candidate

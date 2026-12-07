@@ -7,6 +7,7 @@ from sqlmodel import Session, select
 from app.db import get_session
 from app.models import Listing, Tenant
 from app.routes.web import _editable_property, _member_property, _render, _require_user
+from app.services import candidate_docs
 from app.services import candidates as candidates_svc
 from app.services.activity import log_activity
 
@@ -26,13 +27,19 @@ def _monthly_cost(session: Session, property_id: int) -> int:
     return tenant.rent_cents + tenant.charges_cents if tenant else 0
 
 
-def _page(request, session, user, property_, error=None, status_code=200):
+def _page(request, session, user, property_, error=None, status_code=200, draft=None):
     cost = _monthly_cost(session, property_.id)
+    owner = candidate_docs.owner_of(session, property_.id, user)
+    tenant, guarantor = candidate_docs.lists(owner)
+    tenant_text, guarantor_text = draft or candidate_docs.texts(owner)
     response = _render(
         request, "candidates.html", session, property=property_, error=error, monthly_cost_cents=cost,
-        rows=candidates_svc.list_for(session, property_, cost), statuses=candidates_svc.STATUSES,
-        checklist=candidates_svc.CHECKLIST, guarantees=candidates_svc.GUARANTEES,
-        retention_days=candidates_svc.RETENTION_DAYS,
+        rows=candidates_svc.list_for(session, property_, cost, tenant, guarantor), statuses=candidates_svc.STATUSES,
+        guarantees=candidates_svc.GUARANTEES, retention_days=candidates_svc.RETENTION_DAYS,
+        docs_tenant=tenant, docs_guarantor=guarantor, docs_text=candidate_docs.full_text(owner),
+        docs_tenant_text=tenant_text, docs_guarantor_text=guarantor_text,
+        docs_forbidden=candidate_docs.forbidden(tenant_text + "\n" + guarantor_text),
+        docs_editable=owner.id == user.id, docs_draft=draft is not None, docs_custom=bool(owner.candidate_docs_tenant or owner.candidate_docs_guarantor),
     )
     response.status_code = status_code
     return response
@@ -54,6 +61,41 @@ async def add_candidate(property_id: int, request: Request, session: Session = D
         return _page(request, session, user, property_, error=str(exc), status_code=400)
     log_activity(session, property_id, user.id, "candidate", f"Candidat ajouté : {candidate.name}")
     return RedirectResponse(f"/properties/{property_id}/candidates#candidate-{candidate.id}", status_code=303)
+
+
+@router.post("/properties/{property_id}/candidate-documents", response_class=HTMLResponse)
+async def save_documents_list(property_id: int, request: Request, session: Session = Depends(get_session)):
+    """The list of documents asked: it is the owner's, shared by all their properties."""
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    if candidate_docs.owner_of(session, property_id, user).id != user.id:
+        raise HTTPException(status_code=403, detail="Seul le propriétaire du bien peut modifier cette liste.")
+    form = await request.form()
+    tenant_text, guarantor_text = str(form.get("tenant", "")), str(form.get("guarantor", ""))
+    try:
+        if form.get("reset"):
+            user.candidate_docs_tenant = user.candidate_docs_guarantor = None
+        else:
+            candidate_docs.save(user, tenant_text, guarantor_text)
+    except ValueError as exc:
+        return _page(request, session, user, property_, error=str(exc), status_code=400, draft=(tenant_text, guarantor_text))
+    session.add(user)
+    session.commit()
+    return RedirectResponse(f"/properties/{property_id}/candidates#documents", status_code=303)
+
+
+@router.post("/properties/{property_id}/candidates/{candidate_id}/documents")
+async def check_documents(property_id: int, candidate_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    _editable_property(session, property_id, user.id)
+    try:
+        candidate = candidates_svc.get(session, property_id, candidate_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    tenant, guarantor = candidate_docs.lists(candidate_docs.owner_of(session, property_id, user))
+    keys = [str(key) for key in (await request.form()).getlist("doc")]
+    candidates_svc.set_documents(session, candidate, keys, tenant, guarantor)
+    return RedirectResponse(f"/properties/{property_id}/candidates#docs-{candidate.id}", status_code=303)
 
 
 @router.post("/properties/{property_id}/candidates/{candidate_id}", response_class=HTMLResponse)
