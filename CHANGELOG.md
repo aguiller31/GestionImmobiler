@@ -6,7 +6,7 @@ unless `APP_VERSION` is set in `.env`.
 
 ## 2.0.0 — 2026-12
 
-Landlord features, security and integrations. Database migrations 9 to 23 run by themselves at
+Landlord features, security and integrations. Database migrations 9 to 27 run by themselves at
 start-up; take a backup before upgrading.
 
 ### Data and security
