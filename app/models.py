@@ -1853,3 +1853,22 @@ class MaintenanceContract(SQLModel, table=True):
     cost_cents: int | None = Field(default=None)
     notes: str | None = Field(default=None, max_length=1000)
     last_task_id: int | None = Field(default=None, sa_column=_fk("tasks.id", "SET NULL", nullable=True, index=False))
+
+
+class InsuranceClaim(SQLModel, table=True):
+    """A claim to the property's insurer (water damage, fire, theft…) and its follow-up."""
+
+    __tablename__ = "insurance_claims"
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(sa_column=_fk("properties.id", "CASCADE", nullable=False))
+    kind: str = Field(max_length=20)
+    title: str = Field(max_length=200)
+    occurred_on: date
+    declared_on: date | None = Field(default=None)
+    insurer: str | None = Field(default=None, max_length=150)
+    reference: str | None = Field(default=None, max_length=100)
+    status: str = Field(default="open", max_length=20)
+    claimed_cents: int | None = Field(default=None)
+    paid_cents: int | None = Field(default=None)
+    notes: str | None = Field(default=None, max_length=2000)

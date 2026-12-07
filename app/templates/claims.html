@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Sinistres — {{ property.name }}{% endblock %}
+{% block content %}
+  {% set read_only = my_role is defined and my_role and my_role.value == 'viewer' %}
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="/">Mes biens</a> <span aria-hidden="true">›</span>
+    <a href="/properties/{{ property.id }}">{{ property.name }}</a> <span aria-hidden="true">›</span>
+    <span aria-current="page">Sinistres</span>
+  </nav>
+  <div class="page-heading">
+    <div><p class="eyebrow">{{ property.name }}</p><h1>Sinistres</h1></div>
+  </div>
+  <p class="page-intro">Dégâts des eaux, vols, bris de glace… : la déclaration à l’assureur, l’expertise et l’indemnisation. Délai pour déclarer : 5 jours ouvrés (2 pour un vol, 10 jours après l’arrêté de catastrophe naturelle). Rangez photos, devis et constat amiable dans les <a href="/properties/{{ property.id }}/documents">documents</a> du bien.</p>
+  {% if error %}<p class="notice error" role="alert">{{ icon('alert') }} {{ error }}</p>{% endif %}
+
+  {% for c in claims %}
+    {% set due = deadline(c) %}
+    <section class="card claim{% if c.status in done %} claim-done{% endif %}">
+      <div class="card-title-row">
+        <h2>{{ c.title }}</h2>
+        <span class="badge{% if c.status == 'open' %} overdue{% elif c.status in done %}{% if c.status == 'paid' %} success{% endif %}{% else %} info{% endif %}">{{ statuses[c.status] }}</span>
+      </div>
+      <dl class="tenant-details">
+        <div><dt>Type</dt><dd>{{ kinds.get(c.kind, c.kind) }}</dd></div>
+        <div><dt>Survenu le</dt><dd>{{ c.occurred_on.strftime('%d/%m/%Y') }}</dd></div>
+        <div><dt>Déclaré le</dt><dd>{{ c.declared_on.strftime('%d/%m/%Y') if c.declared_on else '—' }}</dd></div>
+        {% if c.insurer %}<div><dt>Assureur</dt><dd>{{ c.insurer }}</dd></div>{% endif %}
+        {% if c.reference %}<div><dt>N° de sinistre</dt><dd>{{ c.reference }}</dd></div>{% endif %}
+        {% if c.claimed_cents %}<div><dt>Montant estimé</dt><dd>{{ c.claimed_cents|euros }} €</dd></div>{% endif %}
+        {% if c.paid_cents %}<div><dt>Indemnité</dt><dd>{{ c.paid_cents|euros }} €</dd></div>{% endif %}
+      </dl>
+      {% if c.notes %}<p class="preserve-lines">{{ c.notes }}</p>{% endif %}
+      {% if c.status == 'open' and due %}
+        <p class="notice {{ 'error' if due < today else 'warning' }}">{{ icon('alert') }} {% if due >= today %}À déclarer au plus tard le {{ due.strftime('%d/%m/%Y') }}.{% else %}Délai de déclaration dépassé depuis le {{ due.strftime('%d/%m/%Y') }} : déclarez sans attendre.{% endif %}</p>
+      {% endif %}
+      {% if not read_only %}
+        <details class="add-more">
+          <summary>Mettre à jour</summary>
+          <form method="post" action="/properties/{{ property.id }}/claims/{{ c.id }}" class="form-grid">
+            <label>Statut<select name="status">{% for key, label in statuses.items() %}<option value="{{ key }}"{% if key == c.status %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+            <label>Déclaré le<input type="date" name="declared_on" value="{{ c.declared_on.isoformat() if c.declared_on else '' }}"></label>
+            <label>N° de sinistre<input name="reference" maxlength="100" value="{{ c.reference or '' }}"></label>
+            <label>Indemnité reçue (€)<input name="paid" inputmode="decimal" value="{{ c.paid_cents|euros if c.paid_cents else '' }}"></label>
+            <div class="form-actions wide">
+              <button type="submit">Enregistrer</button>
+              <button type="submit" class="secondary outline" formaction="/properties/{{ property.id }}/claims/{{ c.id }}/delete" onclick="return confirm('Supprimer ce sinistre ?')">Supprimer</button>
+            </div>
+          </form>
+        </details>
+      {% endif %}
+    </section>
+  {% else %}
+    <p class="muted">Aucun sinistre enregistré.</p>
+  {% endfor %}
+
+  {% if not read_only %}
+  <section class="card">
+    <h2>Déclarer un sinistre</h2>
+    <form method="post" action="/properties/{{ property.id }}/claims" class="form-grid">
+      <label>Type<select name="kind" required>{% for key, label in kinds.items() %}<option value="{{ key }}"{% if form.get('kind') == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label>Survenu le<input type="date" name="occurred_on" required value="{{ form.get('occurred_on', '') }}"></label>
+      <label class="wide">En quelques mots<input name="title" required maxlength="200" value="{{ form.get('title', '') }}" placeholder="ex. Fuite sous l’évier, plafond du voisin du dessous taché"></label>
+      <label>Assureur<input name="insurer" maxlength="150" value="{{ form.get('insurer', '') }}"></label>
+      <label>Déjà déclaré le<input type="date" name="declared_on" value="{{ form.get('declared_on', '') }}"></label>
+      <label>N° de sinistre<input name="reference" maxlength="100" value="{{ form.get('reference', '') }}"></label>
+      <label>Montant estimé (€)<input name="claimed" inputmode="decimal" value="{{ form.get('claimed', '') }}"></label>
+      <label class="wide">Notes<textarea name="notes" rows="2" maxlength="2000">{{ form.get('notes', '') }}</textarea></label>
+      <div class="form-actions wide"><button type="submit">Enregistrer</button></div>
+    </form>
+  </section>
+  {% endif %}
+{% endblock %}

@@ -154,6 +154,12 @@ phone, frequency, next date and cost. A month before each date, the hourly job a
 the property's to-do list and moves the contract to its next date; the next task only comes once
 that one is checked.
 
+**Insurance claims.** « Sinistres » (property information) follows each claim: type (water
+damage, theft, glass, storm, natural disaster…), date, insurer, claim number, estimated amount,
+then status (to declare, declared, expert visit, accepted, compensated, refused, closed) and the
+compensation received. A claim not yet declared shows its deadline (5 working days, 2 for a
+theft).
+
 **Guarantees.** Each lease lists what secures it: guarantors (caution solidaire), a Visale visa or
 an unpaid-rent insurance (GLI), with their reference, amount, end date and contact details.
 Guarantors and Visale are named in the generated lease, and an end date appears in the agenda.
