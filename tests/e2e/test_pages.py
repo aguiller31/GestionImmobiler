@@ -134,8 +134,10 @@ def test_create_entity_and_assign_property(page):
     page.click("#property-info button:has-text('Modifier')")
     page.select_option("select[name=entity_id]", label="SCI Test E2E")
     page.click(".property-inline-edit button[type=submit]")
-    page.wait_for_selector("text=Détenu par")
-    assert page.get_by_role("link", name="SCI Test E2E").is_visible()
+    # Wait for the link itself: « Détenu par » may already be on the page before the update lands.
+    link = page.get_by_role("link", name="SCI Test E2E").first
+    link.wait_for(state="visible", timeout=10_000)
+    assert link.is_visible()
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
