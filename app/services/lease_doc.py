@@ -15,6 +15,7 @@ from __future__ import annotations
 from datetime import date
 
 from app.models import Property, PropertyKind, Tenant, User
+from app.services.bookings import MONTHS
 from app.services.identity import display_name, landlord_lines, tenant_address
 from app.services.simple_pdf import Line, render
 
@@ -168,7 +169,8 @@ def parking_lease_pdf(landlord: User, property_: Property, tenant: Tenant, optio
         Line("Payable d’avance" + (f", au plus tard le {tenant.rent_due_day} de chaque mois." if tenant.rent_due_day else ".")),
     ]
     if options["index"] != "none":
-        lines.append(Line(f"Le loyer est révisé chaque année à la date anniversaire du contrat selon l’"
+        when = f"le {_day_month(tenant.revision_date)}" if tenant.revision_date else "à la date anniversaire du contrat"
+        lines.append(Line(f"Le loyer est révisé chaque année {when} selon l’"
                           f"{INDEXES[options['index']]}, le dernier indice publié à la signature servant de référence."))
     else:
         lines.append(Line("Le loyer n’est pas indexé."))
@@ -197,6 +199,10 @@ def parking_lease_pdf(landlord: User, property_: Property, tenant: Tenant, optio
         Line(" ", space_before=40),
     ]
     return render(lines, title=f"Bail {property_.name} — {tenant.name}")
+
+
+def _day_month(day) -> str:
+    return f"{'1er' if day.day == 1 else day.day} {MONTHS[day.month - 1]}"
 
 
 def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict, guarantors: list[str] = (),
@@ -234,7 +240,10 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
         Line(f"Total mensuel : {_euros(rent + charges)}, payable d’avance"
              + (f", au plus tard le {tenant.rent_due_day} de chaque mois." if tenant.rent_due_day else ".")),
         Line(
-            "Révision annuelle du loyer à la date anniversaire du contrat selon l’indice de référence des loyers (IRL)"
+            "Révision annuelle du loyer "
+            + (f"le {_day_month(tenant.revision_date)} de chaque année" if tenant.revision_date
+               else "à la date anniversaire du contrat")
+            + " selon l’indice de référence des loyers (IRL)"
             + (f", trimestre de référence : {options['irl_quarter']}." if options["irl_quarter"] else ".")
         ),
     ]

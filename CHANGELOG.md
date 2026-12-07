@@ -25,6 +25,7 @@ start-up; take a backup before upgrading.
 - Tenant portal behind a secret link: payments, receipts, problem reports.
 
 ### Rental management
+- Rent revision day per tenant when the lease sets one other than its anniversary.
 - Bank statement reconciliation (CSV or OFX).
 - Residential leases and amendments as PDF; Code civil contracts for parkings and cellars.
 - Guarantors, Visale and unpaid-rent insurance; deposit return statement with legal deadline.

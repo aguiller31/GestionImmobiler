@@ -22,6 +22,10 @@
   <label>Début du bail <input name="lease_start" type="date" required></label>
   <label>Fin du bail <input name="lease_end" type="date"></label>
   <label>Date de préavis <input name="notice_date" type="date"></label>
+  <label>Date de révision du loyer
+    <input name="revision_date" type="date">
+    <small>Celle prévue au bail ; seuls le jour et le mois comptent. Vide : date anniversaire du bail.</small>
+  </label>
   <label>Jour d’échéance du loyer
     <input name="rent_due_day" type="number" min="1" max="31" step="1" inputmode="numeric" placeholder="ex. 5">
     <small>Laisser vide pour ne pas suivre les paiements.</small>

@@ -383,6 +383,10 @@ def _migration_candidate_docs(connection) -> None:
     _add_column(connection, "users", "candidate_docs_guarantor", "TEXT")
 
 
+def _migration_revision_date(connection) -> None:
+    _add_column(connection, "tenants", "revision_date", "DATE")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -408,6 +412,7 @@ MIGRATIONS = [
     (22, _migration_tenant_portal),
     (23, _migration_entities),
     (24, _migration_candidate_docs),
+    (25, _migration_revision_date),
 ]
 
 

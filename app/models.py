@@ -974,6 +974,8 @@ class Tenant(SQLModel, table=True):
     rent_due_day: int | None = Field(default=None, ge=1, le=31)
     # First tracked month (first day of it): months before are never flagged.
     rent_tracking_since: date | None = Field(default=None)
+    # Revision day set in the lease (only day and month count); None = the lease anniversary.
+    revision_date: date | None = Field(default=None)
     # Date of the last rent revision (IRL); None = never revised since lease start.
     last_rent_revision: date | None = Field(default=None)
     # Anniversary on which the landlord chose not to revise the rent.

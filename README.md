@@ -256,6 +256,9 @@ indices, shows the new rent while you type, then updates the lease and keeps the
 badge tells when the lease anniversary has passed without a revision. Indices are typed in by
 hand: the application never contacts INSEE. « Ne pas réviser » (on the lease, or « Ignorer » in the
 Agenda) skips one anniversary: the next one is suggested a year later; « Annuler » undoes it.
+The revision day is the lease anniversary, unless the lease sets another one: fill « Date de
+révision du loyer » on the tenant (only day and month count, for example 1 January). It is used
+for the badge, the Agenda and the lease printed by the application.
 
 **Finances.** Per property (**Finances** tab) you record expenses (works, property tax, condo
 fees, insurance, loan interest, management fees), optionally linked to the invoice document. The

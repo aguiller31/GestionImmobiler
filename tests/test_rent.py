@@ -88,6 +88,10 @@ def test_tracked_months_respect_tracking_start_and_lease_end():
 def test_tenant_form_validates_due_day_and_defaults_tracking_start():
     base = {"name": "Martin", "rent": "500", "charges": "0", "deposit": "0", "lease_start": "2020-01-01"}
     assert parse_tenant_form(base)["rent_due_day"] is None
+    assert parse_tenant_form(base)["revision_date"] is None
+    assert parse_tenant_form({**base, "revision_date": "2020-01-01"})["revision_date"] == date(2020, 1, 1)
+    with pytest.raises(ValueError):
+        parse_tenant_form({**base, "revision_date": "2020-13-01"})
     values = parse_tenant_form({**base, "rent_due_day": "31"})
     today = date.today()
     assert values["rent_due_day"] == 31

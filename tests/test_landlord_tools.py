@@ -214,6 +214,22 @@ def test_revision_dates_and_amounts():
             revisions.parse_index(bad, "Indice")
 
 
+def test_revision_day_set_in_the_lease():
+    tenant = Tenant(property_id=1, name="T", rent_cents=80000, charges_cents=0, deposit_cents=0,
+                    lease_start=date(2025, 9, 15), revision_date=date(2000, 1, 1))
+    # First 1st of January after the lease start, then every year on that day.
+    assert revisions.next_revision_date(tenant, date(2025, 10, 1)) == date(2026, 1, 1)
+    assert revisions.next_revision_date(tenant, date(2026, 12, 5)) == date(2026, 1, 1)
+    tenant.last_rent_revision = date(2026, 1, 1)
+    assert revisions.next_revision_date(tenant, date(2026, 12, 5)) == date(2027, 1, 1)
+    tenant.revision_date = None
+    assert revisions.next_revision_date(tenant, date(2026, 12, 5)) == date(2026, 9, 15)
+    # A revision day equal to the lease start is not used on the first day.
+    tenant = Tenant(property_id=1, name="T", rent_cents=1, charges_cents=0, deposit_cents=0,
+                    lease_start=date(2025, 3, 1), revision_date=date(2025, 3, 1))
+    assert revisions.next_revision_date(tenant, date(2025, 3, 2)) == date(2026, 3, 1)
+
+
 def test_revision_route_updates_rent_and_history(session, client):
     user = create_user(session, "Alice")
     home = _property(session, user, "Appart")
