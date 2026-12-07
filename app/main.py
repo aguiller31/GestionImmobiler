@@ -6,7 +6,10 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
+from sqlmodel import Session
+
 from app.db import engine, initialize_database
+from app.services.contacts import link_all_leases
 from app.routes.web import router
 from app.routes.contacts import router as contacts_router
 from app.routes.imports import router as imports_router
@@ -50,6 +53,8 @@ APP_DIR = Path(__file__).parent
 async def lifespan(_app: FastAPI):
     use_temp_dir(settings.tmp_path)
     initialize_database()
+    with Session(engine) as session:
+        link_all_leases(session)
     start_text_indexer(engine=engine, config=settings)
     start_library_scanner(engine, settings)
     start_call_watcher(engine, settings)

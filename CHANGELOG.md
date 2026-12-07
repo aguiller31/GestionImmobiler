@@ -48,6 +48,7 @@ start-up; take a backup before upgrading.
 
 ### Fixes
 - E-mails used a tenant's old address after a contact edit.
+- A contact edit did not reach a lease typed or imported without picking the contact; a renamed contact did not rename its leases.
 - The « Mettre à jour » button of the update notice did nothing.
 - Backups held an empty `files` folder.
 

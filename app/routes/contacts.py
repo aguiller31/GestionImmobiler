@@ -39,11 +39,13 @@ from app.services.contacts import (
     link_application_documents,
     link_document,
     link_folder_documents,
+    link_leases,
     link_property,
     list_contacts_for_property,
     list_property_contacts,
     list_visible_contacts,
     merge_contacts,
+    rename_on_leases,
     suggest_document_links,
 )
 from app.services.text import normalize
@@ -490,7 +492,10 @@ async def edit_contact(
         contact.kind = ContactKind(str(form.get("kind", contact.kind.value)))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="Type de contact invalide.") from exc
-    old_email, old_phone = contact.email, contact.phone
+    # Leases typed without picking this contact are linked first (matched on the old details),
+    # so the edit reaches them too.
+    link_leases(session, contact)
+    old_email, old_phone, old_name = contact.email, contact.phone, contact.display_name
     contact.display_name = display_name
     contact.first_name = fields["first_name"] or None
     contact.last_name = fields["last_name"] or None
@@ -501,6 +506,7 @@ async def edit_contact(
     contact.notes = notes
     session.add(contact)
     apply_primary_points(session, contact, old_email, old_phone)
+    rename_on_leases(session, contact, old_name)
     session.commit()
     return RedirectResponse(f"/contacts/{contact_id}", status_code=303)
 
@@ -564,6 +570,8 @@ async def add_property_role(
         )
     except (ValueError, LookupError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if link_leases(session, session.get(Contact, contact_id)):
+        session.commit()
     return RedirectResponse(f"/contacts/{contact_id}", status_code=303)
 
 

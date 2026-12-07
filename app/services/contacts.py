@@ -121,6 +121,74 @@ def _mirror_on_leases(session: Session, contact: Contact) -> None:
             session.add(tenant)
 
 
+_TENANT_ROLES = (ContactRole.TENANT, ContactRole.FORMER_TENANT)
+
+
+def link_leases(session: Session, contact: Contact) -> int:
+    """Link to this contact the leases left without one (an import, a lease typed before the
+    contact existed) on the properties where the contact is a tenant or former tenant, when the
+    tenant has the contact's name, one of its aliases, e-mail addresses or phone numbers.
+    Contact edits then reach those leases. Returns how many were linked (not committed)."""
+    if contact.id is None:
+        return 0
+    property_ids = list(session.exec(select(ContactProperty.property_id).where(
+        ContactProperty.contact_id == contact.id, ContactProperty.role.in_(_TENANT_ROLES),
+    )).all())
+    if not property_ids:
+        return 0
+    tenants = session.exec(select(Tenant).where(
+        Tenant.property_id.in_(property_ids), Tenant.contact_id.is_(None),
+    )).all()
+    if not tenants:
+        return 0
+    first, last = contact.first_name or "", contact.last_name or ""
+    names = {normalize(name) for name in (contact.display_name, f"{first} {last}", f"{last} {first}")}
+    names |= {normalize(alias) for alias in session.exec(
+        select(ContactAlias.alias).where(ContactAlias.contact_id == contact.id)).all()}
+    names.discard("")
+    emails = set(session.exec(select(ContactEmail.email_norm).where(ContactEmail.contact_id == contact.id)).all())
+    emails.add(normalize_email(contact.email))
+    phones = set(session.exec(select(ContactPhone.phone_norm).where(ContactPhone.contact_id == contact.id)).all())
+    phones.add(normalize_phone(contact.phone))
+    emails.discard("")
+    phones.discard("")
+    linked = 0
+    for tenant in tenants:
+        if (normalize(tenant.name or "") in names or normalize_email(tenant.email) in emails
+                or normalize_phone(tenant.phone) in phones):
+            tenant.contact_id = contact.id
+            session.add(tenant)
+            linked += 1
+    return linked
+
+
+def link_all_leases(session: Session) -> int:
+    """Startup pass: link the leases without a contact (see link_leases)."""
+    contact_ids = set(session.exec(
+        select(ContactProperty.contact_id)
+        .join(Tenant, (Tenant.property_id == ContactProperty.property_id) & Tenant.contact_id.is_(None))
+        .where(ContactProperty.role.in_(_TENANT_ROLES))
+    ).all())
+    linked = 0
+    for contact_id in sorted(contact_ids):
+        contact = session.get(Contact, contact_id)
+        if contact is not None:
+            linked += link_leases(session, contact)
+    if linked:
+        session.commit()
+    return linked
+
+
+def rename_on_leases(session: Session, contact: Contact, old_name: str) -> None:
+    """A renamed contact renames the leases that showed its old name (receipts, history)."""
+    if contact.id is None or contact.display_name == old_name:
+        return
+    for tenant in session.exec(select(Tenant).where(Tenant.contact_id == contact.id)).all():
+        if normalize(tenant.name or "") == normalize(old_name):
+            tenant.name = contact.display_name[:150]
+            session.add(tenant)
+
+
 def _replace_point(session: Session, model, contact_id: int, value_field: str, norm_field: str,
                    old_norm: str, new_value: str | None, new_norm: str) -> None:
     """Replace one email/phone row IN PLACE so that it keeps its position (the
