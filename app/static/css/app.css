@@ -5050,6 +5050,8 @@ fieldset.doc-section { margin: 0 0 0.5rem; padding: 0; border: 0; }
 fieldset.doc-section > legend { font-weight: 600; margin-bottom: 0.25rem; }
 fieldset.doc-section label { display: flex; gap: 0.5rem; align-items: flex-start; margin-block: 0.25rem; font-weight: normal; }
 fieldset.doc-section input[type="checkbox"] { flex: none; margin-top: 0.2rem; }
+fieldset.doc-section .doc-parts { display: block; margin-block: 0.25rem; }
+fieldset.doc-section .doc-parts > label { margin-inline-start: 1.5rem; }
 #documents .form-actions + details, #documents details + details { margin-top: 0.75rem; }
 p.doc-missing { margin-block: 0.75rem 0.25rem; }
 .inline-actions { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; }

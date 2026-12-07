@@ -11,6 +11,11 @@ simple so it can be pasted from a Word document and copied back into an e-mail:
     Justificatif de … (facultatif)      ← « facultatif »: shown, not counted (in a title: the
                                           whole section, e.g. the current home of the candidate)
 
+Recent documents are dated from today: « 3 derniers bulletins de salaire » becomes one box per
+month (the three months before the current one), « de moins de 3 mois » gives the earliest date,
+« dernier ou avant-dernier avis d’imposition » the years. The key of a line stays its text, so the
+checks survive; a month's box has the key of its line followed by « #YYYY-MM ».
+
 Only the checks are stored per candidate (no file): see services/candidates.py.
 """
 
@@ -18,8 +23,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass, field
-from datetime import datetime
+from dataclasses import dataclass, field, replace
+from datetime import date, datetime
 
 from sqlmodel import Session, select
 
@@ -108,6 +113,15 @@ class Item:
     key: str
     label: str
     optional: bool = False
+    # The documents of a line asked one by one (a contract and each month's payslip): the line is
+    # provided when every part is checked.
+    parts: list["Item"] = field(default_factory=list)
+
+    def done(self, checked: set[str]) -> bool:
+        return self.key in checked or bool(self.parts) and all(part.key in checked for part in self.parts)
+
+    def keys(self) -> list[str]:
+        return [self.key, *(part.key for part in self.parts)]
 
 
 @dataclass
@@ -139,7 +153,7 @@ def clean(text: str) -> str:
     return result
 
 
-def parse(text: str, prefix: str) -> list[Section]:
+def parse(text: str, prefix: str, today: date | None = None) -> list[Section]:
     sections: list[Section] = []
     for line in clean(text).split("\n"):
         if not line:
@@ -151,8 +165,145 @@ def parse(text: str, prefix: str) -> list[Section]:
         optional = "facultatif" in _plain(line) or (bool(sections) and "facultatif" in _plain(sections[-1].title))
         if not sections:
             sections.append(Section(title="Pièces"))
-        sections[-1].items.append(Item(key=f"{prefix}:{line}", label=line, optional=optional))
+        sections[-1].items.append(dated(Item(key=f"{prefix}:{line}", label=line, optional=optional),
+                                        today or date.today()))
     return [section for section in sections if section.items]
+
+
+MONTHS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
+          "novembre", "décembre")
+_COUNT = r"(\d+|deux|trois|six|douze)"
+_NUMBERS = {"deux": 2, "trois": 3, "six": 6, "douze": 12}
+# « 3 derniers bulletins de salaire » → (singular label of one month's document)
+_MONTHLY = (
+    (rf"{_COUNT} derniers? bulletins? de (?:salaire|paie)", "Bulletin de salaire"),
+    (rf"{_COUNT} dernieres? quittances? de loyer", "Quittance de loyer"),
+    (rf"{_COUNT} derniers? avis de paiement des allocations", "Avis de paiement des allocations"),
+    (rf"{_COUNT} derniers? (?:avis de paiement|justificatifs?) de (?:pension|retraite)", "Justificatif de pension"),
+)
+
+
+def _count(word: str) -> int:
+    return int(word) if word.isdigit() else _NUMBERS[word]
+
+
+def _months_back(today: date, count: int) -> list[date]:
+    """The ``count`` months before the current one, latest first."""
+    year, month = today.year, today.month
+    result = []
+    for _ in range(count):
+        year, month = (year - 1, 12) if month == 1 else (year, month - 1)
+        result.append(date(year, month, 1))
+    return result
+
+
+def month_name(day: date) -> str:
+    return f"{MONTHS[day.month - 1]} {day.year}"
+
+
+def of(words: str) -> str:
+    """« de novembre 2026 », « d’octobre 2026 »."""
+    return ("d’" if words[:1] in "aeiouéèâ" else "de ") + words
+
+
+def months_phrase(days: list[date]) -> str:
+    """« novembre, octobre et septembre 2026 », the year said once per run of the same year."""
+    words = [MONTHS[day.month - 1] + ("" if index + 1 < len(days) and days[index + 1].year == day.year
+                                      else f" {day.year}") for index, day in enumerate(days)]
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " et " + words[-1]
+
+
+def _minus_months(today: date, months: int) -> date:
+    year, month = divmod(today.year * 12 + today.month - 1 - months, 12)
+    return date(year, month + 1, min(today.day, 28))
+
+
+def _find(pattern: str, text: str):
+    """Match ``pattern`` (written without accents, lower case) in ``text``, returning the span
+    in ``text``: _plain keeps one character per character for the French letters used here."""
+    plain = unicodedata.normalize("NFC", text)
+    folded = "".join(_plain(char) or char for char in plain)
+    return re.search(pattern, folded) if len(folded) == len(plain) else None
+
+
+def _date_words(label: str, today: date) -> str:
+    """Dates written in: « de moins de 3 mois » (earliest date), « des 6 derniers mois », tax
+    notices (years), « l’année en cours » (school year)."""
+    for pattern, months in ((r"de moins d.un mois", 1), (rf"de moins de {_COUNT} mois", None)):
+        match = _find(pattern, label)
+        if match:
+            count = months or _count(match.group(1))
+            label = label[:match.end()] + f" (du {_minus_months(today, count):%d/%m/%Y} ou après)" + label[match.end():]
+    match = _find(rf"des {_COUNT} derniers mois", label)
+    if match:
+        days = _months_back(today, _count(match.group(1)))
+        first = MONTHS[days[-1].month - 1] if days[-1].year == days[0].year else month_name(days[-1])
+        label = label[:match.end()] + f" ({first} à {month_name(days[0])})" + label[match.end():]
+    latest = today.year if today.month >= 9 else today.year - 1  # notices arrive from late July
+    notice = f"avis d’imposition {latest} (revenus {latest - 1})"
+    match = _find(r"dernier ou avant-dernier avis d.imposition", label)
+    if match:
+        label = (label[:match.start()] + ("A" if label[match.start()] == "D" else "a") + notice[1:]
+                 + f" ou {latest - 1} (revenus {latest - 2})" + label[match.end():])
+    match = _find(r"dernier avis d.imposition", label)
+    if match:
+        label = label[:match.start()] + ("A" if label[match.start()] == "D" else "a") + notice[1:] + label[match.end():]
+    match = _find(r"de l.annee en cours", label)
+    if match:
+        school = today.year if today.month >= 9 else today.year - 1
+        label = label[:match.end()] + f" ({school}-{school + 1})" + label[match.end():]
+    return label
+
+
+def dated(item: Item, today: date) -> Item:
+    """The line with its dates and, when it holds several documents of which some are monthly
+    (« contrat de travail …, et 3 derniers bulletins de salaire »), one part per document and per
+    month. An alternative (« 3 quittances ou attestation ») stays one document."""
+    head, _, body = item.label.partition(" : ") if " : " in item.label else ("", "", item.label)
+    pieces = re.split(r",? et (?=(?:les )?(?:\d+|deux|trois|six) derni)", body)
+    parts: list[Item] = []
+    words: list[str] = []
+    split = False
+    for index, piece in enumerate(pieces):
+        monthly = None
+        for pattern, singular in _MONTHLY:
+            match = _find(pattern, piece)
+            if match:
+                monthly = (match, singular)
+                break
+        yearly = _find(rf"{_COUNT} derniers bilans", piece)
+        if yearly and " ou " not in piece[yearly.end():]:
+            latest = today.year - 1 if today.month >= 7 else today.year - 2  # filed by mid-year
+            years = [latest - offset for offset in range(_count(yearly.group(1)))]
+            parts += [Item(key=f"{item.key}#{year}", label=f"Bilan {year}", optional=item.optional) for year in years]
+            words.append(piece[:yearly.start()] + "bilans " + " et ".join(map(str, years)) + piece[yearly.end():])
+            split = True
+            continue
+        if monthly and " ou " not in piece[monthly[0].end():] and " ou " not in piece[:monthly[0].start()]:
+            match, singular = monthly
+            days = _months_back(today, _count(match.group(1)))
+            parts += [Item(key=f"{item.key}#{day:%Y-%m}", label=f"{singular} {of(month_name(day))}", optional=item.optional)
+                      for day in days]
+            words.append(piece[:match.start()] + _plural(singular) + " " + of(months_phrase(days)) + piece[match.end():])
+            split = True
+            continue
+        if monthly:
+            match, singular = monthly
+            days = _months_back(today, _count(match.group(1)))
+            piece = piece[:match.start()] + _plural(singular) + " " + of(months_phrase(days)) + piece[match.end():]
+        piece = _date_words(piece, today)
+        words.append(piece)
+        parts.append(Item(key=f"{item.key}#{index}", label=piece[:1].upper() + piece[1:], optional=item.optional))
+    label = (f"{head} : " if head else "") + ", et ".join(words)
+    return replace(item, label=label, parts=parts if split and len(parts) > 1 else [])
+
+
+def _plural(singular: str) -> str:
+    """« Bulletin de salaire » → « bulletins de salaire »."""
+    first, _, rest = singular.partition(" ")
+    first = first.lower()
+    plural = {"avis": "avis", "justificatif": "justificatifs"}.get(first, first + "s")
+    return f"{plural} {rest}" if rest else plural
 
 
 def forbidden(text: str) -> list[str]:
@@ -176,9 +327,10 @@ def texts(user: User) -> tuple[str, str]:
             user.candidate_docs_guarantor or DEFAULT_GUARANTOR.strip())
 
 
-def lists(user: User) -> tuple[list[Section], list[Section]]:
+def lists(user: User, today: date | None = None) -> tuple[list[Section], list[Section]]:
+    """The two lists, dated from ``today`` (the months of the payslips asked…)."""
     tenant, guarantor = texts(user)
-    return parse(tenant, "t"), parse(guarantor, "g")
+    return parse(tenant, "t", today), parse(guarantor, "g", today)
 
 
 def save(user: User, tenant_text: str, guarantor_text: str) -> None:
@@ -288,8 +440,7 @@ def for_candidate(sections: list[Section], candidate: Candidate) -> list[Section
                 items, one_of = kept, False
                 title = re.sub(r"\s*\(selon le cas\)", "", title).strip()
         if visale:
-            items = [Item(key=item.key, label=item.label, optional=False) if "visale" in _plain(item.label)
-                     else item for item in items]
+            items = [replace(item, optional=False) if "visale" in _plain(item.label) else item for item in items]
         result.append(Section(title=title, one_of=one_of, items=list(items)))
     return result
 
@@ -451,8 +602,11 @@ def needs_guarantor(candidate: Candidate) -> bool:
 
 def for_guarantor(sections: list[Section], guarantor_id: int) -> list[Section]:
     """The guarantor list with keys of its own, so each guarantor is checked separately."""
+    def own(key: str) -> str:
+        return f"g{guarantor_id}:" + key.split(":", 1)[1]
+
     return [Section(title=section.title, one_of=section.one_of, items=[
-        Item(key=f"g{guarantor_id}:{item.label}", label=item.label, optional=item.optional)
+        replace(item, key=own(item.key), parts=[replace(part, key=own(part.key)) for part in item.parts])
         for item in section.items
     ]) for section in sections]
 
@@ -480,17 +634,30 @@ def progress(candidate: Candidate, checked: set[str], tenant: list[Section], gua
                 if all(item.optional for item in section.items):
                     continue
                 total += 1
-                if any(item.key in checked for item in section.items):
+                if any(item.done(checked) for item in section.items):
                     done += 1
+                    continue
+                started = next((item for item in section.items
+                                if any(part.key in checked for part in item.parts)), None)
+                if started is not None:  # the documents of the situation begun
+                    missing += [f"{prefix}{part.label}" for part in started.parts if part.key not in checked]
                 else:
                     missing.append(f"{prefix}{section.title.replace('(selon le cas)', '').strip()} (une pièce selon votre cas)")
                 continue
             for item in section.items:
                 if item.optional:
                     continue
-                total += 1
-                if item.key in checked:
-                    done += 1
-                else:
-                    missing.append(f"{prefix}{item.label}")
+                if not item.parts or item.key in checked:
+                    total += 1
+                    if item.key in checked:
+                        done += 1
+                    else:
+                        missing.append(f"{prefix}{item.label}")
+                    continue
+                for part in item.parts:  # each document and each month counts
+                    total += 1
+                    if part.key in checked:
+                        done += 1
+                    else:
+                        missing.append(f"{prefix}{part.label}")
     return {"done": done, "total": total, "missing": missing, "complete": total > 0 and done == total}

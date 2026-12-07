@@ -18,6 +18,10 @@ Database migration 33 runs by itself at start-up; take a backup before upgrading
 - Two versions of the lease: a draft to send before signing (also as a Gmail draft with the PDF
   attached) and the lease to sign, with numbered pages, initials and signature blocks. The form is
   saved with the lease.
+- Documents asked of candidates and guarantors dated from today: one box per payslip month
+  (the three months before the current one), per allowance notice and per balance sheet, earliest
+  date for « de moins de 3 mois », years of the tax notice, school year; missing documents name
+  the months.
 - Information sheets (tenants and guarantors) and the guarantor's deed (acte de cautionnement),
   prefilled from the lease and the candidate's file, attached to the draft e-mail and asked
   before the signing; the deed is to be signed by hand, said in bold.

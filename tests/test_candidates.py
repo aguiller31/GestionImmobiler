@@ -238,8 +238,10 @@ def test_combined_situations_fit_the_documents_and_the_e_mails(home):
     assert [item.label.split(" :")[0] for item in jobs.items] == ["Salarié", "Alternant ou apprenti", "Étudiant"]
     # Each situation counts as one document, the job keys are those of the full list.
     progress = candidate_docs.progress(mixed, {jobs.items[0].key}, mine, guarantor)
-    assert "Étudiant : certificat de scolarité ou carte d’étudiant de l’année en cours" in progress["missing"]
-    assert progress["total"] == candidate_docs.progress(mixed, set(), tenant, guarantor)["total"] + 2
+    assert any(label.startswith("Étudiant : certificat de scolarité ou carte d’étudiant de l’année en cours (")
+               for label in progress["missing"])
+    # The apprentice's contract and each month's payslip count one by one.
+    assert progress["total"] == candidate_docs.progress(mixed, set(), tenant, guarantor)["total"] + 5
     reason = candidate_docs.guarantor_reason(mixed, 55000)
     assert reason.startswith("Vous cumulez un CDD, une alternance et des études")
     # No situation, or « Autre »: the « selon le cas » section stays.

@@ -6,8 +6,18 @@
     <fieldset class="doc-section">
       <legend>{{ section.title|replace('(selon le cas)', '') }}{% if section.one_of %} <small class="muted">— une pièce selon le cas</small>{% endif %}</legend>
       {% for item in section.items %}
+        {% if item.parts %}
+        <div class="doc-parts" role="group" aria-label="{{ item.label }}">
+          <span>{{ item.label.split(' : ')[0] if ' : ' in item.label else item.label }} :</span>
+          {% for part in item.parts %}
+          <label><input type="checkbox" name="doc" value="{{ part.key }}"{% if part.key in done or item.key in done %} checked{% endif %}{% if disabled %} disabled{% endif %}>
+            {{ part.label }}</label>
+          {% endfor %}
+        </div>
+        {% else %}
         <label><input type="checkbox" name="doc" value="{{ item.key }}"{% if item.key in done %} checked{% endif %}{% if disabled %} disabled{% endif %}>
           {{ item.label }}</label>
+        {% endif %}
       {% endfor %}
     </fieldset>
   {% endfor %}

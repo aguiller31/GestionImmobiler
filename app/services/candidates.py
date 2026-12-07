@@ -61,7 +61,7 @@ def set_documents(session: Session, candidate: Candidate, keys: list[str], tenan
     sections = list(tenant) + list(guarantor)
     for _, extra, _ in candidate_docs.guarantor_blocks(candidate, list(guarantor), guarantors_of(session, candidate.id)):
         sections += extra
-    known = {item.key for section in sections for item in section.items}
+    known = {key for section in sections for item in section.items for key in item.keys()}
     candidate.checklist = json.dumps(sorted(set(keys) & known), ensure_ascii=False)
     candidate.updated_at = _now()
     session.add(candidate)

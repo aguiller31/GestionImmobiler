@@ -120,6 +120,27 @@ be retained only once.
 **Verified by:**
 - `tests/test_lease_from_candidate.py::test_retaining_a_candidate_creates_the_lease`
 
+### LET-016 Documents dated from today
+
+**Statement.** The lists of documents SHALL be dated from the current date: « N derniers bulletins
+de salaire », « N dernières quittances », « N derniers avis de paiement des allocations » SHALL name
+the N months before the current month (French elision, year said once per run of a year), and a
+line holding several documents of which some are monthly or yearly (« contrat …, et 3 derniers
+bulletins de salaire », « 2 derniers bilans ») SHALL give one box per document, month and year; an
+alternative (« … ou attestation ») SHALL stay one document. « De moins de N mois » SHALL give the
+earliest accepted date, « des N derniers mois » the months, « dernier ou avant-dernier avis
+d’imposition » the years (the year's notice from September), « l’année en cours » the school year.
+Keys SHALL stay those of the lines (a month adds « #YYYY-MM »), so checks survive and a month no
+longer asked is dropped when saving; a line checked as a whole SHALL still count. Progress SHALL
+count each box and list the months still missing, also for each guarantor.
+
+**Verified by:**
+- `tests/test_candidate_docs_dates.py::test_payslips_are_asked_month_by_month_before_the_current_month`
+- `tests/test_candidate_docs_dates.py::test_months_cross_the_year_and_other_dates_follow_today`
+- `tests/test_candidate_docs_dates.py::test_progress_lists_the_months_still_missing`
+- `tests/test_candidate_docs_dates.py::test_candidates_page_shows_one_box_per_month`
+- `tests/test_candidate_docs_dates.py::test_month_names_take_the_elision`
+
 ## Loan application files
 
 ### LET-020 Application checklist
