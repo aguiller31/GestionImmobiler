@@ -9,7 +9,11 @@
   <header class="page-heading">
     <div>
       <h1>Bail et avenants</h1>
-      <p class="page-intro">Un contrat conforme au modèle type (loi du 6 juillet 1989), rempli avec les montants du bail de {{ tenant.name }}. Relisez-le avant signature : c’est une base, pas un conseil juridique.</p>
+      {% if standalone %}
+        <p class="page-intro">{{ 'Une cave' if property.kind.value == 'cellar' else 'Un parking' }} loué seul n’est pas un logement : le contrat relève du Code civil, avec une durée, un préavis et un dépôt libres. Il est rempli avec les montants du bail de {{ tenant.name }}. Relisez-le avant signature : c’est une base, pas un conseil juridique.</p>
+      {% else %}
+        <p class="page-intro">Un contrat conforme au modèle type (loi du 6 juillet 1989), rempli avec les montants du bail de {{ tenant.name }}. Relisez-le avant signature : c’est une base, pas un conseil juridique.</p>
+      {% endif %}
     </div>
   </header>
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
@@ -17,6 +21,47 @@
   <section class="card">
     <h2>Contrat de location</h2>
     <p class="muted"><small>Loyer {{ tenant.rent_cents|euros }} €, charges {{ tenant.charges_cents|euros }} €, dépôt {{ tenant.deposit_cents|euros }} €, début le {{ tenant.lease_start.strftime('%d/%m/%Y') }}. Pour les changer, modifiez le bail sur la page du bien.</small></p>
+    {% if standalone %}
+    <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease" class="form-grid">
+      <label>Durée
+        <select name="duration">
+          {% for key, label in parking_durations.items() %}<option value="{{ key }}">{{ label|capitalize }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Préavis
+        <select name="notice">{% for key, label in notices.items() %}<option value="{{ key }}">{{ label|capitalize }}</option>{% endfor %}</select>
+      </label>
+      <label>Révision annuelle du loyer
+        <select name="index">
+          {% for key, label in indexes.items() %}<option value="{{ key }}">{{ label|capitalize if label else 'Pas d’indexation' }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>N° de {{ 'cave' if property.kind.value == 'cellar' else 'place' }}
+        <input name="spot" maxlength="100">
+      </label>
+      {% if property.kind.value != 'cellar' %}
+      <label>Véhicule <small class="muted">(facultatif)</small>
+        <input name="vehicle" maxlength="100" placeholder="ex. Clio AB-123-CD">
+      </label>
+      {% endif %}
+      <label>Moyens d’accès remis
+        <input name="access" maxlength="200" placeholder="ex. 1 bip, 1 clé">
+      </label>
+      <label class="wide">Description
+        <textarea name="description" rows="2" maxlength="3000" placeholder="ex. Box fermé au 2e sous-sol"></textarea>
+      </label>
+      <label class="wide">Clauses particulières
+        <textarea name="clauses" rows="3" maxlength="5000"></textarea>
+      </label>
+      <label class="wide">Lieu et date de signature
+        <input name="signed_at" placeholder="à Toulouse, le 01/09/2026" maxlength="100">
+      </label>
+      <div class="form-actions wide">
+        <button type="submit" name="action" value="download">Télécharger le PDF</button>
+        <button type="submit" name="action" value="save" class="secondary">Enregistrer dans les documents</button>
+      </div>
+    </form>
+    {% else %}
     <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease" class="form-grid">
       <label>Type de logement
         <select name="furnished">
@@ -69,11 +114,12 @@
         <button type="submit" name="action" value="save" class="secondary">Enregistrer dans les documents</button>
       </div>
     </form>
+    {% endif %}
   </section>
 
   <section class="card" id="avenant">
     <h2>Avenant</h2>
-    <p class="muted"><small>Pour modifier le bail en cours d’accord avec le locataire : ajout d’un colocataire, d’un parking, changement d’échéance…</small></p>
+    <p class="muted"><small>{% if standalone %}Pour modifier la location en cours d’accord avec le locataire : changement de loyer, de place, d’échéance…{% else %}Pour modifier le bail en cours d’accord avec le locataire : ajout d’un colocataire, d’un parking, changement d’échéance…{% endif %}</small></p>
     <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/amendment" class="form-grid">
       <label>Objet
         <input name="subject" required maxlength="200" placeholder="ex. Location d’un emplacement de parking">

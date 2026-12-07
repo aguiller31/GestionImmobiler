@@ -63,3 +63,32 @@ def test_lease_page_download_and_save(client_for, lease, session):
     assert response.headers["content-type"] == "application/pdf"
     response = client.post(f"{base}/amendment", data={"subject": "", "text": ""}, follow_redirects=False)
     assert "error=" in response.headers["location"]
+
+
+def test_parking_gets_a_civil_code_contract(client_for, session):
+    from app.models import PropertyKind
+
+    owner = create_user(session, "Paul")
+    values = parse_property_form({"kind": "parking", "name": "Box", "address": "5 rue Bayard, Toulouse"}, owner, session)
+    property_ = create_property(session, owner.id, values)
+    assert property_.kind == PropertyKind.PARKING and lease_doc.is_standalone(property_)
+    tenant = save_tenant(session, property_.id, {
+        "name": "Marc Roy", "rent_cents": 8000, "charges_cents": 0, "deposit_cents": 8000,
+        "lease_start": date(2026, 10, 1),
+    })
+    with pytest.raises(ValueError):
+        lease_doc.parse_parking_form({"notice": "9"})
+    options = lease_doc.parse_parking_form({"spot": "42", "vehicle": "Clio", "index": "ilc", "notice": "2"})
+    pdf = lease_doc.parking_lease_pdf(owner, property_, tenant, options)
+    for text in ("emplacement de stationnement", "Code civil", "place n° 42", "Clio", "deux mois", "ILC", "80,00"):
+        assert text.encode("cp1252") in pdf
+    assert b"6 juillet 1989 modifi" not in pdf and b"habitable" not in pdf
+
+    client = client_for(owner)
+    base = f"/properties/{property_.id}/tenants/{tenant.id}"
+    page = client.get(f"{base}/lease")
+    assert "Code civil" in page.text and "Surface habitable" not in page.text
+    response = client.post(f"{base}/lease", data={"action": "download", "duration": "1y", "notice": "1", "index": "none"})
+    assert response.status_code == 200 and b"Code civil" in response.content
+    response = client.post(f"{base}/amendment", data={"action": "download", "subject": "Changement de place", "text": "Place 43."})
+    assert b"Location du 01/10/2026" in response.content

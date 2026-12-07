@@ -774,6 +774,8 @@ def lease_page(property_id: int, tenant_id: int, request: Request, session: Sess
     return _render(
         request, "lease.html", session, property=property_, tenant=tenant, annexes=lease_doc.ANNEXES,
         durations=lease_doc.DURATIONS, furnished=bool(property_.is_furnished), error=request.query_params.get("error"),
+        standalone=lease_doc.is_standalone(property_), parking_durations=lease_doc.PARKING_DURATIONS,
+        notices=lease_doc.NOTICES, indexes=lease_doc.INDEXES,
     )
 
 
@@ -785,16 +787,17 @@ async def lease_generate(property_id: int, tenant_id: int, request: Request, ses
     property_ = _editable_property(session, property_id, user.id)
     tenant = _member_tenant(session, property_id, tenant_id)
     form = await request.form()
+    standalone = lease_doc.is_standalone(property_)
     try:
-        options = lease_doc.parse_form(form, property_, tenant)
+        options = lease_doc.parse_parking_form(form) if standalone else lease_doc.parse_form(form, property_, tenant)
     except ValueError as exc:
         return RedirectResponse(f"/properties/{property_id}/tenants/{tenant_id}/lease?error={quote(str(exc))}", status_code=303)
     from app.services.guarantees import guarantor_names
 
     from app.services.cotenants import names as cotenant_names
 
-    pdf = lease_doc.lease_pdf(user, property_, tenant, options, guarantor_names(session, tenant),
-                              cotenant_names(session, tenant))
+    build = lease_doc.parking_lease_pdf if standalone else lease_doc.lease_pdf
+    pdf = build(user, property_, tenant, options, guarantor_names(session, tenant), cotenant_names(session, tenant))
     filename = f"bail-{tenant.lease_start.isoformat()}-{tenant.name}.pdf"
     return _lease_pdf_response(request, session, property_, user, pdf, filename, form)
 

@@ -105,8 +105,11 @@ history, and the card shows the date of the last reminder.
 **Lease and amendments.** « Bail et avenants » on a lease fills the standard residential lease
 (loi du 6 juillet 1989, furnished or unfurnished) with its rent, charges, deposit and dates, plus a
 short form (surface, duration, special clauses, annexes checklist), and writes amendments
-(« avenants »). Each one downloads as PDF or is saved in the « Locataires et baux » folder. It is a
-starting point to reread, not legal advice.
+(« avenants »). Each one downloads as PDF or is saved in the « Locataires et baux » folder. A
+parking space or a cellar rented on its own gets a Code civil contract instead (the loi de 1989
+does not apply): free duration (open-ended or yearly renewal), notice period, optional indexation
+(ILC, IRL or ICC), space number, vehicle, access devices and use restrictions. It is a starting
+point to reread, not legal advice.
 
 **Guarantees.** Each lease lists what secures it: guarantors (caution solidaire), a Visale visa or
 an unpaid-rent insurance (GLI), with their reference, amount, end date and contact details.

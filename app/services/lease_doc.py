@@ -3,6 +3,10 @@
 
 It follows the structure of the standard lease (décret n° 2015-587 du 29 mai 2015): parties,
 housing, dates and duration, rent and charges, deposit, guarantees, special clauses, annexes.
+A parking space or a cellar rented on its own is not a home: the loi de 1989 does not apply and
+the contract follows the Code civil (articles 1709 and following), with a duration, a notice
+period, a deposit and an indexation agreed freely. ``parking_lease_pdf`` prints that contract.
+
 It is a starting point to reread, not legal advice.
 """
 
@@ -10,7 +14,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from app.models import Property, Tenant, User
+from app.models import Property, PropertyKind, Tenant, User
 from app.services.identity import display_name, landlord_lines, tenant_address
 from app.services.simple_pdf import Line, render
 
@@ -30,6 +34,25 @@ ANNEXES = [
 ]
 
 DURATIONS = {"3y": "3 ans", "1y": "1 an", "9m": "9 mois (bail étudiant, non reconduit)", "6y": "6 ans (bailleur personne morale)"}
+
+
+PARKING_DURATIONS = {
+    "indefinite": "durée indéterminée",
+    "1y": "un an, renouvelé tacitement par périodes d’un an",
+    "3y": "trois ans, renouvelé tacitement par périodes d’un an",
+}
+NOTICES = {"1": "un mois", "2": "deux mois", "3": "trois mois"}
+INDEXES = {
+    "none": "",
+    "ilc": "indice des loyers commerciaux (ILC)",
+    "irl": "indice de référence des loyers (IRL)",
+    "icc": "indice du coût de la construction (ICC)",
+}
+
+
+def is_standalone(property_: Property) -> bool:
+    """A parking or a cellar rented on its own: Code civil contract, not a housing lease."""
+    return property_.kind in (PropertyKind.PARKING, PropertyKind.CELLAR)
 
 
 def _euros(cents: int) -> str:
@@ -70,6 +93,110 @@ def parse_form(form, property_: Property, tenant: Tenant) -> dict:
         "annexes": [key for key, _ in ANNEXES if form.get(f"annex_{key}")],
         "signed_at": str(form.get("signed_at", "")).strip()[:100],
     }
+
+
+def parse_parking_form(form) -> dict:
+    duration = str(form.get("duration", "indefinite"))
+    notice = str(form.get("notice", "1"))
+    index = str(form.get("index", "none"))
+    if duration not in PARKING_DURATIONS or notice not in NOTICES or index not in INDEXES:
+        raise ValueError("Durée, préavis ou indice invalide.")
+    return {
+        "duration": duration,
+        "notice": notice,
+        "index": index,
+        "spot": str(form.get("spot", "")).strip()[:100],
+        "vehicle": str(form.get("vehicle", "")).strip()[:100],
+        "access": str(form.get("access", "")).strip()[:200],
+        "description": str(form.get("description", "")).strip()[:3000],
+        "clauses": str(form.get("clauses", "")).strip()[:5000],
+        "signed_at": str(form.get("signed_at", "")).strip()[:100],
+    }
+
+
+def parking_lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict,
+                      guarantors: list[str] = (), cotenants: list[str] = ()) -> bytes:
+    cellar = property_.kind == PropertyKind.CELLAR
+    thing = "la cave" if cellar else "l’emplacement"
+    rent, charges = tenant.rent_cents, tenant.charges_cents
+    numbers = iter(range(1, 20))
+    h = lambda text: Line(f"{next(numbers)}. {text}", size=12, bold=True, space_before=14)  # noqa: E731
+    lines = [
+        Line("Contrat de location", size=18, bold=True, align="center"),
+        Line("d’une cave" if cellar else "d’un emplacement de stationnement", size=11, align="center"),
+        Line("Articles 1709 et suivants du Code civil — location non soumise à la loi du 6 juillet 1989",
+             size=9, align="center"),
+        h("Parties"),
+        Line(f"Bailleur : {', '.join([display_name(landlord), *landlord_lines(landlord)])}"),
+        Line(("Locataires : " if cotenants else "Locataire : ")
+             + ", ".join([tenant.name, *cotenants, *tenant_address(tenant, property_)])
+             + (f" ({tenant.email})" if tenant.email and not cotenants else "")),
+        h("Objet"),
+        Line(f"Le bailleur loue au locataire {thing} situé{'e' if cellar else ''} {property_.address}"
+             + (f", lot {property_.lot}" if property_.lot else "")
+             + (f", {'cave' if cellar else 'place'} n° {options['spot']}" if options["spot"] else "")
+             + (f", niveau {property_.floor}" if property_.floor else "") + "."),
+    ]
+    if options["description"]:
+        lines.append(Line(options["description"]))
+    if cellar:
+        lines.append(Line("La cave est destinée exclusivement au rangement d’objets personnels. Il est interdit d’y "
+                          "habiter, d’y exercer une activité ou d’y entreposer des produits inflammables ou dangereux."))
+    else:
+        lines.append(Line(
+            "L’emplacement est destiné exclusivement au stationnement d’un véhicule"
+            + (f" ({options['vehicle']})" if options["vehicle"] else "")
+            + ". Il est interdit d’y entreposer des objets, des produits inflammables ou dangereux, d’y effectuer "
+              "des réparations autres que de simple entretien ou d’y laisser un véhicule hors d’usage."
+        ))
+    if options["access"]:
+        lines.append(Line(f"Moyens d’accès remis : {options['access']}. Ils seront restitués en fin de location."))
+    lines += [
+        h("Durée"),
+        Line(f"Le contrat prend effet le {_fr(tenant.lease_start)} pour une "
+             + ("" if options["duration"] == "indefinite" else "durée de ")
+             + PARKING_DURATIONS[options["duration"]] + "."),
+        Line(f"Chaque partie peut y mettre fin à tout moment par lettre recommandée avec accusé de réception, "
+             f"remise en main propre contre récépissé ou acte de commissaire de justice, avec un préavis de "
+             f"{NOTICES[options['notice']]}." if options["duration"] == "indefinite" else
+             f"Chaque partie peut donner congé pour la fin d’une période, avec un préavis de "
+             f"{NOTICES[options['notice']]}, par lettre recommandée avec accusé de réception, remise en main propre "
+             "contre récépissé ou acte de commissaire de justice."),
+        h("Loyer et charges"),
+        Line(f"Loyer mensuel : {_euros(rent)}"
+             + (f", charges : {_euros(charges)} par mois, soit {_euros(rent + charges)}." if charges else ".")),
+        Line("Payable d’avance" + (f", au plus tard le {tenant.rent_due_day} de chaque mois." if tenant.rent_due_day else ".")),
+    ]
+    if options["index"] != "none":
+        lines.append(Line(f"Le loyer est révisé chaque année à la date anniversaire du contrat selon l’"
+                          f"{INDEXES[options['index']]}, le dernier indice publié à la signature servant de référence."))
+    else:
+        lines.append(Line("Le loyer n’est pas indexé."))
+    lines += [
+        h("Dépôt de garantie"),
+        Line(f"Montant : {_euros(tenant.deposit_cents)}. Il ne porte pas intérêt et est restitué dans un délai de deux "
+             "mois après la restitution des moyens d’accès, déduction faite des sommes dues et justifiées."
+             if tenant.deposit_cents else "Aucun dépôt de garantie n’est demandé."),
+    ]
+    if guarantors:
+        lines += [h("Garanties"), Line("Cautionnement de : " + ", ".join(guarantors) + " (acte de cautionnement annexé).")]
+    lines += [
+        h("Obligations et résiliation"),
+        Line("Le locataire use des lieux paisiblement et conformément à leur destination, respecte le règlement de "
+             "copropriété ou de l’immeuble, répond des dégradations, assure les risques liés à la location et en "
+             "justifie à première demande. La sous-location et la cession du contrat sont interdites sans accord "
+             "écrit du bailleur."),
+        Line("À défaut de paiement d’un seul terme de loyer à son échéance ou d’exécution d’une clause du contrat, "
+             "et un mois après une mise en demeure restée sans effet, le contrat sera résilié de plein droit."),
+    ]
+    if options["clauses"]:
+        lines += [h("Clauses particulières"), Line(options["clauses"])]
+    lines += [
+        Line(f"Fait en deux exemplaires originaux, {options['signed_at'].rstrip('.') or 'à …, le …'}.", space_before=18),
+        Line("Le bailleur (« lu et approuvé »)                                        Le locataire (« lu et approuvé »)", space_before=10),
+        Line(" ", space_before=40),
+    ]
+    return render(lines, title=f"Bail {property_.name} — {tenant.name}")
 
 
 def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict, guarantors: list[str] = (),
@@ -155,7 +282,8 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
 def amendment_pdf(landlord: User, property_: Property, tenant: Tenant, subject: str, text: str, effective: date | None) -> bytes:
     lines = [
         Line("Avenant au contrat de location", size=18, bold=True, align="center"),
-        Line(f"Bail du {_fr(tenant.lease_start)} — {property_.address}", size=11, align="center"),
+        Line(f"{'Location du' if is_standalone(property_) else 'Bail du'} {_fr(tenant.lease_start)} — {property_.address}",
+             size=11, align="center"),
         Line("Entre les soussignés", bold=True, space_before=14),
         Line(f"Bailleur : {', '.join([display_name(landlord), *landlord_lines(landlord)])}"),
         Line(f"Locataire : {', '.join([tenant.name, *tenant_address(tenant, property_)])}"),
