@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
 {% block title %}Bail et avenants — {{ tenant.name }}{% endblock %}
 {% block content %}
   <nav class="breadcrumb" aria-label="Fil d’Ariane">
@@ -17,6 +18,9 @@
     </div>
   </header>
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+  {% if retained %}<p class="notice success" role="status">{{ icon('check') }} Bail créé pour {{ tenant.name }}, avec ses garants et les tâches de l’entrée dans les lieux. Complétez le formulaire, envoyez le projet puis générez le bail à signer.</p>{% endif %}
+  {% if mailed %}<p class="notice success" role="status">{{ icon('check') }} Brouillon enregistré avec le projet de bail en pièce jointe{% if not tenant.email %} (sans destinataire : ajoutez l’adresse du locataire){% endif %}.
+    {% if mailed.startswith('https://mail.google.com/') %}<a href="{{ mailed }}" target="_blank" rel="noopener">Ouvrir le brouillon dans Gmail</a>{% else %}Ouvrez le dossier « Brouillons » de votre messagerie pour le relire et l’envoyer.{% endif %}</p>{% endif %}
 
   <section class="card">
     <h2>Contrat de location</h2>
@@ -62,60 +66,130 @@
       </div>
     </form>
     {% else %}
-    <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease" class="form-grid">
+    {% macro text(name, label, placeholder='', limit=120, wide=False, hint='') %}
+      <label{% if wide %} class="wide"{% endif %}>{{ label }}{% if hint %} <small class="muted">({{ hint }})</small>{% endif %}
+        <input name="{{ name }}" value="{{ opts[name] }}" maxlength="{{ limit }}"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}>
+      </label>
+    {% endmacro %}
+    <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease" class="form-grid" id="lease-form">
+      <input type="hidden" name="annexes_sent" value="1">
       <label>Type de logement
         <select name="furnished">
-          <option value="0" {% if not furnished %}selected{% endif %}>Nu (non meublé)</option>
-          <option value="1" {% if furnished %}selected{% endif %}>Meublé</option>
+          <option value="0" {% if not opts.furnished %}selected{% endif %}>Nu (non meublé)</option>
+          <option value="1" {% if opts.furnished %}selected{% endif %}>Meublé</option>
         </select>
       </label>
       <label>Durée
         <select name="duration">
           {% for key, label in durations.items() %}
-            <option value="{{ key }}" {% if key == ('1y' if furnished else '3y') %}selected{% endif %}>{{ label }}</option>
+            <option value="{{ key }}" {% if key == opts.duration %}selected{% endif %}>{{ label }}</option>
           {% endfor %}
         </select>
       </label>
       <label>Surface habitable (m²)
-        <input name="surface" inputmode="decimal" value="{{ ('%g'|format(property.surface_m2))|replace('.', ',') if property.surface_m2 else '' }}">
+        <input name="surface" inputmode="decimal" value="{{ ('%g'|format(opts.surface))|replace('.', ',') if opts.surface else '' }}">
       </label>
-      <label>Pièces principales
-        <input name="rooms" inputmode="numeric" maxlength="10">
-      </label>
-      <label>Charges
-        <select name="charges_mode">
-          <option value="provision">Provision avec régularisation annuelle</option>
-          <option value="forfait" {% if furnished %}selected{% endif %}>Forfait</option>
-        </select>
-      </label>
-      <label>Trimestre IRL de référence
-        <input name="irl_quarter" placeholder="ex. 2e trimestre 2026" maxlength="40">
-      </label>
-      <label class="wide">Description, équipements, annexes (cave, parking…)
-        <textarea name="description" rows="3" maxlength="3000"></textarea>
-      </label>
-      <label class="wide">Loyer du précédent locataire <small class="muted">(s’il est parti il y a moins de 18 mois)</small>
-        <input name="previous_rent" maxlength="40">
-      </label>
-      <label class="wide">Clauses particulières
-        <textarea name="clauses" rows="3" maxlength="5000"></textarea>
-      </label>
+      {{ text('rooms', 'Pièces principales', limit=10) }}
+
+      <fieldset class="wide">
+        <legend>Locataire</legend>
+        <div class="form-grid">
+          {{ text('tenant_birth', 'Né(e) le … à …', 'ex. 12/03/1998 à Lyon', 150) }}
+          {{ text('nationality', 'Nationalité', limit=60) }}
+          {{ text('occupation', 'Profession', limit=120) }}
+          {{ text('marital', 'Situation de famille', 'ex. célibataire', 80) }}
+          {{ text('tenant_current_address', 'Adresse actuelle', limit=300, wide=True) }}
+        </div>
+      </fieldset>
+
+      <fieldset class="wide">
+        <legend>Logement</legend>
+        <div class="form-grid">
+          <label>Type d’habitat
+            <select name="habitat">{% for value in ('collectif', 'individuel') %}<option {% if opts.habitat == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select>
+          </label>
+          <label>Régime juridique
+            <select name="regime">{% for value in ('copropriété', 'monopropriété') %}<option {% if opts.regime == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select>
+          </label>
+          {{ text('lot', 'N° de lot', limit=40) }}
+          {{ text('tantiemes', 'Tantièmes', limit=40) }}
+          {{ text('period', 'Période de construction', 'ex. 1949 à 1974', 60) }}
+          {{ text('fiscal_id', 'Identifiant fiscal du logement', limit=40, hint='avis de taxe foncière') }}
+          {{ text('heating', 'Chauffage', 'ex. individuel électrique', 120) }}
+          {{ text('hot_water', 'Eau chaude', 'ex. ballon électrique individuel', 120) }}
+          {{ text('private_annexes', 'Annexes privatives', 'ex. cave n° 12, parking n° 4', 300) }}
+          {{ text('common_equipment', 'Équipements communs', 'ex. ascenseur, interphone, local vélos', 300) }}
+          {{ text('internet', 'Internet', 'ex. fibre', 120) }}
+          <label class="wide">Description, équipements
+            <textarea name="description" rows="3" maxlength="3000">{{ opts.description }}</textarea>
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset class="wide">
+        <legend>Loyer, révision et charges</legend>
+        <div class="form-grid">
+          {{ text('irl_quarter', 'Trimestre IRL de référence', 'ex. 3e trimestre 2026', 40, hint='révision au 3e trimestre') }}
+          {{ text('irl_value', 'Valeur de l’IRL', 'ex. 145,77', 20) }}
+          <label>Charges
+            <select name="charges_mode">
+              <option value="provision">Provision avec régularisation annuelle</option>
+              <option value="forfait" {% if opts.charges_mode == 'forfait' %}selected{% endif %}>Forfait</option>
+            </select>
+          </label>
+          {{ text('payment_method', 'Mode de paiement', limit=120) }}
+          <label class="wide"><input type="hidden" name="teom" value="0"><input type="checkbox" name="teom" value="1" {% if opts.teom %}checked{% endif %}> Taxe d’ordures ménagères (TEOM) demandée en plus chaque année, à partir d’octobre</label>
+          {{ text('charges_detail', 'Contenu des charges', 'ex. eau froide, entretien des parties communes, ascenseur', 1000, wide=True) }}
+          <label class="wide"><input type="hidden" name="tense_zone" value="0"><input type="checkbox" name="tense_zone" value="1" {% if opts.tense_zone %}checked{% endif %}> Zone tendue (évolution du loyer encadrée à la relocation)</label>
+          {{ text('previous_rent', 'Loyer du précédent locataire', limit=40, hint='parti depuis moins de 18 mois') }}
+          {{ text('previous_rent_date', 'Versé jusqu’au', limit=40) }}
+          {{ text('last_revision', 'Dernière révision', limit=40) }}
+          {{ text('energy_estimate', 'Dépenses annuelles d’énergie estimées (DPE)', 'ex. entre 600 € et 860 €', 80) }}
+          {{ text('energy_year', 'Année des prix de référence', limit=10) }}
+        </div>
+      </fieldset>
+
+      <fieldset class="wide">
+        <legend>Conditions</legend>
+        <div class="form-grid">
+          {{ text('visit_hours', 'Heures de visite (préavis, vente)', limit=40) }}
+          <label class="wide">Clauses particulières
+            <textarea name="clauses" rows="4" maxlength="5000" placeholder="ex. Ne pas percer le carrelage. Laisser dégagées les bouches de VMC.">{{ opts.clauses }}</textarea>
+          </label>
+        </div>
+      </fieldset>
+
       <fieldset class="wide">
         <legend>Annexes jointes</legend>
         {% for key, label in annexes %}
-          <label><input type="checkbox" name="annex_{{ key }}" {% if key in ('dpe', 'erp', 'notice', 'inspection') or (key == 'inventory' and furnished) %}checked{% endif %}> {{ label }}</label>
+          <label><input type="checkbox" name="annex_{{ key }}" {% if key in opts.annexes %}checked{% endif %}> {{ label }}</label>
         {% endfor %}
       </fieldset>
       <label class="wide">Lieu et date de signature
-        <input name="signed_at" placeholder="à Toulouse, le 01/09/2026" maxlength="100">
+        <input name="signed_at" value="{{ opts.signed_at }}" placeholder="à Toulouse, le 01/09/2026" maxlength="100">
       </label>
       <div class="form-actions wide">
-        <button type="submit" name="action" value="download">Télécharger le PDF</button>
-        <button type="submit" name="action" value="save" class="secondary">Enregistrer dans les documents</button>
+        <button type="submit" name="action" value="draft" class="secondary">Projet à envoyer (PDF)</button>
+        <button type="submit" name="action" value="mail" class="secondary outline">Préparer l’e-mail du projet</button>
+        <button type="submit" name="action" value="download">Bail à signer (PDF)</button>
+        <button type="submit" name="action" value="save" class="secondary outline">Enregistrer le bail à signer</button>
       </div>
+      <p class="wide muted"><small>Le projet porte la mention « Projet » sur chaque page, sans cadre de signature, et rappelle ce que le locataire prépare pour la signature. Le bail à signer numérote les pages avec une zone de paraphes et les cadres de signature. Les deux reprennent ce formulaire, enregistré à chaque génération.</small></p>
     </form>
     {% endif %}
   </section>
+
+  {% if not standalone %}
+  <section class="card" id="entree">
+    <h2>Signature et entrée dans les lieux</h2>
+    {% if first %}<p>À la signature : virement de <strong>{{ first.at_signing|euros }} €</strong> (dépôt de garantie {{ first.deposit|euros }} € + premier loyer charges comprises {{ first.total|euros }} €{% if not first.full %}, au prorata de {{ first.days }} jours sur {{ first.days_in_month }}{% endif %}).</p>{% endif %}
+    <ol>{% for title, due in entry_steps %}<li>{{ title }}{% if due %} <small class="muted">— {{ due.strftime('%d/%m/%Y') }}</small>{% endif %}</li>{% endfor %}</ol>
+    {% if tasks_created is not none %}<p class="notice success" role="status">{{ tasks_created }} tâche(s) ajoutée(s).</p>{% endif %}
+    <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/entry-tasks">
+      <button type="submit" class="secondary outline">Ajouter ces étapes aux tâches</button>
+    </form>
+  </section>
+  {% endif %}
 
   <section class="card" id="avenant">
     <h2>Avenant</h2>

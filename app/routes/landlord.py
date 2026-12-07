@@ -891,40 +891,104 @@ def _lease_pdf_response(request, session, property_, user, pdf: bytes, filename:
 
 @router.get("/properties/{property_id}/tenants/{tenant_id}/lease", response_class=HTMLResponse)
 def lease_page(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
-    from app.services import lease_doc
+    from app.services import lease_doc, lease_entry
 
     user = _require_user(request, session)
     property_ = _editable_property(session, property_id, user.id)
     tenant = _member_tenant(session, property_id, tenant_id)
+    standalone = lease_doc.is_standalone(property_)
+    query = request.query_params
     return _render(
         request, "lease.html", session, property=property_, tenant=tenant, annexes=lease_doc.ANNEXES,
-        durations=lease_doc.DURATIONS, furnished=bool(property_.is_furnished), error=request.query_params.get("error"),
-        standalone=lease_doc.is_standalone(property_), parking_durations=lease_doc.PARKING_DURATIONS,
+        durations=lease_doc.DURATIONS, furnished=bool(property_.is_furnished), error=query.get("error"),
+        standalone=standalone, parking_durations=lease_doc.PARKING_DURATIONS,
         notices=lease_doc.NOTICES, indexes=lease_doc.INDEXES,
+        opts=None if standalone else lease_doc.load_options(property_, tenant),
+        first=lease_doc.first_period(tenant) if tenant.lease_start else None,
+        entry_steps=[] if standalone else lease_entry.entry_titles(session, property_, tenant),
+        retained=query.get("retained") == "1", mailed=query.get("mailed"), tasks_created=query.get("tasks"),
     )
+
+
+def _lease_mail(session, user, property_, tenant, first: dict) -> tuple[str, str]:
+    from app.services import candidate_docs
+    from app.services.identity import display_name, gmail_address
+    from app.services.lease_doc import _euros
+
+    sign = candidate_docs.signature(display_name(user, property_), user.phone, user.email or gmail_address(user))
+    subject = f"Projet de bail — {property_.address}"
+    body = (
+        "Bonjour,\n\n"
+        "Vous trouverez ci-joint le projet de bail du logement, à relire avant la signature. "
+        "N’hésitez pas à me signaler toute erreur ou question.\n\n"
+        "Pour la signature :\n"
+        f"- un virement de {_euros(first['at_signing'])} au moment de signer (dépôt de garantie "
+        f"{_euros(first['deposit'])} et premier loyer charges comprises {_euros(first['total'])}) ;\n"
+        "- l’attestation d’assurance habitation, au plus tard à la remise des clés ;\n"
+        f"- un contrat d’électricité à votre nom à compter du {tenant.lease_start.strftime('%d/%m/%Y')}.\n\n"
+        + sign
+    )
+    return subject, body
 
 
 @router.post("/properties/{property_id}/tenants/{tenant_id}/lease")
 async def lease_generate(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
-    from app.services import lease_doc
+    """« draft »: the draft to send before signing; « mail »: that draft attached to an e-mail
+    saved in the user's drafts; otherwise the lease to sign, downloaded or saved (« save »)."""
+    from app.services import lease_doc, mailer
+    from app.services.cotenants import names as cotenant_names
+    from app.services.guarantees import guarantor_names
 
     user = _require_user(request, session)
     property_ = _editable_property(session, property_id, user.id)
     tenant = _member_tenant(session, property_id, tenant_id)
     form = await request.form()
+    back = f"/properties/{property_id}/tenants/{tenant_id}/lease"
     standalone = lease_doc.is_standalone(property_)
     try:
         options = lease_doc.parse_parking_form(form) if standalone else lease_doc.parse_form(form, property_, tenant)
     except ValueError as exc:
-        return RedirectResponse(f"/properties/{property_id}/tenants/{tenant_id}/lease?error={quote(str(exc))}", status_code=303)
-    from app.services.guarantees import guarantor_names
+        return RedirectResponse(f"{back}?error={quote(str(exc))}", status_code=303)
+    guarantors, cotenants = guarantor_names(session, tenant), cotenant_names(session, tenant)
+    if standalone:
+        pdf = lease_doc.parking_lease_pdf(user, property_, tenant, options, guarantors, cotenants)
+        filename = f"bail-{tenant.lease_start.isoformat()}-{tenant.name}.pdf"
+        return _lease_pdf_response(request, session, property_, user, pdf, filename, form)
+    lease_doc.remember(tenant, options)
+    session.add(tenant)
+    session.commit()
+    action = str(form.get("action", ""))
+    draft = action in ("draft", "mail")
+    pdf = lease_doc.lease_pdf(user, property_, tenant, options, guarantors, cotenants, final=not draft)
+    filename = f"{'projet-bail' if draft else 'bail'}-{tenant.lease_start.isoformat()}-{tenant.name}.pdf"
+    if action != "mail":
+        return _lease_pdf_response(request, session, property_, user, pdf, filename, form)
+    import re
 
-    from app.services.cotenants import names as cotenant_names
+    from app.services.text import normalize
 
-    build = lease_doc.parking_lease_pdf if standalone else lease_doc.lease_pdf
-    pdf = build(user, property_, tenant, options, guarantor_names(session, tenant), cotenant_names(session, tenant))
-    filename = f"bail-{tenant.lease_start.isoformat()}-{tenant.name}.pdf"
-    return _lease_pdf_response(request, session, property_, user, pdf, filename, form)
+    subject, body = _lease_mail(session, user, property_, tenant, lease_doc.first_period(tenant))
+    attachment = re.sub(r"[^a-z0-9.]+", "-", normalize(filename)).strip("-")
+    try:
+        url = mailer.save_draft_as_user(session, user, [tenant.email] if tenant.email else [], subject, body,
+                                        [(attachment, pdf)])
+    except ValueError as exc:
+        return RedirectResponse(f"{back}?error={quote(str(exc))}", status_code=303)
+    log_activity(session, property_id, user.id, "document", f"Projet de bail préparé en brouillon pour {tenant.name}",
+                 "tenant", tenant.id)
+    return RedirectResponse(f"{back}?mailed={quote(url or 'drafts')}", status_code=303)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/lease/entry-tasks")
+def lease_entry_tasks(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    """Add the tasks of the entry (transfer at signing, insurance, electricity, inspection)."""
+    from app.services import lease_entry
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    created = lease_entry.create_entry_tasks(session, property_, tenant, user.id)
+    return RedirectResponse(f"/properties/{property_id}/tenants/{tenant_id}/lease?tasks={created}#entree", status_code=303)
 
 
 @router.post("/properties/{property_id}/tenants/{tenant_id}/amendment")

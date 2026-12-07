@@ -1002,6 +1002,8 @@ class Tenant(SQLModel, table=True):
     deposit_returned_on: date | None = Field(default=None)
     # Tenant portal (« Espace locataire »): SHA-256 of the secret link's token.
     portal_token_hash: str | None = Field(default=None, max_length=64, index=True)
+    # The values of the last lease form (JSON): the draft and the lease to sign say the same thing.
+    lease_options: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
 
 
 class RentPayment(SQLModel, table=True):
@@ -1831,6 +1833,8 @@ class Candidate(SQLModel, table=True):
     # JSON list of the documents checked, as keys of services/candidate_docs.py (no file stored).
     checklist: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     notes: str | None = Field(default=None, max_length=2000)
+    # The lease created when the candidate was retained.
+    tenant_id: int | None = Field(default=None, sa_column=_fk("tenants.id", "SET NULL", nullable=True, index=False))
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 

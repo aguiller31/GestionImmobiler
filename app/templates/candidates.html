@@ -201,6 +201,22 @@
           </div>
         {% endif %}
       </form>
+      {% if c.tenant_id %}
+        <p class="notice success">{{ icon('check') }} Candidat retenu : <a href="/properties/{{ property.id }}/tenants/{{ c.tenant_id }}/lease">préparer le bail</a>.</p>
+      {% elif not read_only and c.status not in ('refused', 'withdrawn') %}
+        <details id="retain-{{ c.id }}">
+          <summary>Retenir {{ c.name }} et préparer le bail</summary>
+          <p class="muted"><small>Crée le bail avec ces montants, le contact du locataire, ses garants{% if c.guarantee == 'visale' %} et la garantie Visale{% endif %}, et les tâches de l’entrée dans les lieux (virement à la signature, attestation d’assurance, contrat d’électricité, état des lieux).</small></p>
+          <form method="post" action="/properties/{{ property.id }}/candidates/{{ c.id }}/retain" class="form-grid">
+            <label>Début du bail <input type="date" name="lease_start" required value="{{ lease_defaults.lease_start.isoformat() if lease_defaults.lease_start else '' }}"></label>
+            <label>Loyer hors charges (€) <input name="rent" inputmode="decimal" required value="{{ lease_defaults.rent_cents|euros if lease_defaults.rent_cents else '' }}"></label>
+            <label>Charges (€) <input name="charges" inputmode="decimal" value="{{ lease_defaults.charges_cents|euros }}"></label>
+            <label>Dépôt de garantie (€) <input name="deposit" inputmode="decimal" value="{{ lease_defaults.deposit_cents|euros }}"></label>
+            <label>Jour d’échéance <input name="rent_due_day" inputmode="numeric" maxlength="2" value="{{ lease_defaults.rent_due_day or '' }}" placeholder="1"></label>
+            <div class="form-actions wide"><button type="submit">Retenir et créer le bail</button></div>
+          </form>
+        </details>
+      {% endif %}
       <h3>Garants</h3>
       {% if row.guarantors %}
         <ul class="item-list">{% for person in row.guarantors %}

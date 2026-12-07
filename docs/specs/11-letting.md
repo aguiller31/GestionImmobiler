@@ -105,6 +105,17 @@ why), naming the property by its kind, and signed with the landlord's contact de
 - `tests/test_candidates.py::test_guarantor_request_explains_why`
 - `tests/test_candidates.py::test_e_mails_name_the_property_by_its_kind`
 
+### LET-015 Retaining a candidate
+
+**Statement.** Retaining a candidate SHALL create the lease with the start date, rent, charges,
+deposit and due day typed (proposed from the latest listing, else the latest lease), a contact
+linked to the property as tenant, the candidate's guarantors and Visale as lease guarantees, the
+occupation in the lease form and the moving-in tasks, then open the lease page. A candidate SHALL
+be retained only once.
+
+**Verified by:**
+- `tests/test_lease_from_candidate.py::test_retaining_a_candidate_creates_the_lease`
+
 ## Loan application files
 
 ### LET-020 Application checklist

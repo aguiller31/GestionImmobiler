@@ -236,3 +236,68 @@ def set_status(session: Session, candidate: Candidate, status: str) -> Candidate
 def delete(session: Session, candidate: Candidate) -> None:
     session.delete(candidate)
     session.commit()
+
+
+def lease_defaults(session: Session, property_: Property) -> dict:
+    """Terms proposed when a candidate is retained: the latest listing, else the latest lease."""
+    from app.models import Listing, Tenant  # noqa: PLC0415
+
+    listing = session.exec(select(Listing).where(
+        Listing.property_id == property_.id, Listing.rent_cents.is_not(None)).order_by(Listing.id.desc())).first()
+    previous = session.exec(select(Tenant).where(Tenant.property_id == property_.id)
+                            .order_by(Tenant.lease_start.desc())).first()
+    values = {"rent_cents": 0, "charges_cents": 0, "deposit_cents": 0, "lease_start": None,
+              "rent_due_day": previous.rent_due_day if previous else None}
+    if listing is not None:
+        values.update(rent_cents=listing.rent_cents or 0, charges_cents=listing.charges_cents or 0,
+                      deposit_cents=listing.deposit_cents or 0, lease_start=listing.available_from)
+    elif previous is not None:
+        values.update(rent_cents=previous.rent_cents, charges_cents=previous.charges_cents,
+                      deposit_cents=previous.deposit_cents)
+    return values
+
+
+def retain(session: Session, property_: Property, candidate: Candidate, form, user_id: int | None):
+    """The candidate becomes the tenant: a lease with the terms typed, their guarantors and Visale
+    as guarantees, a contact, and the tasks of the entry. Returns the new lease (Tenant)."""
+    from datetime import date  # noqa: PLC0415
+
+    from app.models import ContactKind, ContactRole, LeaseGuarantee  # noqa: PLC0415
+    from app.services import lease_doc, lease_entry  # noqa: PLC0415
+    from app.services.contacts import create_contact, link_property  # noqa: PLC0415
+    from app.services.tenancy import save_tenant  # noqa: PLC0415
+
+    if candidate.tenant_id is not None:
+        raise ValueError("Ce candidat a déjà un bail.")
+    try:
+        start = date.fromisoformat(str(form.get("lease_start", "")).strip())
+    except ValueError as exc:
+        raise ValueError("Indiquez la date de début du bail.") from exc
+    rent = parse_amount(str(form.get("rent", "")), "loyer")
+    if not rent:
+        raise ValueError("Indiquez le loyer hors charges.")
+    charges = parse_amount(str(form.get("charges", "") or "0"), "charges") or 0
+    deposit = parse_amount(str(form.get("deposit", "") or "0"), "dépôt de garantie") or 0
+    due_text = str(form.get("rent_due_day", "")).strip()
+    if due_text and (not due_text.isdigit() or not 1 <= int(due_text) <= 28):
+        raise ValueError("Le jour d’échéance doit être compris entre 1 et 28.")
+    contact = create_contact(session, ContactKind.PERSON, candidate.name, user_id,
+                             email=candidate.email, phone=candidate.phone)
+    tenant = save_tenant(session, property_.id, {
+        "name": candidate.name, "email": candidate.email, "phone": candidate.phone, "contact_id": contact.id,
+        "rent_cents": rent, "charges_cents": charges, "deposit_cents": deposit, "lease_start": start,
+        "rent_due_day": int(due_text) if due_text else None,
+    })
+    link_property(session, contact.id, property_.id, ContactRole.TENANT, start_date=start)
+    if candidate.guarantee == "visale":
+        session.add(LeaseGuarantee(tenant_id=tenant.id, kind="visale", name="Action Logement"))
+    for person in guarantors_of(session, candidate.id):
+        session.add(LeaseGuarantee(tenant_id=tenant.id, kind="person", name=person.name,
+                                   email=person.email, phone=person.phone))
+    occupation = candidate_docs.occupation_label(candidate)
+    lease_doc.remember(tenant, {"occupation": occupation} if occupation else {})
+    candidate.status, candidate.tenant_id, candidate.updated_at = "accepted", tenant.id, _now()
+    session.add_all([tenant, candidate])
+    session.commit()
+    lease_entry.create_entry_tasks(session, property_, tenant, user_id)
+    return tenant

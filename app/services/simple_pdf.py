@@ -57,7 +57,15 @@ def _wrap(line: Line, max_width: float) -> list[str]:
     return rows
 
 
-def render(lines: list[Line], title: str = "") -> bytes:
+def _edge(text: str, y: float, width: float) -> bytes:
+    """A small grey line of text centred at height ``y`` (page header or footer)."""
+    x = (width - _width(text, 8, False)) / 2
+    return b"q 0.45 g BT /F1 8.0 Tf %.2f %.2f Td (" % (x, y) + _encode(text) + b") Tj ET Q"
+
+
+def render(lines: list[Line], title: str = "", header: str = "", footer: str = "") -> bytes:
+    """``header`` and ``footer`` are printed on every page; ``{page}`` and ``{pages}`` are replaced
+    by the page number and the number of pages (e.g. « Page {page} sur {pages} — Paraphes : »)."""
     width, height = A4
     usable = width - 2 * MARGIN
     pages: list[list[bytes]] = [[]]
@@ -117,8 +125,13 @@ def render(lines: list[Line], title: str = "") -> bytes:
     xobjects = b"".join(b"/Im%d %d 0 R " % (number, ref) for number, ref in enumerate(image_ids, start=1))
     resources = b"/Font << /F1 %d 0 R /F2 %d 0 R >>" % (regular, bold) + (b" /XObject << " + xobjects + b">>" if xobjects else b"")
     page_ids = []
-    for content in pages:
-        stream = b"\n".join(content)
+    for number, content in enumerate(pages, start=1):
+        edges = []
+        if header:
+            edges.append(_edge(header.format(page=number, pages=len(pages)), height - MARGIN / 2, width))
+        if footer:
+            edges.append(_edge(footer.format(page=number, pages=len(pages)), MARGIN / 2, width))
+        stream = b"\n".join(content + edges)
         stream_id = add(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
         page_ids.append(add(
             b"<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %.2f %.2f] " % (pages_id, width, height)

@@ -420,6 +420,12 @@ def _migration_loan_details(connection) -> None:
     _add_column(connection, "loan_applications", "fees_cents", "INTEGER")
 
 
+def _migration_lease_from_candidate(connection) -> None:
+    # The lease form's values (JSON), so that the draft and the lease to sign say the same thing.
+    _add_column(connection, "tenants", "lease_options", "TEXT")
+    _add_column(connection, "candidates", "tenant_id", "INTEGER REFERENCES tenants(id) ON DELETE SET NULL")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -453,6 +459,7 @@ MIGRATIONS = [
     (30, _migration_diagnostic_document),
     (31, _migration_expense_contract),
     (32, _migration_loan_details),
+    (33, _migration_lease_from_candidate),
 ]
 
 

@@ -4,6 +4,29 @@ Releases follow [semantic versioning](https://semver.org/). The running version 
 bottom of the sidebar and on « État du service » (`/status`); it comes from `app/__init__.py`
 unless `APP_VERSION` is set in `.env`.
 
+## Unreleased
+
+Database migration 33 runs by itself at start-up; take a backup before upgrading.
+
+### Rental management
+- Retain a candidate: the lease is created with the agreed terms, a tenant contact, the
+  candidate's guarantors and Visale, and the moving-in tasks.
+- Housing lease rewritten after the standard lease: tenant identity, building and equipment,
+  furniture list for a furnished home, rent and deposit in words, IRL revision on the 3rd quarter,
+  provision for charges with yearly settlement, household waste tax (TEOM) asked every October,
+  prorated first rent and the transfer due at signing.
+- Two versions of the lease: a draft to send before signing (also as a Gmail draft with the PDF
+  attached) and the lease to sign, with numbered pages, initials and signature blocks. The form is
+  saved with the lease.
+- Moving-in steps: transfer at signing, insurance certificate, electricity contract, entry
+  inspection, added once to the tasks.
+
+### Tooling
+- CI split into static checks (dependencies, compilation, spec traceability), unit tests on
+  Python 3.11 and 3.13, browser tests and the Docker build.
+- English specifications with requirement identifiers linked to tests, and a generated
+  traceability matrix (`docs/specs/`); full English documentation in `docs/`.
+
 ## 2.0.0 — 2026-12
 
 Landlord features, security and integrations. Database migrations 9 to 32 run by themselves at

@@ -44,6 +44,49 @@ the Civil Code instead of a residential lease.
 - `tests/test_lease_doc.py::test_lease_page_download_and_save`
 - `tests/test_lease_doc.py::test_parking_gets_a_civil_code_contract`
 
+### TEN-005 Draft lease and lease to sign
+
+**Statement.** The housing lease SHALL follow the sections of the standard lease (parties with
+the tenant's identity details, consistency of the home, destination, furniture of a furnished
+home per décret 2015-981, dates and notices, rent, revision, charges, payment, first payment,
+deposit, solidarity and termination clauses, obligations, notifications, special clauses,
+information, annexes). Rent and deposit SHALL be written in French words and in figures. Two
+versions SHALL be produced from the same form: a draft, marked « PROJET DE BAIL » on every page,
+without signature blocks, ending with what the tenant prepares for the signing; and the lease to
+sign, with numbered pages, an initials zone and one signature block per party. The form values
+SHALL be stored with the lease so that both versions say the same thing. The draft MAY be attached
+to an e-mail saved in the user's drafts.
+
+**Verified by:**
+- `tests/test_lease_from_candidate.py::test_amounts_are_written_in_french_words`
+- `tests/test_lease_from_candidate.py::test_draft_and_final_lease_differ`
+- `tests/test_lease_from_candidate.py::test_lease_options_are_kept_between_draft_and_final`
+- `tests/test_lease_from_candidate.py::test_draft_e_mail_attaches_the_draft`
+
+### TEN-006 Revision, charges and household waste tax clauses
+
+**Statement.** The lease SHALL state a yearly rent revision on the IRL; the reference quarter
+SHALL default to the 3rd quarter last published at the lease start (the previous year's before
+15 October). Charges SHALL default to a monthly provision with a yearly settlement, any shortfall
+being paid by the tenant. A clause, on by default, SHALL state that the household waste tax
+(TEOM) is not included and is asked from the tenant every year from October.
+
+**Verified by:**
+- `tests/test_lease_from_candidate.py::test_irl_quarter_defaults_to_the_latest_third_quarter`
+- `tests/test_lease_from_candidate.py::test_draft_and_final_lease_differ`
+
+### TEN-007 Signing and moving in
+
+**Statement.** The application SHALL compute the first rent in proportion to the days left in the
+starting month (half-up rounding) and the transfer due at signing (deposit plus first rent and
+charges). It SHALL offer, once per lease, the moving-in tasks: transfer received at signing, home
+insurance certificate received, electricity contract in the tenant's name (naming vacancy-only
+energy contracts to close), entry inspection.
+
+**Verified by:**
+- `tests/test_lease_from_candidate.py::test_first_rent_is_prorated_and_paid_with_the_deposit`
+- `tests/test_lease_from_candidate.py::test_entry_tasks_are_created_once`
+
 ## Tenant contact card
 
 ### TEN-010 Lease and contact stay in sync

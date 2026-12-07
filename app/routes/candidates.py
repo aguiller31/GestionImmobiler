@@ -38,6 +38,7 @@ def _page(request, session, user, property_, error=None, status_code=200, draft=
         request, "candidates.html", session, property=property_, error=error, monthly_cost_cents=cost,
         rows=candidates_svc.list_for(session, property_, cost, tenant, guarantor), statuses=candidates_svc.STATUSES,
         guarantees=candidates_svc.GUARANTEES, retention_days=candidates_svc.RETENTION_DAYS,
+        lease_defaults=candidates_svc.lease_defaults(session, property_),
         docs_tenant=tenant, docs_guarantor=guarantor, docs_text=candidate_docs.full_text(owner),
         guarantor_letter=candidate_docs.GUARANTOR_LETTER, min_ratio=candidate_docs.MIN_RATIO,
         occupations=candidate_docs.OCCUPATIONS, occupations_of=candidate_docs.occupations_of,
@@ -106,6 +107,23 @@ async def check_documents(property_id: int, candidate_id: int, request: Request,
     keys = [str(key) for key in (await request.form()).getlist("doc")]
     candidates_svc.set_documents(session, candidate, keys, tenant, guarantor)
     return RedirectResponse(f"/properties/{property_id}/candidates#docs-{candidate.id}", status_code=303)
+
+
+@router.post("/properties/{property_id}/candidates/{candidate_id}/retain", response_class=HTMLResponse)
+async def retain_candidate(property_id: int, candidate_id: int, request: Request, session: Session = Depends(get_session)):
+    """The candidate is chosen: create the lease and open the page to prepare it."""
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    try:
+        candidate = candidates_svc.get(session, property_id, candidate_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    try:
+        tenant = candidates_svc.retain(session, property_, candidate, await request.form(), user.id)
+    except ValueError as exc:
+        return _page(request, session, user, property_, error=str(exc), status_code=400)
+    log_activity(session, property_id, user.id, "tenant_add", f"Candidat retenu, bail créé : {tenant.name}", "tenant", tenant.id)
+    return RedirectResponse(f"/properties/{property_id}/tenants/{tenant.id}/lease?retained=1", status_code=303)
 
 
 @router.post("/properties/{property_id}/candidates/{candidate_id}/guarantors", response_class=HTMLResponse)

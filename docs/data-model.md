@@ -144,6 +144,7 @@ are made by ordered migrations in `app/db.py`.
 | 30 | `diagnostic_document` | Diagnostic ↔ document |
 | 31 | `expense_contract` | Expense ↔ contract payment |
 | 32 | `loan_details` | Insurance rate and basis, fees, release date |
+| 33 | `lease_from_candidate` | Saved lease form (`Tenant.lease_options`), lease of a retained candidate (`Candidate.tenant_id`) |
 
 ### Writing a migration
 
