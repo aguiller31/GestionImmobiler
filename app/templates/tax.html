@@ -21,7 +21,7 @@
       </form>
     </div>
   </div>
-  <p class="page-intro">Les montants viennent des loyers encaissés et des dépenses saisies dans Finances. Les charges récupérables sont écartées des deux côtés. Vérifiez-les avant de les reporter : cette page prépare la déclaration, elle ne remplace pas les formulaires officiels ni un comptable.</p>
+  <p class="page-intro">Les montants viennent des loyers encaissés et des dépenses saisies dans Finances. En location nue, les charges récupérables sont écartées des deux côtés ; en meublé, elles comptent dans les recettes et les dépenses. Vérifiez-les avant de les reporter : cette page prépare la déclaration, elle ne remplace pas les formulaires officiels ni un comptable.</p>
 
   {% set f = foncier %}
   <section class="card" aria-labelledby="foncier-title">
@@ -68,6 +68,51 @@
       {% if f.unclassified %}
         <p class="notice warning">{{ icon('alert') }} {{ f.unclassified|euros }} € de dépenses sont classées « Autre » et ne sont pas comptées : choisissez leur catégorie dans Finances si elles sont déductibles.</p>
       {% endif %}
+    {% endif %}
+  </section>
+
+  {% set m = lmnp %}
+  <section class="card" aria-labelledby="lmnp-title">
+    <h2 id="lmnp-title">Location meublée : LMNP (bénéfices industriels et commerciaux)</h2>
+    {% if not m.properties %}
+      <p class="muted">Aucun bien loué meublé ni location courte.</p>
+    {% else %}
+      <p class="muted"><small>{{ m.properties|map(attribute='name')|join(', ') }}</small></p>
+      <div class="tax-compare">
+        <article class="{{ 'best' if m.best == 'micro' else '' }}">
+          <h3>Micro-BIC</h3>
+          {% if m.micro_allowed %}
+            <p>Revenu imposable : <strong>{{ m.micro_taxable|euros }} €</strong></p>
+            <p class="muted"><small>Recettes de {{ m.receipts|euros }} € : abattement de 50 % sur la location meublée{% if m.stays %} et de 30 % sur les locations courtes (meublé de tourisme non classé){% endif %}. Recettes à reporter case 5ND (5NG pour le tourisme) de la déclaration 2042-C-PRO.</small></p>
+          {% else %}
+            <p class="muted">Impossible : recettes au-dessus des plafonds ({{ limits.MICRO_BIC_LIMIT|euros }} €, {{ limits.MICRO_BIC_TOURISM_LIMIT|euros }} € pour les locations courtes).</p>
+          {% endif %}
+        </article>
+        <article class="{{ 'best' if m.best == 'reel' else '' }}">
+          <h3>Régime réel</h3>
+          <p>Résultat : <strong>{{ m.reel|euros }} €</strong></p>
+          <p class="muted"><small>Liasse 2031 et 2033, en général via un expert-comptable ou un service en ligne.</small></p>
+        </article>
+      </div>
+      <div class="table-scroll">
+        <table class="tax-lines">
+          <tbody>
+            <tr><td>Loyers et charges encaissés (meublé)</td><td class="amount">{{ m.long_term|euros }} €</td></tr>
+            {% if m.stays %}<tr><td>Locations courtes (montants payés par les voyageurs)</td><td class="amount">{{ m.stays|euros }} €</td></tr>{% endif %}
+            <tr><td>Charges déductibles (dépenses saisies, commissions)</td><td class="amount">− {{ m.expenses|euros }} €</td></tr>
+            <tr><th scope="row">Résultat avant amortissement</th><td class="amount">{{ m.before_depreciation|euros }} €</td></tr>
+            <tr><td>Amortissement du bâti déduit <small class="muted">(prix d’achat − 15 % de terrain, sur 30 ans)</small></td><td class="amount">− {{ m.depreciation_used|euros }} €</td></tr>
+            <tr><th scope="row">Résultat imposable au réel</th><td class="amount"><strong>{{ m.reel|euros }} €</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+      {% if m.depreciation_carried %}
+        <p class="muted"><small>{{ m.depreciation_carried|euros }} € d’amortissement ne peuvent pas créer de déficit : ils se reportent sans limite de durée sur les bénéfices suivants.</small></p>
+      {% endif %}
+      {% if m.missing_price %}
+        <p class="notice warning">{{ icon('alert') }} Prix ou date d’achat manquant pour {{ m.missing_price|join(', ') }} : leur amortissement n’est pas compté. Renseignez-les dans les informations du bien.</p>
+      {% endif %}
+      <p class="muted"><small>Seul le bâti est amorti ici ; le mobilier (5 à 10 ans), les travaux et les frais d’acquisition peuvent l’être aussi. Depuis 2025, les amortissements déduits sont réintégrés dans la plus-value en cas de vente. Le statut reste non professionnel tant que les recettes meublées sont inférieures à 23 000 € ou aux autres revenus d’activité du foyer.</small></p>
     {% endif %}
   </section>
 {% endblock %}

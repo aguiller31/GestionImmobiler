@@ -140,14 +140,15 @@ def delete(session: Session, booking: Booking) -> None:
     session.commit()
 
 
-def net_by_property(session: Session, property_ids: list[int], year: int) -> dict[int, int]:
-    """For the yearly finances: net income of the stays that began this year."""
+def net_by_property(session: Session, property_ids: list[int], year: int) -> dict[int, tuple[int, int]]:
+    """For the yearly finances: (net income, platform fees) of the stays that began this year."""
     if not property_ids:
         return {}
     rows = session.exec(select(Booking).where(
         Booking.property_id.in_(property_ids), Booking.check_in >= date(year, 1, 1), Booking.check_in < date(year + 1, 1, 1),
     )).all()
-    totals: dict[int, int] = {}
+    totals: dict[int, tuple[int, int]] = {}
     for row in rows:
-        totals[row.property_id] = totals.get(row.property_id, 0) + net_cents(row)
+        net, fees = totals.get(row.property_id, (0, 0))
+        totals[row.property_id] = (net + net_cents(row), fees + (row.fees_cents or 0))
     return totals

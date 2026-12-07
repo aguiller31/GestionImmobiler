@@ -131,6 +131,12 @@ leaving recoverable charges out, and compares micro-foncier (30 % allowance, up 
 the réel regime, including how a deficit splits between global income (up to 10 700 €) and
 carry-forward. Expenses filed as « Autre » are flagged. It prepares figures, it is not advice.
 
+The same page covers furnished rentals (LMNP, BIC): receipts of furnished leases and short stays,
+micro-BIC (50 % allowance, 30 % for unclassified short stays since 2025) against the réel regime
+with all expenses and the straight-line depreciation of the building (purchase price minus 15 %
+for the land, over 30 years, prorated the first year), which may not create a deficit; the
+excess is carried forward.
+
 **Guarantees.** Each lease lists what secures it: guarantors (caution solidaire), a Visale visa or
 an unpaid-rent insurance (GLI), with their reference, amount, end date and contact details.
 Guarantors and Visale are named in the generated lease, and an end date appears in the agenda.

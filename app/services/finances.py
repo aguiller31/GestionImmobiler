@@ -318,6 +318,7 @@ def yearly_summary(session: Session, properties: list[Property], year: int) -> d
             "rent": 0,
             "charges": 0,
             "stays": 0,
+            "stays_fees": 0,
             "months_paid": 0,
             "expenses": 0,
             "recoverable": 0,
@@ -365,8 +366,9 @@ def yearly_summary(session: Session, properties: list[Property], year: int) -> d
             )
         from app.services.bookings import net_by_property
 
-        for property_id, net in net_by_property(session, property_ids, year).items():
+        for property_id, (net, fees) in net_by_property(session, property_ids, year).items():
             rows[property_id]["stays"] = net
+            rows[property_id]["stays_fees"] = fees
     totals = {"rent": 0, "charges": 0, "stays": 0, "income": 0, "expenses": 0, "result": 0, "by_category": {}}
     for row in rows.values():
         row["income"] = row["rent"] + row["charges"] + row["stays"]

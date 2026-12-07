@@ -67,3 +67,30 @@ def test_tax_page(client_for, session):
     assert page.status_code == 200
     assert "Micro-foncier" in page.text and "040,00" in page.text
     assert "/finances/tax" in client_for(owner).get("/finances").text
+
+
+def test_lmnp_micro_bic_and_depreciation(session):
+    owner = create_user(session, "Claire")
+    flat = _rented(session, owner, "Meublé", 70000, furnished=True)
+    flat.purchase_price_cents, flat.purchase_date = 20_000_000, date(2020, 1, 1)
+    session.add(flat)
+    session.commit()
+    _expense(session, flat, ExpenseCategory.PROPERTY_TAX, 100000, recoverable=True)  # deductible in BIC
+    data = tax.furnished(finances.yearly_summary(session, [flat], 2025))
+    assert data["long_term"] == 12 * 75000
+    assert data["micro_taxable"] == 450000 and data["micro_allowed"]
+    assert data["before_depreciation"] == 800000
+    assert data["depreciation_available"] == 20_000_000 * 85 // 100 // 30
+    assert data["reel"] == 800000 - data["depreciation_used"] and data["best"] == "reel"
+    # Depreciation never creates a deficit.
+    _expense(session, flat, ExpenseCategory.WORKS, 900000)
+    data = tax.furnished(finances.yearly_summary(session, [flat], 2025))
+    assert data["reel"] == -100000 and data["depreciation_used"] == 0
+
+
+def test_first_year_depreciation_is_prorated():
+    from app.models import Property
+
+    item = Property(name="x", address="x", purchase_price_cents=3_000_000, purchase_date=date(2025, 7, 1))
+    assert tax.depreciation(item, 2025) == (3_000_000 * 85 // 100 // 30) * 184 // 365
+    assert tax.depreciation(item, 2024) == 0

@@ -325,7 +325,7 @@ def tax_page(request: Request, year: str | None = None, session: Session = Depen
     summary = _summary_for(session, user.id, selected)
     return _render(
         request, "tax.html", session, year=selected, years=range(date.today().year, date.today().year - 8, -1),
-        foncier=tax_svc.unfurnished(summary), limits=tax_svc,
+        foncier=tax_svc.unfurnished(summary), lmnp=tax_svc.furnished(summary), limits=tax_svc,
     )
 
 
