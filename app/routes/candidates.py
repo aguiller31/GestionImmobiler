@@ -43,8 +43,8 @@ def _page(request, session, user, property_, error=None, status_code=200, draft=
         occupations=candidate_docs.OCCUPATIONS, occupations_of=candidate_docs.occupations_of,
         occupation_label=candidate_docs.occupation_label, guarantor_allowed=candidate_docs.guarantor_allowed,
         guarantor_request=lambda row: candidate_docs.guarantor_request(
-            row["candidate"], property_.name, cost, guarantor, row["tenant"], row["checked"], sign),
-        missing_request=lambda row: candidate_docs.missing_request(row["candidate"], property_.name, row["docs"]["missing"], sign),
+            row["candidate"], candidate_docs.place(property_), cost, guarantor, row["tenant"], row["checked"], sign),
+        missing_request=lambda row: candidate_docs.missing_request(row["candidate"], candidate_docs.place(property_), row["docs"]["missing"], sign),
         docs_mail="Bonjour,\n\nVoici les pièces à me transmettre pour votre dossier de location.\n\n"
                   + candidate_docs.full_text(owner) + "\n\n" + candidate_docs.GUARANTEE_NOTE + "\n\n" + sign,
         docs_tenant_text=tenant_text, docs_guarantor_text=guarantor_text,

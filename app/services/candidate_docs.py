@@ -241,8 +241,8 @@ SITUATION_LINES = (
     ("retraite", {"retired"}),
 )
 # Said to every candidate without a guarantor: a request, never a requirement.
-GUARANTEE_NOTE = ("Un garant n’est pas obligatoire, mais un dossier accompagné d’un garant ou de la garantie "
-                  "Visale d’Action Logement (gratuite, www.visale.fr) est plus solide et rassure davantage.")
+GUARANTEE_NOTE = ("Un garant n’est pas obligatoire, mais il renforce nettement votre dossier. La garantie Visale "
+                  "d’Action Logement est également acceptée, mais pèse moins dans le dossier qu’un véritable garant.")
 
 
 def occupations_of(candidate: Candidate) -> list[str]:
@@ -307,18 +307,33 @@ def _first_name(candidate: Candidate) -> str:
     return f"Bonjour {first}," if first else "Bonjour,"
 
 
+# « mon appartement », « ma maison »… in the e-mails, by kind of property.
+_POSSESSIVE = {"apartment": "mon appartement", "parking": "ma place de parking", "cellar": "ma cave"}
+
+
+def place(property_) -> str:
+    """How the e-mails name the property: « mon appartement « Studio Capitole » »."""
+    kind = getattr(property_.kind, "value", property_.kind)
+    return f"{_POSSESSIVE.get(kind, 'mon logement')} « {property_.name} »"
+
+
+def _place(name: str) -> str:
+    """A name already worded by place(), or a bare name (« le logement « X » »)."""
+    return name if name.startswith(("mon ", "ma ")) else f"le logement « {name} »"
+
+
 def opening(candidate: Candidate, property_name: str, now: datetime | None = None) -> str:
     """Thanks matching where the candidate stands: visit to come, visit done or file only."""
     now = now or datetime.now()
     visit = candidate.visit_at
     if visit is not None and visit > now and candidate.status in ("new", "visit"):
-        return (f"Merci pour votre intérêt pour le logement « {property_name} ». Je vous confirme la visite "
+        return (f"Merci pour votre intérêt pour {_place(property_name)}. Je vous confirme la visite "
                 f"du {visit:%d/%m/%Y} à {visit:%H}h{visit:%M}.")
     if visit is not None and visit <= now:
-        return f"Merci d’avoir visité le logement « {property_name} » le {visit:%d/%m/%Y} et pour votre candidature."
+        return f"Merci d’avoir visité {_place(property_name)} le {visit:%d/%m/%Y} et pour votre candidature."
     if candidate.status == "visited":
-        return f"Merci d’avoir visité le logement « {property_name} » et pour votre candidature."
-    return f"Merci pour votre candidature pour le logement « {property_name} »."
+        return f"Merci d’avoir visité {_place(property_name)} et pour votre candidature."
+    return f"Merci pour votre candidature pour {_place(property_name)}."
 
 
 def _ratio_text(income_cents: int, monthly_cost_cents: int) -> str:
@@ -401,8 +416,8 @@ def guarantor_request(candidate: Candidate, property_name: str, monthly_cost_cen
     lines = [_first_name(candidate), "", opening(candidate, property_name, now),
              "", guarantor_reason(candidate, monthly_cost_cents), "",
              "Pour renforcer votre dossier, je vous propose d’y ajouter un garant : une personne (un parent "
-             "par exemple) qui s’engage à payer le loyer si vous ne pouviez plus le faire. Vous pouvez aussi "
-             "demander la garantie Visale d’Action Logement, gratuite (www.visale.fr), que j’accepte également."]
+             "par exemple) qui s’engage à payer le loyer si vous ne pouviez plus le faire. La garantie Visale "
+             "d’Action Logement est également acceptée, mais pèse moins dans le dossier qu’un véritable garant."]
     if tenant is not None:
         mine = progress(candidate, checked or set(), tenant, [], [])
         lines += received_text(mine["missing"], mine["done"], tenant)

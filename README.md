@@ -235,7 +235,8 @@ count, what is missing and an e-mail asking for it. A candidate ticks every situ
 (CDD, temp work, work-study, student, self-employed, job seeker, retired…): in a « selon le cas »
 section of situation lines (`Salarié : …`, `Étudiant : …`), the lines of each of their situations
 are all asked and the others dropped. The Visale visa is listed as optional, and e-mails to a
-candidate without a guarantor say that a guarantor or Visale strengthens the file. A candidate can have guarantors (name, relation, net
+candidate without a guarantor say that a guarantor strengthens the file (Visale is accepted
+but weighs less). A candidate can have guarantors (name, relation, net
 income): the table adds their income and the ratio of both incomes to the rent, and each
 guarantor's documents are checked separately. Without income or under three times the rent, the
 page suggests asking for a guarantor and prepares an e-mail giving the reason, offering Visale

@@ -245,8 +245,8 @@ def test_combined_situations_fit_the_documents_and_the_e_mails(home):
     chosen = candidate_docs.for_candidate(tenant, Candidate(property_id=1, name="B", guarantee="visale"))
     assert not next(item for section in chosen for item in section.items if item.key == visale.key).optional
     text = candidate_docs.missing_request(mixed, "Studio", ["RIB"])
-    assert "garantie Visale" in text and "plus solide" in text
-    assert "plus solide" not in candidate_docs.missing_request(
+    assert "garantie Visale" in text and "pèse moins dans le dossier qu’un véritable garant" in text
+    assert "renforce nettement" not in candidate_docs.missing_request(
         Candidate(property_id=1, name="C", guarantee="person"), "Studio", ["RIB"])
     temp = Candidate(property_id=1, name="D", occupation="temp")
     assert [item.label.split(" :")[0] for section in candidate_docs.for_candidate(tenant, temp)
@@ -263,3 +263,15 @@ def test_several_situations_are_saved_from_checkboxes(session, client_for, home)
     assert row.occupation == "cdd,student"
     page = client.get(f"/properties/{home_.id}/candidates").text
     assert "CDD + Étudiant</small>" in page and "Pièces adaptées à" in page
+
+
+def test_e_mails_name_the_property_by_its_kind(session, home):
+    from types import SimpleNamespace
+
+    flat = SimpleNamespace(kind="apartment", name="17 av Jean Rieux")
+    assert candidate_docs.place(flat) == "mon appartement « 17 av Jean Rieux »"
+    assert candidate_docs.place(SimpleNamespace(kind="parking", name="Place 76")) == "ma place de parking « Place 76 »"
+    candidate = Candidate(property_id=1, name="Marie Exemple", status="visited")
+    text = candidate_docs.guarantor_request(candidate, candidate_docs.place(flat), 69000, [])
+    assert "Merci d’avoir visité mon appartement « 17 av Jean Rieux » et pour votre candidature." in text
+    assert "également acceptée, mais pèse moins dans le dossier qu’un véritable garant" in text
