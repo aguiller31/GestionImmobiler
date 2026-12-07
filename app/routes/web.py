@@ -357,7 +357,10 @@ def _render(
 ) -> HTMLResponse:
     current = _current_user(request, session)
     context.update(users=list_users(session), current_user=current,
-                   is_admin=users_service.is_admin(session, current, settings.admin_username))
+                   is_admin=users_service.is_admin(session, current, settings.admin_username),
+                   # The sidebar's « Mes biens » list: active properties, read only when the page renders it.
+                   nav_properties=lambda: [row for row in list_user_properties(session, current.id) if not row.archived]
+                   if current is not None else [])
     property_ = context.get("property")
     if current is not None and getattr(property_, "id", None) and "my_role" not in context:
         context["my_role"] = sharing.member_role(session, property_.id, current.id)

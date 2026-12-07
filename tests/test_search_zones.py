@@ -58,3 +58,24 @@ def test_dashboard_counts_rented_properties_not_properties(session, client_for):
                                                  "deposit_cents": 0, "lease_start": date(2026, 1, 1)})
     page = client_for(owner).get("/").text
     assert re.search(r"Biens loués</dt><dd>1 <small>sur 2</small>", page)
+
+
+def test_sidebar_lists_active_properties(client_for, session):
+    from app.services.properties import create_property, parse_property_form
+    from app.services.users import create_user
+
+    owner = create_user(session, "Claire")
+    ids = []
+    for name in ("Studio", "Ancien parking"):
+        values = parse_property_form({"kind": "apartment", "name": name, "address": "1 rue X"}, owner, session)
+        ids.append(create_property(session, owner.id, values).id)
+    from app.models import Property
+    old = session.get(Property, ids[1])
+    old.archived = True
+    session.add(old)
+    session.commit()
+    client = client_for(owner)
+    home = client.get("/").text
+    assert 'id="nav-properties" class="nav-sub"' in home and "Ancien parking</span>" not in home
+    page = client.get(f"/properties/{ids[0]}").text
+    assert 'class="nav-sub is-open"' in page and f'href="/properties/{ids[0]}" title="Studio" aria-current="page"' in page

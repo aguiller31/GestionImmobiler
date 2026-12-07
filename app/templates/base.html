@@ -22,7 +22,7 @@
     <script defer src="{{ url_for('static', path='js/ui.js') }}?v={{ asset_version }}"></script>
     <script type="module" src="{{ url_for('static', path='js/pwa.js') }}?v={{ asset_version }}"></script>
     <script>/* before the first paint: no flash of the full sidebar when it is collapsed */
-      try { if (localStorage.getItem("sidebar") === "collapsed") document.documentElement.dataset.sidebar = "collapsed"; } catch (e) {}
+      try { if (localStorage.getItem("sidebar") === "collapsed") document.documentElement.dataset.sidebar = "collapsed"; if (localStorage.getItem("navProperties") === "open") document.documentElement.dataset.navProperties = "open"; } catch (e) {}
     </script>
     <script type="speculationrules">
       {"prefetch": [{"where": {"and": [
@@ -99,7 +99,19 @@
       {{ search_form("") }}
       <a class="sidebar-search-link" href="/search" title="Rechercher" aria-label="Rechercher">{{ icon("search") }}</a>
       <nav id="site-nav" class="app-nav" aria-label="Navigation principale">
-        {{ nav_links(nav_main) }}
+        {{ nav_links(nav_main[:1]) }}
+        {% set sidebar_properties = nav_properties() if nav_properties is defined else [] %}
+        {% if sidebar_properties %}
+          {% set on_property = path.startswith("/properties/") %}
+          <button type="button" class="nav-expand" data-nav-expand aria-expanded="{{ 'true' if on_property else 'false' }}" aria-controls="nav-properties" aria-label="Afficher mes biens dans le menu" title="Afficher mes biens">{{ icon("chevron") }}</button>
+          <ul id="nav-properties" class="nav-sub{{ ' is-open' if on_property }}">
+            {% for item in sidebar_properties %}
+              {% set item_path = "/properties/" ~ item.id %}
+              <li><a href="{{ item_path }}" title="{{ item.name }}"{% if path == item_path or path.startswith(item_path ~ "/") %} aria-current="page"{% endif %}><span class="nav-kind kind-{{ item.kind.value }}" aria-hidden="true"></span><span>{{ item.name }}</span></a></li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+        {{ nav_links(nav_main[1:]) }}
       </nav>
       <nav class="app-nav app-nav-tools" aria-label="Outils">
         <p class="app-nav-title">Outils</p>

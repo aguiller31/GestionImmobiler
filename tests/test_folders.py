@@ -291,7 +291,7 @@ def test_bulk_move_and_documents_page_query_count_is_constant(session, tmp_path)
     assert "Documents" in response.text
     # One extra query when the list has several pages: the ids of every
     # matching document, for "select all".
-    assert len(small_query_count) == 14  # 12 + the viewer’s role on the property (sharing) + the Gmail address
+    assert len(small_query_count) == 15  # 12 + the viewer’s role (sharing) + the Gmail address + the sidebar’s properties
     assert len(query_count) == len(small_query_count) + 1
     print(
         "Documents page SQL queries: "

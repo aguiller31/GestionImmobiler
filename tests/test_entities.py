@@ -89,7 +89,7 @@ def test_pages_select_and_finance_filter(client_for, session):
         session.add(Expense(property_id=prop.id, spent_on=date(2026, 3, 1), label="Travaux", amount_cents=amount,
                             category=ExpenseCategory.WORKS))
     session.commit()
-    page = client.get(f"/finances?year=2026&entity={entity.id}").text
+    page = client.get(f"/finances?year=2026&entity={entity.id}").text.split('id="main-content"', 1)[1]
     assert "SCI Les Tilleuls" in page and "Maison" not in page
     assert "Maison" in client.get("/finances?year=2026&entity=perso").text
     assert "impôt sur les sociétés" in client.get(f"/finances/tax?year=2026&entity={entity.id}").text

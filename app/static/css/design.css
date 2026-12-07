@@ -371,6 +371,29 @@ body.offline-page, body.portal { display: block; } /* offline, login and tenant 
 
 .app-nav-tools { margin-top: 0.5rem; }
 
+/* « Mes biens » unfolds to the list of properties */
+#site-nav { position: relative; }
+.app-nav .nav-expand {
+  position: absolute; top: 0; right: 0.1rem; width: 1.75rem; min-height: 2rem; padding: 0;
+  justify-content: center; color: var(--muted);
+}
+.app-nav .nav-expand .icon { transition: transform 140ms ease; }
+.app-nav .nav-expand[aria-expanded="true"] .icon { transform: rotate(90deg); }
+.nav-sub {
+  display: none; list-style: none; margin: 0 0 0.3rem 1.05rem; padding: 0 0 0 0.45rem;
+  border-left: 1px solid var(--line); max-height: 40vh; overflow-y: auto;
+}
+.nav-sub.is-open,
+html[data-nav-properties="open"] .nav-sub { display: flex; flex-direction: column; align-items: stretch; gap: 1px; }
+.nav-sub li { margin: 0; padding: 0; }
+.app-nav .nav-sub a { min-height: 1.75rem; padding-block: 0.2rem; font-weight: 480; font-size: var(--text-xs, 0.8125rem); }
+.nav-sub a > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-kind { flex: none; width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--primary); }
+.nav-kind.kind-parking { background: #7a8699; }
+.nav-kind.kind-cellar { background: #a07a4f; }
+.nav-kind.kind-other { background: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .app-nav .nav-expand .icon { transition: none; } }
+
 .app-nav-title {
   margin: 0 0 0.25rem;
   padding: 0 0.55rem;
@@ -1991,7 +2014,9 @@ body { transition: grid-template-columns 160ms ease; }
   html[data-sidebar="collapsed"] .brand > span:not(.brand-mark),
   html[data-sidebar="collapsed"] .app-sidebar .app-search,
   html[data-sidebar="collapsed"] .app-nav-title,
-  html[data-sidebar="collapsed"] .app-sidebar-foot { display: none; }
+  html[data-sidebar="collapsed"] .app-sidebar-foot,
+  html[data-sidebar="collapsed"] .app-nav .nav-expand,
+  html[data-sidebar="collapsed"] .nav-sub { display: none; }
   html[data-sidebar="collapsed"] .sidebar-toggle .icon { transform: scaleX(-1); }
   html[data-sidebar="collapsed"] .sidebar-search-link {
     display: grid; place-items: center; width: 2.25rem; height: 2rem;

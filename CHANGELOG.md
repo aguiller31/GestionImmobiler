@@ -46,6 +46,9 @@ start-up; take a backup before upgrading.
 - Net yield and cash-flow per property; FEC export for an accountant.
 - SCI and indivisions: the entity is the landlord on documents, finances filter by holder.
 
+### Interface
+- The desktop sidebar collapses to icons; « Mes biens » unfolds to the list of properties (open on a property page, remembered on the device).
+
 ### Integrations and tooling
 - Read-only REST API with keys, and signed webhooks.
 - Docker image and `compose.yaml`; this changelog; version in the interface.

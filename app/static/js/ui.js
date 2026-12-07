@@ -26,6 +26,26 @@
     sidebarToggle.setAttribute("aria-label", label);
     sidebarToggle.title = label;
   };
+  // « Mes biens » in the sidebar unfolds to the list of properties; the choice is remembered.
+  const navExpand = document.querySelector("[data-nav-expand]");
+  if (navExpand) {
+    const list = document.getElementById(navExpand.getAttribute("aria-controls"));
+    const isOpen = () => root.dataset.navProperties === "open" || list.classList.contains("is-open");
+    const sync = () => {
+      const open = isOpen();
+      navExpand.setAttribute("aria-expanded", String(open));
+      navExpand.setAttribute("aria-label", open ? "Masquer mes biens dans le menu" : "Afficher mes biens dans le menu");
+      navExpand.title = open ? "Masquer mes biens" : "Afficher mes biens";
+    };
+    sync();
+    navExpand.addEventListener("click", () => {
+      const open = !isOpen();
+      list.classList.toggle("is-open", open);
+      if (open) root.dataset.navProperties = "open"; else delete root.dataset.navProperties;
+      try { localStorage.setItem("navProperties", open ? "open" : "closed"); } catch (e) { /* private mode */ }
+      sync();
+    });
+  }
   if (sidebarToggle) {
     syncSidebar();
     sidebarToggle.addEventListener("click", () => {
