@@ -927,8 +927,9 @@ def _lease_mail(user, property_, signing: dict) -> tuple[str, str]:
         "avant la signature du bail : la fiche de renseignements de chaque locataire"
         + (" ainsi que, pour la caution (" + ", ".join(signing["sureties"]) + "), sa fiche de renseignements et "
            "l’acte de cautionnement.\n\nIMPORTANT : l’acte de cautionnement doit être SIGNÉ À LA MAIN par la "
-           "caution (signature manuscrite sur papier, pas de signature électronique ni de copie), avec la mention "
-           "écrite de sa main, et l’original m’être remis au plus tard le jour de la signature.\n\n"
+           "caution (signature manuscrite sur papier, pas de signature électronique ni de copie), et l’original "
+           "m’être remis au plus tard le jour de la signature. Il reprend le modèle officiel de "
+           "service-public.gouv.fr : https://www.service-public.gouv.fr/simulateur/calcul/ActeCautionnement\n\n"
            if signing.get("sureties") else ".\n\n")
         + "À prévoir pour la signature :\n"
         + "".join(f"- {item}\n" for item in signing["items"])

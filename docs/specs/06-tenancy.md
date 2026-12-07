@@ -186,12 +186,12 @@ the lease, its guarantees and the retained candidate's file (name, contact detai
 situation, income, relation), and with blanks for the rest:
 - an information sheet for each tenant and each guarantor, certified « Lu et approuvé » and signed;
   no social security number SHALL be asked;
-- for each guarantor (caution personne physique), a deed of joint and several guarantee that
-  restates the rent and its revision terms (IRL quarter, revision date), the amount guaranteed in
-  figures and in words (the guarantee's limit, else rent and charges over the first term), its
-  duration, the penultimate paragraph of article 22-1 of the loi du 6 juillet 1989 and the
-  mention the guarantor writes by hand, and SHALL state in bold that it is signed by hand before
-  the lease is signed.
+- for each guarantor (caution personne physique), a deed of joint and several guarantee worded as
+  the official model of service-public.gouv.fr (whose address it gives): the rent and its revision
+  terms (IRL quarter, revision date), the amount of the commitment in words and in figures (the
+  guarantee's limit, else rent and charges over the first term), its duration, the penultimate
+  paragraph of article 22-1 of the loi du 6 juillet 1989 and article 2297 of the Code civil. It
+  SHALL state in bold that it is signed by hand before the lease is signed.
 
 Guarantors of the candidate's file SHALL be included even when not yet on the lease. The forms
 SHALL be downloadable by the property's members, attached to the e-mail sending the draft lease,

@@ -39,6 +39,7 @@ def _width(text: str, size: float, bold: bool) -> float:
     caps = sum(1 for ch in text if ch.isupper()) - sum(1 for ch in text if ch in "IMW")
     normal = len(text) - narrow - wide - caps
     units = narrow * 0.28 + wide * 0.85 + caps * 0.68 + normal * 0.54
+    units += text.count("…") * (1.0 - 0.54)  # the ellipsis is one em wide
     return units * size * (1.05 if bold else 1.0)
 
 

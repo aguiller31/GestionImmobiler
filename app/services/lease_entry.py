@@ -113,7 +113,7 @@ def signing(session: Session, property_: Property, tenant: Tenant, user) -> dict
     steps = [
         "Relecture du projet de bail : signalez-moi toute erreur ou question avant le rendez-vous.",
         "Avant le rendez-vous : fiche(s) de renseignements remplie(s) et signée(s)"
-        + (", acte de cautionnement écrit et signé à la main par la caution, originaux remis au plus tard le jour "
+        + (", acte de cautionnement signé à la main par la caution, originaux remis au plus tard le jour "
            "de la signature" if sureties else "") + ".",
         "Le jour de la signature : remise de l’attestation d’assurance et des pièces manquantes, vérification du "
         "virement reçu.",

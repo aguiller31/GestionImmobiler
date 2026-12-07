@@ -22,9 +22,10 @@ Database migration 33 runs by itself at start-up; take a backup before upgrading
   (the three months before the current one), per allowance notice and per balance sheet, earliest
   date for « de moins de 3 mois », years of the tax notice, school year; missing documents name
   the months.
-- Information sheets (tenants and guarantors) and the guarantor's deed (acte de cautionnement),
-  prefilled from the lease and the candidate's file, attached to the draft e-mail and asked
-  before the signing; the deed is to be signed by hand, said in bold.
+- Information sheets (tenants and guarantors) and the guarantor's deed (acte de cautionnement,
+  official model of service-public.gouv.fr), prefilled from the lease and the candidate's file,
+  attached to the draft e-mail and asked before the signing; the deed is to be signed by hand,
+  said in bold.
 - Lease clauses in bold: IRL of the 3rd quarter, yearly settlement of charges on actual
   expenses, household waste tax paid on top with its proof sent every 1 November, and the four
   cases of the termination clause with their legal mentions; visits two hours per working day.

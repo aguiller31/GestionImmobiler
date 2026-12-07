@@ -67,14 +67,16 @@ def test_surety_act_restates_rent_and_revision_and_must_be_signed_by_hand(sessio
     (surety,) = surety_docs.sureties(session, tenant)
     pdf = surety_docs.surety_act_pdf(owner, property_, tenant, options, surety)
     text, bold = _text(pdf), _bold(pdf)
-    assert "caution solidaire de Tom Durand" in text and "3 rue des Lilas, Toulouse" in text
-    assert "six cents euros (600,00 €)" in text and "quarante euros (40,00 €)" in text
-    assert "révisé chaque année le 01/10" in text and "IRL du 3e trimestre 2025" in text
+    assert "caution solidaire de Tom Durand pour les obligations résultant du bail" in text
+    assert "3 rue des Lilas, Toulouse" in text and "Claire Martin" in text
+    assert "loyer de six cents euros, soit 600,00 € par mois (hors charges ; provision pour charges de 40,00 €" in text
+    assert "révisé annuellement tous les 1er octobre" in text and "publié par l’INSEE au 3e trimestre 2025" in text
     # No amount set on the guarantee: rent and charges over the first term (3 years).
     assert surety_docs.default_limit(tenant, options) == 64000 * 36
-    assert "23 040,00 €" in text and "vingt-trois mille quarante euros" in text
-    assert "avant-dernier alinéa de l’article 22-1" in text and "résilier unilatéralement" in text
-    assert "Mention à écrire de la main de la caution" in bold
+    assert "dans la limite de vingt-trois mille quarante euros, soit 23 040,00 €, en principal et accessoires" in text
+    assert "durée indéterminée" in text and "avant-dernier alinéa de l’article 22-1" in text
+    assert "résilier unilatéralement" in text and "article 2297 du code civil" in text
+    assert "bénéfices de discussion ou de division" in text and surety_docs.OFFICIAL_MODEL in text
     assert "signé à la main par la caution" in bold and "Signature de la caution, à la main" in bold
     guarantee = session.exec(__import__("sqlmodel").select(LeaseGuarantee).where(LeaseGuarantee.kind == "person")).one()
     guarantee.limit_cents, guarantee.ends_on = 1000000, date(2029, 9, 30)
@@ -82,7 +84,7 @@ def test_surety_act_restates_rent_and_revision_and_must_be_signed_by_hand(sessio
     session.commit()
     (surety,) = surety_docs.sureties(session, tenant)
     text = _text(surety_docs.surety_act_pdf(owner, property_, tenant, options, surety))
-    assert "10 000,00 €" in text and "jusqu’au 30/09/2029" in text
+    assert "soit 10 000,00 €" in text and "durée déterminée, jusqu’au 30/09/2029" in text
 
 
 def test_signing_list_draft_and_e_mail_ask_for_the_signed_forms(session, retained, monkeypatch):
@@ -105,9 +107,10 @@ def test_signing_list_draft_and_e_mail_ask_for_the_signed_forms(session, retaine
     client.post(base, data={"action": "mail"})
     assert sent["names"][0].startswith("projet-bail")
     assert sent["names"][1:] == ["fiches-renseignements-tom-durand.pdf", "acte-cautionnement-anne-durand.pdf"]
-    assert "SIGNÉ À LA MAIN" in sent["body"]
+    assert "SIGNÉ À LA MAIN" in sent["body"] and "simulateur/calcul/ActeCautionnement" in sent["body"]
     page = client.get(base).text
     assert "Acte de cautionnement de Anne Durand" in page and "à signer à la main par la caution" in page
+    assert "simulateur/calcul/ActeCautionnement" in page
     tasks = [title for title, _ in lease_entry.entry_titles(session, property_, tenant)]
     assert any(title.startswith("Caution Anne Durand") for title in tasks)
 

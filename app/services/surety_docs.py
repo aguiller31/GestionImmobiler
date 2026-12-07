@@ -3,10 +3,9 @@ information sheet (fiche de renseignements) of each tenant and each guarantor, a
 guarantor's deed (acte de cautionnement). Both are prefilled with what is known from the lease,
 its guarantees and the retained candidate; the rest is left blank to be written by hand.
 
-The deed follows article 22-1 of the loi du 6 juillet 1989 (rent and revision terms reproduced,
-explicit knowledge of the commitment, reproduction of its penultimate paragraph, a copy of the
-lease given to the guarantor) and article 2297 of the Code civil (the guarantor writes the
-amount guaranteed in figures and in words). It is a starting point to reread, not legal advice.
+The deed is worded as the official model of service-public.gouv.fr (OFFICIAL_MODEL): rent and
+revision terms, amount and duration of the commitment, the penultimate paragraph of article 22-1
+of the loi du 6 juillet 1989 and article 2297 of the Code civil. It is signed by hand.
 No social security number is asked: it is not among the documents a landlord may request.
 """
 
@@ -23,17 +22,23 @@ from app.services.simple_pdf import Line, render
 from app.services.text import normalize
 
 BLANK = "……………………………"
-WRITE_LINE = "_" * 80
 CERTIFY = "« Lu et approuvé, je certifie la pleine exactitude des informations ci-dessus »"
 HAND_SIGNED = ("L’acte de cautionnement doit être signé à la main par la caution (signature manuscrite sur "
                "papier, ni signature électronique ni copie), avant la signature du bail.")
 # Months covered by default when no amount guaranteed is set: the lease's first term.
 TERM_MONTHS = {"3y": 36, "1y": 12, "9m": 9, "6y": 72}
+ARTICLE_2297 = (
+    "« Si la caution est privée des bénéfices de discussion ou de division, elle reconnaît ne pouvoir exiger du "
+    "créancier qu’il poursuive d’abord le débiteur ou qu’il divise ses poursuites entre les cautions. À défaut, "
+    "elle conserve le droit de se prévaloir de ces bénéfices. »"
+)
+# Where the official model can be filled in online.
+OFFICIAL_MODEL = "https://www.service-public.gouv.fr/simulateur/calcul/ActeCautionnement"
 ARTICLE_22_1 = (
     "« Lorsque le cautionnement d’obligations résultant d’un contrat de location conclu en application du présent "
     "titre ne comporte aucune indication de durée ou lorsque la durée du cautionnement est stipulée indéterminée, "
     "la caution peut le résilier unilatéralement. La résiliation prend effet au terme du contrat de location, "
-    "qu’il s’agisse du contrat initial ou d’un contrat reconduit ou renouvelé, au cours duquel le bailleur reçoit "
+    "qu’il s’agisse du contrat initial ou d’un contrat reconduit ou renouvelé au cours duquel le bailleur reçoit "
     "notification de la résiliation. »"
 )
 
@@ -190,60 +195,47 @@ def default_limit(tenant: Tenant, options: dict) -> int:
 
 def surety_act_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict, surety: Surety,
                    cotenants: list[str] = ()) -> bytes:
-    """The deed of joint and several guarantee (caution solidaire) of one guarantor."""
+    """The guarantor's deed, worded as the official model of service-public.gouv.fr (caution
+    solidaire), prefilled; the guarantor signs it by hand."""
     euros, words = lease_doc._euros, lease_doc.euros_in_words
     debtors = " et ".join([tenant.name, *cotenants])
-    themselves = "eux-mêmes" if cotenants else "lui-même"
     rent, charges = tenant.rent_cents, tenant.charges_cents or 0
     limit = surety.limit_cents or default_limit(tenant, options)
     start = tenant.lease_start
-    revision = f"{start.day:02d}/{start.month:02d}" if start else "…"
-    landlord_address = ", ".join(landlord_lines(landlord, property_)[:2])
-    duration = (f"une durée déterminée, jusqu’au {lease_doc._fr(surety.ends_on)}" if surety.ends_on
-                else "une durée indéterminée")
+    landlord_address = ", ".join(landlord_lines(landlord, property_)[:2]) or BLANK
+    duration = (f"déterminée, jusqu’au {lease_doc._fr(surety.ends_on)}" if surety.ends_on else "indéterminée")
     lines = [
-        Line("Acte de cautionnement solidaire", size=18, bold=True, align="center"),
-        Line("Article 22-1 de la loi n° 89-462 du 6 juillet 1989 — articles 2288 et suivants du Code civil",
-             size=9, align="center"),
+        Line("Acte de cautionnement", size=18, bold=True, align="center"),
+        Line("Caution solidaire — article 22-1 de la loi n° 89-462 du 6 juillet 1989", size=9, align="center"),
         Line(HAND_SIGNED, bold=True, space_before=10),
-        Line("La caution écrit elle-même la mention prévue plus bas (montant en chiffres et en lettres), puis date "
-             "et signe. L’original est remis au bailleur au plus tard le jour de la signature du bail : sans lui, le "
+        Line("L’original signé est remis au bailleur au plus tard le jour de la signature du bail : sans lui, le "
              "bail n’est pas signé.", bold=True),
-        Line(f"Je soussigné(e) {surety.name}, né(e) le {BLANK} à {BLANK}, demeurant "
-             f"{surety.address or BLANK},", space_before=12),
-        Line(f"déclare me porter caution solidaire de {debtors}, pour les obligations résultant du contrat de "
-             f"location qui lui est consenti par {display_name(landlord, property_)}"
-             + (f", demeurant {landlord_address}," if landlord_address else ",")
-             + f" pour le logement situé {property_.address}, à compter du {lease_doc._fr(start)}."),
-        Line("Loyer et conditions de sa révision, tels qu’ils figurent au contrat de location", bold=True, space_before=10),
-        Line(f"Le loyer mensuel est de {words(rent)} ({euros(rent)}) hors charges"
-             + (f", auquel s’ajoute une provision pour charges de {words(charges)} ({euros(charges)}), avec "
-                "régularisation annuelle en fonction des dépenses réelles" if charges else "")
-             + (", ainsi que la taxe d’enlèvement des ordures ménagères" if options.get("teom") else "") + "."),
-        Line(f"Il est révisé chaque année le {revision} selon la variation de l’indice de référence des loyers (IRL) "
-             f"publié par l’INSEE ; trimestre de référence : IRL du {options.get('irl_quarter') or '3e trimestre'}."),
-        Line("Étendue de l’engagement", bold=True, space_before=10),
-        Line(f"Je m’engage, dans la limite de {words(limit)} ({euros(limit)}), à payer au bailleur, sur mes revenus "
-             f"et sur mes biens, ce que lui doit le locataire en cas de défaillance de celui-ci : loyers, charges, "
-             "taxes, indemnités d’occupation, réparations locatives et dégradations, frais de procédure dus en "
-             "vertu du bail et de ses renouvellements. Je renonce aux bénéfices de discussion et de division : le "
-             "bailleur peut me demander le paiement sans poursuivre d’abord le locataire."),
-        Line(f"Cet engagement est pris pour {duration}. Je reconnais avoir pris connaissance de l’avant-dernier "
-             f"alinéa de l’article 22-1 de la loi du 6 juillet 1989 : {ARTICLE_22_1}"),
-        Line("Je reconnais avoir reçu un exemplaire du contrat de location et avoir une parfaite connaissance de la "
-             "nature et de l’étendue de mon engagement."),
-        Line("Mention à écrire de la main de la caution", bold=True, new_page=True),
-        Line(f"« En me portant caution solidaire de {debtors}, dans la limite de la somme de {euros(limit)} "
-             f"({words(limit)}) couvrant le paiement du principal, des intérêts et, le cas échéant, des pénalités ou "
-             f"intérêts de retard, je m’engage à rembourser au bailleur les sommes dues sur mes revenus et mes biens "
-             f"si {debtors} n’y satisf{'ont' if cotenants else 'ait'} pas {themselves}. En renonçant au bénéfice de discussion, je m’oblige "
-             f"solidairement avec {debtors} et ne peux exiger que le bailleur poursuive d’abord le locataire. »",
-             size=9.5),
-        *[Line(WRITE_LINE, space_before=12) for _ in range(10)],
-        Line("Fait à " + BLANK + ", le " + BLANK, space_before=14),
-        Line("Signature de la caution, à la main, précédée de « Lu et approuvé » :", bold=True, space_before=6),
-        Line(" ", space_before=60),
-        Line("Le bailleur remet à la caution un exemplaire du contrat de location.", size=9),
+        Line(f"Je soussigné(e) {surety.name}, né(e) le {BLANK} à {BLANK}, résidant à l’adresse suivante : "
+             f"{surety.address or BLANK}, déclare me porter caution solidaire de {debtors} pour les obligations "
+             f"résultant du bail qui lui a été consenti par le bailleur {display_name(landlord, property_)}, "
+             f"demeurant {landlord_address}, pour la location du logement situé {property_.address}"
+             f"{f', à compter du {lease_doc._fr(start)}' if start else ''}.", space_before=12),
+        Line(f"J’ai pris connaissance du montant du loyer de {words(rent)}, soit {euros(rent)} par mois"
+             + (f" (hors charges ; provision pour charges de {euros(charges)} par mois)" if charges else "")
+             + f". Il sera révisé annuellement tous les {lease_doc._day_month(start) if start else BLANK} selon la "
+             f"variation de l’indice de référence des loyers publié par l’INSEE au "
+             f"{options.get('irl_quarter') or '3e trimestre'}.", space_before=8),
+        Line("Cet engagement vaut pour le paiement, en cas de défaillance du locataire, des loyers, des indemnités "
+             "d’occupation, des charges, des réparations et des dégradations locatives, des impôts et taxes, des "
+             "frais et dépens de procédure, des coûts des actes dus, dans la limite de "
+             f"{words(limit)}, soit {euros(limit)}, en principal et accessoires.", space_before=8),
+        Line(f"Cet engagement est valable pour une durée {duration}.", space_before=8),
+        Line("Je reconnais avoir pris connaissance de l’avant-dernier alinéa de l’article 22-1 de la loi du 6 "
+             "juillet 1989, selon lequel :", space_before=8),
+        Line(ARTICLE_22_1, size=9.5),
+        Line("Je reconnais également avoir pris connaissance de l’article 2297 du code civil, selon lequel :",
+             space_before=8),
+        Line(ARTICLE_2297, size=9.5),
+        Line(f"À {BLANK}, le {BLANK}", space_before=16),
+        Line("Signature de la caution, à la main :", bold=True, space_before=6),
+        Line(" ", space_before=56),
+        Line(surety.name),
+        Line(f"Modèle officiel : {OFFICIAL_MODEL}", size=8, space_before=18),
     ]
     return render(lines, title=f"Acte de cautionnement — {surety.name}",
                   footer="Acte de cautionnement — à signer à la main — page {page} sur {pages}")

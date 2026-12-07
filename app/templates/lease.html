@@ -208,6 +208,7 @@
         <li><a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/surety/{{ surety.key }}" download>Acte de cautionnement de {{ surety.name }}</a> (PDF) — <strong>à signer à la main par la caution, avant la signature du bail</strong></li>
         {% endfor %}
       </ul>
+      {% if sureties %}<p class="muted"><small>L’acte reprend le modèle officiel de service-public.gouv.fr, aussi disponible à remplir en ligne : <a href="https://www.service-public.gouv.fr/simulateur/calcul/ActeCautionnement" target="_blank" rel="noopener">simulateur « Acte de cautionnement »</a>.</small></p>{% endif %}
       {% if not sureties %}<p class="muted"><small>Aucune caution : ajoutez-la dans « Garanties » du bail ou dans le dossier du candidat pour obtenir son acte de cautionnement.</small></p>{% endif %}
       <h3>Vos tâches</h3>
     {% endif %}
