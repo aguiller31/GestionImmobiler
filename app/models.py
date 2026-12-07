@@ -1701,3 +1701,18 @@ class RentMailing(SQLModel, table=True):
     sent_at: datetime = Field(default_factory=datetime.utcnow)  # naive UTC
     sent_by: int | None = Field(default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False))
     automatic: bool = Field(default=False)
+
+
+class PushSubscription(SQLModel, table=True):
+    """A browser (phone or computer) that accepted notifications for a user."""
+
+    __tablename__ = "push_subscriptions"
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    endpoint: str = Field(max_length=1000, unique=True, index=True)
+    p256dh: str = Field(max_length=200)
+    auth: str = Field(max_length=100)
+    device: str | None = Field(default=None, max_length=200)
+    created_at: datetime = Field(default_factory=datetime.utcnow)  # naive UTC
+    last_used_at: datetime | None = None

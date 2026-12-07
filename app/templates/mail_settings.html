@@ -6,6 +6,21 @@
   {% if message %}<p class="notice success" role="status">{{ message }}</p>{% endif %}
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
 
+  <section aria-labelledby="notifications-title" id="notifications" data-push data-key="{{ push_key }}">
+    <h2 id="notifications-title">Notifications</h2>
+    <p class="muted">Sur votre téléphone ou votre ordinateur : {% if notify_hour >= 0 %}chaque matin à {{ notify_hour }} h, les échéances du jour et les loyers en retard ; {% endif %}et les alertes du serveur (sauvegarde en échec, disque presque plein).</p>
+    <p data-push-status role="status">…</p>
+    <div class="row-actions">
+      <button type="button" class="compact" data-push-on hidden>Activer sur cet appareil</button>
+      <button type="button" class="compact secondary outline" data-push-test hidden>Envoyer une notification de test</button>
+      <button type="button" class="compact secondary outline" data-push-off hidden>Désactiver sur cet appareil</button>
+    </div>
+    {% if push_devices %}
+      <p class="muted"><small>Appareils : {% for device in push_devices %}{{ device.device or 'appareil' }}{% if not loop.last %}, {% endif %}{% endfor %}.</small></p>
+    {% endif %}
+  </section>
+  <script type="module" src="{{ url_for('static', path='js/notifications.js') }}?v={{ asset_version }}"></script>
+
   <section aria-labelledby="landlord-title" id="landlord">
     <h2 id="landlord-title">Vos coordonnées de bailleur</h2>
     <p class="muted">Imprimées sur les quittances de loyer, qui doivent mentionner le nom et l’adresse du bailleur.</p>

@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlmodel import Session, select
 
 from app.config import settings
@@ -25,7 +25,7 @@ from app.models import (
     PropertyMember,
 )
 from app.routes.contacts import _member_contact, _member_property, _require_user, templates
-from app.services import mailer
+from app.services import mailer, push
 from app.services import call_import, interactions as svc, mail_imap
 from app.services import timeline as timeline_svc
 from app.services.contacts import (
@@ -705,6 +705,9 @@ def _mail_page(request, session, user, message=None, error=None, status_code=200
             "auto_interval": settings.mail_sync_interval_min,
             "calendar_account": calendar_sync.get_account(session, user.id),
             "calendar_interval": settings.caldav_sync_interval_min,
+            "push_key": push.public_key_b64(settings.data_dir),
+            "push_devices": push.devices(session, user.id),
+            "notify_hour": settings.notify_hour,
         },
         status_code=status_code,
     )
@@ -1000,3 +1003,41 @@ async def attachments_import(interaction_id: int, request: Request, session: Ses
         request=request, name="partials/attachment_report.html",
         context={"report": report, "error": error},
     )
+
+
+# ------------------------------------------------------------ notifications
+
+
+@router.post("/settings/notifications/subscribe")
+async def notifications_subscribe(request: Request, session: Session = Depends(get_session)):
+    from app.services.auth import device_label
+
+    user = _require_user(request, session)
+    try:
+        push.subscribe(session, user, await request.json(), device_label(request.headers.get("user-agent")))
+    except (ValueError, TypeError, AttributeError):
+        return JSONResponse({"error": "Abonnement refusé par le serveur."}, status_code=400)
+    return {"ok": True}
+
+
+@router.post("/settings/notifications/unsubscribe")
+async def notifications_unsubscribe(request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    try:
+        endpoint = str((await request.json()).get("endpoint", ""))
+    except (ValueError, AttributeError):
+        endpoint = ""
+    push.unsubscribe(session, user.id, endpoint)
+    return {"ok": True}
+
+
+@router.post("/settings/notifications/test")
+def notifications_test(request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    count = push.notify_user(
+        session, settings, user.id, "Notifications activées",
+        "Vous recevrez ici les échéances du jour et les alertes du serveur.", "/settings/account#notifications",
+    )
+    if not count:
+        return JSONResponse({"error": "Aucun appareil n’a reçu la notification."}, status_code=502)
+    return {"message": f"Notification envoyée ({count} appareil{'s' if count > 1 else ''})."}

@@ -60,6 +60,8 @@ class Settings:
     backup_hour: int = 3
     backup_passphrase: str | None = None
     privacy_retention_years: int = 5
+    notify_hour: int = 8
+    push_contact: str = "mailto:noreply@example.com"
 
     @property
     def database_path(self) -> Path:
@@ -191,6 +193,15 @@ def load_settings() -> Settings:
         raise ValueError("PRIVACY_RETENTION_YEARS must be between 1 and 30")
     if not -1 <= backup_hour <= 23:
         raise ValueError("BACKUP_HOUR must be -1 (no automatic backup) or between 0 and 23")
+    try:
+        notify_hour = int(os.getenv("NOTIFY_HOUR", "8"))
+    except ValueError as exc:
+        raise ValueError("NOTIFY_HOUR must be an integer") from exc
+    if not -1 <= notify_hour <= 23:
+        raise ValueError("NOTIFY_HOUR must be -1 (no daily notification) or between 0 and 23")
+    push_contact = os.getenv("PUSH_CONTACT", "").strip() or "mailto:noreply@example.com"
+    if not push_contact.startswith(("mailto:", "https://")):
+        raise ValueError("PUSH_CONTACT must start with mailto: or https://")
 
     trash_dir = (data_dir / "trash").resolve()
     validate_library_path(data_dir, library_dir)
@@ -239,6 +250,8 @@ def load_settings() -> Settings:
         backup_hour=backup_hour,
         backup_passphrase=os.getenv("APP_BACKUP_PASSPHRASE", "") or None,
         privacy_retention_years=privacy_retention_years,
+        notify_hour=notify_hour,
+        push_contact=push_contact,
     )
 
 
