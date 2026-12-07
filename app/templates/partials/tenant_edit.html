@@ -28,6 +28,11 @@
     <input name="rent_tracking_since" type="month" value="{{ tenant.rent_tracking_since.strftime('%Y-%m') if tenant.rent_tracking_since else '' }}">
     <small>Les mois antérieurs ne sont jamais signalés en retard.</small>
   </label>
+  <fieldset class="wide">
+    <legend>Envoi par e-mail (avec votre compte e-mail)</legend>
+    <label class="inline-label"><input type="checkbox" name="auto_notice" value="1"{% if tenant.auto_notice %} checked{% endif %}> Avis d’échéance automatique, une semaine avant l’échéance</label>
+    <label class="inline-label"><input type="checkbox" name="auto_receipt" value="1"{% if tenant.auto_receipt %} checked{% endif %}> Quittance automatique dès que le mois est payé</label>
+  </fieldset>
   <label class="wide">Notes <textarea name="notes" rows="2">{{ tenant.notes or '' }}</textarea></label>
   <div class="wide row-actions">
     <button type="submit">Enregistrer</button>

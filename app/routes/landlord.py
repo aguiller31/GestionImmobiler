@@ -1,8 +1,8 @@
 """Landlord tools: rent receipts, partial payments, rent revisions, expenses,
 yearly summary, charge regularisation, tasks and the agenda of deadlines (with an .ics export)."""
 
-import calendar
 from datetime import date
+from html import escape
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -22,7 +22,9 @@ from app.routes.web import (
     euros,
     templates,
 )
+from app.config import settings
 from app.services import agenda as agenda_svc
+from app.services import rent_mail
 from app.services import calendar_sync
 from app.services import charges as charges_svc
 from app.services import finances as finances_svc
@@ -64,33 +66,71 @@ def rent_receipt(
     user = _require_user(request, session)
     property_ = _member_property(session, property_id, user.id)
     tenant = _member_tenant(session, property_id, tenant_id)
+    return _render(request, "rent_receipt.html", session, **_receipt_data(session, property_, tenant, month, user))
+
+
+def _receipt_data(session, property_, tenant, month, user) -> dict:
     try:
-        first_day = rent_svc.parse_month(month)
+        return rent_mail.receipt_data(session, property_, tenant, month, user)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    payment = session.exec(
-        select(RentPayment).where(RentPayment.tenant_id == tenant.id, RentPayment.month == month)
-    ).first()
-    received = rent_svc.received_amount(payment, tenant)
-    if payment is None or received == 0:
-        raise HTTPException(
-            status_code=404,
-            detail="Aucun paiement n’est enregistré pour ce mois : cochez-le ou saisissez le montant reçu d’abord.",
-        )
-    rent_cents, charges_cents = rent_svc.paid_amounts(payment, tenant)
-    due_rent, due_charges = rent_svc.due_amounts(payment, tenant)
-    # A receipt (quittance) is only for a fully paid month; otherwise a "reçu".
-    partial = received < due_rent + due_charges
-    last_day = date(first_day.year, first_day.month, calendar.monthrange(first_day.year, first_day.month)[1])
-    return _render(
-        request, "rent_receipt.html", session,
-        property=property_, tenant=tenant, payment=payment, landlord=user,
-        month_label=rent_svc.month_label(first_day), first_day=first_day, last_day=last_day,
-        rent_cents=rent_cents, charges_cents=charges_cents,
-        partial=partial, due_cents=due_rent + due_charges,
-        remaining_cents=due_rent + due_charges - received,
-        issued_on=date.today(),
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/properties/{property_id}/tenants/{tenant_id}/receipts/{month}/pdf")
+def rent_receipt_pdf(
+    property_id: int, tenant_id: int, month: str, request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    data = _receipt_data(session, property_, tenant, month, user)
+    word = "recu" if data["partial"] else "quittance"
+    return Response(
+        rent_mail.receipt_pdf(data), media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{word}-{month}.pdf"'},
     )
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/receipts/{month}/send", response_class=HTMLResponse)
+def rent_receipt_send(
+    property_id: int, tenant_id: int, month: str, request: Request,
+    session: Session = Depends(get_session),
+):
+    """Send the receipt by e-mail to the tenant (HTMX: replaces the button)."""
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    try:
+        row = rent_mail.send_receipt(session, user, property_, tenant, month, timeout=settings.mail_timeout_sec)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    log_activity(session, property_id, user.id, "rent_mail", f"Quittance {month} envoyée à {row.recipient}", "tenant", tenant.id)
+    return HTMLResponse(f'<small class="muted">Envoyée à {escape(row.recipient)}</small>')
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/notice/send", response_class=HTMLResponse)
+async def rent_notice_send(
+    property_id: int, tenant_id: int, request: Request,
+    session: Session = Depends(get_session),
+):
+    """Send the payment notice of the next due month (or the « month » field)."""
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    form = await request.form()
+    month = str(form.get("month", "")) or rent_mail.next_notice_month(tenant, date.today())
+    try:
+        row = rent_mail.send_notice(session, user, property_, tenant, month, timeout=settings.mail_timeout_sec)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    label = rent_svc.month_label(rent_svc.parse_month(month))
+    log_activity(session, property_id, user.id, "rent_mail", f"Avis d’échéance {label} envoyé à {row.recipient}", "tenant", tenant.id)
+    return HTMLResponse(f'<small class="muted">Avis d’échéance de {escape(label)} envoyé à {escape(row.recipient)}</small>')
 
 
 # ------------------------------------------------------- partial payments

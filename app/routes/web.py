@@ -44,7 +44,7 @@ from app.models import (
     Tag,
     User,
 )
-from app.services import sharing
+from app.services import rent_mail, sharing
 from app.services.documents import (
     CHUNK_SIZE,
     create_zip,
@@ -242,6 +242,7 @@ def _tenant_context(
         **revisions_svc.tenant_extras(session, tenants),
         "current_tenant": current_tenant(tenants),
         "contacts": list_contacts_for_property(session, property_.id, user_id),
+        "mailings": rent_mail.history(session, [tenant.id for tenant in tenants]),
         "error": error,
     }
 
@@ -1240,6 +1241,7 @@ def property_page(
         rent=rent_svc.rent_status_for_tenants(session, tenants),
         **revisions_svc.tenant_extras(session, tenants),
         current_tenant=current_tenant(tenants),
+        mailings=rent_mail.history(session, [tenant.id for tenant in tenants]),
         events=list_events(session, property_id),
         tasks=agenda_svc.list_tasks(session, property_id),
         recent_documents=documents,

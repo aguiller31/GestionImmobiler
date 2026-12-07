@@ -2,6 +2,7 @@
 {% set revision_date = revision_dates.get(tenant.id) if revision_dates is defined else none %}
 {% set revision_history = revisions.get(tenant.id, []) if revisions is defined else [] %}
 {% set tenant_active = is_tenant_current(tenant) %}
+{% set tenant_mailings = mailings.get(tenant.id, []) if mailings is defined else [] %}
 <article class="tenant-row{% if status and status.overdue %} tenant-overdue{% endif %}" id="tenant-{{ tenant.id }}">
   <div class="card-title-row">
     <strong>{% if tenant.contact_id %}<a href="/contacts/{{ tenant.contact_id }}">{{ tenant.name }}</a>{% else %}{{ tenant.name }}{% endif %}</strong>
@@ -30,11 +31,43 @@
         <p class="muted"><small>Une quittance pour chaque mois entièrement payé ; un reçu pour un mois payé en partie.</small></p>
         <ul class="receipt-links">
           {% for entry in paid_months[:24] %}
-            <li><a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/receipts/{{ entry.month }}" target="_blank" rel="noopener">{{ entry.label|capitalize }}</a>{% if entry.partial %} <small class="muted">(reçu partiel)</small>{% endif %}</li>
+            <li>
+              <a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/receipts/{{ entry.month }}" target="_blank" rel="noopener">{{ entry.label|capitalize }}</a>{% if entry.partial %} <small class="muted">(reçu partiel)</small>{% endif %}
+              · <a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/receipts/{{ entry.month }}/pdf" target="_blank" rel="noopener">PDF</a>
+              {% if tenant.email %}
+                {% set sent = tenant_mailings|selectattr('kind', 'equalto', 'receipt')|selectattr('month', 'equalto', entry.month)|list %}
+                · <button type="button" class="link-button" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/receipts/{{ entry.month }}/send" hx-swap="outerHTML"
+                    {% if sent %}hx-confirm="Déjà envoyée le {{ sent[0].sent_at.strftime('%d/%m/%Y') }}. Renvoyer ?"{% endif %}>{{ 'Renvoyer' if sent else 'Envoyer' }} par e-mail</button>
+              {% endif %}
+            </li>
           {% endfor %}
         </ul>
       </details>
     {% endif %}
+  {% endif %}
+  {% if tenant_active and tenant.rent_due_day %}
+    <details class="tenant-mail">
+      <summary>Avis d’échéance et e-mails{% if tenant.auto_notice or tenant.auto_receipt %} <small class="muted">— envoi automatique activé</small>{% endif %}</summary>
+      {% if tenant.email %}
+        <p class="muted"><small>
+          Avis d’échéance automatique : {{ 'oui, une semaine avant l’échéance' if tenant.auto_notice else 'non' }}.
+          Quittance automatique : {{ 'oui, dès que le mois est payé' if tenant.auto_receipt else 'non' }}.
+          (À changer avec « Modifier ».)
+        </small></p>
+        <button type="button" class="compact secondary outline" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/notice/send" hx-swap="outerHTML"
+                hx-confirm="Envoyer l’avis d’échéance du prochain mois à {{ tenant.email }} ?">Envoyer l’avis d’échéance</button>
+      {% else %}
+        <p class="muted"><small>Ajoutez l’adresse e-mail du locataire (« Modifier ») pour lui envoyer avis d’échéance et quittances.</small></p>
+      {% endif %}
+      {% if tenant_mailings %}
+        <p><strong>Envoyés</strong></p>
+        <ul class="revision-history">
+          {% for row in tenant_mailings[:12] %}
+            <li>{{ row.sent_at.strftime('%d/%m/%Y') }} : {{ {'notice': 'avis d’échéance', 'receipt': 'quittance', 'reminder': 'relance'}.get(row.kind, row.kind) }} {{ row.month[5:] }}/{{ row.month[:4] }} à {{ row.recipient }}{% if row.automatic %} <small class="muted">(automatique)</small>{% endif %}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </details>
   {% endif %}
   {% if tenant_active %}
     <details class="tenant-revision">

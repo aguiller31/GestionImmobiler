@@ -961,6 +961,10 @@ class Tenant(SQLModel, table=True):
     last_rent_revision: date | None = Field(default=None)
     # Anniversary on which the landlord chose not to revise the rent.
     revision_skipped_on: date | None = Field(default=None)
+    # Send by e-mail, automatically, the payment notice before each due date and the receipt
+    # once the month is paid.
+    auto_notice: bool = Field(default=False)
+    auto_receipt: bool = Field(default=False)
 
 
 class RentPayment(SQLModel, table=True):
@@ -1681,3 +1685,19 @@ class Passkey(SQLModel, table=True):
     name: str = Field(default="Clé d’accès", max_length=100)
     created_at: datetime = Field(default_factory=datetime.utcnow)  # naive UTC
     last_used_at: datetime | None = None
+
+
+class RentMailing(SQLModel, table=True):
+    """A payment notice or a receipt sent by e-mail (history, and no double sending)."""
+
+    __tablename__ = "rent_mailings"
+    __table_args__ = (Index("ix_rent_mailings_tenant_month", "tenant_id", "month", "kind"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    tenant_id: int = Field(sa_column=_fk("tenants.id", "CASCADE", nullable=False, index=False))
+    month: str = Field(max_length=7)  # YYYY-MM
+    kind: str = Field(max_length=10)  # notice, receipt, reminder
+    recipient: str = Field(max_length=254)
+    sent_at: datetime = Field(default_factory=datetime.utcnow)  # naive UTC
+    sent_by: int | None = Field(default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False))
+    automatic: bool = Field(default=False)

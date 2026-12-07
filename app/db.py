@@ -340,6 +340,12 @@ def _migration_smtp_host(connection) -> None:
     _add_column(connection, "mail_accounts", "smtp_host", "VARCHAR(255)")
 
 
+def _migration_rent_mail(connection) -> None:
+    """Automatic e-mails per lease; the rent_mailings table comes from create_all."""
+    _add_column(connection, "tenants", "auto_notice", "BOOLEAN NOT NULL DEFAULT 0")
+    _add_column(connection, "tenants", "auto_receipt", "BOOLEAN NOT NULL DEFAULT 0")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -357,6 +363,7 @@ MIGRATIONS = [
     (14, _migration_imported_contact_points),
     (15, _migration_sign_in),
     (16, _migration_smtp_host),
+    (17, _migration_rent_mail),
 ]
 
 

@@ -102,6 +102,8 @@ def parse_tenant_form(form) -> dict[str, object]:
         "notice_date": notice_date,
         "notes": notes,
         "contact_id": contact_id,
+        "auto_notice": bool(form.get("auto_notice")),
+        "auto_receipt": bool(form.get("auto_receipt")),
         **parse_due_fields(form, lease_start),
     }
 
