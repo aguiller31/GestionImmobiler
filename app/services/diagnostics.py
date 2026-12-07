@@ -28,6 +28,18 @@ KINDS = {
     "noise": "Bruit (aérodrome)",
     "termites": "Termites",
 }
+# Short guidance shown under the form for the selected kind.
+KIND_HINTS = {
+    "dpe": "Valable 10 ans ; ceux réalisés avant juillet 2021 ont expiré. Indiquez la classe énergie : G interdit à la location depuis 2025, F en 2028, E en 2034.",
+    "erp": "Moins de 6 mois à la signature du bail : à refaire à chaque nouvelle location.",
+    "electricity": "Installation de plus de 15 ans : valable 6 ans. Notez les anomalies relevées.",
+    "gas": "Installation de plus de 15 ans : valable 6 ans. Notez les anomalies relevées.",
+    "lead": "Logement construit avant 1949 : 6 ans si plomb détecté, sans limite si négatif (indiquez une date lointaine).",
+    "asbestos": "Permis de construire avant juillet 1997 : sans limite de validité si aucun amiante.",
+    "surface": "Surface habitable (loi Boutin) : sans limite tant qu'aucun travaux ne la modifie.",
+    "noise": "Zone de bruit d'un aérodrome : à joindre au bail si le bien est concerné.",
+    "termites": "Zone déclarée par arrêté préfectoral : moins de 6 mois à la signature.",
+}
 DPE_CLASSES = "ABCDEFG"
 # First day a home with this DPE class may no longer be rented.
 RENTAL_BANS = {"G": date(2025, 1, 1), "F": date(2028, 1, 1), "E": date(2034, 1, 1)}

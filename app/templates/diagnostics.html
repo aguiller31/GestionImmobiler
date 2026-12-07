@@ -63,21 +63,27 @@
   {% if not read_only %}
   <section class="card">
     <h2>Ajouter un diagnostic</h2>
-    <form method="post" action="/properties/{{ property.id }}/diagnostics" class="form-grid">
+    <style>
+      .diag-form .diag-only { display: none; }
+      {% for key in kinds %}.diag-form:has(select[name="kind"] option[value="{{ key }}"]:checked) .diag-only[data-kind~="{{ key }}"]{% if not loop.last %},
+      {% endif %}{% endfor %} { display: revert; }
+    </style>
+    <form method="post" action="/properties/{{ property.id }}/diagnostics" class="form-grid diag-form">
       <label>Diagnostic
         <select name="kind" required>
           {% for key, label in kinds.items() %}<option value="{{ key }}"{% if form.get('kind') == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
         </select>
       </label>
       <label>Réalisé le<input type="date" name="done_on" required value="{{ form.get('done_on', '') }}"></label>
-      <label>Classe DPE
+      <label class="diag-only" data-kind="dpe">Classe énergie (DPE)
         <select name="dpe_class"><option value="">—</option>{% for c in classes %}<option{% if form.get('dpe_class') == c %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>
       </label>
       <label>Valable jusqu’au<input type="date" name="valid_until" value="{{ form.get('valid_until', '') }}"></label>
-      <label class="wide">Notes<input name="notes" maxlength="500" value="{{ form.get('notes', '') }}" placeholder="ex. diagnostiqueur, résultat"></label>
+      <label class="wide">Notes<input name="notes" maxlength="500" value="{{ form.get('notes', '') }}" placeholder="ex. diagnostiqueur, résultat, anomalies"></label>
+      {% for key, hint in kind_hints.items() %}<p class="muted wide diag-only" data-kind="{{ key }}"><small>{{ hint }}</small></p>{% endfor %}
       <div class="form-actions wide"><button type="submit">Ajouter</button></div>
     </form>
-    <p class="muted"><small>Laissez « Valable jusqu’au » vide pour la calculer. Validité pour une location : DPE 10 ans (ceux d’avant juillet 2021 ont expiré), électricité, gaz et plomb 6 ans, état des risques 6 mois, amiante et surface sans limite. Un constat plomb négatif n’expire pas : indiquez alors une date lointaine.</small></p>
+    <p class="muted"><small>Laissez « Valable jusqu’au » vide pour la calculer selon le type de diagnostic.</small></p>
   </section>
   {% endif %}
 {% endblock %}

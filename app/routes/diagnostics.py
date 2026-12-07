@@ -19,7 +19,7 @@ def _page(request, session, property_, error=None, form=None, status_code=200):
     latest = diagnostics_svc.latest_by_kind(rows)
     response = _render(
         request, "diagnostics.html", session, property=property_, diagnostics=rows,
-        latest_ids={row.id for row in latest.values()}, kinds=diagnostics_svc.KINDS,
+        latest_ids={row.id for row in latest.values()}, kinds=diagnostics_svc.KINDS, kind_hints=diagnostics_svc.KIND_HINTS,
         missing=[label for key, label in diagnostics_svc.KINDS.items() if key in ("dpe", "erp") and key not in latest],
         ban=diagnostics_svc.rental_ban(property_, latest), today=date.today(), status=diagnostics_svc.status,
         classes=diagnostics_svc.DPE_CLASSES, error=error, form=form or {},

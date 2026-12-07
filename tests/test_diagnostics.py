@@ -52,6 +52,9 @@ def test_page_add_and_delete(client_for, session):
     client = client_for(owner)
     page = client.get(f"/properties/{home.id}/diagnostics")
     assert "Manquant" in page.text
+    # DPE-only fields and per-kind hints are scoped to the selected kind.
+    assert 'class="diag-only" data-kind="dpe">Classe énergie' in page.text
+    assert page.text.count('class="muted wide diag-only"') == len(diag.KIND_HINTS) == len(diag.KINDS)
     assert f"/properties/{home.id}/diagnostics" in client.get(f"/properties/{home.id}").text
     bad = client.post(f"/properties/{home.id}/diagnostics", data={"kind": "dpe", "done_on": "2099-01-01"})
     assert bad.status_code == 400
