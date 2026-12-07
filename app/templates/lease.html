@@ -75,8 +75,8 @@
       <input type="hidden" name="annexes_sent" value="1">
       <label>Type de logement
         <select name="furnished">
-          <option value="0" {% if not opts.furnished %}selected{% endif %}>Nu (non meublé)</option>
-          <option value="1" {% if opts.furnished %}selected{% endif %}>Meublé</option>
+          {% set current = '1' if opts.furnished else ('2' if opts.equipped else '0') %}
+          {% for key, label in kinds.items() %}<option value="{{ key }}" {% if key == current %}selected{% endif %}>{{ label }}</option>{% endfor %}
         </select>
       </label>
       <label>Durée
@@ -120,6 +120,11 @@
           {{ text('private_annexes', 'Annexes privatives', 'ex. cave n° 12, parking n° 4', 300) }}
           {{ text('common_equipment', 'Équipements communs', 'ex. ascenseur, interphone, local vélos', 300) }}
           {{ text('internet', 'Internet', 'ex. fibre', 120) }}
+          {{ text('dpe_class', 'Classe DPE', 'ex. D', 2) }}
+          {{ text('max_occupants', 'Occupants au maximum', 'ex. 2', 3) }}
+          <label class="wide">Mobilier fourni <small class="muted">(nu avec quelques meubles : la liste est reprise au bail ; meublé : en plus de l’inventaire)</small>
+            <textarea name="furniture_list" rows="2" maxlength="2000" placeholder="ex. un lit 140, une armoire, un réfrigérateur">{{ opts.furniture_list }}</textarea>
+          </label>
           <label class="wide">Description, équipements
             <textarea name="description" rows="3" maxlength="3000">{{ opts.description }}</textarea>
           </label>
@@ -138,9 +143,11 @@
             </select>
           </label>
           {{ text('payment_method', 'Mode de paiement', limit=120) }}
-          <label class="wide"><input type="hidden" name="teom" value="0"><input type="checkbox" name="teom" value="1" {% if opts.teom %}checked{% endif %}> Taxe d’ordures ménagères (TEOM) demandée en plus chaque année, à partir d’octobre</label>
+          <label class="wide"><input type="hidden" name="teom" value="0"><input type="checkbox" name="teom" value="1" {% if opts.teom %}checked{% endif %}> Taxe d’ordures ménagères (TEOM) à payer en plus, justificatif envoyé chaque 1er novembre</label>
+          {{ text('teom_amount', 'Montant TEOM de l’an dernier', 'ex. 89 € (7,50 € par mois)', 80, hint='pour information') }}
           {{ text('charges_detail', 'Contenu des charges', 'ex. eau froide, entretien des parties communes, ascenseur', 1000, wide=True) }}
           <label class="wide"><input type="hidden" name="tense_zone" value="0"><input type="checkbox" name="tense_zone" value="1" {% if opts.tense_zone %}checked{% endif %}> Zone tendue (évolution du loyer encadrée à la relocation)</label>
+          <label class="wide"><input type="hidden" name="first_letting" value="0"><input type="checkbox" name="first_letting" value="1" {% if opts.first_letting %}checked{% endif %}> Première location depuis l’acquisition (pas de loyer précédent)</label>
           {{ text('previous_rent', 'Loyer du précédent locataire', limit=40, hint='parti depuis moins de 18 mois') }}
           {{ text('previous_rent_date', 'Versé jusqu’au', limit=40) }}
           {{ text('last_revision', 'Dernière révision', limit=40) }}
@@ -152,7 +159,8 @@
       <fieldset class="wide">
         <legend>Conditions</legend>
         <div class="form-grid">
-          {{ text('visit_hours', 'Heures de visite (préavis, vente)', limit=40) }}
+          {{ text('visit_hours', 'Visites, à défaut d’accord, entre', '17 h et 19 h', 40, hint='2 h par jour ouvrable') }}
+          {{ text('works', 'Travaux depuis le dernier bail', limit=1000, wide=True) }}
           <label class="wide">Clauses particulières
             <textarea name="clauses" rows="4" maxlength="5000" placeholder="ex. Ne pas percer le carrelage. Laisser dégagées les bouches de VMC.">{{ opts.clauses }}</textarea>
           </label>

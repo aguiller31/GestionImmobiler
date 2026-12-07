@@ -31,7 +31,15 @@ def _text(pdf: bytes) -> str:
     import re
 
     text = " ".join(part.decode("cp1252") for part in re.findall(rb"\((.*?)\) Tj", pdf, re.S))
-    return text.replace("'", "’")
+    return text.replace("\\(", "(").replace("\\)", ")").replace("'", "’")
+
+
+def _bold(pdf: bytes) -> str:
+    """The text printed in bold (font F2)."""
+    import re
+
+    text = " ".join(part.decode("cp1252") for part in re.findall(rb"/F2 [0-9.]+ Tf [0-9. ]+Td \((.*?)\) Tj", pdf, re.S))
+    return text.replace("\\(", "(").replace("\\)", ")").replace("'", "’")
 
 
 def _tenant(session, property_, start=date(2026, 9, 15)):
@@ -72,7 +80,8 @@ def test_draft_and_final_lease_differ(session, flat):
     draft = _text(lease_doc.lease_pdf(owner, property_, tenant, options, final=False))
     final = _text(lease_doc.lease_pdf(owner, property_, tenant, options))
     for text in ("quatre cent quarante euros et soixante-dix centimes", "IRL du 3e trimestre 2025",
-                 "taxe d’enlèvement des ordures ménagères", "régularisation annuelle", "Infirmière",
+                 "Taxe d’enlèvement des ordures ménagères", "Régularisation annuelle en fonction des dépenses",
+                 "Infirmière", "deux heures par jour pendant les jours ouvrables", "entre 17 h et 19 h",
                  "décret n° 2015-981"):
         assert text in draft and text in final
     assert "PROJET DE BAIL" in draft and "À prévoir pour la signature" in draft
@@ -123,12 +132,14 @@ def test_draft_e_mail_attaches_the_draft(client_for, session, flat, monkeypatch)
 def test_entry_tasks_are_created_once(session, flat):
     owner, property_ = flat
     tenant = _tenant(session, property_)
-    assert lease_entry.create_entry_tasks(session, property_, tenant, owner.id) == 4
+    assert lease_entry.create_entry_tasks(session, property_, tenant, owner.id) == 5
     assert lease_entry.create_entry_tasks(session, property_, tenant, owner.id) == 0
     titles = [task.title for task in session.exec(select(Task)).all()]
     assert any("virement de 1 132,44 €" in title for title in titles)
     assert any("attestation d’assurance" in title for title in titles)
     assert any("contrat d’électricité" in title for title in titles)
+    teom = session.exec(select(Task).where(Task.title.contains("taxe d’ordures"))).one()
+    assert teom.due_date == date(2026, 11, 1)
 
 
 def test_retaining_a_candidate_creates_the_lease(client_for, session, flat):
@@ -152,7 +163,43 @@ def test_retaining_a_candidate_creates_the_lease(client_for, session, flat):
     kinds = sorted((row.kind, row.name) for row in session.exec(select(LeaseGuarantee)).all())
     assert kinds == [("person", "Anne Durand"), ("visale", "Action Logement")]
     assert lease_doc.load_options(property_, tenant)["occupation"] == "CDI / fonctionnaire"
-    assert len(session.exec(select(Task)).all()) == 4
+    assert len(session.exec(select(Task)).all()) == 5
     assert "Bail créé pour Tom Durand" in client.get(response.headers["location"]).text
     assert client.post(url, data={"lease_start": "2026-10-01", "rent": "600"}).status_code == 400
     assert "préparer le bail" in client.get(f"/properties/{property_.id}/candidates").text
+
+
+def test_key_clauses_are_in_bold(session, flat):
+    owner, property_ = flat
+    tenant = _tenant(session, property_)
+    bold = _bold(lease_doc.lease_pdf(owner, property_, tenant, lease_doc.parse_form({}, property_, tenant)))
+    for text in ("Trimestre de référence pour la révision : IRL du 3e trimestre 2025",
+                 "Taxe d’enlèvement des ordures ménagères (TEOM) à payer en plus",
+                 "au 1er novembre", "Régularisation annuelle en fonction des dépenses réelles",
+                 "défaut de paiement : six semaines", "dépôt de garantie non versé", "défaut d’assurance",
+                 "à la signature du bail, puis chaque année", "troubles de voisinage"):
+        assert text in bold, text
+
+
+def test_termination_clause_carries_the_legal_mentions(session, flat):
+    owner, property_ = flat
+    tenant = _tenant(session, property_)
+    text = _text(lease_doc.lease_pdf(owner, property_, tenant, lease_doc.parse_form({}, property_, tenant)))
+    for mention in ("article 24 de la loi du 6 juillet 1989", "commissaire de justice", "fonds de solidarité pour le logement",
+                    "CCAPEX", "délais de paiement", "décision de justice passée en force de chose jugée", "article 7 g"):
+        assert mention in text, mention
+
+
+def test_first_letting_and_furnished_but_not_meuble(session, flat):
+    owner, property_ = flat
+    tenant = _tenant(session, property_)
+    options = lease_doc.parse_form({"furnished": "2", "first_letting": "1", "previous_rent": "600 €",
+                                    "furniture_list": "un lit, une armoire"}, property_, tenant)
+    assert options["equipped"] and not options["furnished"] and options["duration"] == "3y"
+    text = _text(lease_doc.lease_pdf(owner, property_, tenant, options))
+    assert "Logement nu (non meublé)" in text and "titre Ier —" in text
+    assert "un lit, une armoire" in text and "n’est pas une location meublée" in text
+    assert "première location du logement depuis son acquisition" in text and "600 €" not in text
+    assert "décret n° 2015-981 du 31 juillet 2015 : literie" not in text and "un mois de loyer" in text
+    with pytest.raises(ValueError):
+        lease_doc.parse_form({"furnished": "9"}, property_, tenant)

@@ -62,17 +62,41 @@ to an e-mail saved in the user's drafts.
 - `tests/test_lease_from_candidate.py::test_draft_and_final_lease_differ`
 - `tests/test_lease_from_candidate.py::test_lease_options_are_kept_between_draft_and_final`
 - `tests/test_lease_from_candidate.py::test_draft_e_mail_attaches_the_draft`
+- `tests/test_lease_from_candidate.py::test_first_letting_and_furnished_but_not_meuble`
+
+The kind of home SHALL be one of: unfurnished; furnished (with the items of décret 2015-981,
+title I bis); unfurnished with some furniture, whose lease lists the furniture provided and
+states that it is not a furnished letting under article 25-4 (title I rules: duration, deposit,
+notice). « First letting since the acquisition » SHALL replace the previous tenant's rent.
 
 ### TEN-006 Revision, charges and household waste tax clauses
 
 **Statement.** The lease SHALL state a yearly rent revision on the IRL; the reference quarter
 SHALL default to the 3rd quarter last published at the lease start (the previous year's before
-15 October). Charges SHALL default to a monthly provision with a yearly settlement, any shortfall
-being paid by the tenant. A clause, on by default, SHALL state that the household waste tax
-(TEOM) is not included and is asked from the tenant every year from October.
+15 October) and SHALL be printed in bold. Charges SHALL default to a monthly provision; the yearly
+settlement on actual expenses, any shortfall being paid by the tenant, SHALL be printed in bold.
+A clause, on by default, SHALL state in bold that the household waste tax (TEOM) is paid on top
+and that its proof is sent every 1 November; a task SHALL remind the landlord to send it.
 
 **Verified by:**
 - `tests/test_lease_from_candidate.py::test_irl_quarter_defaults_to_the_latest_third_quarter`
+- `tests/test_lease_from_candidate.py::test_draft_and_final_lease_differ`
+- `tests/test_lease_from_candidate.py::test_key_clauses_are_in_bold`
+
+### TEN-008 Termination clause and visits
+
+**Statement.** The termination clause SHALL list, in bold, the four cases of article 24 of the
+loi of 6 July 1989: unpaid rent or charges and unpaid deposit (six weeks after a payment order),
+no insurance at the signing then every year (one month after an order), neighbourhood
+disturbance established by a final court decision; followed by the legal mentions (order served
+by a commissaire de justice, solidarity housing fund, CCAPEX, payment delays from the judge,
+insurance taken by the landlord, effects of late payments and cheques). The lease SHALL let the
+landlord show the home two hours per working day for a sale or a new letting, at agreed hours or
+else between the hours set in the form (17 h and 19 h by default).
+
+**Verified by:**
+- `tests/test_lease_from_candidate.py::test_termination_clause_carries_the_legal_mentions`
+- `tests/test_lease_from_candidate.py::test_key_clauses_are_in_bold`
 - `tests/test_lease_from_candidate.py::test_draft_and_final_lease_differ`
 
 ### TEN-007 Signing and moving in
@@ -81,7 +105,7 @@ being paid by the tenant. A clause, on by default, SHALL state that the househol
 starting month (half-up rounding) and the transfer due at signing (deposit plus first rent and
 charges). It SHALL offer, once per lease, the moving-in tasks: transfer received at signing, home
 insurance certificate received, electricity contract in the tenant's name (naming vacancy-only
-energy contracts to close), entry inspection.
+energy contracts to close), entry inspection, and the TEOM proof to send on 1 November.
 
 **Verified by:**
 - `tests/test_lease_from_candidate.py::test_first_rent_is_prorated_and_paid_with_the_deposit`

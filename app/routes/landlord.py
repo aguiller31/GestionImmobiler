@@ -904,6 +904,7 @@ def lease_page(property_id: int, tenant_id: int, request: Request, session: Sess
         standalone=standalone, parking_durations=lease_doc.PARKING_DURATIONS,
         notices=lease_doc.NOTICES, indexes=lease_doc.INDEXES,
         opts=None if standalone else lease_doc.load_options(property_, tenant),
+        kinds=lease_doc.KINDS,
         first=lease_doc.first_period(tenant) if tenant.lease_start else None,
         entry_steps=[] if standalone else lease_entry.entry_titles(session, property_, tenant),
         retained=query.get("retained") == "1", mailed=query.get("mailed"), tasks_created=query.get("tasks"),
@@ -924,7 +925,7 @@ def _lease_mail(session, user, property_, tenant, first: dict) -> tuple[str, str
         "Pour la signature :\n"
         f"- un virement de {_euros(first['at_signing'])} au moment de signer (dépôt de garantie "
         f"{_euros(first['deposit'])} et premier loyer charges comprises {_euros(first['total'])}) ;\n"
-        "- l’attestation d’assurance habitation, au plus tard à la remise des clés ;\n"
+        "- l’attestation d’assurance habitation, à présenter à la signature ;\n"
         f"- un contrat d’électricité à votre nom à compter du {tenant.lease_start.strftime('%d/%m/%Y')}.\n\n"
         + sign
     )

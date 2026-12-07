@@ -94,8 +94,12 @@ TEXT_FIELDS = {
     "fiscal_id": 40, "habitat": 20, "regime": 20, "lot": 40, "tantiemes": 40, "period": 60,
     "heating": 120, "hot_water": 120, "private_annexes": 300, "common_equipment": 300, "internet": 120,
     "charges_detail": 1000, "payment_method": 120, "energy_estimate": 80, "energy_year": 10, "visit_hours": 40,
+    "furniture_list": 2000, "teom_amount": 80, "dpe_class": 2, "max_occupants": 3, "works": 1000,
 }
-FLAGS = ("tense_zone", "teom")
+FLAGS = ("tense_zone", "teom", "first_letting")
+# The kinds of home: « equipped » is an unfurnished lease with some furniture (not all the
+# items of décret 2015-981): the loi de 1989 for unfurnished homes applies (title I), not 25-4.
+KINDS = {"0": "Nu (non meublé)", "1": "Meublé (mobilier du décret 2015-981)", "2": "Nu avec quelques meubles (non meublé au sens de la loi)"}
 DEFAULT_ANNEXES = ("dpe", "erp", "notice", "inspection", "surface", "repairs", "charges_list")
 
 
@@ -107,7 +111,7 @@ def defaults(property_: Property, tenant: Tenant) -> dict:
         "furnished": furnished, "duration": "1y" if furnished else "3y", "surface": property_.surface_m2,
         "charges_mode": "provision", "irl_quarter": default_irl_quarter(tenant.lease_start),
         "habitat": "collectif", "regime": "copropriété", "lot": property_.lot or "", "payment_method": "virement",
-        "visit_hours": "17 h à 19 h", "tense_zone": bool(property_.rent_reference_cents or property_.rent_reference_max_cents),
+        "visit_hours": "17 h et 19 h", "works": "Néant", "equipped": False, "first_letting": False, "tense_zone": bool(property_.rent_reference_cents or property_.rent_reference_max_cents),
         "teom": True, "annexes": [*DEFAULT_ANNEXES, *(("inventory",) if furnished else ())],
     })
     return options
@@ -142,7 +146,10 @@ def _flag(form, key: str, default: bool) -> bool:
 def parse_form(form, property_: Property, tenant: Tenant) -> dict:
     """The lease options: a field missing from the form keeps its saved or default value."""
     base = load_options(property_, tenant)
-    furnished = str(form.get("furnished", "1" if base["furnished"] else "0")) == "1"
+    kind = str(form.get("furnished", "1" if base["furnished"] else "2" if base["equipped"] else "0"))
+    if kind not in KINDS:
+        raise ValueError("Type de logement invalide.")
+    furnished, equipped = kind == "1", kind == "2"
     duration = str(form.get("duration", base["duration"] if "furnished" not in form else ("1y" if furnished else "3y")))
     if duration not in DURATIONS:
         raise ValueError("Durée du bail invalide.")
@@ -153,7 +160,7 @@ def parse_form(form, property_: Property, tenant: Tenant) -> dict:
         raise ValueError("Surface habitable invalide.") from exc
     if surface is not None and not 1 <= surface <= 2000:
         raise ValueError("Surface habitable invalide.")
-    options = dict(base, furnished=furnished, duration=duration, surface=surface)
+    options = dict(base, furnished=furnished, equipped=equipped, duration=duration, surface=surface)
     for key, limit in TEXT_FIELDS.items():
         if key in form:
             options[key] = str(form.get(key, "")).strip()[:limit]
@@ -377,6 +384,7 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
     o = options
     get = lambda key, default="": o.get(key) or default  # noqa: E731
     furnished = o["furnished"]
+    equipped = bool(o.get("equipped")) and not furnished
     kind = "meublé" if furnished else "nu (non meublé)"
     rent, charges = tenant.rent_cents, tenant.charges_cents or 0
     numerals = iter(["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV"])
@@ -387,7 +395,8 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
     lines = [
         Line("Contrat de location", size=18, bold=True, align="center"),
         Line(f"Logement {kind} à usage de résidence principale", size=11, align="center"),
-        Line("Loi n° 89-462 du 6 juillet 1989 modifiée — décret n° 2015-587 du 29 mai 2015", size=9, align="center"),
+        Line("Loi n° 89-462 du 6 juillet 1989 modifiée, titre Ier" + (" bis" if furnished else "")
+             + " — décret n° 2015-587 du 29 mai 2015", size=9, align="center"),
     ]
     if not final:
         lines.append(Line("Projet transmis pour relecture avant la signature : merci de signaler toute erreur ou question.",
@@ -433,8 +442,12 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
         lines.append(Line("; ".join(part for part in (
             f"Chauffage : {get('heating')}" if get("heating") else "",
             f"eau chaude sanitaire : {get('hot_water')}" if get("hot_water") else "") if part) + "."))
-    lines.append(Line("Le logement répond aux critères de décence (décret n° 2002-120 du 30 janvier 2002), dont le "
-                      "niveau de performance énergétique minimal fixé par la loi."))
+    if get("max_occupants"):
+        lines.append(Line(f"Le logement est équipé pour recevoir {get('max_occupants')} personne(s) au maximum."))
+    lines.append(Line("Le logement répond aux critères de décence (décret n° 2002-120 du 30 janvier 2002). Rappel : en "
+                      "France métropolitaine, le niveau de performance minimal correspond à la classe F du DPE depuis "
+                      "le 1er janvier 2025, E à compter du 1er janvier 2028 et D à compter du 1er janvier 2034."
+                      + (f" Classe DPE du logement : {get('dpe_class').upper()}." if get("dpe_class") else "")))
     lines += [sub("B. Destination des locaux"),
               Line("Usage exclusif d’habitation et de résidence principale du locataire. Aucune activité "
                    "professionnelle, commerciale ou artisanale ne peut y être exercée.")]
@@ -445,10 +458,21 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
                            ("internet", "Accès aux technologies de l’information")):
             if get(key):
                 lines.append(Line(f"{label} : {get(key)}."))
+    if equipped:
+        lines += [sub("Mobilier mis à disposition"),
+                  Line("Le bailleur laisse à la disposition du locataire le mobilier suivant"
+                       + (f" : {get('furniture_list')}." if get("furniture_list") else ", décrit dans l’état des lieux.")),
+                  Line("Ce mobilier ne comprend pas l’ensemble des éléments exigés par le décret n° 2015-981 du 31 "
+                       "juillet 2015 : la location n’est pas une location meublée au sens de l’article 25-4 de la loi "
+                       "du 6 juillet 1989 et reste soumise aux règles de la location nue (titre Ier). Le locataire en a "
+                       "la garde, l’entretient et le restitue en fin de bail dans l’état de l’état des lieux d’entrée, "
+                       "sauf usure normale.")]
     if furnished:
         lines += [sub("Mobilier"),
                   Line("Le logement est loué meublé, avec au moins les éléments fixés par le décret n° 2015-981 du "
-                       f"31 juillet 2015 : {FURNITURE}. L’inventaire détaillé est annexé au présent contrat.")]
+                       f"31 juillet 2015 : {FURNITURE}."
+                       + (f" Mobilier fourni : {get('furniture_list')}." if get("furniture_list") else "")
+                       + " L’inventaire détaillé est annexé au présent contrat.")]
 
     # III. Dates and duration
     lines += [h("Date de prise d’effet et durée du contrat"),
@@ -465,15 +489,18 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
     # IV. Money
     lines += [h("Conditions financières"), sub("A. Loyer"),
               Line(f"Loyer mensuel hors charges : {_amount(rent)}.")]
+    if o.get("first_letting"):
+        lines.append(Line("Loyer du précédent locataire : sans objet, première location du logement depuis son "
+                          "acquisition par le bailleur."))
     if o["tense_zone"]:
         lines.append(Line("Le logement est situé dans une zone d’urbanisation de plus de 50 000 habitants où le loyer "
                           "à la relocation est soumis au décret fixant annuellement le montant maximum d’évolution "
                           "des loyers."))
-        if get("previous_rent"):
+        if get("previous_rent") and not o.get("first_letting"):
             lines.append(Line(f"Loyer du dernier locataire : {get('previous_rent')}"
                               + (f", versé jusqu’au {get('previous_rent_date')}" if get("previous_rent_date") else "")
                               + (f", dernière révision le {get('last_revision')}" if get("last_revision") else "") + "."))
-    elif get("previous_rent"):
+    elif get("previous_rent") and not o.get("first_letting"):
         lines.append(Line(f"Loyer du précédent locataire (départ depuis moins de 18 mois) : {get('previous_rent')}."))
     if property_.rent_reference_cents or property_.rent_reference_max_cents:
         parts = []
@@ -484,28 +511,34 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
         lines.append(Line("Logement situé en zone d’encadrement des loyers — " + ", ".join(parts) + " de surface habitable."))
     revision_day = (f"le {_day_month(tenant.revision_date)}" if tenant.revision_date else
                     f"le {_day_month(tenant.lease_start)}" if tenant.lease_start else "à la date anniversaire du contrat")
+    irl = f"IRL du {get('irl_quarter', default_irl_quarter(tenant.lease_start))}" + (
+        f" (valeur {get('irl_value')})" if get("irl_value") else "")
     lines += [sub("B. Révision du loyer"),
-              Line(f"Le loyer est révisé chaque année {revision_day}, sans autre formalité qu’un courrier du "
-                   "bailleur, en fonction de la variation de l’indice de référence des loyers (IRL) publié par "
-                   f"l’INSEE. Indice de référence : IRL du {get('irl_quarter', default_irl_quarter(tenant.lease_start))}"
-                   + (f", valeur {get('irl_value')}" if get("irl_value") else "")
-                   + ". Chaque révision retient l’IRL du même trimestre publié en dernier lieu."),
+              Line(f"Le loyer est révisé de plein droit chaque année {revision_day}, en fonction de la variation "
+                   "de l’indice de référence des loyers (IRL) publié par l’INSEE, ou de l’indice qui lui serait "
+                   "substitué. La révision prend effet à cette date sur simple courrier du bailleur ; la variation "
+                   "retenue est celle de l’IRL du même trimestre sur un an, le dernier publié à la date de révision."),
+              Line(f"Trimestre de référence pour la révision : {irl}.", bold=True),
               sub("C. Charges récupérables")]
     if o["charges_mode"] == "forfait":
         lines.append(Line(f"Forfait de charges mensuel : {_amount(charges)}, non régularisable, révisé chaque année "
                           "dans les mêmes conditions que le loyer."))
     else:
-        lines.append(Line(f"Provision mensuelle pour charges : {_amount(charges)}, versée avec le loyer. Elle fait "
-                          "l’objet d’une régularisation annuelle sur justificatifs : le complément éventuel est à la "
-                          "charge du locataire, le trop-perçu lui est remboursé. La provision peut être ajustée lors "
-                          "de chaque régularisation."))
+        lines += [Line(f"Provision mensuelle pour charges : {_amount(charges)}, versée avec le loyer."),
+                  Line("Régularisation annuelle en fonction des dépenses réelles : le complément éventuel est à la "
+                       "charge du locataire, le trop-perçu lui est remboursé.", bold=True),
+                  Line("Le décompte par nature de charges est adressé au locataire un mois avant la régularisation et "
+                       "les justificatifs sont tenus à sa disposition pendant six mois. La provision peut être ajustée "
+                       "à chaque régularisation en fonction des dépenses de l’année écoulée.")]
     if get("charges_detail"):
         lines.append(Line(f"Elle couvre : {get('charges_detail')}."))
     if o["teom"]:
-        lines.append(Line("La taxe d’enlèvement des ordures ménagères (TEOM), charge récupérable figurant sur l’avis de "
-                          "taxe foncière, n’est pas comprise dans les charges ci-dessus : elle est demandée chaque année "
-                          "au locataire, à partir du mois d’octobre, au prorata de sa durée d’occupation, sur "
-                          "présentation de l’avis d’imposition."))
+        lines += [Line("Taxe d’enlèvement des ordures ménagères (TEOM) à payer en plus du loyer et des charges : le "
+                       "bailleur en adresse chaque année le justificatif (avis de taxe foncière) au 1er novembre.",
+                       bold=True),
+                  Line("Charge récupérable, elle est due au prorata de la durée d’occupation de l’année et payable à "
+                       "réception du justificatif."
+                       + (f" Pour information, montant de la dernière année : {get('teom_amount')}." if get("teom_amount") else ""))]
     due = tenant.rent_due_day or 1
     lines += [sub("D. Modalités de paiement"),
               Line(f"Total mensuel : {_amount(rent + charges)}, payable d’avance, au plus tard le "
@@ -526,7 +559,11 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
                   Line(f"Montant estimé des dépenses annuelles d’énergie pour un usage standard : {get('energy_estimate')}"
                        + (f" (prix de référence {get('energy_year')})" if get("energy_year") else "") + ".")]
 
-    # V. Deposit
+    lines += [h("Travaux"),
+              Line("Travaux d’amélioration ou de mise en conformité avec les caractéristiques de décence effectués "
+                   f"depuis la fin du dernier contrat de location : {get('works', 'néant').rstrip('.')}.")]
+
+    # Deposit
     lines += [h("Dépôt de garantie"),
               Line(f"Montant : {_amount(tenant.deposit_cents or 0)} (au plus {'deux mois' if furnished else 'un mois'} "
                    "de loyer hors charges). Il ne porte pas intérêt. Il est restitué dans le délai d’un mois après la "
@@ -538,10 +575,33 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
               Line("Les locataires et, le cas échéant, leurs garants sont tenus solidairement et indivisiblement de "
                    "l’exécution du bail." if plural else
                    "Le locataire et, le cas échéant, ses garants sont tenus solidairement de l’exécution du bail."),
-              Line("Le bail sera résilié de plein droit : six semaines après un commandement de payer demeuré "
-                   "infructueux, à défaut de paiement du loyer, des charges ou du dépôt de garantie ; un mois après "
-                   "un commandement demeuré infructueux, à défaut d’assurance des risques locatifs ; en cas de "
-                   "troubles de voisinage constatés par une décision de justice passée en force de chose jugée.")]
+              Line("Le présent contrat sera résilié de plein droit (article 24 de la loi du 6 juillet 1989) dans "
+                   "les cas suivants :"),
+              Line("• défaut de paiement : six semaines après un commandement de payer demeuré infructueux, à défaut "
+                   "de paiement aux termes convenus de tout ou partie du loyer, des provisions ou de la régularisation "
+                   "des charges ;", bold=True),
+              Line("• dépôt de garantie non versé : six semaines après un commandement de payer demeuré "
+                   "infructueux ;", bold=True),
+              Line("• défaut d’assurance : un mois après un commandement demeuré infructueux, si le locataire ne "
+                   "justifie pas d’une assurance contre les risques locatifs à la signature du bail, puis chaque année "
+                   "à la demande du bailleur ;", bold=True),
+              Line("• troubles de voisinage : dès qu’une décision de justice passée en force de chose jugée constate "
+                   "le manquement du locataire à son obligation d’user paisiblement des locaux loués.", bold=True),
+              Line("Mentions légales : le commandement est signifié par un commissaire de justice ; il reproduit la "
+                   "présente clause et l’article 24 de la loi du 6 juillet 1989, rappelle la faculté pour le locataire "
+                   "de saisir le fonds de solidarité pour le logement et, pour un bailleur personne physique ou une "
+                   "société civile familiale, il est signalé à la commission de coordination des actions de "
+                   "prévention des expulsions locatives (CCAPEX) lorsque les seuils fixés par arrêté préfectoral sont "
+                   "atteints. Le bailleur assigne ensuite le locataire devant le juge pour faire constater l’acquisition "
+                   "de la clause. Le locataire peut, dès réception du commandement, régler sa dette ou demander au juge "
+                   "des délais de paiement, qui suspendent les effets de la clause tant qu’ils sont respectés. Pour le "
+                   "défaut d’assurance, le bailleur peut aussi souscrire une assurance pour le compte du locataire et "
+                   "lui en répercuter le coût, majoré dans la limite légale (article 7 g de la loi).", size=9.5),
+              Line("Une fois la clause acquise, le locataire doit libérer les lieux ; à défaut, son expulsion peut "
+                   "être ordonnée par le juge des référés. Une offre de paiement ou d’exécution après l’expiration des "
+                   "délais ne fait pas obstacle à la résiliation. Un paiement par chèque ne vaut règlement qu’après "
+                   "encaissement. La clause est stipulée dans l’intérêt exclusif du bailleur, qui peut seul s’en "
+                   "prévaloir.", size=9.5)]
 
     # VII. Obligations
     lines += [h("Obligations des parties et conditions d’occupation"),
@@ -552,9 +612,13 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
                    "tout sinistre ou dégradation ; ne transforme pas les lieux sans accord écrit ; ne sous-loue pas, "
                    "même partiellement, et ne cède pas le bail sans accord écrit du bailleur."),
               Line("Il s’assure contre les risques locatifs (assurance habitation) et en remet l’attestation à la "
-                   "remise des clés, puis chaque année à la demande du bailleur."),
-              Line(f"Pendant le préavis ou en cas de vente, il laisse visiter le logement deux heures par jour ouvrable, "
-                   f"de {get('visit_hours', '17 h à 19 h')}, sauf autre accord."),
+                   "signature du bail, puis chaque année à la demande du bailleur."),
+              Line("Il laisse visiter les lieux loués deux heures par jour pendant les jours ouvrables, en vue de la "
+                   "vente ou de la relocation. L’horaire de visite est défini par accord entre les parties ; à "
+                   f"défaut d’accord, les visites ont lieu entre {get('visit_hours', '17 h et 19 h').replace(' à ', ' et ')}."),
+              Line("Il n’utilise aucun appareil de chauffage à combustion (pétrole, gaz en bouteille) sans accord écrit "
+                   "du bailleur, ne modifie pas les installations d’électricité, de gaz et d’eau, et ne jette dans les "
+                   "canalisations aucun objet de nature à les obstruer."),
               Line("Il respecte le règlement de copropriété ou de l’immeuble, la tranquillité du voisinage et ne "
                    "détient que des animaux domestiques ne causant ni dégât ni trouble. Il informe le bailleur de son "
                    "mariage ou de son PACS pour que le bail soit opposable au conjoint ou partenaire."),
@@ -566,7 +630,8 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
               Line("Les parties acceptent que les échanges courants (avis d’échéance, quittances, régularisation des "
                    "charges, révision du loyer) se fassent par e-mail aux adresses indiquées. Les congés et mises en "
                    "demeure restent adressés par lettre recommandée, acte de commissaire de justice ou remise en main "
-                   "propre contre récépissé.")]
+                   "propre contre récépissé. Pour l’exécution du bail, le bailleur élit domicile à son adresse "
+                   "ci-dessus et le locataire dans les lieux loués.")]
     if get("clauses"):
         lines += [h("Clauses particulières"), Line(o["clauses"])]
     lines += [h("Informations du locataire"),
@@ -578,8 +643,9 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
         lines += [h("Annexes"), *[Line(f"• {labels[key]}") for key in o["annexes"] if key in labels]]
 
     if final:
+        sureties = [name for name in guarantors if not name.startswith("Visale")]
         lines += [
-            Line(f"Fait en {len(people) + 1} exemplaires originaux, {get('signed_at').rstrip('.') or 'à …, le …'}.",
+            Line(f"Fait en {len(people) + len(sureties) + 1} exemplaires originaux, {get('signed_at').rstrip('.') or 'à …, le …'}.",
                  space_before=18),
             Line("Chaque partie fait précéder sa signature de la mention manuscrite « Lu et approuvé ».", size=9),
             Line("Le bailleur", bold=True, space_before=12),
@@ -589,6 +655,9 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
         ]
         for name in people:
             lines += [Line("Le locataire", bold=True, space_before=14), Line(name), Line(" ", space_before=44)]
+        for name in sureties:
+            lines += [Line("La caution (acte de cautionnement annexé)", bold=True, space_before=14), Line(name),
+                      Line(" ", space_before=44)]
         return render(lines, title=f"Bail {property_.name} — {tenant.name}", footer=FINAL_FOOTER)
 
     lines += [Line("À prévoir pour la signature", size=13, bold=True, space_before=18)]
@@ -596,7 +665,7 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
         lines.append(Line(f"• Virement à faire au moment de la signature : {_euros(first['at_signing'])} (dépôt de "
                           f"garantie {_euros(first['deposit'])} + premier loyer charges comprises {_euros(first['total'])})."))
     lines += [
-        Line("• Attestation d’assurance habitation à remettre au plus tard à la remise des clés."),
+        Line("• Attestation d’assurance habitation à présenter à la signature du bail (puis chaque année)."),
         Line(f"• Contrat d’électricité (et de gaz le cas échéant) à souscrire à votre nom à compter du "
              f"{_fr(tenant.lease_start)}, avec le relevé des compteurs de l’état des lieux d’entrée."),
         Line("• Pièce d’identité de chaque signataire et, le cas échéant, acte de cautionnement signé ou visa Visale."),

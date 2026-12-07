@@ -3,7 +3,7 @@ lease is signed. Created as tasks of the property, once (a task with the same ti
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 from sqlmodel import Session, select
 
@@ -31,6 +31,11 @@ def entry_titles(session: Session, property_: Property, tenant: Tenant) -> list[
          + (f" — résilier le contrat de vacance ({to_close})" if to_close else ""), start + timedelta(days=7)),
         (f"État des lieux d’entrée de {tenant.name} (relever les compteurs)", start),
     ]
+    if lease_doc.load_options(property_, tenant)["teom"]:
+        november = date(start.year, 11, 1)
+        november = november if november >= start else date(start.year + 1, 11, 1)
+        steps.append((f"{tenant.name} : envoyer le justificatif de la taxe d’ordures ménagères (avis de taxe "
+                      f"foncière) à régler en plus — chaque 1er novembre", november))
     return [(title[:200], due) for title, due in steps]
 
 
