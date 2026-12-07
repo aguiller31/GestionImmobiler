@@ -53,7 +53,8 @@ from app.services.json_import import (
     parse_import,
     percent_to_basis_points,
 )
-from app.services.folders import effective_defaults
+from app.services.folders import apply_template, effective_defaults
+from app.services.library import allocate_property_directory
 from app.services import inventory_import
 from app.services.text import normalize
 from app.services.text_index import clear_document_index
@@ -904,8 +905,15 @@ def _apply_data(session: Session, data: dict, selected: set[str], property_id: i
                 lot=prop_data.get("lot"), surface_m2=float(prop_data["surface_m2"]) if prop_data.get("surface_m2") is not None else None,
                 floor=prop_data.get("floor"), purchase_price_cents=euros_to_cents(prop_data.get("purchase_price_eur")),
                 purchase_date=prop_data.get("purchase_date"), notes=prop_data.get("notes"),
+                library_dir=allocate_property_directory(
+                    prop_data["name"],
+                    reserved_names={d for d in session.exec(select(Property.library_dir)).all() if d},
+                ),
             )
             _save(session, property_, changes, created=True)
+            # Same filing folders as a property created by hand, recorded so undo removes them.
+            apply_template(session, property_, commit=False,
+                           on_create=lambda folder: _track(folder, changes, created=True))
             _save(session, PropertyMember(user_id=user.id, property_id=property_.id, role=MemberRole.OWNER), changes, created=True)
         else:
             raise ValueError("A new property requires name, kind and address.")

@@ -338,6 +338,13 @@ No build step and no JavaScript framework: Jinja2 + HTMX + plain CSS.
   with `|decimal_fr`. Both live in `app/services/formatting.py` and are registered on every
   template environment.
 
+## Vidéo de présentation
+
+`promo/` contient une vidéo promotionnelle de 50 s faite avec Remotion, indépendante de
+l’application, ainsi que les scripts qui la rendent reproductible : données de démo créées à
+travers l’application, captures d’écran Playwright et bande-son synthétisée. Voir
+[promo/README.md](promo/README.md).
+
 ## Tests
 
 The pytest suite exercises user and property creation, per-user visibility, property access

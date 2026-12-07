@@ -416,3 +416,33 @@ def test_contact_import_links_property_role_and_document_source(session, databas
     link = session.exec(select(DocumentContact)).one()
     assert link.source == DocumentContactSource.AI_IMPORT
     assert link.page_hint == 1
+
+
+def test_imported_new_property_gets_library_folder_and_filing_folders(session, database_engine):
+    """A property created by an import must accept documents like one created by hand."""
+    user = User(name="Owner")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    client = _client(database_engine, session, user)
+    raw = json.dumps({
+        "schema": "gestion-locative/1",
+        "property": {"name": "Bien importé", "kind": "apartment", "address": "Toulouse"},
+    })
+    response = client.post(
+        "/imports/apply",
+        data={"raw_json": raw, "scope": "bundle", "policy": "fill_empty_only", "selected": ["property:0"]},
+    )
+    assert response.status_code == 303
+
+    property_ = session.exec(select(Property).where(Property.name == "Bien importé")).one()
+    assert property_.library_dir
+    folders = session.exec(select(Folder).where(Folder.property_id == property_.id)).all()
+    assert folders, "the filing folder template must be applied"
+    property_id = property_.id
+
+    batch = session.exec(select(ImportBatch)).one()
+    assert client.post(f"/imports/{batch.id}/undo", data={}).status_code == 303
+    session.expire_all()
+    assert session.exec(select(Property).where(Property.name == "Bien importé")).first() is None
+    assert session.exec(select(Folder).where(Folder.property_id == property_id)).first() is None

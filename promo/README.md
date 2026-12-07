@@ -1,0 +1,62 @@
+# Vidéo de présentation
+
+Vidéo promotionnelle de l’application (50 s, 1920×1080, 30 i/s), faite avec
+[Remotion](https://www.remotion.dev/) (React). Ce dossier est indépendant de l’application :
+rien ici n’est installé ni chargé par le serveur.
+
+```
+promo/
+├── scripts/
+│   ├── seed_demo.py    données de démo, créées à travers l’application
+│   ├── capture.mjs     captures d’écran des pages montrées (Playwright)
+│   └── soundtrack.py   musique et bruitages synthétisés (numpy), calés sur les images
+└── video/              projet Remotion (scènes dans src/, captures dans public/shots/)
+```
+
+## Rendre la vidéo
+
+Les captures sont dans le dépôt : seules la bande-son et les dépendances sont à préparer.
+
+```bash
+python3 promo/scripts/soundtrack.py promo/video/public/soundtrack.wav
+cd promo/video
+npm ci
+npm run render      # → promo/video/out/gestion-immobiliere-promo.mp4
+```
+
+`npx remotion studio` ouvre l’aperçu interactif (chaque scène est aussi une composition
+séparée, dans le dossier « Scenes »). Sans accès réseau pour télécharger Chrome Headless Shell,
+indiquez un Chromium installé : `REMOTION_BROWSER=/chemin/vers/chrome npm run render`.
+
+## Refaire les captures
+
+1. Créer les données de démo dans un dossier vide (depuis la racine du dépôt, avec
+   `requirements-dev.txt` installé) :
+
+   ```bash
+   APP_DATA_DIR=promo/.demo-data python promo/scripts/seed_demo.py
+   ```
+
+2. Lancer l’application sur ces données :
+
+   ```bash
+   APP_DATA_DIR=promo/.demo-data LIBRARY_SCAN_ON_STARTUP=0 MAIL_SYNC_INTERVAL_MIN=0 CALDAV_SYNC_INTERVAL_MIN=0 uvicorn app.main:app --port 8000
+   ```
+
+3. Capturer les écrans (le script marque ensuite un loyer en retard comme payé, pour l’écran
+   « après ») :
+
+   ```bash
+   node promo/scripts/capture.mjs http://127.0.0.1:8000 promo/video/public/shots
+   ```
+
+Les dates des données suivent la date du jour : relancer les trois étapes pour une vidéo à jour.
+Si la mise en page de l’application change, les zones zoomées se règlent dans
+`promo/video/src/scenes/features.ts` (coordonnées en pixels CSS d’une page de 1440 px de large).
+
+## Rythme
+
+Tout est calé sur un tempo de 120 bpm, soit un temps toutes les 15 images
+(`promo/video/src/timeline.ts`) : un mot par temps en ouverture, une coupe toutes les quatre
+temps pour les fonctionnalités, une tuile par demi-temps sur le mur final. `soundtrack.py`
+reprend les mêmes numéros d’image ; modifier l’un implique de modifier l’autre.
