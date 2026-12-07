@@ -346,6 +346,13 @@ def _migration_rent_mail(connection) -> None:
     _add_column(connection, "tenants", "auto_receipt", "BOOLEAN NOT NULL DEFAULT 0")
 
 
+def _migration_deposit_return(connection) -> None:
+    _add_column(connection, "tenants", "deposit_deductions", "TEXT")
+    _add_column(connection, "tenants", "deposit_conform", "BOOLEAN NOT NULL DEFAULT 1")
+    _add_column(connection, "tenants", "deposit_keys_returned", "DATE")
+    _add_column(connection, "tenants", "deposit_returned_on", "DATE")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -364,6 +371,7 @@ MIGRATIONS = [
     (15, _migration_sign_in),
     (16, _migration_smtp_host),
     (17, _migration_rent_mail),
+    (18, _migration_deposit_return),
 ]
 
 

@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Dépôt de garantie — {{ tenant.name }}{% endblock %}
+{% block content %}
+  {% set read_only = my_role is defined and my_role and my_role.value == 'viewer' %}
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="/">Mes biens</a> <span aria-hidden="true">›</span>
+    <a href="/properties/{{ property.id }}">{{ property.name }}</a> <span aria-hidden="true">›</span>
+    <span aria-current="page">Dépôt de garantie — {{ tenant.name }}</span>
+  </nav>
+  <header class="page-heading">
+    <div>
+      <h1>Restitution du dépôt de garantie</h1>
+      <p class="page-intro">Délai : un mois après la remise des clés si l’état des lieux de sortie est conforme à celui d’entrée, deux mois sinon. Chaque mois de retard commencé coûte 10 % du loyer hors charges.</p>
+    </div>
+    <div class="heading-actions">
+      <a role="button" class="secondary compact" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/deposit/pdf" target="_blank" rel="noopener">Décompte (PDF)</a>
+    </div>
+  </header>
+  {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+  {% if saved %}<p class="notice success" role="status">Décompte enregistré.</p>{% endif %}
+
+  <section class="card">
+    <h2>Décompte</h2>
+    <dl class="tenant-details">
+      <div><dt>Dépôt versé</dt><dd>{{ data.deposit_cents|euros }} €</dd></div>
+      <div><dt>Retenues</dt><dd>{{ data.withheld_cents|euros }} €</dd></div>
+      {% if data.owed_by_tenant_cents %}
+        <div><dt>Reste dû par le locataire</dt><dd><strong>{{ data.owed_by_tenant_cents|euros }} €</strong></dd></div>
+      {% else %}
+        <div><dt>À restituer</dt><dd><strong>{{ data.refund_cents|euros }} €</strong></dd></div>
+      {% endif %}
+      <div><dt>Date limite</dt><dd>{{ data.deadline.strftime('%d/%m/%Y') if data.deadline else 'indiquez la remise des clés' }}</dd></div>
+      {% if data.penalty_cents %}
+        <div><dt>Majoration de retard</dt><dd class="guarantee-ended">{{ data.late_months }} mois : {{ data.penalty_cents|euros }} €</dd></div>
+      {% endif %}
+      {% if data.returned_on %}<div><dt>Restitué le</dt><dd>{{ data.returned_on.strftime('%d/%m/%Y') }}</dd></div>{% endif %}
+    </dl>
+  </section>
+
+  {% if not read_only %}
+  <section class="card">
+    <h2>Retenues et dates</h2>
+    <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/deposit" class="form-grid">
+      <label>Remise des clés
+        <input type="date" name="keys_returned" value="{{ values.keys_returned.isoformat() if values.keys_returned else (tenant.lease_end.isoformat() if tenant.lease_end else '') }}">
+      </label>
+      <label>État des lieux de sortie
+        <select name="conform">
+          <option value="1" {% if values.conform %}selected{% endif %}>Conforme à l’entrée (1 mois)</option>
+          <option value="0" {% if not values.conform %}selected{% endif %}>Avec dégradations (2 mois)</option>
+        </select>
+      </label>
+      <fieldset class="wide deposit-lines">
+        <legend>Retenues <small class="muted">— chacune justifiée (devis, facture, état des lieux)</small></legend>
+        {% set rows = values.deductions + [{'label': '', 'cents': none}] * (3 if values.deductions|length < max_lines - 3 else max_lines - values.deductions|length) %}
+        {% for line in rows[:max_lines] %}
+          <div class="deposit-line">
+            <input name="label_{{ loop.index0 }}" value="{{ line.label }}" maxlength="200" aria-label="Motif {{ loop.index }}" placeholder="ex. Remise en peinture du séjour">
+            <input name="amount_{{ loop.index0 }}" value="{{ (line.cents|euros)|replace(' ', '') if line.cents is not none else '' }}" inputmode="decimal" aria-label="Montant {{ loop.index }} en euros" placeholder="0,00">
+          </div>
+        {% endfor %}
+      </fieldset>
+      <label>Date du versement au locataire
+        <input type="date" name="returned_on" value="{{ values.returned_on.isoformat() if values.returned_on else '' }}">
+        <small class="muted">Laissez vide tant que ce n’est pas fait : l’échéance reste dans l’agenda.</small>
+      </label>
+      <div class="form-actions wide">
+        <button type="submit">Enregistrer</button>
+      </div>
+    </form>
+  </section>
+  {% endif %}
+{% endblock %}

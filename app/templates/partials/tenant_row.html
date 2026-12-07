@@ -137,6 +137,7 @@
   <div class="row-actions">
     <a role="button" class="secondary compact" href="/properties/{{ property.id }}/inspections?tenant_id={{ tenant.id }}">États des lieux</a>
     {% if not (my_role is defined and my_role and my_role.value == 'viewer') %}<a role="button" class="secondary compact" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease">Bail et avenants</a>{% endif %}
+    {% if tenant.lease_end and tenant.deposit_cents %}<a role="button" class="secondary compact" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/deposit">Dépôt de garantie{% if tenant.deposit_returned_on %} (restitué){% endif %}</a>{% endif %}
     <button class="secondary compact" type="button" hx-get="/properties/{{ property.id }}/tenants/{{ tenant.id }}/edit" hx-target="#tenant-{{ tenant.id }}" hx-swap="outerHTML">{% if tenant.phone %}Modifier{% else %}Modifier / ajouter un téléphone{% endif %}</button>
     <button class="secondary compact" type="button" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/delete" hx-target="#tenant-{{ tenant.id }}" hx-swap="outerHTML" hx-confirm="Supprimer ce bail ?">Supprimer</button>
   </div>

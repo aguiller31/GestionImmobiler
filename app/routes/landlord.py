@@ -840,3 +840,62 @@ def delete_guarantee(
     if request.headers.get("HX-Request"):
         return _render_tenant_list_update(request, property_, session, user.id)
     return RedirectResponse(f"/properties/{property_id}#tenant-{tenant.id}", status_code=303)
+
+
+# ------------------------------------------------------------ deposit return
+
+
+def _deposit_context(session, tenant, values: dict | None = None) -> dict:
+    from app.services import deposit as deposit_svc
+
+    if values is None:
+        deductions = deposit_svc.saved_deductions(tenant) if tenant.deposit_deductions is not None \
+            else deposit_svc.suggested_deductions(session, tenant)
+        values = {"deductions": deductions, "conform": tenant.deposit_conform,
+                  "keys_returned": tenant.deposit_keys_returned, "returned_on": tenant.deposit_returned_on}
+    data = deposit_svc.statement(tenant, values["deductions"], values["conform"], values["keys_returned"], values["returned_on"])
+    return {"values": values, "data": data, "max_lines": deposit_svc.MAX_LINES}
+
+
+@router.get("/properties/{property_id}/tenants/{tenant_id}/deposit", response_class=HTMLResponse)
+def deposit_page(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    return _render(request, "deposit.html", session, property=property_, tenant=tenant,
+                   saved=request.query_params.get("saved"), error=request.query_params.get("error"),
+                   **_deposit_context(session, tenant))
+
+
+@router.get("/properties/{property_id}/tenants/{tenant_id}/deposit/pdf")
+def deposit_pdf(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    from app.services import deposit as deposit_svc
+
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    data = _deposit_context(session, tenant)["data"]
+    return Response(
+        deposit_svc.statement_pdf(user, property_, tenant, data), media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="depot-de-garantie-{tenant.id}.pdf"'},
+    )
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/deposit")
+async def deposit_save(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    from app.services import deposit as deposit_svc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    form = await request.form()
+    try:
+        values = deposit_svc.parse_form(form)
+    except ValueError as exc:
+        return RedirectResponse(f"/properties/{property_id}/tenants/{tenant_id}/deposit?error={quote(str(exc))}", status_code=303)
+    deposit_svc.save(session, tenant, values)
+    if values["returned_on"]:
+        data = deposit_svc.statement(tenant, values["deductions"], values["conform"], values["keys_returned"], values["returned_on"])
+        log_activity(session, property_id, user.id, "deposit",
+                     f"Dépôt de garantie de {tenant.name} restitué : {euros(data['total_to_pay_cents'])} €", "tenant", tenant.id)
+    return RedirectResponse(f"/properties/{property_id}/tenants/{tenant_id}/deposit?saved=1", status_code=303)

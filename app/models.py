@@ -965,6 +965,12 @@ class Tenant(SQLModel, table=True):
     # once the month is paid.
     auto_notice: bool = Field(default=False)
     auto_receipt: bool = Field(default=False)
+    # Return of the deposit: deductions as JSON [{label, cents}], whether the exit inspection
+    # matched the entry one, keys handed back, and the day the deposit was paid back.
+    deposit_deductions: str | None = Field(default=None)
+    deposit_conform: bool = Field(default=True)
+    deposit_keys_returned: date | None = Field(default=None)
+    deposit_returned_on: date | None = Field(default=None)
 
 
 class RentPayment(SQLModel, table=True):

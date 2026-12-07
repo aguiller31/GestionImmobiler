@@ -4071,6 +4071,13 @@ details.tenant-guarantees > summary {
   list-style: none;
 }
 
+.deposit-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8rem;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+}
+
 .guarantee-ended {
   color: var(--danger);
 }

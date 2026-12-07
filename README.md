@@ -105,6 +105,12 @@ starting point to reread, not legal advice.
 an unpaid-rent insurance (GLI), with their reference, amount, end date and contact details.
 Guarantors and Visale are named in the generated lease, and an end date appears in the agenda.
 
+**Deposit return.** After a departure, « Dépôt de garantie » on the lease computes the legal
+deadline (one month after the keys are handed back if the exit inspection matches the entry one,
+two months otherwise), lists the deductions (unpaid rent is suggested), the amount to refund and,
+when late, the 10 %-per-month penalty. It prints as a PDF statement; once the refund date is
+entered the deadline leaves the agenda.
+
 **Bank statement.** **Finances → Relevé bancaire** reads a statement exported from the bank's
 website (CSV with Date / Libellé / Montant or Crédit columns, `;` or `,`, French or English
 amounts; or OFX). For each credit it suggests the tenant (same amount as rent + charges, or the

@@ -166,10 +166,11 @@ def upcoming(
                 add(tenant.lease_end, "lease_end", f"Fin du bail de {tenant.name}",
                     tenant.property_id, url, f"lease-end-{tenant.id}",
                     "Prévoir l’état des lieux de sortie et la remise des clés.")
-            deadline = _add_months(tenant.lease_end, DEPOSIT_RETURN_MONTHS)
-            if tenant.lease_end < today <= deadline:
+            keys = tenant.deposit_keys_returned or tenant.lease_end
+            deadline = _add_months(keys, 1 if tenant.deposit_keys_returned and tenant.deposit_conform else DEPOSIT_RETURN_MONTHS)
+            if tenant.deposit_returned_on is None and tenant.deposit_cents and tenant.lease_end < today <= deadline:
                 add(deadline, "deposit", f"Restituer le dépôt de garantie de {tenant.name}",
-                    tenant.property_id, url, f"deposit-{tenant.id}",
+                    tenant.property_id, f"/properties/{tenant.property_id}/tenants/{tenant.id}/deposit", f"deposit-{tenant.id}",
                     "Au plus tard 1 mois après la remise des clés si l’état des lieux de sortie "
                     "est conforme, 2 mois sinon.")
         if tenant.lease_start > today:
