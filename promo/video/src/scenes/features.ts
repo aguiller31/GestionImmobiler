@@ -10,6 +10,26 @@ export const FEATURES: Item[] = [
     src: "shots/receipt.jpg", from: [230, 0, 1440, 900], to: [256, 194, 946, 810], mark: [270, 312, 600, 456],
   },
   {
+    id: "Revision", topic: "Révision du loyer", lines: ["La lettre de", "révision, prête."],
+    support: "Indices, calcul, nouveau loyer et signature : un PDF, et le brouillon d’e-mail qui le joint.",
+    src: "shots/revision-letter.jpg", from: [0, 0, 1440, 900], to: [80, 120, 1360, 1090], mark: [120, 860, 960, 1030],
+  },
+  {
+    id: "Candidats", topic: "Candidats", lines: ["Un dossier", "sur mesure."],
+    support: "CDD, alternance, études : les pièces demandées suivent le candidat, garants compris.",
+    src: "shots/candidates.jpg", from: [230, 0, 1440, 900], to: [255, 250, 1396, 560], mark: [275, 382, 1375, 471],
+  },
+  {
+    id: "Contrats", topic: "Assurances et abonnements", lines: ["Zéro", "double compte."],
+    support: "PNO, loyers impayés, électricité : échéances à l’agenda, paiements liés à leur facture.",
+    src: "shots/contracts.jpg", from: [230, 0, 1440, 900], to: [255, 330, 1396, 780], mark: [291, 609, 1359, 698],
+  },
+  {
+    id: "Parking", topic: "Parking", lines: ["Un parking", "n’est pas un T2."],
+    support: "Pas d’inventaire, des badges et télécommandes à récupérer, une quittance qui dit « emplacement ».",
+    src: "shots/parking.jpg", from: [230, 0, 1440, 900], to: [255, 130, 1396, 790], mark: [255, 539, 1395, 781],
+  },
+  {
     id: "Declaration", topic: "Impôts", lines: ["Votre 2044,", "pré-remplie."],
     support: "Micro-foncier ou réel, LMNP : les lignes calculées depuis vos loyers et dépenses.",
     src: "shots/tax.jpg", from: [230, 0, 1440, 900], to: [256, 292, 1396, 962], mark: [830, 368, 1376, 468],

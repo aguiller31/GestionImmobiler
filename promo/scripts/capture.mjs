@@ -2,7 +2,8 @@
 // Start the app on the demo data first (see promo/README.md), then:
 //   node promo/scripts/capture.mjs [base URL] [output folder]
 // Requires Playwright with a Chromium build (`npx playwright install chromium` if missing).
-import { mkdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 // require() so a globally installed Playwright is found too (NODE_PATH).
@@ -29,6 +30,9 @@ const desktop = [
   ["/search?query=chauffe-eau", "search"],
   ["/agenda", "agenda"],
   ["/contacts/1", "contact"],
+  ["/properties/1/candidates", "candidates"],
+  ["/properties/2/contracts", "contracts"],
+  ["/properties/4", "parking"],
 ];
 const phone = [
   ["/", "m-dashboard-late"],
@@ -48,6 +52,8 @@ async function shoot(viewport, scale, pages) {
     await page.goto(BASE + path);
     await page.waitForTimeout(500);
     await page.addStyleTag({ content: ".pwa-toast,.toast-box{display:none!important}" });
+    // Payments of each contract, unfolded for the shot.
+    await page.evaluate(() => document.querySelectorAll(".contract-payments").forEach((d) => (d.open = true)));
     await page.screenshot({ path: `${OUT}/${name}.jpg`, fullPage: true, type: "jpeg", quality: 86 });
   }
   await context.close();
@@ -64,6 +70,19 @@ async function shoot(viewport, scale, pages) {
 }
 
 await shoot({ width: 1440, height: 900 }, 2, desktop);
+
+// The rent revision letter (PDF) as an image 2880 px wide, like a 1440 px page at 2x: needs
+// pdftoppm (poppler-utils).
+{
+  const context = await browser.newContext();
+  await context.addCookies([{ name: "current_user_id", value: "1", url: BASE }]);
+  const pdf = await (await context.request.get(`${BASE}/properties/1/tenants/1/revisions/1/letter.pdf`)).body();
+  writeFileSync(`${OUT}/revision-letter.pdf`, pdf);
+  execFileSync("pdftoppm", ["-r", "348", "-jpeg", "-jpegopt", "quality=86", "-singlefile",
+    `${OUT}/revision-letter.pdf`, `${OUT}/revision-letter`]);
+  execFileSync("rm", [`${OUT}/revision-letter.pdf`]);
+  await context.close();
+}
 await shoot({ width: 390, height: 844 }, 3, phone);
 
 // Pay the overdue rent through the app, then capture the "after" state.

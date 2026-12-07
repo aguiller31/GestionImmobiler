@@ -6,9 +6,8 @@ The frame numbers below follow promo/video/src/timeline.ts (120 bpm = one beat e
 import sys, wave
 import numpy as np
 
-SR, FPS, TOTAL = 44100, 30, 2550
-N = int(TOTAL / FPS * SR) + SR
-L = np.zeros(N); R = np.zeros(N)
+SR, FPS = 44100, 30
+N_FEATURES = 17  # promo/video/src/scenes/features.ts
 rng = np.random.default_rng(7)
 t_of = lambda f: f / FPS
 idx = lambda sec: int(sec * SR)
@@ -69,6 +68,21 @@ def bell(m, gain=0.18, dur=1.6):
     s = np.sin(2 * np.pi * f * t) + 0.5 * np.sin(2 * np.pi * f * 2.76 * t) * np.exp(-t * 4) + 0.25 * np.sin(2 * np.pi * f * 5.4 * t) * np.exp(-t * 8)
     return s * np.exp(-t * 2.6) * env(n, 0.003, 0.1) * gain
 
+def riser(dur=0.5, gain=0.08, lo=62, hi=86):
+    """A soft rising tone (no noise) leading into the drop."""
+    n = idx(dur); t = np.arange(n) / SR
+    f = hz(lo) * (hz(hi) / hz(lo)) ** (t / dur)
+    s = np.sin(2 * np.pi * np.cumsum(f) / SR) + 0.3 * np.sin(4 * np.pi * np.cumsum(f) / SR)
+    return s * np.sin(np.linspace(0, np.pi / 2, n)) ** 2 * env(n, 0.02, 0.06) * gain
+
+
+def chime(m, gain=0.05):
+    """The cut between two scenes: a short, soft mallet note in the key, instead of a swish."""
+    n = idx(0.6); t = np.arange(n) / SR; f = hz(m)
+    s = np.sin(2 * np.pi * f * t) + 0.25 * np.sin(2 * np.pi * 2 * f * t) * np.exp(-t * 12)
+    return s * np.exp(-t * 6) * env(n, 0.006, 0.08) * gain
+
+
 def click(gain=0.25):
     n = idx(0.03); x = rng.standard_normal(n)
     return (x - lowpass(x, 2500)) * np.exp(-np.arange(n) / SR * 260) * gain
@@ -80,11 +94,14 @@ SUCK = 8 * BF                # papers fly into the house
 DROP = 9 * BF                # house reveal, the bed starts
 DASH = 14 * BF               # dashboard scene
 CLICK = DASH + 8 * BF        # "Marquer payé"
-FEATURES = [DASH + 14 * BF + i * 8 * BF for i in range(13)]
+FEATURES = [DASH + 14 * BF + i * 8 * BF for i in range(N_FEATURES)]
 WALL = FEATURES[-1] + 8 * BF
 WALL_TITLE = WALL + 12 * BF
 MOBILE = WALL + 16 * BF
 OUTRO = MOBILE + 10 * BF
+TOTAL = OUTRO + 12 * BF
+N = int(TOTAL / FPS * SR) + SR
+L = np.zeros(N); R = np.zeros(N)
 
 # --- Hook: one hit per word, then the overflow and the suck into the house.
 for k in range(6):
@@ -97,7 +114,7 @@ add(kick(0.4), t_of(OVERFLOW + 2 * BF)); add(hat(0.05), t_of(OVERFLOW + BF))
 for k in range(16):  # snare roll into the drop
     n = idx(0.08); x = rng.standard_normal(n) * np.exp(-np.arange(n) / SR * 40)
     add(x * 0.05 * (0.4 + k / 16), t_of(SUCK) + k * BEAT / 16)
-add(whoosh(0.5, 0.2, up=True), t_of(SUCK))
+add(riser(0.5, 0.07), t_of(SUCK))
 add(kick(0.6), t_of(DROP)); add(bell(86, 0.18), t_of(DROP)); add(bell(81, 0.12), t_of(DROP + 4))
 
 # --- Main bed from the drop to the outro: Dmaj9 - Bm7 - Gmaj7 - A6, one bar each.
@@ -120,8 +137,9 @@ while tt < t_of(OUTRO) - 0.01:
     tt += bar; k += 1
 
 # --- Cuts, click and tiles.
-for f in [DASH] + FEATURES + [MOBILE]:
-    add(whoosh(0.3, 0.1, up=False), t_of(f) - 0.04)
+# The cuts: a soft chime on the chord tones, no noise (the old swish sounded like pages turning).
+for i, f in enumerate([DASH] + FEATURES + [MOBILE]):
+    add(chime([78, 81, 85, 81][i % 4], gain=0.045), t_of(f), pan=0.2 if i % 2 else -0.2)
 add(click(0.4), t_of(CLICK)); add(bell(88, 0.2), t_of(CLICK + 4)); add(bell(93, 0.12), t_of(CLICK + 8))
 for i in range(20):  # two tiles per beat
     add(pluck(78 + [0, 2, 4, 7][i % 4], dur=0.22, gain=0.045), t_of(WALL + i * BF / 2), pan=0.3 if i % 2 else -0.3)

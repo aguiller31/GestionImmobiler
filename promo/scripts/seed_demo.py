@@ -127,7 +127,7 @@ PROPERTIES = [
     {
         "property": {"name": "Studio Capitole", "kind": "apartment", "address": "12 rue du Taur, 31000 Toulouse",
                      "surface_m2": 28, "floor": "2", "purchase_price_eur": 118000, "purchase_date": "2019-07-03",
-                     "lot": "Lot 14"},
+                     "lot": "14"},
         "tenant": {"name": "Léa Martin", "phone": "06 12 34 56 78", "email": "lea.martin@example.org",
                    "rent_eur": 520, "charges_eur": 40, "deposit_eur": 520, "lease_start": f"{YEAR - 1}-12-01"},
         "key_infos": [("Code d’entrée", "4721B"), ("Compteur Linky", "N° 21 45 789 012"),
@@ -389,6 +389,98 @@ def add_landlord_features(client: TestClient, conn: sqlite3.Connection, props: d
         "applied_on": f"{YEAR - 3}-01-04", "decided_on": f"{YEAR - 3}-02-10", "first_payment_on": f"{YEAR - 3}-03-05"},
         follow_redirects=False), "loan terms")
     check(client.post(f"/properties/{house}/applications/{loan}/interest/{YEAR}", follow_redirects=False), "interest")
+    add_recent_features(client, conn, props, tenants)
+
+
+def signature_image() -> bytes:
+    """A handwritten-looking scribble, the landlord's scanned signature."""
+    import math
+
+    im = Image.new("RGB", (900, 300), "white")
+    d = ImageDraw.Draw(im)
+    points = [(60 + x * 7, 170 + 55 * math.sin(x / 6) * math.exp(-x / 160) - x / 3) for x in range(110)]
+    d.line(points, fill="#1d2a55", width=7, joint="curve")
+    d.line([(420, 210), (840, 160)], fill="#1d2a55", width=5)
+    return jpeg(im)
+
+
+def add_recent_features(client: TestClient, conn: sqlite3.Connection, props: dict, tenants: dict) -> None:
+    """Version 2.0 additions: signature, parking with its badges, contracts and their bills,
+    candidates with combined situations, and the rent revision letter."""
+    studio, t3 = props["Studio Capitole"], props["T3 Saint-Cyprien"]
+    check(client.post("/settings/account/signature", files={"signature": ("signature.jpg", signature_image(), "image/jpeg")},
+                      follow_redirects=False), "signature")
+
+    # A parking space let on its own: no inventory, but a badge and a remote to get back.
+    import_bundle(client, {"schema": "gestion-locative/1",
+                           "property": {"name": "Parking Jean Jaurès", "kind": "parking", "floor": "-2", "lot": "Place 76",
+                                        "address": "17 allées Jean Jaurès, 31000 Toulouse"},
+                           "tenants": [{"name": "Marc Durand", "phone": "06 70 11 22 33", "email": "marc.durand@example.org",
+                                        "rent_eur": 75, "charges_eur": 5, "deposit_eur": 75, "lease_start": f"{YEAR - 1}-03-01"}]})
+    parking = conn.execute("select id from properties where name = 'Parking Jean Jaurès'").fetchone()[0]
+    marc = conn.execute("select id from tenants where property_id = ?", (parking,)).fetchone()[0]
+    for kind, label, notes in [("badge", "n° 4512", "Caution de 30 €"), ("remote", "Portail du sous-sol", None)]:
+        check(client.post(f"/properties/{parking}/access-items", data={
+            "kind": kind, "label": label, "quantity": "1", "tenant_id": str(marc), "handed_on": f"{YEAR - 1}-03-01",
+            "notes": notes or ""}, follow_redirects=False), "access item")
+    check(client.post(f"/properties/{parking}/access-items", data={"kind": "key", "label": "Double du badge", "quantity": "1"},
+                      follow_redirects=False), "spare key")
+
+    # Insurance contracts of the studio, the premium notice filed as a bill and linked to its payment.
+    bills = [("Échéance PNO MAIF.pdf", "Avis d'échéance", ["Assurance propriétaire non occupant", "Prime annuelle : 145 euros"],
+              f"{YEAR}-02-20", "MAIF", 145),
+             ("Facture EDF novembre.pdf", "Facture d'électricité", ["Logement vacant entre deux locataires", "Montant : 38 euros"],
+              f"{YEAR}-11-28", "EDF", 38)]
+    check(client.post(f"/properties/{t3}/documents/upload", files=[
+        ("files", (name, text_pdf(title, lines), "application/pdf")) for name, title, lines, *_ in bills]), "bills")
+    import_bundle(client, {"schema": "gestion-locative/1", "documents": [
+        {"match": {"file_name": name}, "folder": "Factures courantes", "category": "Factures courantes", "doc_date": day,
+         "supplier": supplier, "amount_eur": amount} for name, _t, _l, day, supplier, amount in bills]}, t3, policy="overwrite")
+    check(client.post(f"/properties/{t3}/documents/upload", files=[("files", (
+        "Attestation PNO.pdf", text_pdf("Attestation d'assurance", ["Propriétaire non occupant", "Valable toute l'année"]),
+        "application/pdf"))]), "certificate")
+    import_bundle(client, {"schema": "gestion-locative/1", "documents": [
+        {"match": {"file_name": "Attestation PNO.pdf"}, "folder": "Assurance", "category": "Attestations",
+         "doc_date": f"{YEAR}-01-05", "supplier": "MAIF"}]}, t3, policy="overwrite")
+    for data in [
+        {"kind": "pno", "provider": "MAIF", "contract_number": "PNO-0451-22", "cost": "145", "cost_period": "year",
+         "paid_by": "landlord", "start_on": f"{YEAR - 2}-03-01", "phone": "09 72 72 15 15",
+         "key_info": "Dégât des eaux, incendie, responsabilité civile\nFranchise : 150 €"},
+        {"kind": "gli", "provider": "Garantme", "contract_number": "GLI-88120", "cost": "23", "cost_period": "month",
+         "paid_by": "landlord", "start_on": f"{YEAR}-02-01", "key_info": "Plafond 90 000 €, sans carence"},
+        {"kind": "electricity", "provider": "EDF", "cost": "38", "cost_period": "month", "paid_by": "landlord",
+         "vacancy_only": "on", "key_info": "PDL 21 45 789 012 34, 6 kVA"},
+    ]:
+        check(client.post(f"/properties/{t3}/contracts", data=data, follow_redirects=False), "contract")
+    pno = conn.execute("select id from property_contracts where property_id = ? and kind = 'pno'", (t3,)).fetchone()[0]
+    bill = conn.execute("select id from documents where display_name like 'Échéance PNO%'").fetchone()[0]
+    check(client.post(f"/properties/{t3}/contracts/{pno}/payment", data={
+        "amount": "145", "paid_on": f"{YEAR}-03-01", "invoice_id": str(bill)}, follow_redirects=False), "contract payment")
+
+    # Candidates for the studio: combined situations, a guarantor, documents received.
+    for data in [
+        {"name": "Inès Garcia", "email": "ines.garcia@example.org", "phone": "06 33 44 55 66", "status": "visited",
+         "occupation": ["cdd", "apprentice", "student"], "income": "1150", "guarantee": "person",
+         "visit_at": f"{days_ago(3)}T18:00"},
+        {"name": "Thomas Leroy", "email": "thomas.leroy@example.org", "status": "file", "occupation": ["cdi"],
+         "income": "2400", "guarantee": ""},
+        {"name": "Sarah Benali", "email": "sarah.benali@example.org", "status": "visit", "occupation": ["temp"],
+         "income": "1300", "guarantee": "", "visit_at": f"{days_ago(-2)}T12:30"},
+    ]:
+        check(client.post(f"/properties/{studio}/candidates", data=data, follow_redirects=False), "candidate")
+    ines = conn.execute("select id from candidates where name = 'Inès Garcia'").fetchone()[0]
+    check(client.post(f"/properties/{studio}/candidates/{ines}/guarantors", data={
+        "name": "Nadia Garcia", "relation": "mère", "income": "2900"}, follow_redirects=False), "guarantor")
+    check(client.post(f"/properties/{studio}/candidates/{ines}/documents", data={"doc": [
+        "t:Pièce d’identité en cours de validité (recto verso)",
+        "t:Locataire : 3 dernières quittances de loyer ou attestation du précédent bailleur",
+        "t:Étudiant : certificat de scolarité ou carte d’étudiant de l’année en cours"]}, follow_redirects=False), "checks")
+
+    # The yearly revision of the studio's rent, with the quarter of the index for the letter.
+    lea, _ = tenants["Léa Martin"]
+    check(client.post(f"/properties/{studio}/tenants/{lea}/revision", data={
+        "irl_old": "145,77", "irl_new": "148,06", "irl_quarter": "3", "irl_year": str(YEAR),
+        "effective_date": f"{YEAR}-12-01"}, follow_redirects=False), "revision")
 
 
 if __name__ == "__main__":

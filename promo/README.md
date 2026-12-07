@@ -1,6 +1,6 @@
 # Vidéo de présentation
 
-Vidéo promotionnelle de l’application (1 min 25, 1920×1080, 30 i/s), faite avec
+Vidéo promotionnelle de l’application (1 min 41, 1920×1080, 30 i/s), faite avec
 [Remotion](https://www.remotion.dev/) (React). Ce dossier est indépendant de l’application :
 rien ici n’est installé ni chargé par le serveur.
 
@@ -9,7 +9,7 @@ promo/
 ├── scripts/
 │   ├── seed_demo.py    données de démo, créées à travers l’application
 │   ├── capture.mjs     captures d’écran des pages montrées (Playwright)
-│   └── soundtrack.py   musique et bruitages synthétisés (numpy), calés sur les images
+│   └── soundtrack.py   musique et sons de transition synthétisés (numpy), calés sur les images
 └── video/              projet Remotion (scènes dans src/, captures dans public/shots/)
 ```
 
@@ -44,7 +44,8 @@ indiquez un Chromium installé : `REMOTION_BROWSER=/chemin/vers/chrome npm run r
    ```
 
 3. Capturer les écrans (le script crée un lien d’espace locataire pour le capturer, puis marque
-   un loyer en retard comme payé, pour l’écran « après ») :
+   un loyer en retard comme payé, pour l’écran « après » ; la lettre de révision est convertie
+   en image avec `pdftoppm`, de poppler-utils) :
 
    ```bash
    node promo/scripts/capture.mjs http://127.0.0.1:8000 promo/video/public/shots
@@ -59,4 +60,6 @@ Si la mise en page de l’application change, les zones zoomées se règlent dan
 Tout est calé sur un tempo de 120 bpm, soit un temps toutes les 15 images
 (`promo/video/src/timeline.ts`) : un mot par temps en ouverture, puis chaque fonctionnalité
 reste 8 temps (4 s, le temps de lire la légende) et le mur final ajoute deux tuiles par temps. `soundtrack.py`
-reprend les mêmes numéros d’image ; modifier l’un implique de modifier l’autre.
+reprend les mêmes numéros d’image (`N_FEATURES` doit suivre le nombre d’entrées de `features.ts`) ;
+modifier l’un implique de modifier l’autre. Les coupes sont marquées par une note douce dans la
+tonalité, sans bruit blanc (l’ancien « whoosh » rappelait une page qu’on tourne).
