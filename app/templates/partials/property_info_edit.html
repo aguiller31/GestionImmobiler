@@ -26,6 +26,16 @@
           {% endfor %}
         </select>
       </label>
+      {% if entities %}
+      <label class="wide">Détenu par
+        <select name="entity_id">
+          <option value="">En nom propre</option>
+          {% for entity in entities %}
+            <option value="{{ entity.id }}" {% if values.entity_id == entity.id|string %}selected{% endif %}>{{ entity.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% endif %}
       <label class="wide">Notes <textarea name="notes" rows="3">{{ values.notes }}</textarea></label>
       <label>Loyer de référence (€/m²) <input name="rent_reference" inputmode="decimal" value="{{ values.rent_reference }}"></label>
       <label>Loyer de référence majoré (€/m²) <input name="rent_reference_max" inputmode="decimal" value="{{ values.rent_reference_max }}"></label>

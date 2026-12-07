@@ -47,6 +47,7 @@ from app.models import (
 from app.services import cotenants as cotenants_svc
 from app.services import guarantees as guarantees_svc
 from app.services import rent_mail, sharing
+from app.services.entities import list_for_user as list_entities
 from app.services.documents import (
     CHUNK_SIZE,
     create_zip,
@@ -418,6 +419,7 @@ def _render_property_form(
         "property": property_,
         "values": form_values,
         "apartments": apartments,
+        "entities": list_entities(session, user.id),
         "error": error,
     }
     return templates.TemplateResponse(
@@ -447,6 +449,7 @@ def _render_property_info(
                 "property": property_,
                 "values": values or property_form_values(property_),
                 "apartments": list_user_apartments(session, user.id),
+                "entities": list_entities(session, user.id),
                 "error": error,
             },
             status_code=status_code,
@@ -480,6 +483,7 @@ def _form_values(form) -> dict[str, str]:
         "is_furnished",
         "rent_reference",
         "rent_reference_max",
+        "entity_id",
     )
     return {name: str(form.get(name, "")) for name in fields}
 

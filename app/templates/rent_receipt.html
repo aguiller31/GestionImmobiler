@@ -28,8 +28,8 @@
     <div class="receipt-parties">
       <section>
         <h2>Bailleur</h2>
-        <p><strong>{{ display_name(landlord) }}</strong>
-          {% for line in landlord_lines(landlord) %}<br>{{ line }}{% endfor %}
+        <p><strong>{{ display_name(landlord, property) }}</strong>
+          {% for line in landlord_lines(landlord, property) %}<br>{{ line }}{% endfor %}
           {% if not landlord.postal_address %}<br><span class="muted no-print">(adresse à compléter)</span>{% endif %}</p>
       </section>
       <section>
@@ -54,7 +54,7 @@
         {% endif %}
       </tfoot>
     </table>
-    <p>Je soussigné(e) <strong>{{ display_name(landlord) }}</strong>, bailleur du logement désigné ci-dessus,
+    <p>Je soussigné(e) <strong>{{ display_name(landlord, property) }}</strong>, bailleur du logement désigné ci-dessus,
       déclare avoir reçu de <strong>{{ tenant.name }}</strong> la somme de
       <strong>{{ (rent_cents + charges_cents)|euros }} €</strong> au titre du loyer et des charges
       pour la période du {{ first_day.strftime('%d/%m/%Y') }} au {{ last_day.strftime('%d/%m/%Y') }}{% if partial %}, à valoir sur le loyer et les charges de cette période, dont le montant total est de {{ due_cents|euros }} €.

@@ -368,6 +368,11 @@ class Property(SQLModel, table=True):
     # Rent control (encadrement des loyers), monthly rent per m² excluding charges, in cents.
     rent_reference_cents: int | None = Field(default=None)
     rent_reference_max_cents: int | None = Field(default=None)
+    # Legal owner (SCI, indivision…); None: the users personally.
+    entity_id: int | None = Field(
+        default=None,
+        sa_column=Column(Integer, ForeignKey("entities.id", ondelete="SET NULL"), nullable=True),
+    )
     notes: str | None = Field(default=None)
     parent_id: int | None = Field(
         default=None,
@@ -1900,3 +1905,16 @@ class Webhook(SQLModel, table=True):
     secret: str = Field(max_length=64)
     created_at: datetime = Field(default_factory=datetime.utcnow)
     last_status: str | None = Field(default=None, max_length=100)
+
+
+class Entity(SQLModel, table=True):
+    """Who legally owns properties: an SCI, an indivision… (none: the user personally)."""
+
+    __tablename__ = "entities"
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    name: str = Field(max_length=150)
+    kind: str = Field(default="sci_ir", max_length=20)
+    siren: str | None = Field(default=None, max_length=14)
+    address: str | None = Field(default=None, max_length=300)

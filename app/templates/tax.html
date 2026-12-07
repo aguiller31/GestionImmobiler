@@ -3,7 +3,7 @@
 {% block title %}Déclaration {{ year }} — Gestion immobilière{% endblock %}
 {% block content %}
   <nav class="breadcrumb" aria-label="Fil d’Ariane">
-    <a href="/finances?year={{ year }}">Finances</a> <span aria-hidden="true">›</span>
+    <a href="/finances?year={{ year }}{{ entity_query }}">Finances</a> <span aria-hidden="true">›</span>
     <span aria-current="page">Déclaration</span>
   </nav>
   <div class="page-heading">
@@ -17,11 +17,27 @@
         <select id="year" name="year">
           {% for item in years %}<option value="{{ item }}" {% if item == year %}selected{% endif %}>{{ item }}</option>{% endfor %}
         </select>
+        {% if entities %}
+        <label for="entity">Détenteur</label>
+        <select id="entity" name="entity">
+          <option value="">Tous</option>
+          <option value="perso" {% if entity == 'perso' %}selected{% endif %}>En nom propre</option>
+          {% for item in entities %}<option value="{{ item.id }}" {% if entity == item.id|string %}selected{% endif %}>{{ item.name }}</option>{% endfor %}
+        </select>
+        {% endif %}
         <noscript><button type="submit">Afficher</button></noscript>
       </form>
     </div>
   </div>
   <p class="page-intro">Les montants viennent des loyers encaissés et des dépenses saisies dans Finances. En location nue, les charges récupérables sont écartées des deux côtés ; en meublé, elles comptent dans les recettes et les dépenses. Vérifiez-les avant de les reporter : cette page prépare la déclaration, elle ne remplace pas les formulaires officiels ni un comptable.</p>
+
+  {% if entity_obj and entity_obj.kind == 'sci_ir' %}
+    <p class="notice info">{{ icon('info') }} {{ entity_obj.name }} est une SCI à l’impôt sur le revenu : elle dépose la déclaration <strong>2072</strong> (mêmes règles que ci-dessous, au régime réel). Chaque associé reporte ensuite sa quote-part du résultat sur sa propre 2044 (ligne 440).</p>
+  {% elif entity_obj and entity_obj.kind == 'sci_is' %}
+    <p class="notice warning">{{ icon('alert') }} {{ entity_obj.name }} est une SCI à l’impôt sur les sociétés : ces calculs ne s’appliquent pas (liasse 2065 et comptabilité commerciale). Donnez le <a href="/finances/fec?year={{ year }}{{ entity_query }}">fichier des écritures (FEC)</a> à votre expert-comptable.</p>
+  {% elif entities and not entity %}
+    <p class="notice info">{{ icon('info') }} Certains biens sont détenus par une SCI ou une indivision : choisissez le détenteur ci-dessus pour des montants à déclarer séparément.</p>
+  {% endif %}
 
   {% set f = foncier %}
   <section class="card" aria-labelledby="foncier-title">
@@ -91,7 +107,7 @@
         <article class="{{ 'best' if m.best == 'reel' else '' }}">
           <h3>Régime réel</h3>
           <p>Résultat : <strong>{{ m.reel|euros }} €</strong></p>
-          <p class="muted"><small>Liasse 2031 et 2033, en général via un expert-comptable ou un service en ligne. Donnez-lui le <a href="/finances/fec?year={{ year }}">fichier des écritures (FEC) {{ year }}</a>.</small></p>
+          <p class="muted"><small>Liasse 2031 et 2033, en général via un expert-comptable ou un service en ligne. Donnez-lui le <a href="/finances/fec?year={{ year }}{{ entity_query }}">fichier des écritures (FEC) {{ year }}</a>.</small></p>
         </article>
       </div>
       <div class="table-scroll">

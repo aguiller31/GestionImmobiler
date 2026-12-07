@@ -5,18 +5,41 @@ from __future__ import annotations
 
 from sqlmodel import Session
 
-from app.models import Contact, Property, PropertyKind, Tenant, User
+from app.models import Contact, Entity, Property, PropertyKind, Tenant, User
+
+ENTITY_KINDS = {"sci_ir": "SCI à l’impôt sur le revenu", "sci_is": "SCI à l’impôt sur les sociétés",
+                "indivision": "Indivision", "other": "Autre structure"}
 
 
-def display_name(user: User) -> str:
-    """« Prénom Nom » from the profile, else the user name."""
+def entity_of(property_: Property | None) -> Entity | None:
+    if property_ is None or not getattr(property_, "entity_id", None):
+        return None
+    session = Session.object_session(property_)
+    return session.get(Entity, property_.entity_id) if session is not None else None
+
+
+def person_name(user: User) -> str:
     full = " ".join(part.strip() for part in (user.first_name, user.last_name) if part and part.strip())
     return full or user.name
 
 
-def landlord_lines(user: User) -> list[str]:
-    """Address lines, then phone and e-mail, as filled in the profile."""
-    lines = [line.strip() for line in (user.postal_address or "").splitlines() if line.strip()]
+def display_name(user: User, property_: Property | None = None) -> str:
+    """« Prénom Nom » from the profile, else the user name; for a property owned by an SCI,
+    « SCI X, représentée par Prénom Nom »."""
+    entity = entity_of(property_)
+    if entity is not None:
+        return f"{entity.name}, représentée par {person_name(user)}"
+    return person_name(user)
+
+
+def landlord_lines(user: User, property_: Property | None = None) -> list[str]:
+    """Address lines (the SCI's, with its SIREN, when it owns the property), then the user's
+    phone and e-mail."""
+    entity = entity_of(property_)
+    address = entity.address if entity is not None and entity.address else user.postal_address
+    lines = [line.strip() for line in (address or "").splitlines() if line.strip()]
+    if entity is not None and entity.siren:
+        lines.append(f"SIREN {entity.siren}")
     if user.phone:
         lines.append(f"Tél. {user.phone}")
     if user.email:

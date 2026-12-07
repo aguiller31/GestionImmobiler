@@ -33,6 +33,7 @@ from app.routes.diagnostics import router as diagnostics_router
 from app.routes.loans import router as loans_router
 from app.routes.maintenance import router as maintenance_router
 from app.routes.claims import router as claims_router
+from app.routes.entities import router as entities_router
 from app.routes.portal import router as portal_router
 from app.routes.api import router as api_router
 from app.middleware import ReadOnlyMiddleware, SecurityMiddleware, SignInMiddleware
@@ -133,6 +134,7 @@ app.include_router(diagnostics_router)
 app.include_router(loans_router)
 app.include_router(maintenance_router)
 app.include_router(claims_router)
+app.include_router(entities_router)
 app.include_router(portal_router)
 app.include_router(api_router)
 app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")

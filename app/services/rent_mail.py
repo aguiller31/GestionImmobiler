@@ -82,8 +82,8 @@ def receipt_data(session: Session, property_: Property, tenant: Tenant, month: s
 def _parties(landlord: User, tenant: Tenant, property_: Property) -> list[Line]:
     return [
         Line("Bailleur", bold=True, space_before=14),
-        Line(display_name(landlord)),
-        *[Line(line) for line in landlord_lines(landlord)],
+        Line(display_name(landlord, property_)),
+        *[Line(line) for line in landlord_lines(landlord, property_)],
         Line("Locataire", bold=True, space_before=10),
         Line(tenant.name),
         *[Line(line) for line in tenant_address(tenant, property_)],
@@ -111,7 +111,7 @@ def receipt_pdf(data: dict) -> bytes:
             Line(f"Montant dû pour le mois : {_euros(data['due_cents'])}"),
             Line(f"Reste à payer : {_euros(data['remaining_cents'])}", bold=True),
             Line(
-                f"Je soussigné(e) {display_name(landlord)}, bailleur du logement désigné ci-dessus, déclare avoir reçu de "
+                f"Je soussigné(e) {display_name(landlord, property_)}, bailleur du logement désigné ci-dessus, déclare avoir reçu de "
                 f"{tenant.name} la somme de {_euros(total)}, à valoir sur le loyer et les charges de la période "
                 f"{period}, dont le montant total est de {_euros(data['due_cents'])}. Ce reçu ne vaut pas quittance.",
                 space_before=14,
@@ -119,14 +119,14 @@ def receipt_pdf(data: dict) -> bytes:
         ]
     else:
         lines.append(Line(
-            f"Je soussigné(e) {display_name(landlord)}, bailleur du logement désigné ci-dessus, déclare avoir reçu de "
+            f"Je soussigné(e) {display_name(landlord, property_)}, bailleur du logement désigné ci-dessus, déclare avoir reçu de "
             f"{tenant.name} la somme de {_euros(total)} au titre du loyer et des charges pour la période {period}, "
             "et lui en donne quittance, sous réserve de tous mes droits.",
             space_before=14,
         ))
     lines += [
         Line(f"Fait le {_fr(data['issued_on'])}", space_before=18),
-        Line(display_name(landlord), bold=True),
+        Line(display_name(landlord, property_), bold=True),
         Line(
             "Cette quittance annule tous les reçus qui auraient pu être établis précédemment en cas de paiement "
             "partiel du montant ci-dessus. Elle est délivrée gratuitement (loi du 6 juillet 1989, article 21).",
@@ -168,7 +168,7 @@ def notice_pdf(data: dict) -> bytes:
             space_before=14,
         ),
         Line(f"Établi le {_fr(data['issued_on'])}", space_before=18),
-        Line(display_name(landlord), bold=True),
+        Line(display_name(landlord, property_), bold=True),
     ]
     return render(lines, title=f"Avis d’échéance {data['month_label']}")
 
@@ -231,7 +231,7 @@ def _reminder_lines(level: str, data: dict) -> list[Line]:
         Line(f"Total : {total}", bold=True),
         Line(text, space_before=14),
         Line(f"Fait le {_fr(data['issued_on'])}", space_before=18),
-        Line(display_name(landlord), bold=True),
+        Line(display_name(landlord, property_), bold=True),
     ]
 
 

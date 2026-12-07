@@ -127,7 +127,7 @@ def parking_lease_pdf(landlord: User, property_: Property, tenant: Tenant, optio
         Line("Articles 1709 et suivants du Code civil — location non soumise à la loi du 6 juillet 1989",
              size=9, align="center"),
         h("Parties"),
-        Line(f"Bailleur : {', '.join([display_name(landlord), *landlord_lines(landlord)])}"),
+        Line(f"Bailleur : {', '.join([display_name(landlord, property_), *landlord_lines(landlord, property_)])}"),
         Line(("Locataires : " if cotenants else "Locataire : ")
              + ", ".join([tenant.name, *cotenants, *tenant_address(tenant, property_)])
              + (f" ({tenant.email})" if tenant.email and not cotenants else "")),
@@ -209,7 +209,7 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
         Line(f"Logement {kind} à usage de résidence principale", size=11, align="center"),
         Line("Loi n° 89-462 du 6 juillet 1989 modifiée — décret n° 2015-587 du 29 mai 2015", size=9, align="center"),
         h("I. Désignation des parties"),
-        Line(f"Bailleur : {', '.join([display_name(landlord), *landlord_lines(landlord)])}"),
+        Line(f"Bailleur : {', '.join([display_name(landlord, property_), *landlord_lines(landlord, property_)])}"),
         Line(("Locataires : " if cotenants else "Locataire : ") + ", ".join([tenant.name, *cotenants])
              + (f" ({tenant.email})" if tenant.email and not cotenants else "")),
         h("II. Objet du contrat"),
@@ -293,7 +293,7 @@ def amendment_pdf(landlord: User, property_: Property, tenant: Tenant, subject: 
         Line(f"{'Location du' if is_standalone(property_) else 'Bail du'} {_fr(tenant.lease_start)} — {property_.address}",
              size=11, align="center"),
         Line("Entre les soussignés", bold=True, space_before=14),
-        Line(f"Bailleur : {', '.join([display_name(landlord), *landlord_lines(landlord)])}"),
+        Line(f"Bailleur : {', '.join([display_name(landlord, property_), *landlord_lines(landlord, property_)])}"),
         Line(f"Locataire : {', '.join([tenant.name, *tenant_address(tenant, property_)])}"),
         Line(f"Objet : {subject}", bold=True, space_before=14),
         Line(text, space_before=6),

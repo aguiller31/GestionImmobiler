@@ -66,6 +66,17 @@
           </select>
           <small id="parent-help">Pour un parking ou une cave vendu avec un appartement.</small>
         </label>
+        <label for="entity_id">Détenu par
+          {% if entities %}
+          <select id="entity_id" name="entity_id" aria-describedby="entity-help">
+            <option value="">En nom propre</option>
+            {% for entity in entities %}
+              <option value="{{ entity.id }}" {% if values.entity_id == entity.id|string %}selected{% endif %}>{{ entity.name }}</option>
+            {% endfor %}
+          </select>
+          {% endif %}
+          <small id="entity-help">{% if entities %}La structure apparaît comme bailleur sur les documents. {% else %}En nom propre. {% endif %}<a href="/entities">Gérer les SCI et indivisions</a></small>
+        </label>
         <label for="notes" class="wide">Notes
           <textarea id="notes" name="notes" rows="4" placeholder="Tout ce qui peut être utile : particularités, historique…">{{ values.notes }}</textarea>
         </label>

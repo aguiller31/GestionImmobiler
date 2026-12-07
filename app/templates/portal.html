@@ -66,8 +66,8 @@
       {% if landlord %}
         <section class="card">
           <h2>Mon bailleur</h2>
-          <p><strong>{{ display_name(landlord) }}</strong></p>
-          {% for line in landlord_lines(landlord) %}<p class="portal-line">{{ line }}</p>{% endfor %}
+          <p><strong>{{ display_name(landlord, property) }}</strong></p>
+          {% for line in landlord_lines(landlord, property) %}<p class="portal-line">{{ line }}</p>{% endfor %}
         </section>
       {% endif %}
     </main>

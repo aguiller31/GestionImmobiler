@@ -97,6 +97,7 @@ def property_form_values(property_: Property | None = None) -> dict[str, str]:
             "is_furnished": "",
             "rent_reference": "",
             "rent_reference_max": "",
+            "entity_id": "",
         }
     return {
         "kind": property_.kind.value,
@@ -119,6 +120,7 @@ def property_form_values(property_: Property | None = None) -> dict[str, str]:
         "is_furnished": "on" if property_.is_furnished else "",
         "rent_reference": _cents_text(property_.rent_reference_cents),
         "rent_reference_max": _cents_text(property_.rent_reference_max_cents),
+        "entity_id": str(property_.entity_id or ""),
     }
 
 
@@ -213,6 +215,10 @@ def parse_property_form(form, user: User, session: Session) -> dict[str, object]
     if reference and reference_max and reference_max < reference:
         raise ValueError("Le loyer de référence majoré doit être supérieur au loyer de référence.")
 
+    from app.services.entities import parse_choice
+
+    entity = {"entity_id": parse_choice(session, user.id, form.get("entity_id"))} if "entity_id" in form else {}
+
     return {
         "kind": kind,
         "name": name,
@@ -229,6 +235,7 @@ def parse_property_form(form, user: User, session: Session) -> dict[str, object]
         "rent_reference_cents": reference,
         "rent_reference_max_cents": reference_max,
         "rename_library_dir": form.get("rename_library_dir") == "on",
+        **entity,
     }
 
 

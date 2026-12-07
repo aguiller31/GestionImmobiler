@@ -296,56 +296,81 @@ async def skip_revision(
 # --------------------------------------------------------- finances/expenses
 
 
-def _summary_for(session: Session, user_id: int, year: int, property_id: int | None = None):
-    properties = list_user_properties(session, user_id)
+def _properties_for(session: Session, user_id: int, entity: str | None = None):
+    from app.services.entities import filter_properties
+
+    return filter_properties(list_user_properties(session, user_id), entity)
+
+
+def _summary_for(session: Session, user_id: int, year: int, property_id: int | None = None, entity: str | None = None):
+    properties = _properties_for(session, user_id, entity)
     if property_id is not None:
         properties = [item for item in properties if item.id == property_id]
     return finances_svc.yearly_summary(session, properties, year)
 
 
+def _entity_ctx(session: Session, user_id: int, entity: str | None) -> dict:
+    """The « Détenteur » filter of the finances pages: all, personal ownership or one entity."""
+    from app.services.entities import list_for_user
+
+    entities = list_for_user(session, user_id)
+    current = entity if entity in ("perso", *[str(item.id) for item in entities]) else ""
+    return {"entities": entities, "entity": current,
+            "entity_query": f"&entity={current}" if current else "",
+            "entity_obj": next((item for item in entities if str(item.id) == current), None)}
+
+
 @router.get("/finances", response_class=HTMLResponse)
-def finances_page(request: Request, year: str | None = None, session: Session = Depends(get_session)):
+def finances_page(request: Request, year: str | None = None, entity: str | None = None,
+                  session: Session = Depends(get_session)):
     user = _require_user(request, session)
     selected = _year(year)
-    summary = _summary_for(session, user.id, selected)
+    ctx = _entity_ctx(session, user.id, entity)
+    summary = _summary_for(session, user.id, selected, entity=ctx["entity"])
     return _render(
         request, "finances.html", session,
         summary=summary, year=selected, years=range(date.today().year, date.today().year - 8, -1),
-        property=None,
+        property=None, **ctx,
     )
 
 
 @router.get("/finances/tax", response_class=HTMLResponse)
-def tax_page(request: Request, year: str | None = None, session: Session = Depends(get_session)):
+def tax_page(request: Request, year: str | None = None, entity: str | None = None,
+             session: Session = Depends(get_session)):
     """Figures for the yearly tax return (form 2044, micro-foncier or réel)."""
     from app.services import tax as tax_svc
 
     user = _require_user(request, session)
     selected = _year(year) if year else date.today().year - 1  # the return is filed the following spring
-    summary = _summary_for(session, user.id, selected)
+    ctx = _entity_ctx(session, user.id, entity)
+    summary = _summary_for(session, user.id, selected, entity=ctx["entity"])
     return _render(
         request, "tax.html", session, year=selected, years=range(date.today().year, date.today().year - 8, -1),
-        foncier=tax_svc.unfurnished(summary), lmnp=tax_svc.furnished(summary), limits=tax_svc,
+        foncier=tax_svc.unfurnished(summary), lmnp=tax_svc.furnished(summary), limits=tax_svc, **ctx,
     )
 
 
 @router.get("/finances/fec")
-def finances_fec(request: Request, year: str | None = None, session: Session = Depends(get_session)):
+def finances_fec(request: Request, year: str | None = None, entity: str | None = None,
+                 session: Session = Depends(get_session)):
     """Accounting entries of the year in the FEC format, for an accountant."""
     from app.services import fec
 
     user = _require_user(request, session)
     selected = _year(year)
-    content = fec.export(session, list_user_properties(session, user.id), selected)
+    current = _entity_ctx(session, user.id, entity)["entity"]
+    content = fec.export(session, _properties_for(session, user.id, current), selected)
     return Response(content.encode("utf-8"), media_type="text/plain; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="FEC{selected}1231.txt"'})
 
 
 @router.get("/finances.csv")
-def finances_csv(request: Request, year: str | None = None, session: Session = Depends(get_session)):
+def finances_csv(request: Request, year: str | None = None, entity: str | None = None,
+                 session: Session = Depends(get_session)):
     user = _require_user(request, session)
     selected = _year(year)
-    content = "﻿" + finances_svc.summary_csv(_summary_for(session, user.id, selected))
+    current = _entity_ctx(session, user.id, entity)["entity"]
+    content = "﻿" + finances_svc.summary_csv(_summary_for(session, user.id, selected, entity=current))
     return Response(
         content, media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="bilan-{selected}.csv"'},

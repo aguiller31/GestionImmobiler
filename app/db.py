@@ -374,6 +374,10 @@ def _migration_tenant_portal(connection) -> None:
     )
 
 
+def _migration_entities(connection) -> None:
+    _add_column(connection, "properties", "entity_id", "INTEGER REFERENCES entities(id) ON DELETE SET NULL")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -397,6 +401,7 @@ MIGRATIONS = [
     (20, _migration_rent_control),
     (21, _migration_loan_schedule),
     (22, _migration_tenant_portal),
+    (23, _migration_entities),
 ]
 
 

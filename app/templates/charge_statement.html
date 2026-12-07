@@ -94,8 +94,8 @@
     <div class="receipt-parties">
       <section>
         <h2>Bailleur</h2>
-        <p><strong>{{ display_name(landlord) }}</strong>
-          {% for line in landlord_lines(landlord) %}<br>{{ line }}{% endfor %}
+        <p><strong>{{ display_name(landlord, property) }}</strong>
+          {% for line in landlord_lines(landlord, property) %}<br>{{ line }}{% endfor %}
           {% if not landlord.postal_address %}<br><span class="muted no-print">(adresse à compléter)</span>{% endif %}</p>
       </section>
       <section>

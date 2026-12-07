@@ -35,7 +35,7 @@
   {% endif %}
   <div class="page-heading">
     <div>
-      <p class="eyebrow">{% if property %}{{ property.address }}{% else %}Tous vos biens{% endif %}</p>
+      <p class="eyebrow">{% if property %}{{ property.address }}{% elif entity_obj %}{{ entity_obj.name }}{% elif entity == 'perso' %}Biens en nom propre{% else %}Tous vos biens{% endif %}</p>
       <h1>Finances {{ year }}</h1>
     </div>
     <div class="heading-actions">
@@ -44,12 +44,21 @@
         <select id="year" name="year">
           {% for item in years %}<option value="{{ item }}" {% if item == year %}selected{% endif %}>{{ item }}</option>{% endfor %}
         </select>
+        {% if not property and entities %}
+        <label for="entity">Détenteur</label>
+        <select id="entity" name="entity">
+          <option value="">Tous</option>
+          <option value="perso" {% if entity == 'perso' %}selected{% endif %}>En nom propre</option>
+          {% for item in entities %}<option value="{{ item.id }}" {% if entity == item.id|string %}selected{% endif %}>{{ item.name }}</option>{% endfor %}
+        </select>
+        {% endif %}
         <noscript><button type="submit">Afficher</button></noscript>
       </form>
-      {% if not property %}<a role="button" class="secondary outline" href="/finances/tax?year={{ year }}">Déclaration</a>{% endif %}
+      {% if not property %}<a role="button" class="secondary outline" href="/finances/tax?year={{ year }}{{ entity_query }}">Déclaration</a>{% endif %}
+      {% if not property %}<a role="button" class="secondary outline" href="/entities">SCI</a>{% endif %}
       {% if not property %}<a role="button" class="secondary outline" href="/finances/bank">{{ icon('upload') }} Relevé bancaire</a>{% endif %}
-      {% if not property %}<a role="button" class="secondary outline" href="/finances.csv?year={{ year }}">{{ icon('download') }} Exporter (tableur)</a>{% endif %}
-      {% if not property %}<a role="button" class="secondary outline" href="/finances/fec?year={{ year }}" title="Fichier des écritures comptables, pour un comptable">{{ icon('download') }} FEC</a>{% endif %}
+      {% if not property %}<a role="button" class="secondary outline" href="/finances.csv?year={{ year }}{{ entity_query }}">{{ icon('download') }} Exporter (tableur)</a>{% endif %}
+      {% if not property %}<a role="button" class="secondary outline" href="/finances/fec?year={{ year }}{{ entity_query }}" title="Fichier des écritures comptables, pour un comptable">{{ icon('download') }} FEC</a>{% endif %}
     </div>
   </div>
   <p class="page-intro">

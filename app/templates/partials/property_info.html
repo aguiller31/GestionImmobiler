@@ -9,6 +9,8 @@
   </div>
   <dl class="details-grid">
     <div><dt>Adresse</dt><dd>{{ property.address }}</dd></div>
+    {% set owner_entity = entity_of(property) %}
+    {% if owner_entity %}<div><dt>Détenu par</dt><dd><a href="/entities#entity-{{ owner_entity.id }}">{{ owner_entity.name }}</a></dd></div>{% endif %}
     {% if property.lot %}<div><dt>Lot</dt><dd>{{ property.lot }}</dd></div>{% endif %}
     {% if property.surface_m2 is not none %}<div><dt>Surface</dt><dd>{{ property.surface_m2 }} m²</dd></div>{% endif %}
     {% if property.floor %}<div><dt>Étage</dt><dd>{{ property.floor }}</dd></div>{% endif %}

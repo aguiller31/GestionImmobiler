@@ -142,6 +142,15 @@ tab-separated columns): each rent received (bank / rents and recharged charges),
 (with the platform's commission) and each expense on the account of its category, every entry
 balanced, for an accountant or an accounting program.
 
+**SCI and indivisions.** Finances → « SCI » lists the ownership entities (SCI à l’IR, SCI à
+l’IS, indivision) with name, SIREN and registered address. Pick « Détenu par » in a property's
+form: the entity then appears as landlord on receipts, notices, leases, reminders and deposit
+statements (« SCI X, représentée par Prénom Nom », its address and SIREN), and the finances,
+the tax page, the spreadsheet and the FEC export take a « Détenteur » filter (all, personal
+ownership, one entity). The tax page reminds that an SCI à l’IR files form 2072 and that an SCI à
+l’IS needs its accountant (FEC). Deleting an entity puts its properties back in personal
+ownership.
+
 **Loan schedule.** A loan application with an amount, a rate and a duration offers « Tableau
 d’amortissement »: constant monthly payment (computed, or the one entered), total interest and
 insurance, a year-by-year table and every payment, exported as CSV. « Ajouter aux dépenses » files
