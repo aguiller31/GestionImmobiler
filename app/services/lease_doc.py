@@ -378,7 +378,7 @@ FINAL_FOOTER = "Page {page} sur {pages} — Paraphes : bailleur ………   loca
 
 
 def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict, guarantors: list[str] = (),
-              cotenants: list[str] = (), final: bool = True) -> bytes:
+              cotenants: list[str] = (), final: bool = True, signing: dict | None = None) -> bytes:
     """The housing lease. ``final=False`` prints the draft to send before signing: marked as a
     draft on every page, without signature blocks, with what the tenant prepares for the signing."""
     o = options
@@ -661,17 +661,23 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
         return render(lines, title=f"Bail {property_.name} — {tenant.name}", footer=FINAL_FOOTER)
 
     lines += [Line("À prévoir pour la signature", size=13, bold=True, space_before=18)]
-    if first:
-        lines.append(Line(f"• Virement à faire au moment de la signature : {_euros(first['at_signing'])} (dépôt de "
-                          f"garantie {_euros(first['deposit'])} + premier loyer charges comprises {_euros(first['total'])})."))
-    lines += [
-        Line("• Attestation d’assurance habitation à présenter à la signature du bail (puis chaque année)."),
-        Line(f"• Contrat d’électricité (et de gaz le cas échéant) à souscrire à votre nom à compter du "
-             f"{_fr(tenant.lease_start)}, avec le relevé des compteurs de l’état des lieux d’entrée."),
-        Line("• Pièce d’identité de chaque signataire et, le cas échéant, acte de cautionnement signé ou visa Visale."),
-        Line("Le bail définitif, identique à ce projet sauf corrections convenues, sera signé en autant "
-             "d’exemplaires que de parties.", space_before=8),
-    ]
+    if signing:
+        lines += [Line(f"• {item}", bold=index == (1 if signing.get("missing") else 0))
+                  for index, item in enumerate(signing["items"])]
+        lines += [Line("Déroulé de la signature", size=13, bold=True, space_before=14),
+                  *[Line(f"{number}. {step}") for number, step in enumerate(signing["steps"], start=1)]]
+    else:
+        if first:
+            lines.append(Line(f"• Virement à faire au moment de la signature : {_euros(first['at_signing'])} (dépôt de "
+                              f"garantie {_euros(first['deposit'])} + premier loyer charges comprises {_euros(first['total'])})."))
+        lines += [
+            Line("• Attestation d’assurance habitation obligatoire le jour de la signature du bail.", bold=True),
+            Line(f"• Contrat d’électricité (et de gaz le cas échéant) à souscrire à votre nom à compter du "
+                 f"{_fr(tenant.lease_start)}, avec le relevé des compteurs de l’état des lieux d’entrée."),
+            Line("• Pièce d’identité de chaque signataire et, le cas échéant, acte de cautionnement signé ou visa Visale."),
+        ]
+    lines.append(Line("Le bail définitif, identique à ce projet sauf corrections convenues, sera signé en autant "
+                      "d’exemplaires que de parties.", space_before=8))
     return render(lines, title=f"Projet de bail {property_.name} — {tenant.name}", header=DRAFT_HEADER)
 
 

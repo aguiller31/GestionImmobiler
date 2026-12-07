@@ -907,14 +907,14 @@ def lease_page(property_id: int, tenant_id: int, request: Request, session: Sess
         kinds=lease_doc.KINDS,
         first=lease_doc.first_period(tenant) if tenant.lease_start else None,
         entry_steps=[] if standalone else lease_entry.entry_titles(session, property_, tenant),
+        signing=None if standalone or not tenant.lease_start else lease_entry.signing(session, property_, tenant, user),
         retained=query.get("retained") == "1", mailed=query.get("mailed"), tasks_created=query.get("tasks"),
     )
 
 
-def _lease_mail(session, user, property_, tenant, first: dict) -> tuple[str, str]:
+def _lease_mail(user, property_, signing: dict) -> tuple[str, str]:
     from app.services import candidate_docs
     from app.services.identity import display_name, gmail_address
-    from app.services.lease_doc import _euros
 
     sign = candidate_docs.signature(display_name(user, property_), user.phone, user.email or gmail_address(user))
     subject = f"Projet de bail — {property_.address}"
@@ -922,12 +922,11 @@ def _lease_mail(session, user, property_, tenant, first: dict) -> tuple[str, str
         "Bonjour,\n\n"
         "Vous trouverez ci-joint le projet de bail du logement, à relire avant la signature. "
         "N’hésitez pas à me signaler toute erreur ou question.\n\n"
-        "Pour la signature :\n"
-        f"- un virement de {_euros(first['at_signing'])} au moment de signer (dépôt de garantie "
-        f"{_euros(first['deposit'])} et premier loyer charges comprises {_euros(first['total'])}) ;\n"
-        "- l’attestation d’assurance habitation, à présenter à la signature ;\n"
-        f"- un contrat d’électricité à votre nom à compter du {tenant.lease_start.strftime('%d/%m/%Y')}.\n\n"
-        + sign
+        "À prévoir pour la signature :\n"
+        + "".join(f"- {item}\n" for item in signing["items"])
+        + "\nDéroulé de la signature :\n"
+        + "".join(f"{number}. {step}\n" for number, step in enumerate(signing["steps"], start=1))
+        + "\n" + sign
     )
     return subject, body
 
@@ -936,7 +935,7 @@ def _lease_mail(session, user, property_, tenant, first: dict) -> tuple[str, str
 async def lease_generate(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
     """« draft »: the draft to send before signing; « mail »: that draft attached to an e-mail
     saved in the user's drafts; otherwise the lease to sign, downloaded or saved (« save »)."""
-    from app.services import lease_doc, mailer
+    from app.services import lease_doc, lease_entry, mailer
     from app.services.cotenants import names as cotenant_names
     from app.services.guarantees import guarantor_names
 
@@ -960,7 +959,8 @@ async def lease_generate(property_id: int, tenant_id: int, request: Request, ses
     session.commit()
     action = str(form.get("action", ""))
     draft = action in ("draft", "mail")
-    pdf = lease_doc.lease_pdf(user, property_, tenant, options, guarantors, cotenants, final=not draft)
+    signing = lease_entry.signing(session, property_, tenant, user) if draft else None
+    pdf = lease_doc.lease_pdf(user, property_, tenant, options, guarantors, cotenants, final=not draft, signing=signing)
     filename = f"{'projet-bail' if draft else 'bail'}-{tenant.lease_start.isoformat()}-{tenant.name}.pdf"
     if action != "mail":
         return _lease_pdf_response(request, session, property_, user, pdf, filename, form)
@@ -968,7 +968,7 @@ async def lease_generate(property_id: int, tenant_id: int, request: Request, ses
 
     from app.services.text import normalize
 
-    subject, body = _lease_mail(session, user, property_, tenant, lease_doc.first_period(tenant))
+    subject, body = _lease_mail(user, property_, signing)
     attachment = re.sub(r"[^a-z0-9.]+", "-", normalize(filename)).strip("-")
     try:
         url = mailer.save_draft_as_user(session, user, [tenant.email] if tenant.email else [], subject, body,

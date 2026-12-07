@@ -78,6 +78,10 @@ for a school certificate for students, an optional bank details form, and the va
 documents. Documents forbidden by the decree of 2015 (bank statements, divorce judgement, identity
 photo, ...) SHALL be flagged. Saving an unchanged list SHALL keep the default.
 
+A section whose title contains « facultatif » SHALL make all its documents optional; by default
+the candidate's current home (rent receipts or previous landlord's certificate, certificate of
+accommodation) is optional.
+
 **Verified by:**
 - `tests/test_candidates.py::test_list_text_is_cleaned_and_parsed`
 - `tests/test_candidates.py::test_default_lists_ask_for_school_certificate_rib_and_validity`

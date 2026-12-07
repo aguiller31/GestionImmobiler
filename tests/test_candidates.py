@@ -85,7 +85,9 @@ def test_progress_counts_sections_and_guarantor(session, home):
     tenant, guarantor = candidate_docs.lists(owner)
     row = candidates.add(session, property_.id, {"name": "Léa"})
     empty = candidate_docs.progress(row, set(), tenant, guarantor)
-    assert empty["done"] == 0 and empty["total"] == 4 and not empty["complete"]
+    # Identity, job, tax notice; the current home is optional (« Domicile actuel, facultatif »).
+    assert empty["done"] == 0 and empty["total"] == 3 and not empty["complete"]
+    assert all(item.optional for item in tenant[1].items) and not any("Domicile" in label for label in empty["missing"])
     keys = [tenant[0].items[0].key, tenant[1].items[1].key, tenant[2].items[3].key, tenant[3].items[0].key, "t:inconnu"]
     candidates.set_documents(session, row, keys, tenant, guarantor)
     assert "t:inconnu" not in candidates.checked(row)
@@ -93,7 +95,7 @@ def test_progress_counts_sections_and_guarantor(session, home):
     assert done["complete"] and done["missing"] == []
     row.guarantee = "person"
     with_guarantor = candidate_docs.progress(row, candidates.checked(row), tenant, guarantor)
-    assert with_guarantor["total"] == 9 and with_guarantor["missing"][0].startswith("Garant : ")
+    assert with_guarantor["total"] == 8 and with_guarantor["missing"][0].startswith("Garant : ")
 
 
 def test_save_keeps_default_as_none(home):
@@ -150,7 +152,7 @@ def test_guarantors_income_ratio_and_their_own_checks(session, client_for, home)
     owner_lists = candidate_docs.lists(owner)
     listed = candidates.list_for(session, property_, 55000, *owner_lists)[0]
     assert listed["guarantors_income"] == 240000 and round(listed["ratio_with"], 2) == 4.36
-    assert not listed["ask_guarantor"] and listed["docs"]["total"] == 4 + 5 * 2
+    assert not listed["ask_guarantor"] and listed["docs"]["total"] == 3 + 5 * 2
     anne, paul = listed["guarantors"]
     page = client.get(base).text
     assert "400,00 €" in page and "× 4,4" in page and "Garant : Anne Étudiant" in page

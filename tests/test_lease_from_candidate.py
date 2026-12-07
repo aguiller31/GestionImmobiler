@@ -203,3 +203,39 @@ def test_first_letting_and_furnished_but_not_meuble(session, flat):
     assert "décret n° 2015-981 du 31 juillet 2015 : literie" not in text and "un mois de loyer" in text
     with pytest.raises(ValueError):
         lease_doc.parse_form({"furnished": "9"}, property_, tenant)
+
+
+def test_signing_list_names_missing_documents_and_insurance(client_for, session, flat, monkeypatch):
+    from app.services import candidates, mailer
+
+    owner, property_ = flat
+    candidate = Candidate(property_id=property_.id, name="Tom Durand", email="tom@example.org", occupation="cdi")
+    session.add(candidate)
+    session.commit()
+    client = client_for(owner)
+    client.post(f"/properties/{property_.id}/candidates/{candidate.id}/retain",
+                data={"lease_start": "2026-10-01", "rent": "600", "charges": "40", "deposit": "600"})
+    session.refresh(candidate)
+    tenant = session.get(Tenant, candidate.tenant_id)
+    signing = lease_entry.signing(session, property_, tenant, owner)
+    assert any("Pièce d’identité" in label for label in signing["missing"])
+    assert not any("hébergement" in label.lower() for label in signing["missing"])
+    assert any("obligatoire le jour de la signature" in item for item in signing["items"])
+    assert any("1 240,00 €" in item for item in signing["items"])
+    base = f"/properties/{property_.id}/tenants/{tenant.id}/lease"
+    draft = _text(client.post(base, data={"action": "draft"}).content)
+    assert "pièces encore manquantes de votre dossier" in draft and "Déroulé de la signature" in draft
+    assert "obligatoire le jour de la signature du bail" in draft and "Remise des clés" not in draft
+    sent = {}
+    monkeypatch.setattr(mailer, "save_draft_as_user",
+                        lambda session_, user, to, subject, body, attachments=(), **_: sent.update(body=body) or None)
+    client.post(base, data={"action": "mail"})
+    assert "Déroulé de la signature" in sent["body"] and "Pièce d’identité" in sent["body"]
+    assert "obligatoire le jour de la signature" in sent["body"]
+    page = client.get(base).text
+    assert "Pièces du dossier encore manquantes" in page
+    # Once every document is checked, nothing is listed as missing.
+    tenant_list, guarantor_list = __import__("app.services.candidate_docs", fromlist=["x"]).lists(owner)
+    keys = [item.key for section in tenant_list for item in section.items]
+    candidates.set_documents(session, candidate, keys, tenant_list, guarantor_list)
+    assert lease_entry.missing_documents(session, property_, tenant, owner) == []

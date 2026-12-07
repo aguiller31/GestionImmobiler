@@ -191,6 +191,17 @@
   <section class="card" id="entree">
     <h2>Signature et entrée dans les lieux</h2>
     {% if first %}<p>À la signature : virement de <strong>{{ first.at_signing|euros }} €</strong> (dépôt de garantie {{ first.deposit|euros }} € + premier loyer charges comprises {{ first.total|euros }} €{% if not first.full %}, au prorata de {{ first.days }} jours sur {{ first.days_in_month }}{% endif %}).</p>{% endif %}
+    {% if signing %}
+      {% if signing.missing %}<p class="notice warning" role="status">{{ icon('alert') }} Pièces du dossier encore manquantes : {{ signing.missing|join(' ; ') }}. Elles sont demandées dans le projet et l’e-mail.</p>{% endif %}
+      <details>
+        <summary>À prévoir et déroulé de la signature (repris dans le projet et l’e-mail)</summary>
+        <h3>À prévoir pour la signature</h3>
+        <ul>{% for item in signing["items"] %}<li>{{ item }}</li>{% endfor %}</ul>
+        <h3>Déroulé de la signature</h3>
+        <ol>{% for step in signing.steps %}<li>{{ step }}</li>{% endfor %}</ol>
+      </details>
+      <h3>Vos tâches</h3>
+    {% endif %}
     <ol>{% for title, due in entry_steps %}<li>{{ title }}{% if due %} <small class="muted">— {{ due.strftime('%d/%m/%Y') }}</small>{% endif %}</li>{% endfor %}</ol>
     {% if tasks_created is not none %}<p class="notice success" role="status">{{ tasks_created }} tâche(s) ajoutée(s).</p>{% endif %}
     <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/entry-tasks">

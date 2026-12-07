@@ -24,6 +24,11 @@ Database migration 33 runs by itself at start-up; take a backup before upgrading
 - Third kind of home: unfurnished with some furniture (not a furnished letting under the law);
   « première location depuis l’acquisition » instead of the previous tenant's rent; DPE class,
   maximum occupants, works since the last lease, and a signature block per guarantor.
+- « À prévoir pour la signature » and « Déroulé de la signature », the same in the draft lease,
+  its e-mail and the lease page: missing documents of the rental file, home insurance required on
+  the day of the signing, transfer, identity, guarantee deed or Visale, electricity contract.
+- Candidate documents: the current home (rent receipts, previous landlord's or accommodation
+  certificate) is now optional; a section marked « facultatif » in its title is optional.
 - Moving-in steps: transfer at signing, insurance certificate, electricity contract, entry
   inspection, added once to the tasks.
 

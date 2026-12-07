@@ -8,7 +8,8 @@ simple so it can be pasted from a Word document and copied back into an e-mail:
     # Domicile actuel (selon le cas)    ← « selon le cas »: one document of the section is enough
     Locataire : 3 dernières quittances
     Hébergé : attestation d’hébergement
-    Justificatif de … (facultatif)      ← « facultatif »: shown, not counted
+    Justificatif de … (facultatif)      ← « facultatif »: shown, not counted (in a title: the
+                                          whole section, e.g. the current home of the candidate)
 
 Only the checks are stored per candidate (no file): see services/candidates.py.
 """
@@ -39,7 +40,7 @@ Retraité : dernier justificatif de pension ou de retraite
 
 DEFAULT_TENANT = """# Identité
 Pièce d’identité en cours de validité (recto verso)
-# Domicile actuel (selon le cas)
+# Domicile actuel, facultatif (selon le cas)
 Locataire : 3 dernières quittances de loyer ou attestation du précédent bailleur
 Hébergé : attestation d’hébergement datée et signée de moins de 3 mois
 Propriétaire : dernier avis de taxe foncière ou titre de propriété
@@ -147,9 +148,10 @@ def parse(text: str, prefix: str) -> list[Section]:
             title = line[2:].strip()
             sections.append(Section(title=title, one_of="selon le cas" in _plain(title)))
             continue
+        optional = "facultatif" in _plain(line) or (bool(sections) and "facultatif" in _plain(sections[-1].title))
         if not sections:
             sections.append(Section(title="Pièces"))
-        sections[-1].items.append(Item(key=f"{prefix}:{line}", label=line, optional="facultatif" in _plain(line)))
+        sections[-1].items.append(Item(key=f"{prefix}:{line}", label=line, optional=optional))
     return [section for section in sections if section.items]
 
 
@@ -475,6 +477,8 @@ def progress(candidate: Candidate, checked: set[str], tenant: list[Section], gua
     for prefix, sections in blocks:
         for section in sections:
             if section.one_of:
+                if all(item.optional for item in section.items):
+                    continue
                 total += 1
                 if any(item.key in checked for item in section.items):
                     done += 1

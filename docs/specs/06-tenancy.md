@@ -106,10 +106,15 @@ starting month (half-up rounding) and the transfer due at signing (deposit plus 
 charges). It SHALL offer, once per lease, the moving-in tasks: transfer received at signing, home
 insurance certificate received, electricity contract in the tenant's name (naming vacancy-only
 energy contracts to close), entry inspection, and the TEOM proof to send on 1 November.
+The draft lease, the e-mail sending it and the lease page SHALL give the same list of what to
+prepare for the signing (the documents of the rental file still missing and not optional, the
+home insurance certificate required on the day of the signing, the transfer, identity documents,
+the guarantee deed or Visale visa, the electricity contract) and the same steps of the signing.
 
 **Verified by:**
 - `tests/test_lease_from_candidate.py::test_first_rent_is_prorated_and_paid_with_the_deposit`
 - `tests/test_lease_from_candidate.py::test_entry_tasks_are_created_once`
+- `tests/test_lease_from_candidate.py::test_signing_list_names_missing_documents_and_insurance`
 
 ## Tenant contact card
 
