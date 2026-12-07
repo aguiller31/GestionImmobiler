@@ -774,11 +774,16 @@ def _health_data(session: Session) -> dict:
     document_count = session.exec(
         select(func.count(Document.id)).where(Document.trashed_at.is_(None))
     ).one()
+    from app.services import monitoring
+
+    results = monitoring.checks(session, settings)
     return {
+        "status": monitoring.summary(results),
         "version": settings.version,
         "database_size_bytes": db_size,
         "document_count": document_count,
         "index_status": text_index_status(engine, settings.fts_enabled),
+        "checks": results,
     }
 
 

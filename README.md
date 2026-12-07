@@ -345,6 +345,14 @@ referrer policy. Behind a reverse proxy, keep the original `Host` header (Caddy 
 
 The tenant pages (`/locataire/...`) and the API (`/api/...`) use their own links or tokens.
 
+## Supervision
+
+**État du service** checks, every hour: free disk space (alert under 1 GB or 5 %), backups (last
+one failed, or none for 2 days), mail and Nextcloud calendar sync errors. When a check starts
+failing, and again when it is fixed, every user gets a notification and an e-mail to their own
+address (nothing is repeated every hour; state in `DATA_DIR/monitoring.json`). `/health` returns
+the same checks as JSON (`"status": "ok"` or `"problem"`) for an external monitor.
+
 ## Notifications
 
 **Mes réglages → Notifications → Activer sur cet appareil** subscribes the phone or computer
