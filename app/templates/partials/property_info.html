@@ -11,6 +11,7 @@
     {% if property.lot %}<div><dt>Lot</dt><dd>{{ property.lot }}</dd></div>{% endif %}
     {% if property.surface_m2 is not none %}<div><dt>Surface</dt><dd>{{ property.surface_m2 }} m²</dd></div>{% endif %}
     {% if property.floor %}<div><dt>Étage</dt><dd>{{ property.floor }}</dd></div>{% endif %}
+    {% if property.rent_reference_max_cents %}<div><dt>Encadrement des loyers</dt><dd>{{ property.rent_reference_max_cents|euros }} €/m² (majoré){% if rent_cap(property) %}, soit {{ rent_cap(property)|euros }} € hors charges au plus{% endif %}</dd></div>{% endif %}
     {% if property.purchase_price_cents is not none %}<div><dt>Prix d’achat</dt><dd>{{ property.purchase_price_cents|euros }} €</dd></div>{% endif %}
     {% if property.purchase_date %}<div><dt>Date d’achat</dt><dd>{{ property.purchase_date.strftime('%d/%m/%Y') }}</dd></div>{% endif %}
     {% if property.notes %}<div class="wide"><dt>Notes</dt><dd class="preserve-lines">{{ property.notes }}</dd></div>{% endif %}

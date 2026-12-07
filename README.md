@@ -118,6 +118,12 @@ surface, noise, termites) with their end of validity, computed from the date whe
 months). Diagnostics to redo appear in the agenda, and so does the rental ban of homes rated G
 (since 2025), F (2028) or E (2034). A missing DPE or ERP is flagged.
 
+**Rent control.** In towns with « encadrement des loyers » (Paris, Lille, Lyon, Bordeaux,
+Montpellier…), enter the « loyer de référence » and « loyer de référence majoré » per m² from the
+prefectoral order in the property details. The app shows the resulting cap (majoré × surface),
+warns on a current lease whose rent excluding charges is above it, and prints both values in the
+generated lease.
+
 **Guarantees.** Each lease lists what secures it: guarantors (caution solidaire), a Visale visa or
 an unpaid-rent insurance (GLI), with their reference, amount, end date and contact details.
 Guarantors and Visale are named in the generated lease, and an end date appears in the agenda.

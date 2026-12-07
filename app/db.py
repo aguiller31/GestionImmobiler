@@ -358,6 +358,11 @@ def _migration_user_profile(connection) -> None:
         _add_column(connection, "users", column, "VARCHAR")
 
 
+def _migration_rent_control(connection) -> None:
+    for column in ("rent_reference_cents", "rent_reference_max_cents"):
+        _add_column(connection, "properties", column, "INTEGER")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -378,6 +383,7 @@ MIGRATIONS = [
     (17, _migration_rent_mail),
     (18, _migration_deposit_return),
     (19, _migration_user_profile),
+    (20, _migration_rent_control),
 ]
 
 

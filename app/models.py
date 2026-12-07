@@ -365,6 +365,9 @@ class Property(SQLModel, table=True):
     purchase_price_cents: int | None = Field(default=None)
     purchase_date: date | None = Field(default=None)
     is_furnished: bool | None = Field(default=None)
+    # Rent control (encadrement des loyers), monthly rent per m² excluding charges, in cents.
+    rent_reference_cents: int | None = Field(default=None)
+    rent_reference_max_cents: int | None = Field(default=None)
     notes: str | None = Field(default=None)
     parent_id: int | None = Field(
         default=None,

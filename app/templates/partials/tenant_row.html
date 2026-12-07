@@ -22,6 +22,10 @@
     {% if tenant.notice_date %}<div><dt>Préavis</dt><dd>{{ tenant.notice_date.strftime('%d/%m/%Y') }}</dd></div>{% endif %}
     <div><dt>Échéance</dt><dd>{% if tenant.rent_due_day %}le {{ tenant.rent_due_day }} du mois{% else %}<span class="muted">non suivie</span>{% endif %}</dd></div>
   </dl>
+  {% set over_cap = rent_excess(property, tenant) if tenant_active else 0 %}
+  {% if over_cap %}
+    <p class="notice warning">Encadrement des loyers : le loyer hors charges dépasse de {{ over_cap|euros }} € le plafond de {{ rent_cap(property)|euros }} € (loyer de référence majoré × {{ property.surface_m2|decimal_fr(1) }} m²). Au-delà, un complément de loyer doit être justifié par des caractéristiques exceptionnelles du logement.</p>
+  {% endif %}
   {% if status and status.overdue %}
     {% set reminders = tenant_mailings|selectattr('kind', 'in', ['reminder', 'formal'])|list %}
     <div class="notice warning tenant-unpaid">

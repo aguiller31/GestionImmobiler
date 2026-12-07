@@ -27,3 +27,7 @@ def register_filters(env: Environment) -> None:
     env.globals["display_name"] = identity.display_name
     env.globals["landlord_lines"] = identity.landlord_lines
     env.globals["tenant_address"] = identity.tenant_address
+    from app.services import rent_control
+
+    env.globals["rent_cap"] = rent_control.cap_cents
+    env.globals["rent_excess"] = rent_control.excess_cents

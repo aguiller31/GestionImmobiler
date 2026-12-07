@@ -69,6 +69,13 @@
         <label for="notes" class="wide">Notes
           <textarea id="notes" name="notes" rows="4" placeholder="Tout ce qui peut être utile : particularités, historique…">{{ values.notes }}</textarea>
         </label>
+        <label for="rent_reference">Loyer de référence (€/m²)
+          <input id="rent_reference" name="rent_reference" inputmode="decimal" value="{{ values.rent_reference }}" aria-describedby="rent-control-help">
+        </label>
+        <label for="rent_reference_max">Loyer de référence majoré (€/m²)
+          <input id="rent_reference_max" name="rent_reference_max" inputmode="decimal" value="{{ values.rent_reference_max }}" aria-describedby="rent-control-help">
+          <small id="rent-control-help">Seulement en zone d’encadrement des loyers (arrêté préfectoral, hors charges).</small>
+        </label>
         <label class="inline-label">
           <input type="checkbox" name="is_furnished" {% if values.is_furnished %}checked{% endif %}>
           Loué meublé

@@ -27,7 +27,11 @@
         </select>
       </label>
       <label class="wide">Notes <textarea name="notes" rows="3">{{ values.notes }}</textarea></label>
+      <label>Loyer de référence (€/m²) <input name="rent_reference" inputmode="decimal" value="{{ values.rent_reference }}"></label>
+      <label>Loyer de référence majoré (€/m²) <input name="rent_reference_max" inputmode="decimal" value="{{ values.rent_reference_max }}"></label>
+      <p class="muted wide"><small>Encadrement des loyers (Paris, Lille, Lyon, Bordeaux, Montpellier…) : valeurs de l’arrêté préfectoral pour ce logement, hors charges. Laissez vide ailleurs.</small></p>
     </div>
+    <label class="inline-label"><input type="checkbox" name="is_furnished" {% if values.is_furnished %}checked{% endif %}> Loué meublé</label>
     <label class="inline-label"><input type="checkbox" name="archived" {% if values.archived %}checked{% endif %}> Archiver ce bien</label>
     <div class="row-actions">
       <button type="submit">Enregistrer</button>

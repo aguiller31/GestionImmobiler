@@ -478,6 +478,8 @@ def _form_values(form) -> dict[str, str]:
         "parent_id",
         "archived",
         "is_furnished",
+        "rent_reference",
+        "rent_reference_max",
     )
     return {name: str(form.get(name, "")) for name in fields}
 

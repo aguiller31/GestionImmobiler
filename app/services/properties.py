@@ -95,6 +95,8 @@ def property_form_values(property_: Property | None = None) -> dict[str, str]:
             "parent_id": "",
             "archived": "",
             "is_furnished": "",
+            "rent_reference": "",
+            "rent_reference_max": "",
         }
     return {
         "kind": property_.kind.value,
@@ -115,7 +117,25 @@ def property_form_values(property_: Property | None = None) -> dict[str, str]:
         "parent_id": str(property_.parent_id or ""),
         "archived": "on" if property_.archived else "",
         "is_furnished": "on" if property_.is_furnished else "",
+        "rent_reference": _cents_text(property_.rent_reference_cents),
+        "rent_reference_max": _cents_text(property_.rent_reference_max_cents),
     }
+
+
+def _cents_text(cents: int | None) -> str:
+    return "" if cents is None else f"{cents // 100},{cents % 100:02d}"
+
+
+def _rent_per_m2(form, key: str, label: str) -> int | None:
+    from app.services.charges import parse_amount
+
+    raw = str(form.get(key, "")).strip()
+    if not raw:
+        return None
+    cents = parse_amount(raw, label)
+    if not 0 < cents <= 20_000:
+        raise ValueError(f"{label} : indiquez un loyer mensuel par m² (ex. 21,40).")
+    return cents
 
 
 def parse_property_form(form, user: User, session: Session) -> dict[str, object]:
@@ -188,6 +208,11 @@ def parse_property_form(form, user: User, session: Session) -> dict[str, object]
     if price_cents is not None and price_cents > 9_223_372_036_854_775_807:
         raise ValueError("Le prix d’achat est trop élevé.")
 
+    reference = _rent_per_m2(form, "rent_reference", "Loyer de référence")
+    reference_max = _rent_per_m2(form, "rent_reference_max", "Loyer de référence majoré")
+    if reference and reference_max and reference_max < reference:
+        raise ValueError("Le loyer de référence majoré doit être supérieur au loyer de référence.")
+
     return {
         "kind": kind,
         "name": name,
@@ -201,6 +226,8 @@ def parse_property_form(form, user: User, session: Session) -> dict[str, object]
         "parent_id": parent_id,
         "archived": form.get("archived") == "on",
         "is_furnished": form.get("is_furnished") == "on",
+        "rent_reference_cents": reference,
+        "rent_reference_max_cents": reference_max,
         "rename_library_dir": form.get("rename_library_dir") == "on",
     }
 

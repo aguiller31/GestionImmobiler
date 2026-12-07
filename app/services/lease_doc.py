@@ -240,10 +240,18 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
     ]
     if options["previous_rent"]:
         lines.append(Line(f"Loyer du précédent locataire (si départ depuis moins de 18 mois) : {options['previous_rent']}."))
-    lines.append(Line(
-        "Si le logement est situé en zone d’encadrement des loyers, le loyer de référence et le loyer de référence "
-        "majoré sont indiqués en annexe ou ci-dessous."
-    ))
+    if property_.rent_reference_cents or property_.rent_reference_max_cents:
+        parts = []
+        if property_.rent_reference_cents:
+            parts.append(f"loyer de référence : {_euros(property_.rent_reference_cents)} par m²")
+        if property_.rent_reference_max_cents:
+            parts.append(f"loyer de référence majoré : {_euros(property_.rent_reference_max_cents)} par m²")
+        lines.append(Line("Logement situé en zone d’encadrement des loyers — " + ", ".join(parts) + " de surface habitable."))
+    else:
+        lines.append(Line(
+            "Si le logement est situé en zone d’encadrement des loyers, le loyer de référence et le loyer de référence "
+            "majoré sont indiqués en annexe ou ci-dessous."
+        ))
     lines += [
         h("V. Dépôt de garantie"),
         Line(f"Montant : {_euros(tenant.deposit_cents)} (au plus {'deux mois' if options['furnished'] else 'un mois'} "
