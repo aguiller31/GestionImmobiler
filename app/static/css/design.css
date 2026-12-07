@@ -411,6 +411,18 @@ body.offline-page, body.portal { display: block; } /* offline, login and tenant 
 .photo-pick:hover img, .photo-pick:focus-visible img { outline: 2px solid var(--primary); outline-offset: 1px; }
 .inventory-photo-picker form { margin: 0; }
 
+/* Insurances and subscriptions */
+.contract-list { display: grid; gap: 0.75rem; }
+.contract-card { border: 1px solid var(--line); border-radius: var(--r-md, 0.5rem); padding: 0.85rem 1rem; background: var(--surface); }
+.contract-card header { display: flex; justify-content: space-between; gap: 0.75rem; align-items: flex-start; }
+.contract-card h3 { margin: 0; }
+.contract-badges { display: flex; gap: 0.3rem; flex-wrap: wrap; justify-content: flex-end; }
+.contract-card .form-actions { margin-top: 0.5rem; flex-wrap: wrap; align-items: flex-start; }
+.contract-card .form-actions form { margin: 0; }
+.contract-pay[open] { flex-basis: 100%; }
+.contract-pay summary { list-style: none; }
+.contract-pay form { margin-top: 0.5rem; display: flex; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap; }
+
 /* Fields that only make sense for a parking space */
 form:not(:has(select[name="kind"] option[value="parking"]:checked)) .kind-parking-only { display: none; }
 

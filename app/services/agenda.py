@@ -218,6 +218,11 @@ def upcoming(
                 f"dpe-ban-{property_.id}-{ban[0]}", "Plus de nouveau bail ni de renouvellement sans travaux de "
                 "rénovation énergétique et nouveau DPE.", overdue=ban[1] < today)
 
+    from app.services import property_contracts
+
+    for day, title, property_id, url, uid, detail in property_contracts.agenda_items(session, property_ids, today, limit):
+        add(day, "contract", title, property_id, url, uid, detail)
+
     items.sort(key=lambda item: (item["date"], item["property_name"], item["title"]))
     return items
 
@@ -230,6 +235,7 @@ KIND_LABELS = {
     "revision": "Révision du loyer",
     "guarantee": "Garantie",
     "diagnostic": "Diagnostic",
+    "contract": "Contrat",
 }
 
 

@@ -1976,3 +1976,28 @@ class AccessItem(SQLModel, table=True):
     handed_on: date | None = Field(default=None)
     returned_on: date | None = Field(default=None)
     notes: str | None = Field(default=None, max_length=500)
+
+
+class PropertyContract(SQLModel, table=True):
+    """An insurance or a utility subscription of a property (home insurance for the owner,
+    unpaid rent, electricity, gas, water, internet…), with its key details and document."""
+
+    __tablename__ = "property_contracts"
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(sa_column=_fk("properties.id", "CASCADE", nullable=False))
+    kind: str = Field(max_length=20)
+    provider: str = Field(max_length=150)
+    contract_number: str | None = Field(default=None, max_length=100)
+    start_on: date | None = Field(default=None)
+    renewal_on: date | None = Field(default=None)  # yearly due date (échéance)
+    end_on: date | None = Field(default=None)  # terminated
+    cost_cents: int | None = Field(default=None)
+    cost_period: str = Field(default="month", max_length=5)  # month or year
+    paid_by: str = Field(default="landlord", max_length=10)  # landlord or tenant
+    # Only while the property is empty (subscriptions taken between two tenants).
+    vacancy_only: bool = Field(default=False)
+    phone: str | None = Field(default=None, max_length=50)
+    website: str | None = Field(default=None, max_length=300)
+    key_info: str | None = Field(default=None, max_length=2000)  # cover, excess, meter numbers…
+    document_id: int | None = Field(default=None, sa_column=_fk("documents.id", "SET NULL", nullable=True, index=False))

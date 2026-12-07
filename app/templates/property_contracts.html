@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Assurances et abonnements — {{ property.name }}{% endblock %}
+{% block content %}
+  {% set read_only = my_role is defined and my_role and my_role.value == 'viewer' %}
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="/">Mes biens</a> <span aria-hidden="true">›</span>
+    <a href="/properties/{{ property.id }}">{{ property.name }}</a> <span aria-hidden="true">›</span>
+    <span aria-current="page">Assurances et abonnements</span>
+  </nav>
+  <div class="page-heading">
+    <div><p class="eyebrow">{{ property.name }}</p><h1>Assurances et abonnements</h1></div>
+    {% if not read_only and not editing %}<a role="button" class="compact" href="#contract-form">{{ icon('plus') }} Ajouter un contrat</a>{% endif %}
+  </div>
+  <p class="page-intro">Les contrats du bien et ce qu’il faut avoir sous la main le jour d’un sinistre ou d’un changement de locataire. Les échéances apparaissent dans l’<a href="/agenda">agenda</a> ; un paiement enregistré ici devient une dépense du bien.</p>
+  {% if error %}<p class="notice error" role="alert">{{ icon('alert') }} {{ error }}</p>{% endif %}
+  {% if request.query_params.get('paid') %}<p class="notice success" role="status">{{ icon('check') }} Paiement enregistré dans les <a href="/properties/{{ property.id }}/finances">dépenses du bien</a>.</p>{% endif %}
+
+  {% if summary.vacancy %}
+    <p class="notice warning">{{ icon('alert') }} Bien vacant : {{ summary.vacancy|length }} abonnement{{ 's' if summary.vacancy|length > 1 }} à votre nom en attendant le prochain locataire ({{ summary.vacancy|map(attribute='provider')|join(', ') }}). Pensez à enregistrer les factures payées.</p>
+  {% elif vacant %}
+    <p class="notice">{{ icon('info') }} Bien vacant : si vous ouvrez l’électricité, le gaz ou l’eau à votre nom entre deux locataires, ajoutez-les en cochant « Seulement entre deux locataires ».</p>
+  {% endif %}
+  {% if summary.to_close %}
+    <p class="notice warning">{{ icon('alert') }} Le bien est loué : résiliez ou faites transférer {{ summary.to_close|map(attribute='provider')|join(', ') }} (abonnement{{ 's' if summary.to_close|length > 1 }} pris pendant la vacance), puis indiquez la date de fin.</p>
+  {% endif %}
+  {% if summary.no_pno and property.kind.value in ('apartment', 'other') %}
+    <p class="notice">{{ icon('info') }} Aucune assurance propriétaire non occupant (PNO) : elle est obligatoire en copropriété pour un bailleur (loi ALUR) et couvre le logement quand il est vide.</p>
+  {% endif %}
+
+  <section class="card">
+    <div class="card-title-row">
+      <h2>Contrats du bien</h2>
+      {% if summary.yearly_cost_cents %}<p class="muted">Coût à votre charge : <strong>{{ summary.yearly_cost_cents|euros }} €</strong> par an</p>{% endif %}
+    </div>
+    {% if contracts %}
+      <div class="contract-list">
+        {% for c in contracts %}
+          {% set active = is_active(c) %}
+          {% set renewal = next_renewal(c) %}
+          <article id="contract-{{ c.id }}" class="contract-card{{ ' muted' if not active }}">
+            <header>
+              <div>
+                <p class="eyebrow">{{ kinds.get(c.kind, c.kind) }}</p>
+                <h3>{{ c.provider }}</h3>
+              </div>
+              <div class="contract-badges">
+                {% if not active %}<span class="badge">Terminé le {{ c.end_on.strftime('%d/%m/%Y') }}</span>{% endif %}
+                {% if c.vacancy_only %}<span class="badge warning">Entre deux locataires</span>{% endif %}
+                {% if c.paid_by == 'tenant' %}<span class="badge">Payé par le locataire</span>{% endif %}
+              </div>
+            </header>
+            <dl class="details-grid">
+              {% if c.contract_number %}<div><dt>N° de contrat</dt><dd>{{ c.contract_number }}</dd></div>{% endif %}
+              {% if c.cost_cents %}<div><dt>Coût</dt><dd>{{ c.cost_cents|euros }} € {{ periods.get(c.cost_period, '') }}</dd></div>{% endif %}
+              {% if c.start_on %}<div><dt>Depuis le</dt><dd>{{ c.start_on.strftime('%d/%m/%Y') }}</dd></div>{% endif %}
+              {% if renewal %}<div><dt>Prochaine échéance</dt><dd>{{ renewal.strftime('%d/%m/%Y') }}</dd></div>{% endif %}
+              {% if c.phone %}<div><dt>Téléphone</dt><dd><a href="tel:{{ c.phone|replace(' ', '') }}">{{ c.phone }}</a></dd></div>{% endif %}
+              {% if c.website %}<div><dt>Espace client</dt><dd><a href="{{ c.website }}" target="_blank" rel="noopener noreferrer">{{ c.website|replace('https://', '')|replace('http://', '') }}</a></dd></div>{% endif %}
+              {% if c.document_id and c.document_id in document_names %}<div><dt>Document</dt><dd><a href="/properties/{{ property.id }}/documents/{{ c.document_id }}/preview">{{ document_names[c.document_id] }}</a></dd></div>{% endif %}
+              {% if c.key_info %}<div class="wide"><dt>Infos clés</dt><dd class="preserve-lines">{{ c.key_info }}</dd></div>{% endif %}
+            </dl>
+            {% if not read_only %}
+              <div class="form-actions">
+                {% if active and c.paid_by == 'landlord' %}
+                  <details class="contract-pay">
+                    <summary role="button" class="compact secondary outline">{{ icon('euro') }} Enregistrer un paiement</summary>
+                    <form method="post" action="/properties/{{ property.id }}/contracts/{{ c.id }}/payment" class="inline-form">
+                      <label>Montant (€)<input name="amount" inputmode="decimal" value="{{ ((c.cost_cents / 100)|round(2))|string|replace('.', ',') if c.cost_cents else '' }}" required></label>
+                      <label>Payé le<input type="date" name="paid_on" required></label>
+                      <button type="submit" class="compact">Enregistrer</button>
+                    </form>
+                  </details>
+                {% endif %}
+                <a role="button" class="compact secondary outline" href="/properties/{{ property.id }}/contracts?edit={{ c.id }}#contract-form">Modifier</a>
+                <form method="post" action="/properties/{{ property.id }}/contracts/{{ c.id }}/delete" onsubmit="return confirm('Supprimer ce contrat ? Les dépenses déjà enregistrées restent.')"><button type="submit" class="compact secondary outline">Supprimer</button></form>
+              </div>
+            {% endif %}
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="muted">Aucun contrat. Ajoutez l’assurance PNO, l’assurance loyers impayés et les abonnements à votre nom (électricité, eau pendant la vacance…).</p>
+    {% endif %}
+  </section>
+
+  {% if not read_only %}
+  <section class="card" id="contract-form">
+    <h2>{{ 'Modifier le contrat' if editing else 'Ajouter un contrat' }}</h2>
+    <form method="post" action="/properties/{{ property.id }}/contracts{{ '/' ~ editing.id if editing }}" class="form-grid contract-form">
+      <label>Type
+        <select name="kind" required>
+          {% for key, label in kinds.items() %}<option value="{{ key }}"{% if form.get('kind') == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Assureur ou fournisseur<input name="provider" required maxlength="150" value="{{ form.get('provider', '') }}" placeholder="ex. MAIF, EDF, Veolia"></label>
+      <label>N° de contrat<input name="contract_number" maxlength="100" value="{{ form.get('contract_number', '') }}"></label>
+      <label>Coût (€)<input name="cost" inputmode="decimal" value="{{ form.get('cost', '') }}"></label>
+      <label>Périodicité
+        <select name="cost_period">{% for key, label in periods.items() %}<option value="{{ key }}"{% if form.get('cost_period', 'month') == key %} selected{% endif %}>{{ label|capitalize }}</option>{% endfor %}</select>
+      </label>
+      <label>Payé par
+        <select name="paid_by">{% for key, label in payers.items() %}<option value="{{ key }}"{% if form.get('paid_by', 'landlord') == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      </label>
+      <label>Début<input type="date" name="start_on" value="{{ form.get('start_on', '') }}"></label>
+      <label>Échéance annuelle<input type="date" name="renewal_on" value="{{ form.get('renewal_on', '') }}"></label>
+      <label>Fin (résilié le)<input type="date" name="end_on" value="{{ form.get('end_on', '') }}"></label>
+      <label>Téléphone<input name="phone" type="tel" maxlength="50" value="{{ form.get('phone', '') }}" placeholder="ex. n° sinistres / dépannage"></label>
+      <label>Espace client<input name="website" maxlength="300" value="{{ form.get('website', '') }}" placeholder="https://…"></label>
+      <label>Document
+        <select name="document_id"><option value="">Aucun</option>{% for doc in documents %}<option value="{{ doc.id }}"{% if form.get('document_id') == doc.id|string %} selected{% endif %}>{{ doc.display_name }}</option>{% endfor %}</select>
+      </label>
+      <label class="wide">Infos clés
+        <textarea name="key_info" rows="3" maxlength="2000" placeholder="Garanties, franchise, n° de compteur, PDL…">{{ form.get('key_info', '') }}</textarea>
+      </label>
+      {% for key, hint in hints.items() %}<p class="muted wide contract-hint" data-kind="{{ key }}"><small>{{ hint }}</small></p>{% endfor %}
+      <label class="inline-label wide"><input type="checkbox" name="vacancy_only"{% if form.get('vacancy_only') %} checked{% endif %}> Seulement entre deux locataires (abonnement à mon nom pendant la vacance)</label>
+      <p class="muted wide"><small>Le document vient des <a href="/properties/{{ property.id }}/documents">documents du bien</a> : importez d’abord les conditions particulières ou l’attestation.</small></p>
+      <div class="form-actions wide"><button type="submit">{{ 'Enregistrer' if editing else 'Ajouter' }}</button>{% if editing %} <a role="button" class="secondary outline" href="/properties/{{ property.id }}/contracts">Annuler</a>{% endif %}</div>
+    </form>
+  </section>
+  {% endif %}
+  <style>
+    .contract-form .contract-hint { display: none; }
+    {% for key in hints %}.contract-form:has(select[name="kind"] option[value="{{ key }}"]:checked) .contract-hint[data-kind="{{ key }}"]{% if not loop.last %}, {% endif %}{% endfor %} { display: block; }
+  </style>
+{% endblock %}

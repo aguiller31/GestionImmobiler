@@ -34,6 +34,7 @@ from app.routes.candidates import router as candidates_router
 from app.routes.bookings import router as bookings_router
 from app.routes.diagnostics import router as diagnostics_router
 from app.routes.access_items import router as access_items_router
+from app.routes.property_contracts import router as property_contracts_router
 from app.routes.loans import router as loans_router
 from app.routes.maintenance import router as maintenance_router
 from app.routes.claims import router as claims_router
@@ -139,6 +140,7 @@ app.include_router(candidates_router)
 app.include_router(bookings_router)
 app.include_router(diagnostics_router)
 app.include_router(access_items_router)
+app.include_router(property_contracts_router)
 app.include_router(loans_router)
 app.include_router(maintenance_router)
 app.include_router(claims_router)

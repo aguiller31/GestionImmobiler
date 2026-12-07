@@ -117,6 +117,15 @@ unless « Box fermé » is ticked on its form. Every property has a « Clés, ba
 télécommandes » list (what was handed to which tenant, and when it came back), shown first for a
 parking space or a cellar; an item still out after the end of a lease is flagged.
 
+**Insurances and subscriptions.** « Contrats » on a property lists its insurances (PNO, unpaid
+rent, home, building) and subscriptions (electricity, gas, water, internet…). Each one keeps the
+provider, contract number, cost, yearly due date, phone, customer area, key details (cover,
+excess, meter numbers) and a document of the property. Ticking « Seulement entre deux
+locataires » marks a subscription taken in your name during a vacancy: the page reminds you of
+it while the property is empty and asks to close it once it is let. « Enregistrer un paiement »
+adds the amount to the property's expenses (charges paid between two tenants), and due dates
+show in the agenda.
+
 **Lease and amendments.** « Bail et avenants » on a lease fills the standard residential lease
 (loi du 6 juillet 1989, furnished or unfurnished) with its rent, charges, deposit and dates, plus a
 short form (surface, duration, special clauses, annexes checklist), and writes amendments

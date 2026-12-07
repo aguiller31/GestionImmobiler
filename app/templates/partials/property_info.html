@@ -3,6 +3,7 @@
     <h2 id="general-title">Informations générales</h2>
     <div class="inline-form">
       <a class="compact secondary outline" role="button" href="/properties/{{ property.id }}/diagnostics">Diagnostics</a>
+      <a class="compact secondary outline" role="button" href="/properties/{{ property.id }}/contracts">Assurances et abonnements</a>
       <a class="compact secondary outline" role="button" href="/properties/{{ property.id }}/claims">Sinistres</a>
       <button class="secondary compact" type="button" hx-get="/properties/{{ property.id }}/edit?partial=true" hx-target="#property-info" hx-swap="outerHTML">Modifier</button>
     </div>

@@ -26,6 +26,7 @@ start-up; take a backup before upgrading.
 - Tenant portal behind a secret link: payments, receipts, problem reports.
 
 ### Rental management
+- Insurances and subscriptions per property (PNO, unpaid rent, electricity, gas, water…): key details, document, due dates in the agenda, subscriptions taken between two tenants, and payments recorded as expenses.
 - Pages follow the kind of property: an open parking space has no inventory, check-in report or short-term rentals (« Box fermé » brings them back); keys, badges and remotes with their holder and return date, flagged when still out after the lease (migration 28).
 - Rent receipts, payment notices and reminders for a parking space or a cellar name the space (« Emplacement loué », level, lot) and the Code civil instead of the housing law.
 - Candidate occupation (student, apprentice, fixed-term or odd jobs…): the guarantor request explains the reason for that situation, thanks for the visit (to come or done), says what was already received and lists the rest; candidate e-mails end with the landlord's name, phone and e-mail.
