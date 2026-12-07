@@ -137,6 +137,11 @@ with all expenses and the straight-line depreciation of the building (purchase p
 for the land, over 30 years, prorated the first year), which may not create a deficit; the
 excess is carried forward.
 
+Finances → « FEC » downloads the year's accounting entries in the official FEC format (18
+tab-separated columns): each rent received (bank / rents and recharged charges), each short stay
+(with the platform's commission) and each expense on the account of its category, every entry
+balanced, for an accountant or an accounting program.
+
 **Loan schedule.** A loan application with an amount, a rate and a duration offers « Tableau
 d’amortissement »: constant monthly payment (computed, or the one entered), total interest and
 insurance, a year-by-year table and every payment, exported as CSV. « Ajouter aux dépenses » files

@@ -329,6 +329,18 @@ def tax_page(request: Request, year: str | None = None, session: Session = Depen
     )
 
 
+@router.get("/finances/fec")
+def finances_fec(request: Request, year: str | None = None, session: Session = Depends(get_session)):
+    """Accounting entries of the year in the FEC format, for an accountant."""
+    from app.services import fec
+
+    user = _require_user(request, session)
+    selected = _year(year)
+    content = fec.export(session, list_user_properties(session, user.id), selected)
+    return Response(content.encode("utf-8"), media_type="text/plain; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="FEC{selected}1231.txt"'})
+
+
 @router.get("/finances.csv")
 def finances_csv(request: Request, year: str | None = None, session: Session = Depends(get_session)):
     user = _require_user(request, session)

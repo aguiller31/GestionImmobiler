@@ -49,6 +49,7 @@
       {% if not property %}<a role="button" class="secondary outline" href="/finances/tax?year={{ year }}">Déclaration</a>{% endif %}
       {% if not property %}<a role="button" class="secondary outline" href="/finances/bank">{{ icon('upload') }} Relevé bancaire</a>{% endif %}
       {% if not property %}<a role="button" class="secondary outline" href="/finances.csv?year={{ year }}">{{ icon('download') }} Exporter (tableur)</a>{% endif %}
+      {% if not property %}<a role="button" class="secondary outline" href="/finances/fec?year={{ year }}" title="Fichier des écritures comptables, pour un comptable">{{ icon('download') }} FEC</a>{% endif %}
     </div>
   </div>
   <p class="page-intro">
