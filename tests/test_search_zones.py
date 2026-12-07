@@ -41,3 +41,20 @@ def test_empty_query_parameters_use_defaults(setup):
     ):
         response = client.get(url)
         assert response.status_code == 200, (url, response.status_code)
+
+
+def test_dashboard_counts_rented_properties_not_properties(session, client_for):
+    import re
+
+    from app.services.properties import create_property, parse_property_form
+    from app.services.users import create_user
+
+    owner = create_user(session, "Rented")
+    for name in ("Loué", "Vacant"):
+        values = parse_property_form({"kind": "apartment", "name": name, "address": "1 rue A, Toulouse"}, owner, session)
+        property_ = create_property(session, owner.id, values)
+        if name == "Loué":
+            save_tenant(session, property_.id, {"name": "Léa", "rent_cents": 50000, "charges_cents": 0,
+                                                 "deposit_cents": 0, "lease_start": date(2026, 1, 1)})
+    page = client_for(owner).get("/").text
+    assert re.search(r"Biens loués</dt><dd>1 <small>sur 2</small>", page)
