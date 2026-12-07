@@ -1577,6 +1577,7 @@ class ExpenseCategory(str, Enum):
     CONDO_FEES = "condo_fees"
     PROPERTY_TAX = "property_tax"
     INSURANCE = "insurance"
+    UTILITIES = "utilities"
     LOAN_INTEREST = "loan_interest"
     MANAGEMENT = "management"
     OTHER = "other"

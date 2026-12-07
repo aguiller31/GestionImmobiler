@@ -72,7 +72,8 @@ share contacts). Each user configures their own Gmail accounts and phone-calls f
 **Mes réglages** (`/settings/account`); with no calls folder, every call-related menu, filter and
 form is hidden for that user. **Documents** in the top menu lists the files of all your
 properties (filters: property, category, e-mail attachments, name). Categories include
-« Factures courantes » (recurring bills, shown on « Factures » with works invoices) and
+« Factures courantes » (recurring bills, shown on « Factures » with works invoices, and an
+expense category of the same name in **Finances**) and
 « Attestations » (insurance certificates, attestations…). Each property page ends with
 an **Historique du bien** timeline (user actions, e-mails/notes with your contacts, calls if
 enabled, events). Background Gmail sync runs every `MAIL_SYNC_INTERVAL_MIN` minutes (default 60,

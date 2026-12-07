@@ -82,7 +82,7 @@
         </table>
       </div>
       {% if f.unclassified %}
-        <p class="notice warning">{{ icon('alert') }} {{ f.unclassified|euros }} € de dépenses sont classées « Autre » et ne sont pas comptées : choisissez leur catégorie dans Finances si elles sont déductibles.</p>
+        <p class="notice warning">{{ icon('alert') }} {{ f.unclassified|euros }} € de dépenses sont classées « Autre » ou « Factures courantes » et ne sont pas comptées : choisissez leur catégorie dans Finances si elles sont déductibles.</p>
       {% endif %}
     {% endif %}
   </section>

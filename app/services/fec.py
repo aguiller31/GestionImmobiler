@@ -27,6 +27,7 @@ EXPENSE_ACCOUNTS = {
     ExpenseCategory.CONDO_FEES: ("614000", "Charges de copropriété"),
     ExpenseCategory.PROPERTY_TAX: ("635120", "Taxes foncières"),
     ExpenseCategory.INSURANCE: ("616000", "Primes d’assurance"),
+    ExpenseCategory.UTILITIES: ("606100", "Fournitures non stockables (eau, énergie)"),
     ExpenseCategory.LOAN_INTEREST: ("661100", "Intérêts des emprunts"),
     ExpenseCategory.MANAGEMENT: ("622600", "Honoraires de gestion"),
     ExpenseCategory.OTHER: ("628000", "Charges diverses"),

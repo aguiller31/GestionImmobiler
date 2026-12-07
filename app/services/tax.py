@@ -42,7 +42,7 @@ def unfurnished(summary: dict) -> dict:
     for expense in summary["expenses"]:
         if expense.property_id not in ids or expense.recoverable:
             continue
-        if expense.category == ExpenseCategory.OTHER:
+        if expense.category in (ExpenseCategory.OTHER, ExpenseCategory.UTILITIES):
             unclassified += expense.amount_cents
         else:
             by_category[expense.category] = by_category.get(expense.category, 0) + expense.amount_cents

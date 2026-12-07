@@ -40,6 +40,7 @@ CATEGORY_LABELS = {
     ExpenseCategory.CONDO_FEES: "Charges de copropriété",
     ExpenseCategory.PROPERTY_TAX: "Taxe foncière",
     ExpenseCategory.INSURANCE: "Assurance (PNO, loyers impayés…)",
+    ExpenseCategory.UTILITIES: "Factures courantes (électricité, eau, internet…)",
     ExpenseCategory.LOAN_INTEREST: "Intérêts d’emprunt",
     ExpenseCategory.MANAGEMENT: "Frais de gestion / agence",
     ExpenseCategory.OTHER: "Autre",
@@ -174,17 +175,19 @@ _CATEGORY_KEYWORDS = [
     (ExpenseCategory.PROPERTY_TAX, ("taxe fonciere", "impots fonciers", "avis d imposition")),
     (ExpenseCategory.CONDO_FEES, ("copropriete", "syndic", "appel de fonds", "charges de copro")),
     (ExpenseCategory.INSURANCE, ("assurance", "pno ", "loyers impayes")),
+    (ExpenseCategory.UTILITIES, ("electricite", "edf ", "engie", "gaz ", "eau ", "internet", "box ",
+                                 "energie", "d'eau", "veolia")),
     (ExpenseCategory.LOAN_INTEREST, ("interets", "emprunt", "echeancier", "pret immobilier")),
     (ExpenseCategory.MANAGEMENT, ("agence", "gestion locative", "honoraires", "frais de gestion")),
 ]
 
 
-def suggest_category(*texts: str | None) -> ExpenseCategory:
+def suggest_category(*texts: str | None, default: ExpenseCategory = ExpenseCategory.WORKS) -> ExpenseCategory:
     words = " " + " ".join(normalize(text or "") for text in texts) + " "
     for category, keywords in _CATEGORY_KEYWORDS:
         if any(f" {keyword}" in words for keyword in keywords):  # word start
             return category
-    return ExpenseCategory.WORKS
+    return default
 
 
 def _invoice_label(document: Document) -> str:
@@ -248,7 +251,11 @@ def invoice_candidates(session: Session, property_id: int, year: int) -> list[di
             "document": document,
             "label": _invoice_label(document),
             "company": (document.supplier or "").strip(),
-            "category": suggest_category(document.display_name, document.supplier, document.notes),
+            "category": suggest_category(
+                document.display_name, document.supplier, document.notes,
+                default=(ExpenseCategory.UTILITIES if document.category == DocumentCategory.UTILITY_BILLS
+                         else ExpenseCategory.WORKS),
+            ),
             "contract": _matching_contract(document, contracts),
         }
         for document in documents

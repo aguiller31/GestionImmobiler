@@ -100,6 +100,15 @@ def test_category_suggestions():
     assert finances.suggest_category("Assurance PNO 2026") == ExpenseCategory.INSURANCE
     assert finances.suggest_category("Honoraires agence") == ExpenseCategory.MANAGEMENT
     assert finances.suggest_category("Glissière de douche") == ExpenseCategory.WORKS
+    assert finances.suggest_category("Facture EDF novembre") == ExpenseCategory.UTILITIES
+    assert finances.suggest_category("Facture d'eau", "Veolia") == ExpenseCategory.UTILITIES
+    assert finances.suggest_category("Nouveau robinet") == ExpenseCategory.WORKS
+    # A bill filed under « Factures courantes » defaults to that expense category.
+    assert finances.suggest_category("facture.pdf", default=ExpenseCategory.UTILITIES) == ExpenseCategory.UTILITIES
+
+
+def test_utility_bills_are_an_expense_category():
+    assert "Factures courantes" in finances.CATEGORY_LABELS[ExpenseCategory.UTILITIES]
 
 
 @pytest.fixture
