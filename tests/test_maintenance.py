@@ -6,6 +6,7 @@ from app.models import MaintenanceContract, Task
 from app.services import maintenance
 from app.services.properties import create_property, parse_property_form
 from app.services.users import create_user
+from sqlmodel import select
 
 
 def _home(session):
@@ -29,7 +30,7 @@ def test_tasks_are_created_one_cycle_at_a_time(session):
     session.commit()
     assert maintenance.create_due_tasks(session, today=date(2026, 11, 1)) == 0
     assert maintenance.create_due_tasks(session, today=date(2026, 12, 1)) == 1
-    task = session.query(Task).one()
+    task = session.exec(select(Task)).one()
     assert task.title == "Entretien chaudière (Dupont)" and task.due_date == date(2026, 12, 20)
     session.refresh(contract)
     assert contract.next_due == date(2027, 12, 20)
@@ -51,6 +52,6 @@ def test_page(client_for, session):
     response = client.post(f"/properties/{home.id}/maintenance",
                            data={"label": "Ramonage", "next_due": soon, "every_months": "12"}, follow_redirects=False)
     assert response.status_code == 303
-    assert session.query(Task).one().title == "Ramonage"  # due soon: created at once
+    assert session.exec(select(Task)).one().title == "Ramonage"  # due soon: created at once
     page = client.get(f"/properties/{home.id}/maintenance")
     assert "Ramonage" in page.text and "Tous les ans" in page.text

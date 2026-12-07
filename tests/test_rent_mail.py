@@ -9,6 +9,7 @@ from app.services.properties import create_property, parse_property_form
 from app.services.simple_pdf import Line, render
 from app.services.tenancy import save_tenant
 from app.services.users import create_user
+from sqlmodel import select
 
 
 class FakeSMTP:
@@ -75,7 +76,7 @@ def test_receipt_pdf_download_and_send(client_for, lease, session):
     assert attachment.get_filename() == "quittance-2026-03.pdf"
     assert attachment.get_content().startswith(b"%PDF")
     assert row.kind == "receipt"
-    interaction = session.query(Interaction).one()
+    interaction = session.exec(select(Interaction)).one()
     assert interaction.direction == "outgoing"
     assert interaction.external_id == message["Message-ID"]
     page = client.get(f"/properties/{property_.id}")
@@ -105,7 +106,7 @@ def test_automatic_sending_is_idempotent(lease, session):
     session.commit()
     rent_svc.set_payment(session, tenant, "2026-03", True, owner.id)
     summary = rent_mail.run_automatic(session, today=date(2026, 3, 30), smtp_factory=FakeSMTP)
-    kinds = sorted((row.kind, row.month) for row in session.query(RentMailing).all())
+    kinds = sorted((row.kind, row.month) for row in session.exec(select(RentMailing)).all())
     assert kinds == [("notice", "2026-04"), ("receipt", "2026-03")]
     assert summary["sent"] == 2
     again = rent_mail.run_automatic(session, today=date(2026, 3, 31), smtp_factory=FakeSMTP)

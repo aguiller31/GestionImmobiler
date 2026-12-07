@@ -779,10 +779,10 @@ def dashboard(request: Request, session: Session = Depends(get_session)):
 
 
 def _health_data(session: Session) -> dict:
-    db_size = settings.database_path.stat().st_size
-    wal_path = settings.database_path.with_name(settings.database_path.name + "-wal")
-    if wal_path.exists():
-        db_size += wal_path.stat().st_size
+    # The files may not exist (a database URL elsewhere, an in-memory database in tests).
+    db_size = sum(path.stat().st_size for path in (
+        settings.database_path, settings.database_path.with_name(settings.database_path.name + "-wal"),
+    ) if path.exists())
     document_count = session.exec(
         select(func.count(Document.id)).where(Document.trashed_at.is_(None))
     ).one()

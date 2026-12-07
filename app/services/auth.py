@@ -14,6 +14,8 @@ import struct
 import threading
 import time
 from datetime import datetime, timedelta
+
+from app.timeutil import utcnow
 from urllib.parse import quote
 
 from sqlmodel import Session, select
@@ -119,7 +121,7 @@ def session_user(session: Session, token: str | None) -> tuple[User, UserSession
     row = session.exec(select(UserSession).where(UserSession.token_hash == _token_hash(token))).first()
     if row is None:
         return None
-    now = datetime.utcnow()
+    now = utcnow()
     if now - row.last_seen_at > timedelta(days=SESSION_DAYS):
         session.delete(row)
         session.commit()

@@ -7,6 +7,7 @@ from app.services import bank
 from app.services.properties import create_property, parse_property_form
 from app.services.tenancy import save_tenant
 from app.services.users import create_user
+from sqlmodel import select
 
 CSV = """Compte courant;;;
 Date opération;Libellé;Débit;Crédit
@@ -55,7 +56,7 @@ def test_suggestion_then_recording_is_never_doubled(session, lease):
             "label": credits[0].label, "tenant_id": tenant.id, "month": "2026-03"}
     assert bank.record(session, owner.id, [item]) == (1, [])
     assert bank.record(session, owner.id, [item]) == (0, [])
-    payment = session.query(RentPayment).one()
+    payment = session.exec(select(RentPayment)).one()
     assert payment.received_cents == 56000 and payment.is_paid
     again = bank.suggest(session, owner.id, bank.parse("r.csv", CSV.encode()))
     assert again[0].recorded and not again[1].recorded
@@ -73,4 +74,4 @@ def test_bank_pages(client_for, session, lease):
         "use_1": "1", "line_1": line, "tenant_1": str(tenant.id), "month_1": "2026-03",
     })
     assert "1 paiement enregistré" in recorded.text
-    assert session.query(BankTransaction).count() == 1
+    assert len(session.exec(select(BankTransaction)).all()) == 1

@@ -9,6 +9,8 @@ from __future__ import annotations
 import io
 from datetime import datetime
 
+from app.timeutil import utcnow
+
 from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlmodel import Session
 
@@ -58,7 +60,7 @@ def get(session: Session, user_id: int | None) -> UserSignature | None:
 def save(session: Session, user_id: int, raw: bytes) -> UserSignature:
     jpeg, width, height = normalize(raw)
     row = session.get(UserSignature, user_id) or UserSignature(user_id=user_id, jpeg=b"", width=1, height=1)
-    row.jpeg, row.width, row.height, row.updated_at = jpeg, width, height, datetime.utcnow()
+    row.jpeg, row.width, row.height, row.updated_at = jpeg, width, height, utcnow()
     session.add(row)
     session.commit()
     return row

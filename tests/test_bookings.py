@@ -6,6 +6,7 @@ from app.models import Booking
 from app.services import bookings, finances
 from app.services.properties import create_property, parse_property_form
 from app.services.users import create_user
+from sqlmodel import select
 
 
 @pytest.fixture
@@ -60,6 +61,6 @@ def test_pages(client_for, session, home):
     page = client.get(f"{base}?year=2026&month=7").text
     assert "Ana" in page and "700,00" in page
     assert client.post(base, data={"guest": "Bob"}).status_code == 400
-    row = session.query(Booking).one()
+    row = session.exec(select(Booking)).one()
     client.post(f"{base}/{row.id}/delete")
-    assert session.query(Booking).count() == 0
+    assert len(session.exec(select(Booking)).all()) == 0

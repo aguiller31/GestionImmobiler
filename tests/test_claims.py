@@ -6,6 +6,7 @@ from app.models import InsuranceClaim
 from app.services import claims
 from app.services.properties import create_property, parse_property_form
 from app.services.users import create_user
+from sqlmodel import select
 
 
 def test_declaration_deadline_counts_working_days():
@@ -32,7 +33,7 @@ def test_claim_lifecycle(client_for, session):
     response = client.post(base, data={"kind": "water", "title": "Fuite sous l’évier",
                                        "occurred_on": date.today().isoformat(), "claimed": "1200"}, follow_redirects=False)
     assert response.status_code == 303
-    claim = session.query(InsuranceClaim).one()
+    claim = session.exec(select(InsuranceClaim)).one()
     assert claim.status == "open" and claim.claimed_cents == 120000
     assert "À déclarer" in client.get(base).text
     client.post(f"{base}/{claim.id}", data={"status": "paid", "declared_on": date.today().isoformat(),
@@ -41,4 +42,4 @@ def test_claim_lifecycle(client_for, session):
     assert (claim.status, claim.reference, claim.paid_cents) == ("paid", "S-42", 95050)
     assert client.post(f"{base}/{claim.id}", data={"status": "nope"}).status_code == 400
     client.post(f"{base}/{claim.id}/delete")
-    assert session.query(InsuranceClaim).count() == 0
+    assert len(session.exec(select(InsuranceClaim)).all()) == 0

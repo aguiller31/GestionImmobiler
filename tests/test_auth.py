@@ -3,6 +3,7 @@ import pytest
 from app.models import User, UserSession
 from app.services import auth
 from scripts.reset_password import reset_password
+from sqlmodel import select
 
 PASSWORD = "correct horse battery"
 
@@ -191,6 +192,6 @@ def test_reset_password_script_turns_sign_in_off(session, users):
     auth.open_session(session, alice, "test")
     reset_password(session, "Alice")
     assert not auth.sign_in_enabled(session)
-    assert session.query(UserSession).count() == 0
+    assert len(session.exec(select(UserSession)).all()) == 0
     with pytest.raises(ValueError):
         reset_password(session, "Nobody")

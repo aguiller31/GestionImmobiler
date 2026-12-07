@@ -4,6 +4,7 @@ from app.models import AccessItem, Property
 from app.services.properties import create_property, features, parse_property_form
 from app.services.tenancy import save_tenant
 from app.services.users import create_user
+from sqlmodel import select
 
 
 def _property(session, owner, kind, **extra):
@@ -37,7 +38,7 @@ def test_parking_page_has_no_inventory_and_lists_badges(client_for, session):
     response = client.post(f"/properties/{parking.id}/access-items", follow_redirects=False, data={
         "kind": "badge", "label": "n° 4512", "quantity": "1", "tenant_id": str(tenant.id), "handed_on": "2025-01-01"})
     assert response.status_code == 303 and response.headers["location"].endswith("#sec-access")
-    item = session.query(AccessItem).one()
+    item = session.exec(select(AccessItem)).one()
     page = client.get(f"/properties/{parking.id}").text
     assert "n° 4512" in page and "À récupérer" in page  # lease ended, badge not back
     assert client.post(f"/properties/{parking.id}/access-items", data={"kind": "badge", "quantity": "0"}).status_code == 400
@@ -46,7 +47,7 @@ def test_parking_page_has_no_inventory_and_lists_badges(client_for, session):
     assert item.returned_on == date.today()
     assert "À récupérer" not in client.get(f"/properties/{parking.id}").text
     client.post(f"/properties/{parking.id}/access-items/{item.id}/delete")
-    assert session.query(AccessItem).count() == 0
+    assert len(session.exec(select(AccessItem)).all()) == 0
 
 
 def test_box_and_flat_keep_inventory_and_tabs(client_for, session):
@@ -80,7 +81,7 @@ def test_access_item_and_diagnostic_can_be_edited_and_linked(session, client_for
         {"kind": "apartment", "name": "Autre", "address": "2 rue B, 31000 Toulouse"}, user, session))
     client = client_for(user)
     client.post(f"/properties/{home.id}/access-items", data={"kind": "key", "quantity": "2"})
-    item = session.query(AccessItem).one()
+    item = session.exec(select(AccessItem)).one()
     page = client.get(f"/properties/{home.id}").text
     assert f'popovertarget="access-edit-{item.id}"' in page
     response = client.post(f"/properties/{home.id}/access-items/{item.id}",
@@ -100,7 +101,7 @@ def test_access_item_and_diagnostic_can_be_edited_and_linked(session, client_for
 
     report, foreign = document(home.id, "DPE 2025"), document(other.id, "Ailleurs")
     client.post(f"/properties/{home.id}/diagnostics", data={"kind": "erp", "done_on": "2025-05-02"})
-    diagnostic = session.query(Diagnostic).one()
+    diagnostic = session.exec(select(Diagnostic)).one()
     edit = client.get(f"/properties/{home.id}/diagnostics?edit={diagnostic.id}").text
     assert "Modifier le diagnostic" in edit and 'value="2025-05-02"' in edit and "DPE 2025" in edit
     response = client.post(f"/properties/{home.id}/diagnostics/{diagnostic.id}",

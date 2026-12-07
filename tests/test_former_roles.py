@@ -4,6 +4,7 @@ from app.models import ContactKind, ContactProperty, ContactRole
 from app.services import contact_roles, contacts
 from app.services.properties import create_property, parse_property_form
 from app.services.users import create_user
+from sqlmodel import select
 
 
 def _setup(session):
@@ -32,7 +33,7 @@ def test_former_roles_pages(session, client_for):
     client = client_for(owner)
     client.post(f"/contacts/{old.id}/properties", data={"property_id": property_.id, "role": "parking_manager", "former": "1"})
     client.post(f"/contacts/{new.id}/properties", data={"property_id": property_.id, "role": "parking_manager"})
-    old_role = session.query(ContactProperty).filter_by(contact_id=old.id).one()
+    old_role = session.exec(select(ContactProperty).filter_by(contact_id=old.id)).one()
     assert old_role.former
     page = client.get(f"/properties/{property_.id}").text
     assert "Ancien gestionnaire de parking" in page

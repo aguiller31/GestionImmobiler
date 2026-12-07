@@ -20,6 +20,8 @@ import time
 import urllib.error
 import urllib.request
 from datetime import date, datetime
+
+from app.timeutil import utcnow
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -141,7 +143,7 @@ def notify_user(session: Session, config, user_id: int, title: str, body: str, u
             session.delete(subscription)
         elif 200 <= status < 300:
             delivered += 1
-            subscription.last_used_at = datetime.utcnow()
+            subscription.last_used_at = utcnow()
             session.add(subscription)
     session.commit()
     return delivered

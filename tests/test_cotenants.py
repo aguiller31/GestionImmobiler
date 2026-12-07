@@ -7,6 +7,7 @@ from app.services import cotenants
 from app.services.properties import create_property, parse_property_form
 from app.services.tenancy import save_tenant
 from app.services.users import create_user
+from sqlmodel import select
 
 
 @pytest.fixture
@@ -48,11 +49,11 @@ def test_routes_and_lease_pdf(client_for, session, lease):
     assert response.status_code == 200 and "Tom Durand" in response.text and "500,00" in response.text
     pdf = client.post(f"/properties/{property_.id}/tenants/{tenant.id}/lease", data={"action": "download"})
     assert "Locataires : Léa Petit, Tom Durand".encode("cp1252") in pdf.content
-    row = session.query(CoTenant).one()
+    row = session.exec(select(CoTenant)).one()
     assert client.post(f"{base}/{row.id}/leave", data={"left_on": "bad"}).status_code == 400
     client.post(f"{base}/{row.id}/leave", data={"left_on": "2026-08-31"})
     session.refresh(row)
     assert row.left_on == date(2026, 8, 31)
     assert "solidaire du paiement jusqu’au 28/02/2027" in client.get(f"/properties/{property_.id}").text
     client.post(f"{base}/{row.id}/delete")
-    assert session.query(CoTenant).count() == 0
+    assert len(session.exec(select(CoTenant)).all()) == 0

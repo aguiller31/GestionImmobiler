@@ -9,6 +9,7 @@ from app.services import lease_doc
 from app.services.properties import create_property, parse_property_form
 from app.services.tenancy import save_tenant
 from app.services.users import create_user
+from sqlmodel import select
 
 
 @pytest.fixture
@@ -57,7 +58,7 @@ def test_lease_page_download_and_save(client_for, lease, session):
     assert response.headers["content-type"] == "application/pdf"
     response = client.post(f"{base}/lease", data={"action": "save", "furnished": "1", "duration": "1y"}, follow_redirects=False)
     assert response.status_code == 303 and "folder=" in response.headers["location"]
-    document = session.query(Document).one()
+    document = session.exec(select(Document)).one()
     assert document.display_name.startswith("bail-2026-09-01") and document.mime == "application/pdf"
     response = client.post(f"{base}/amendment", data={"action": "download", "subject": "Parking", "text": "Ajout du parking n° 4."})
     assert response.headers["content-type"] == "application/pdf"

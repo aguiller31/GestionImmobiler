@@ -7,6 +7,7 @@ from app.services import agenda
 from app.services import diagnostics as diag
 from app.services.properties import create_property, parse_property_form
 from app.services.users import create_user
+from sqlmodel import select
 
 
 def _home(session, kind="apartment"):
@@ -61,12 +62,12 @@ def test_page_add_and_delete(client_for, session):
     response = client.post(f"/properties/{home.id}/diagnostics",
                            data={"kind": "dpe", "done_on": "2023-04-02", "dpe_class": "F"}, follow_redirects=False)
     assert response.status_code == 303
-    row = session.query(Diagnostic).one()
+    row = session.exec(select(Diagnostic)).one()
     assert row.valid_until == date(2033, 4, 2)
     page = client.get(f"/properties/{home.id}/diagnostics")
     assert "Classe F" in page.text and "ne pourra plus être loué" in page.text
     client.post(f"/properties/{home.id}/diagnostics/{row.id}/delete")
-    assert session.query(Diagnostic).count() == 0
+    assert len(session.exec(select(Diagnostic)).all()) == 0
 
 
 def test_parking_has_no_rental_ban(session):

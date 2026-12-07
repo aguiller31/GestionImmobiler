@@ -9,6 +9,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from app.models import Passkey, User
 from app.services import auth, passkeys
 from app.services.passkeys import b64url, unb64url
+from sqlmodel import select
 
 PASSWORD = "correct horse battery"
 ORIGIN = "http://testserver"
@@ -101,7 +102,7 @@ def test_add_a_passkey_then_sign_in_with_it(client_for, alice, session):
     assert options["rp"]["id"] == RP_ID
     added = client.post("/settings/security/passkeys", json=device.create(options))
     assert added.status_code == 200, added.text
-    stored = session.query(Passkey).one()
+    stored = session.exec(select(Passkey)).one()
     assert stored.name == "Mon téléphone"
     assert "Mon téléphone" in client.get("/settings/security").text
 
@@ -146,9 +147,9 @@ def test_passkey_can_be_deleted(client_for, alice, session):
     device = FakeDevice()
     client = _signed_in(client_for, alice)
     client.post("/settings/security/passkeys", json=device.create(client.post("/settings/security/passkeys/options").json()))
-    passkey = session.query(Passkey).one()
+    passkey = session.exec(select(Passkey)).one()
     client.post(f"/settings/security/passkeys/{passkey.id}/delete")
-    assert session.query(Passkey).count() == 0
+    assert len(session.exec(select(Passkey)).all()) == 0
     other = client_for()
     response = other.post("/login/passkey", json=device.get(other.post("/login/passkey/options").json()))
     assert response.status_code == 400

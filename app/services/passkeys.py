@@ -16,6 +16,8 @@ import threading
 import time
 from datetime import datetime
 
+from app.timeutil import utcnow
+
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
@@ -222,7 +224,7 @@ def authenticate(session: Session, payload: dict, rp_id: str, origin: str) -> Us
     if user is None or not user.password_hash:
         raise ValueError("Ce compte n’a pas de connexion activée.")
     passkey.sign_count = count
-    passkey.last_used_at = datetime.utcnow()
+    passkey.last_used_at = utcnow()
     session.add(passkey)
     session.commit()
     return user

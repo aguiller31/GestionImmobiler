@@ -11,6 +11,7 @@ from app.services.activity import log_activity
 from app.services.properties import create_property, parse_property_form
 from app.services.tenancy import save_tenant
 from app.services.users import create_user
+from sqlmodel import select
 
 
 def _setup(session):
@@ -32,7 +33,7 @@ def test_api_needs_a_key_and_reads_only_own_data(client_for, session):
     assert client.get("/api/v1/properties").status_code == 401
     assert client.get("/api/v1/properties", headers={"Authorization": "Bearer imm_nope"}).status_code == 401
     token = api_svc.create_token(session, owner, "Script")
-    assert session.query(ApiToken).one().token_hash != token
+    assert session.exec(select(ApiToken)).one().token_hash != token
     auth = {"Authorization": f"Bearer {token}"}
     data = client.get("/api/v1/properties", headers=auth).json()
     assert [p["name"] for p in data["properties"]] == ["T2"]
@@ -58,7 +59,7 @@ def test_webhooks_are_signed_and_sent_for_members(session, monkeypatch):
     assert json.loads(body)["label"] == "Loyer de mars coché" and headers["X-Immobilier-Event"] == "rent"
     expected = "sha256=" + hmac.new(hook.secret.encode(), body, hashlib.sha256).hexdigest()
     assert headers["X-Immobilier-Signature"] == expected
-    assert session.query(ActivityLog).count() == 1
+    assert len(session.exec(select(ActivityLog)).all()) == 1
     from sqlmodel import Session
 
     from app.models import Webhook

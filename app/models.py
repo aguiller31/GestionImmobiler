@@ -1,4 +1,6 @@
 from datetime import date, datetime
+
+from app.timeutil import utcnow
 from enum import Enum
 
 from sqlalchemy import (
@@ -207,7 +209,7 @@ class Contact(SQLModel, table=True):
         ),
     )
     created_at: datetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=utcnow,
         sa_column=Column(DateTime, nullable=False),
     )
 
@@ -598,7 +600,7 @@ class Inspection(SQLModel, table=True):
         ),
     )
     created_at: datetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=utcnow,
         sa_column=Column(DateTime, nullable=False),
     )
 
@@ -1122,7 +1124,7 @@ class Document(SQLModel, table=True):
         )
     )
     uploaded_at: datetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=utcnow,
         sa_column=Column(DateTime, nullable=False),
     )
     notes: str | None = Field(default=None)
@@ -1219,8 +1221,8 @@ class Listing(SQLModel, table=True):
     based_on_id: int | None = Field(default=None, sa_column=Column(Integer, ForeignKey("listings.id", ondelete="SET NULL"), nullable=True, index=True))
     notes: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     created_by: int | None = Field(default=None, sa_column=Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True))
-    created_at: datetime = Field(default_factory=datetime.utcnow, sa_column=Column(DateTime, nullable=False))
-    updated_at: datetime = Field(default_factory=datetime.utcnow, sa_column=Column(DateTime, nullable=False, onupdate=datetime.utcnow))
+    created_at: datetime = Field(default_factory=utcnow, sa_column=Column(DateTime, nullable=False))
+    updated_at: datetime = Field(default_factory=utcnow, sa_column=Column(DateTime, nullable=False, onupdate=utcnow))
 
 
 class ListingPhoto(SQLModel, table=True):
@@ -1377,7 +1379,7 @@ class ImportBatch(SQLModel, table=True):
     )
     scope: str = Field(max_length=40)
     created_at: datetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=utcnow,
         sa_column=Column(DateTime, nullable=False, index=True),
     )
     status: str = Field(default="applied", max_length=20)
@@ -1492,7 +1494,7 @@ class Interaction(SQLModel, table=True):
     created_by: int | None = Field(
         default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False)
     )
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utcnow)
 
 
 class InteractionDocument(SQLModel, table=True):
@@ -1549,7 +1551,7 @@ class ActivityLog(SQLModel, table=True):
         default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False)
     )
     occurred_at: datetime = Field(
-        default_factory=datetime.utcnow, sa_column=Column(DateTime, nullable=False)
+        default_factory=utcnow, sa_column=Column(DateTime, nullable=False)
     )
     action: str = Field(max_length=32)
     label: str = Field(max_length=300)
@@ -1642,7 +1644,7 @@ class Task(SQLModel, table=True):
     due_date: date | None = Field(default=None)
     done_at: datetime | None = Field(default=None)  # naive UTC
     created_at: datetime = Field(
-        default_factory=datetime.utcnow, sa_column=Column(DateTime, nullable=False)
+        default_factory=utcnow, sa_column=Column(DateTime, nullable=False)
     )
     created_by: int | None = Field(
         default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False)
@@ -1723,8 +1725,8 @@ class UserSession(SQLModel, table=True):
     user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
     token_hash: str = Field(max_length=64, unique=True, index=True)
     device: str | None = Field(default=None, max_length=200)
-    created_at: datetime = Field(default_factory=datetime.utcnow)  # naive UTC
-    last_seen_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utcnow)  # naive UTC
+    last_seen_at: datetime = Field(default_factory=utcnow)
 
 
 class Passkey(SQLModel, table=True):
@@ -1738,7 +1740,7 @@ class Passkey(SQLModel, table=True):
     public_key: str = Field(max_length=1200)  # PEM
     sign_count: int = 0
     name: str = Field(default="Clé d’accès", max_length=100)
-    created_at: datetime = Field(default_factory=datetime.utcnow)  # naive UTC
+    created_at: datetime = Field(default_factory=utcnow)  # naive UTC
     last_used_at: datetime | None = None
 
 
@@ -1753,7 +1755,7 @@ class RentMailing(SQLModel, table=True):
     month: str = Field(max_length=7)  # YYYY-MM
     kind: str = Field(max_length=10)  # notice, receipt, reminder
     recipient: str = Field(max_length=254)
-    sent_at: datetime = Field(default_factory=datetime.utcnow)  # naive UTC
+    sent_at: datetime = Field(default_factory=utcnow)  # naive UTC
     sent_by: int | None = Field(default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False))
     automatic: bool = Field(default=False)
 
@@ -1769,7 +1771,7 @@ class PushSubscription(SQLModel, table=True):
     p256dh: str = Field(max_length=200)
     auth: str = Field(max_length=100)
     device: str | None = Field(default=None, max_length=200)
-    created_at: datetime = Field(default_factory=datetime.utcnow)  # naive UTC
+    created_at: datetime = Field(default_factory=utcnow)  # naive UTC
     last_used_at: datetime | None = None
 
 
@@ -1787,7 +1789,7 @@ class BankTransaction(SQLModel, table=True):
     label: str = Field(max_length=300)
     tenant_id: int | None = Field(default=None, sa_column=_fk("tenants.id", "SET NULL", nullable=True, index=False))
     month: str = Field(max_length=7)
-    recorded_at: datetime = Field(default_factory=datetime.utcnow)
+    recorded_at: datetime = Field(default_factory=utcnow)
 
 
 class LeaseGuarantee(SQLModel, table=True):
@@ -1829,8 +1831,8 @@ class Candidate(SQLModel, table=True):
     # JSON list of the documents checked, as keys of services/candidate_docs.py (no file stored).
     checklist: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     notes: str | None = Field(default=None, max_length=2000)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
 
 
 class CandidateGuarantor(SQLModel, table=True):
@@ -1943,7 +1945,7 @@ class ApiToken(SQLModel, table=True):
     user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
     label: str = Field(max_length=100)
     token_hash: str = Field(max_length=64, unique=True, index=True)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utcnow)
     last_used_at: datetime | None = Field(default=None)
 
 
@@ -1956,7 +1958,7 @@ class Webhook(SQLModel, table=True):
     user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
     url: str = Field(max_length=500)
     secret: str = Field(max_length=64)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utcnow)
     last_status: str | None = Field(default=None, max_length=100)
 
 
@@ -1983,7 +1985,7 @@ class UserSignature(SQLModel, table=True):
     jpeg: bytes = Field(sa_column=Column(LargeBinary, nullable=False))
     width: int
     height: int
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
 
 
 class AccessItem(SQLModel, table=True):

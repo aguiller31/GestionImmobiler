@@ -5,6 +5,7 @@ from app.services import contacts
 from app.services.properties import create_property, parse_property_form
 from app.services.tenancy import save_tenant
 from app.services.users import create_user
+from sqlmodel import select
 
 
 def _setup(session):
@@ -24,7 +25,7 @@ def _setup(session):
 
 def test_editing_the_contact_email_updates_the_lease(session):
     _, _, contact, tenant = _setup(session)
-    row = session.query(ContactEmail).filter_by(contact_id=contact.id).one()
+    row = session.exec(select(ContactEmail).filter_by(contact_id=contact.id)).one()
     contacts.update_email(session, contact.id, row.id, "new@exemple.fr")
     session.refresh(tenant)
     assert tenant.email == "new@exemple.fr"
@@ -47,14 +48,14 @@ def test_lease_edit_makes_the_new_email_the_main_one(session):
     session.refresh(contact)
     session.refresh(tenant)
     assert contact.email == "second@exemple.fr" and tenant.email == "second@exemple.fr"
-    emails = {row.email for row in session.query(ContactEmail).filter_by(contact_id=contact.id)}
+    emails = {row.email for row in session.exec(select(ContactEmail).filter_by(contact_id=contact.id))}
     assert emails == {"second@exemple.fr", "old@exemple.fr"}
 
 
 def test_removing_the_main_email_falls_back_to_the_next(session):
     _, _, contact, tenant = _setup(session)
     contacts.add_email(session, contact.id, "autre@exemple.fr")
-    first = session.query(ContactEmail).filter_by(contact_id=contact.id, email="old@exemple.fr").one()
+    first = session.exec(select(ContactEmail).filter_by(contact_id=contact.id, email="old@exemple.fr")).one()
     contacts.remove_email(session, contact.id, first.id)
     assert session.get(Tenant, tenant.id).email == "autre@exemple.fr"
 

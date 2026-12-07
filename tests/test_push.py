@@ -14,6 +14,7 @@ from app.models import PushSubscription
 from app.services import push
 from app.services.push import b64url, unb64url
 from app.services.users import create_user
+from sqlmodel import select
 
 
 def _hkdf(salt, ikm, info, length):
@@ -96,7 +97,7 @@ def test_notify_user_delivers_and_forgets_gone_devices(session, config):
     payload = json.loads(browser.decrypt(received[0].data))
     assert payload == {"title": "Titre", "body": "Texte", "url": "/agenda"}
     assert received[0].headers["Content-encoding"] == "aes128gcm"
-    assert [row.endpoint for row in session.query(PushSubscription).all()] == ["https://push.example/ok"]
+    assert [row.endpoint for row in session.exec(select(PushSubscription)).all()] == ["https://push.example/ok"]
 
 
 def test_subscribe_rejects_bad_keys(session):

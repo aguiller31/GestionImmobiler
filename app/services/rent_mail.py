@@ -12,6 +12,8 @@ import logging
 import threading
 from datetime import date, datetime, timedelta
 
+from app.timeutil import utcnow
+
 from sqlmodel import Session, select
 
 from app.models import (
@@ -340,7 +342,7 @@ def _deliver(
         account = mailer.user_account(session, sender.id)
         session.add(Interaction(
             contact_id=tenant.contact_id, property_id=property_.id, kind="email", direction="outgoing",
-            occurred_at=datetime.utcnow(), subject=subject, source="gmail",
+            occurred_at=utcnow(), subject=subject, source="gmail",
             external_id=message["Message-ID"], has_attachments=True,
             mail_account_id=account.id if account else None, created_by=sender.id,
         ))

@@ -8,6 +8,7 @@ from app.services.auth import set_password
 from app.services.properties import create_property, parse_property_form
 from app.services.tenancy import save_tenant
 from app.services.users import create_user
+from sqlmodel import select
 
 
 def _lease(session):
@@ -58,7 +59,7 @@ def test_portal_pages_work_without_signing_in(client_for, session):
     assert tenant_client.post(f"/locataire/{token}/signalement", data={"text": "x"}).status_code == 400
     sent = tenant_client.post(f"/locataire/{token}/signalement", data={"text": "Le chauffe-eau fuit."}, follow_redirects=False)
     assert sent.status_code == 303
-    assert session.query(Task).one().title == "Signalement de Léa Petit : Le chauffe-eau fuit."
+    assert session.exec(select(Task)).one().title == "Signalement de Léa Petit : Le chauffe-eau fuit."
     assert tenant_client.get("/locataire/wrong-token").status_code == 404
     # The tenant link opens nothing else.
     assert tenant_client.get(f"/properties/{home.id}", follow_redirects=False).status_code in (303, 307, 401)

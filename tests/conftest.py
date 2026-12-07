@@ -1,3 +1,14 @@
+import os
+import tempfile
+
+# Tests never touch a real data folder: the app's settings are read from these variables when
+# app.config is first imported, so they are set before any test module imports the app.
+_TEST_DATA = tempfile.mkdtemp(prefix="gestion-tests-")
+os.environ["APP_DATA_DIR"] = os.path.join(_TEST_DATA, "data")
+os.environ["APP_BACKUP_DIR"] = os.path.join(_TEST_DATA, "backups")
+for _name in ("APP_LIBRARY_DIR", "DATABASE_URL"):
+    os.environ.pop(_name, None)
+
 import pytest
 from sqlmodel import Session, SQLModel
 

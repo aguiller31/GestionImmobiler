@@ -1,5 +1,7 @@
 from datetime import date, datetime, timedelta
 
+from app.timeutil import utcnow
+
 import pytest
 
 from app.models import Candidate
@@ -7,6 +9,7 @@ from app.services import candidate_docs, candidates
 from app.services.properties import create_property, parse_property_form
 from app.services.tenancy import save_tenant
 from app.services.users import create_user
+from sqlmodel import select
 
 
 @pytest.fixture
@@ -33,13 +36,13 @@ def test_add_validates_and_computes_ratio(session, home):
 def test_closed_candidates_are_purged_after_three_months(session, home):
     _, property_ = home
     old = Candidate(property_id=property_.id, name="Old", status="refused",
-                    updated_at=datetime.utcnow() - timedelta(days=100))
+                    updated_at=utcnow() - timedelta(days=100))
     kept = Candidate(property_id=property_.id, name="Kept", status="visit",
-                     updated_at=datetime.utcnow() - timedelta(days=100))
+                     updated_at=utcnow() - timedelta(days=100))
     session.add_all([old, kept])
     session.commit()
     assert candidates.purge_closed(session, property_.id) == 1
-    assert [row.name for row in session.query(Candidate).all()] == ["Kept"]
+    assert [row.name for row in session.exec(select(Candidate)).all()] == ["Kept"]
 
 
 def test_pages(client_for, session, home):
@@ -50,7 +53,7 @@ def test_pages(client_for, session, home):
     response = client.post(base, data={"name": "Léa Petit", "income": "1800", "status": "visit", "guarantee": "visale"},
                            follow_redirects=False)
     assert response.status_code == 303
-    row = session.query(Candidate).one()
+    row = session.exec(select(Candidate)).one()
     page = client.get(base).text
     assert "Léa Petit" in page and "× 3,3" in page and "550,00" in page
     client.post(f"{base}/{row.id}", data={"status": "accepted"})
@@ -58,7 +61,7 @@ def test_pages(client_for, session, home):
     assert row.status == "accepted"
     assert client.post(base, data={"name": ""}).status_code == 400
     client.post(f"{base}/{row.id}/delete")
-    assert session.query(Candidate).count() == 0
+    assert len(session.exec(select(Candidate)).all()) == 0
 
 
 def test_list_text_is_cleaned_and_parsed():
@@ -115,7 +118,7 @@ def test_documents_pages(client_for, session, home):
     page = client.get(base).text
     assert "Passeport" in page and "interdit" in page and "(personnalisée)" in page
     client.post(base, data={"name": "Léa", "email": "lea@example.org", "guarantee": "person"})
-    row = session.query(Candidate).one()
+    row = session.exec(select(Candidate)).one()
     page = client.get(base).text
     assert "Demander les pièces manquantes" in page and "0/" in page
     client.post(f"{base}/{row.id}/documents", data={"doc": ["t:Passeport", "t:RIB"]})
@@ -136,7 +139,7 @@ def test_guarantors_income_ratio_and_their_own_checks(session, client_for, home)
     client = client_for(owner)
     base = f"/properties/{property_.id}/candidates"
     client.post(base, data={"name": "Tom Étudiant", "email": "tom@example.org"})
-    row = session.query(Candidate).one()
+    row = session.exec(select(Candidate)).one()
     page = client.get(base).text
     assert "Pas de revenus renseignés" in page and "Demander un garant par e-mail" in page
     assert client.post(f"{base}/{row.id}/guarantors", data={"name": ""}).status_code == 400
@@ -213,7 +216,7 @@ def test_occupation_is_saved_and_shown(session, client_for, home):
     client = client_for(owner)
     client.post(f"/properties/{home_.id}/candidates",
                 data={"name": "Inès Garcia", "email": "ines@example.org", "occupation": "student"})
-    row = session.query(Candidate).one()
+    row = session.exec(select(Candidate)).one()
     assert row.occupation == "student"
     page = client.get(f"/properties/{home_.id}/candidates").text
     assert "Étudiant</small>" in page and "un garant peut être exigé" in page
@@ -259,7 +262,7 @@ def test_several_situations_are_saved_from_checkboxes(session, client_for, home)
     client = client_for(owner)
     client.post(f"/properties/{home_.id}/candidates",
                 data={"name": "Zoé", "occupation": ["student", "cdd"]})
-    row = session.query(Candidate).one()
+    row = session.exec(select(Candidate)).one()
     assert row.occupation == "cdd,student"
     page = client.get(f"/properties/{home_.id}/candidates").text
     assert "CDD + Étudiant</small>" in page and "Pièces adaptées à" in page

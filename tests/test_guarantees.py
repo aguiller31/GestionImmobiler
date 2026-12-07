@@ -7,6 +7,7 @@ from app.services import agenda, guarantees
 from app.services.properties import create_property, parse_property_form
 from app.services.tenancy import save_tenant
 from app.services.users import create_user
+from sqlmodel import select
 
 
 @pytest.fixture
@@ -52,7 +53,7 @@ def test_routes_add_list_and_delete(client_for, session, lease):
     response = client.post(base, data={"kind": "person", "name": "Paul Petit", "phone": "06 00 00 00 00"},
                            headers={"HX-Request": "true"})
     assert response.status_code == 200 and "Paul Petit" in response.text
-    row = session.query(LeaseGuarantee).one()
+    row = session.exec(select(LeaseGuarantee)).one()
     page = client.get(f"/properties/{property_.id}")
     assert "Caution solidaire" in page.text
     lease_pdf = client.post(f"/properties/{property_.id}/tenants/{tenant.id}/lease", data={"action": "download"})
@@ -60,7 +61,7 @@ def test_routes_add_list_and_delete(client_for, session, lease):
     assert client.post(base, data={"kind": "person", "name": ""}).status_code == 400
     response = client.post(f"{base}/{row.id}/delete", follow_redirects=False)
     assert response.status_code == 303
-    assert session.query(LeaseGuarantee).count() == 0
+    assert len(session.exec(select(LeaseGuarantee)).all()) == 0
 
 
 def test_anonymizing_the_tenant_removes_guarantors(session, lease):
@@ -69,4 +70,4 @@ def test_anonymizing_the_tenant_removes_guarantors(session, lease):
     _, _, tenant = lease
     guarantees.add(session, tenant, {"kind": "person", "name": "Paul Petit"})
     anonymize_tenant(session, tenant)
-    assert session.query(LeaseGuarantee).count() == 0
+    assert len(session.exec(select(LeaseGuarantee)).all()) == 0

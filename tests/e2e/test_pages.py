@@ -7,6 +7,8 @@ import re
 
 import pytest
 
+sync_api = pytest.importorskip("playwright.sync_api")
+
 PAGES = ["/", "/agenda", "/finances", "/finances/tax", "/finances/bank", "/contacts", "/documents", "/entities",
          "/settings/account", "/settings/api", "/security", "/status", "/backups", "/privacy"]
 
@@ -35,6 +37,10 @@ A11Y = """() => {
 }"""
 
 
+# Links to files (PDF, exports, downloads): a browser may download them instead of showing a page.
+FILE_LINK = re.compile(r"(\.(pdf|csv|zip|ics|txt|json)|/(pdf|download|thumbnail|content|zip|csv))$")
+
+
 def _property_pages(page) -> list[str]:
     page.goto("/")
     first = page.locator("a[href^='/properties/']").evaluate_all(
@@ -44,7 +50,7 @@ def _property_pages(page) -> list[str]:
     paths = {first}
     for href in links:
         path = href.split("#")[0]
-        if "?" not in path and not re.search(r"\.(pdf|csv|zip|ics|txt|json)$", path):
+        if "?" not in path and not FILE_LINK.search(path):
             paths.add(path)
     return sorted(paths)
 
@@ -67,7 +73,12 @@ def _check(page, path: str) -> list[str]:
     page.on("console", on_console)
     page.on("response", on_response)
     try:
-        response = page.goto(path)
+        try:
+            response = page.goto(path)
+        except sync_api.Error as exc:
+            if "Download is starting" in str(exc):
+                return []  # a file, not a page
+            raise
         assert response is not None
         if "text/html" not in response.headers.get("content-type", ""):
             return []

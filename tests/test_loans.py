@@ -4,6 +4,7 @@ from app.models import Expense, LoanApplication, LoanStatus
 from app.services import loans
 from app.services.properties import create_property, parse_property_form
 from app.services.users import create_user
+from sqlmodel import select
 
 
 def _loan(**extra):
@@ -42,7 +43,7 @@ def test_schedule_page_and_interest_expense(client_for, session):
     assert client.get(f"{base}/schedule.csv").headers["content-type"].startswith("text/csv")
     for _ in range(2):  # idempotent
         assert client.post(f"{base}/interest/2025", follow_redirects=False).status_code == 303
-    expense = session.query(Expense).one()
+    expense = session.exec(select(Expense)).one()
     expected = loans.by_year(loans.schedule(loan))[0]["deductible"]
     assert expense.amount_cents == expected and expense.spent_on == date(2025, 12, 31)
     assert "Dans les dépenses" in client.get(f"{base}/schedule").text
@@ -101,7 +102,7 @@ def test_finances_page_shows_the_year_of_each_loan(client_for, session):
     response = client.post(f"/properties/{home.id}/applications/{loan.id}/interest/2026"
                            f"?next=/properties/{home.id}/finances%3Fyear%3D2026", follow_redirects=False)
     assert response.headers["location"] == f"/properties/{home.id}/finances?year=2026"
-    expense = session.query(Expense).one()
+    expense = session.exec(select(Expense)).one()
     assert expense.amount_cents == 75_815 and "frais de dossier" in expense.notes
     # The loan's details change: the recorded expense is offered for an update, then updated.
     loan.fees_cents = 0
@@ -110,7 +111,7 @@ def test_finances_page_shows_the_year_of_each_loan(client_for, session):
     assert "Mettre à jour la dépense" in client.get(f"/properties/{home.id}/finances?year=2026").text
     client.post(f"/properties/{home.id}/applications/{loan.id}/interest/2026", follow_redirects=False)
     session.refresh(expense)
-    assert expense.amount_cents == 75_815 - 49_500 and session.query(Expense).count() == 1
+    assert expense.amount_cents == 75_815 - 49_500 and len(session.exec(select(Expense)).all()) == 1
 
 
 def test_loan_form_saves_the_bank_details(client_for, session):

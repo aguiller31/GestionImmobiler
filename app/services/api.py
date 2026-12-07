@@ -19,6 +19,8 @@ import secrets
 import threading
 import urllib.request
 from datetime import datetime
+
+from app.timeutil import utcnow
 from urllib.parse import urlsplit
 
 from sqlmodel import Session, select
@@ -67,7 +69,7 @@ def authenticate(session: Session, header: str | None) -> User | None:
     token = session.exec(select(ApiToken).where(ApiToken.token_hash == _hash(raw))).first()
     if token is None:
         return None
-    now = datetime.utcnow()
+    now = utcnow()
     if token.last_used_at is None or (now - token.last_used_at).total_seconds() > 300:
         token.last_used_at = now
         session.add(token)
@@ -130,7 +132,7 @@ def deliver(targets: list[tuple[int, str, str]], event: str, payload: dict, engi
             with Session(engine) as session:
                 hook = session.get(Webhook, hook_id)
                 if hook is not None:
-                    hook.last_status = f"{datetime.utcnow():%d/%m %H:%M} UTC — {status}"[:100]
+                    hook.last_status = f"{utcnow():%d/%m %H:%M} UTC — {status}"[:100]
                     session.add(hook)
                     session.commit()
     return statuses

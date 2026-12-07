@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta
 
+from app.timeutil import utcnow
+
 from sqlmodel import Session, select
 
 from app.models import Candidate, CandidateGuarantor, Property
@@ -31,7 +33,7 @@ RETENTION_DAYS = 90
 
 
 def _now() -> datetime:
-    return datetime.utcnow()
+    return utcnow()
 
 
 def purge_closed(session: Session, property_id: int, now: datetime | None = None) -> int:
