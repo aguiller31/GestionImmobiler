@@ -48,6 +48,7 @@ from app.services.contacts import (
     rename_on_leases,
     suggest_document_links,
 )
+from app.services import contact_roles as roles_svc
 from app.services.text import normalize
 from app.services.contact_points import normalize_phone
 from urllib.parse import quote
@@ -62,24 +63,7 @@ templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
 register_filters(templates.env)
 router = APIRouter()
 
-ROLE_LABELS = {
-    ContactRole.NOTARY: "Notaire",
-    ContactRole.SELLER: "Vendeur",
-    ContactRole.BUYER: "Acquéreur",
-    ContactRole.TENANT: "Locataire",
-    ContactRole.FORMER_TENANT: "Ancien locataire",
-    ContactRole.SYNDIC: "Syndic",
-    ContactRole.INSURER: "Assureur",
-    ContactRole.BANK: "Banque",
-    ContactRole.BROKER: "Courtier",
-    ContactRole.AGENCY: "Agence",
-    ContactRole.CONTRACTOR: "Artisan",
-    ContactRole.DIAGNOSTICIAN: "Diagnostiqueur",
-    ContactRole.PARKING_MANAGER: "Gestionnaire parking",
-    ContactRole.UTILITY: "Fournisseur d’énergie",
-    ContactRole.FAMILY: "Famille",
-    ContactRole.OTHER: "Autre",
-}
+ROLE_LABELS = roles_svc.ROLE_LABELS
 SOURCE_LABELS = {
     DocumentContactSource.MANUAL: "Manuel",
     DocumentContactSource.AI_IMPORT: "IA",
@@ -329,6 +313,7 @@ def contact_page(
             .order_by(Property.name, ContactProperty.role)
         ).all()
     )
+    property_roles = roles_svc.current_first(property_roles)
     document_rows = list(
         session.exec(
             select(DocumentContact, Document, Property, Folder)
@@ -567,11 +552,36 @@ async def add_property_role(
             start_date=start_date,
             end_date=end_date,
             notes=str(form.get("notes", "")),
+            former=bool(form.get("former")),
         )
     except (ValueError, LookupError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if link_leases(session, session.get(Contact, contact_id)):
         session.commit()
+    return RedirectResponse(f"/contacts/{contact_id}", status_code=303)
+
+
+@router.post("/contacts/{contact_id}/properties/{association_id}/former")
+async def toggle_former_role(
+    contact_id: int,
+    association_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    """Mark a role as former (« ancien syndic ») or current again."""
+    user = _require_user(request, session)
+    _member_contact(session, contact_id, user.id)
+    association = session.get(ContactProperty, association_id)
+    if association is None or association.contact_id != contact_id:
+        raise HTTPException(status_code=404, detail="Rôle introuvable")
+    _member_property(session, association.property_id, user.id)
+    if association.role not in roles_svc.TOGGLABLE:
+        raise HTTPException(status_code=400, detail="Le rôle de locataire suit les baux.")
+    association.former = (await request.form()).get("former") == "1"
+    if not association.former and association.end_date and association.end_date < date.today():
+        association.end_date = None  # current again: a past end date would keep it former
+    session.add(association)
+    session.commit()
     return RedirectResponse(f"/contacts/{contact_id}", status_code=303)
 
 

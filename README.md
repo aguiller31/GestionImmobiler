@@ -371,6 +371,13 @@ Leboncoin initiales et la liste de critères sont dans `app/data/listing_platfor
 à vérifier sur la plateforme.
 
 Open **Contacts** to create people and organizations, add aliases and assign property roles.
+A role can be marked as former (« Ancien » when assigning it, or « Marquer comme ancien »
+later): it reads « Ancien syndic », « Ancien gestionnaire de parking »…, comes after the current
+roles on the property and leaves the emergency sheet. A role whose end date has passed counts as
+former too; tenant roles follow the leases. Editing a contact updates its leases (name, e-mail,
+phone; the postal address is read from the contact). A lease typed or imported without picking
+the contact is linked to it when the contact is tenant of the property under the same name,
+alias, e-mail or phone.
 From a document preview, use **Personnes** to link an existing contact or create one; use a
 contact’s **Apparaît dans** section to open or unlink its documents. Full-text contact suggestions
 are only searched when **Chercher dans les documents** is clicked and the optional text index is

@@ -44,6 +44,7 @@ from app.models import (
     Tag,
     User,
 )
+from app.services import contact_roles
 from app.services import cotenants as cotenants_svc
 from app.services import guarantees as guarantees_svc
 from app.services import rent_mail, sharing
@@ -183,24 +184,7 @@ EVENT_LABELS = {
     EventKind.INSPECTION.value: "Visite / inspection",
     EventKind.OTHER.value: "Autre",
 }
-CONTACT_ROLE_LABELS = {
-    ContactRole.NOTARY: "Notaire",
-    ContactRole.SELLER: "Vendeur",
-    ContactRole.BUYER: "Acquéreur",
-    ContactRole.TENANT: "Locataire",
-    ContactRole.FORMER_TENANT: "Ancien locataire",
-    ContactRole.SYNDIC: "Syndic",
-    ContactRole.INSURER: "Assureur",
-    ContactRole.BANK: "Banque",
-    ContactRole.BROKER: "Courtier",
-    ContactRole.AGENCY: "Agence",
-    ContactRole.CONTRACTOR: "Artisan",
-    ContactRole.DIAGNOSTICIAN: "Diagnostiqueur",
-    ContactRole.PARKING_MANAGER: "Gestionnaire parking",
-    ContactRole.UTILITY: "Fournisseur d’énergie",
-    ContactRole.FAMILY: "Famille",
-    ContactRole.OTHER: "Autre",
-}
+CONTACT_ROLE_LABELS = contact_roles.ROLE_LABELS
 
 
 def _key_info_group(label: str) -> str:
@@ -1285,7 +1269,7 @@ def property_page(
         recent_invoices=invoices,
         loan_application_cards=application_cards,
         listing_cards=property_listing_cards(session, property_id),
-        property_contacts=list_property_contacts(session, property_id, user.id),
+        property_contacts=contact_roles.current_first(list_property_contacts(session, property_id, user.id)),
         contacts=list_contacts_for_property(session, property_id, user.id),
         contact_role_labels=CONTACT_ROLE_LABELS,
         cover_photo=next(
@@ -1326,7 +1310,7 @@ def emergency_sheet(
     emergency_contacts = [
         row
         for row in list_property_contacts(session, property_id, user.id)
-        if row[0].role in emergency_roles
+        if row[0].role in emergency_roles and not contact_roles.is_former(row[0])
     ]
     return _render(
         request,

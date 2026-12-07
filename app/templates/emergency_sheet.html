@@ -31,7 +31,7 @@
         <dl class="details-grid">
           {% for association, contact in emergency_contacts %}
             <div>
-              <dt>{{ contact_role_labels[association.role] }}</dt>
+              <dt>{{ role_label(association) }}</dt>
               <dd>
                 <a href="/contacts/{{ contact.id }}">{{ contact.display_name }}</a>
                 {% if contact.phone %} · <a href="tel:{{ contact.phone }}">{{ contact.phone }}</a>{% endif %}

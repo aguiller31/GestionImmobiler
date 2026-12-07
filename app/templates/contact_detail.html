@@ -8,7 +8,7 @@
       <p class="eyebrow">{{ 'Organisation' if contact.kind.value == 'organization' else 'Personne' }}{% if contact.organization_name and contact.kind.value != 'organization' %} · {{ contact.organization_name }}{% endif %}</p>
       <h1>{{ contact.display_name }}</h1>
       {% if property_roles %}
-        <p class="contact-roles">{% for association, property in property_roles %}<a class="badge" href="/properties/{{ property.id }}">{{ role_labels[association.role] }} · {{ property.name }}</a> {% endfor %}</p>
+        <p class="contact-roles">{% for association, property in property_roles %}<a class="badge{% if role_is_former(association) %} muted{% endif %}" href="/properties/{{ property.id }}">{{ role_label(association) }} · {{ property.name }}</a> {% endfor %}</p>
       {% endif %}
     </div>
     <div class="heading-actions">
@@ -69,13 +69,22 @@
     <ul class="item-list">{% for association, property in property_roles %}
       <li>
         <span><strong><a href="/properties/{{ property.id }}">{{ property.name }}</a></strong>
-        — {{ role_labels[association.role] }}
+        — {{ role_label(association) }}
         {% if association.start_date %} · depuis le {{ association.start_date.strftime('%d/%m/%Y') }}{% endif %}
         {% if association.end_date %} · jusqu’au {{ association.end_date.strftime('%d/%m/%Y') }}{% endif %}
         {% if association.notes %}<br><small class="muted">{{ association.notes }}</small>{% endif %}</span>
-        <form method="post" action="/contacts/{{ contact.id }}/properties/{{ association.id }}/delete">
-          <button type="submit" class="compact secondary outline">Retirer ce rôle</button>
-        </form>
+        <span class="inline-actions">
+          {% if association.role.value not in ('tenant', 'former_tenant') %}
+            {% set former = role_is_former(association) %}
+            <form method="post" action="/contacts/{{ contact.id }}/properties/{{ association.id }}/former">
+              <input type="hidden" name="former" value="{{ '0' if former else '1' }}">
+              <button type="submit" class="compact secondary outline">{{ 'Marquer comme actuel' if former else 'Marquer comme ancien' }}</button>
+            </form>
+          {% endif %}
+          <form method="post" action="/contacts/{{ contact.id }}/properties/{{ association.id }}/delete">
+            <button type="submit" class="compact secondary outline">Retirer ce rôle</button>
+          </form>
+        </span>
       </li>
     {% else %}<li class="muted">Aucun rôle attribué.</li>{% endfor %}</ul>
     <details>
@@ -89,6 +98,7 @@
         </select></label>
         <label>Début <input name="start_date" type="date"></label>
         <label>Fin <input name="end_date" type="date"></label>
+        <label class="wide inline-label"><input type="checkbox" name="former" value="1"> Ancien : n’intervient plus sur ce bien (ex. ancien syndic)</label>
         <label class="wide">Notes <textarea name="notes" rows="2"></textarea></label>
         <button class="wide" type="submit">Associer</button>
       </form>

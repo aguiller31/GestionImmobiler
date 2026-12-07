@@ -73,7 +73,7 @@
         </p>
         {% if roles_by_contact.get(contact.id) %}
           <p>{% for association in roles_by_contact[contact.id] %}
-            <span class="badge">{{ role_labels[association.role] }}</span>
+            <span class="badge{% if role_is_former(association) %} muted{% endif %}">{{ role_label(association) }}</span>
           {% endfor %}</p>
         {% endif %}
         <small>{{ document_counts.get(contact.id, 0) }} document(s)</small>

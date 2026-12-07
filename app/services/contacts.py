@@ -666,6 +666,7 @@ def link_property(
     start_date: date | None = None,
     end_date: date | None = None,
     notes: str | None = None,
+    former: bool | None = None,
 ) -> ContactProperty:
     try:
         role = ContactRole(role)
@@ -688,6 +689,8 @@ def link_property(
         existing.start_date = start_date or existing.start_date
         existing.end_date = end_date or existing.end_date
         existing.notes = notes.strip() if notes else existing.notes
+        if former is not None:
+            existing.former = former
         session.add(existing)
         session.commit()
         session.refresh(existing)
@@ -699,6 +702,7 @@ def link_property(
         start_date=start_date,
         end_date=end_date,
         notes=notes.strip() if notes else None,
+        former=bool(former),
     )
     session.add(result)
     session.commit()

@@ -25,9 +25,11 @@ def register_filters(env: Environment) -> None:
     from app.config import settings
 
     env.globals["app_version"] = settings.version
-    from app.services import identity  # local import: identity imports models
+    from app.services import contact_roles, identity  # local import: they import models
 
     env.globals["display_name"] = identity.display_name
+    env.globals["role_label"] = contact_roles.role_label
+    env.globals["role_is_former"] = contact_roles.is_former
     env.globals["landlord_lines"] = identity.landlord_lines
     env.globals["entity_of"] = identity.entity_of
     env.globals["tenant_address"] = identity.tenant_address

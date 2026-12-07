@@ -387,6 +387,10 @@ def _migration_revision_date(connection) -> None:
     _add_column(connection, "tenants", "revision_date", "DATE")
 
 
+def _migration_former_roles(connection) -> None:
+    _add_column(connection, "contact_properties", "former", "BOOLEAN NOT NULL DEFAULT 0")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -413,6 +417,7 @@ MIGRATIONS = [
     (23, _migration_entities),
     (24, _migration_candidate_docs),
     (25, _migration_revision_date),
+    (26, _migration_former_roles),
 ]
 
 

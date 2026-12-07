@@ -25,6 +25,7 @@ start-up; take a backup before upgrading.
 - Tenant portal behind a secret link: payments, receipts, problem reports.
 
 ### Rental management
+- Contact roles can be marked as former (« Ancien syndic »); former contacts leave the emergency sheet.
 - Rent revision day per tenant when the lease sets one other than its anniversary.
 - Bank statement reconciliation (CSV or OFX).
 - Residential leases and amendments as PDF; Code civil contracts for parkings and cellars.

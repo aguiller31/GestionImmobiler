@@ -265,6 +265,8 @@ class ContactProperty(SQLModel, table=True):
     start_date: date | None = Field(default=None)
     end_date: date | None = Field(default=None)
     notes: str | None = Field(default=None, max_length=2000)
+    # The contact no longer holds this role (« ancien syndic »): see services/contact_roles.py.
+    former: bool = Field(default=False)
 
 
 class DocumentContact(SQLModel, table=True):

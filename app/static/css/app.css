@@ -5026,3 +5026,6 @@ fieldset.doc-section label { display: flex; gap: 0.5rem; align-items: flex-start
 fieldset.doc-section input[type="checkbox"] { flex: none; margin-top: 0.2rem; }
 #documents .form-actions + details, #documents details + details { margin-top: 0.75rem; }
 p.doc-missing { margin-block: 0.75rem 0.25rem; }
+.inline-actions { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; }
+.badge.muted { opacity: 0.7; }
+.property-grid article.muted { opacity: 0.75; }
