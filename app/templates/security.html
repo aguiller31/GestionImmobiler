@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "partials/icons.html" import icon %}
-{% block title %}Sécurité — Gestion immobilière{% endblock %}
+{% block title %}Sécurité — Gestion immobilière  <script type="module" src="{{ url_for('static', path='js/passkeys.js') }}?v={{ asset_version }}"></script>
+{% endblock %}
 {% block content %}
   {% set saved = request.query_params.get('saved') %}
   <div class="page-heading">
@@ -69,6 +70,40 @@
     </section>
   {% endif %}
 
+  {% if me.password_hash %}
+    <section class="card" id="passkeys">
+      <h2>Clés d’accès</h2>
+      <p>Connectez-vous avec l’empreinte, le visage ou le code de votre téléphone ou ordinateur, sans taper de mot de passe. La clé reste sur l’appareil (ou dans votre trousseau Apple, Google ou Bitwarden).</p>
+      {% if saved == 'passkey' %}<p class="notice success" role="status">{{ icon('check') }} Clé d’accès ajoutée.</p>{% endif %}
+      {% if passkeys %}
+        <table>
+          <thead><tr><th scope="col">Nom</th><th scope="col">Ajoutée le</th><th scope="col">Dernière utilisation</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
+          <tbody>
+            {% for key in passkeys %}
+              <tr>
+                <td>{{ key.name }}</td>
+                <td>{{ key.created_at.strftime('%d/%m/%Y') }}</td>
+                <td>{{ key.last_used_at.strftime('%d/%m/%Y') if key.last_used_at else 'jamais' }}</td>
+                <td>
+                  <form method="post" action="/settings/security/passkeys/{{ key.id }}/delete" class="inline-form"
+                        onsubmit="return confirm('Supprimer la clé « {{ key.name|e }} » ?')">
+                    <button type="submit" class="compact secondary outline">Supprimer</button>
+                  </form>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% endif %}
+      <div class="stack-form">
+        <label for="passkey-name">Nom de l’appareil</label>
+        <input id="passkey-name" maxlength="100" placeholder="Téléphone de {{ me.name }}">
+        <button type="button" class="secondary outline" data-passkey-add>{{ icon('key') }} Ajouter une clé d’accès</button>
+        <p class="notice error" data-passkey-message role="alert" hidden></p>
+      </div>
+    </section>
+  {% endif %}
+
   {% if sign_in and sessions %}
     <section class="card" id="devices">
       <h2>Appareils connectés</h2>
@@ -115,4 +150,5 @@
       {% endfor %}
     </section>
   {% endif %}
+  <script type="module" src="{{ url_for('static', path='js/passkeys.js') }}?v={{ asset_version }}"></script>
 {% endblock %}

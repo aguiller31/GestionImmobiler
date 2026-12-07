@@ -233,6 +233,8 @@ body {
   grid-template-areas: "side main";
 }
 
+body.offline-page { display: block; } /* offline and login pages: no sidebar */
+
 .app-sidebar {
   grid-area: side;
   position: sticky;

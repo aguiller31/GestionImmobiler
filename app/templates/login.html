@@ -17,6 +17,11 @@
         <img src="/static/pwa/icon-192.png" alt="" width="64" height="64">
         <h1>Connexion</h1>
         {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+        {% if has_passkeys %}
+          <button type="button" class="passkey-button" data-passkey-login data-next="{{ next }}">Se connecter avec une clé d’accès</button>
+          <p class="notice error" data-passkey-message role="alert" hidden></p>
+          <p class="muted">ou avec le mot de passe :</p>
+        {% endif %}
         <form method="post" action="/login">
           <input type="hidden" name="next" value="{{ next }}">
           <label for="user_id">Utilisateur</label>
@@ -31,9 +36,15 @@
           <input id="code" name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code">
           <button type="submit">Se connecter</button>
         </form>
-        <p class="muted">Mot de passe oublié : sur le serveur, lancez
-          <code>python -m scripts.reset_password "Nom"</code>.</p>
+        <p class="muted login-help">Mot de passe oublié ? Sur le serveur :<br>
+          <code>python -m scripts.reset_password "Nom"</code></p>
       </article>
     </main>
+    {% if has_passkeys %}<script type="module" src="/static/js/passkeys.js?v={{ asset_version }}"></script>{% endif %}
+    <script>
+      // Signed out: pages saved for offline reading must not stay readable on this device.
+      if ("caches" in window) caches.keys().then((names) => names
+        .filter((name) => name.startsWith("pages-user-")).forEach((name) => caches.delete(name)));
+    </script>
   </body>
 </html>

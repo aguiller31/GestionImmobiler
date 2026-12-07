@@ -4704,6 +4704,7 @@ body {
 .offline-page main {
   display: grid;
   place-items: center;
+  width: 100%;
   min-height: 100vh;
 }
 
@@ -4852,15 +4853,23 @@ body {
 } /* @layer legacy */
 
 /* Login page: same centered card as the offline page, with a left-aligned form. */
+.login-card {
+  width: min(24rem, 100%);
+}
+
 .login-card form {
   display: grid;
   gap: 0.35rem;
-  width: min(22rem, 100%);
+  width: 100%;
   text-align: start;
 }
 
 .login-card form button {
   margin-top: 0.5rem;
+}
+
+.login-card .login-help {
+  font-size: 0.85rem;
 }
 
 /* Short vertical forms (security page). */
@@ -4886,4 +4895,13 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+}
+
+.login-card .passkey-button {
+  width: 100%;
+}
+
+.card table + .stack-form,
+.card table + .inline-form {
+  margin-block-start: 1rem;
 }

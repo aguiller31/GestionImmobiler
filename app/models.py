@@ -1664,3 +1664,18 @@ class UserSession(SQLModel, table=True):
     device: str | None = Field(default=None, max_length=200)
     created_at: datetime = Field(default_factory=datetime.utcnow)  # naive UTC
     last_seen_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class Passkey(SQLModel, table=True):
+    """A passkey (WebAuthn credential) that signs a user in without a password."""
+
+    __tablename__ = "passkeys"
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    credential_id: str = Field(max_length=700, unique=True, index=True)  # base64url
+    public_key: str = Field(max_length=1200)  # PEM
+    sign_count: int = 0
+    name: str = Field(default="Clé d’accès", max_length=100)
+    created_at: datetime = Field(default_factory=datetime.utcnow)  # naive UTC
+    last_used_at: datetime | None = None

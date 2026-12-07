@@ -1,13 +1,13 @@
 """Sign-in pages: login/logout and « Sécurité » (password, authenticator, signed-in devices)."""
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlmodel import Session, select
 
 from app.db import get_session
-from app.models import User
+from app.models import Passkey, User
 from app.routes.web import _render, _require_user, templates
-from app.services import auth
+from app.services import auth, passkeys
 
 router = APIRouter()
 
@@ -27,7 +27,10 @@ def _login_page(request, session, error=None, status_code=200):
     users = list(session.exec(select(User).where(User.password_hash.is_not(None)).order_by(User.name)).all())
     return templates.TemplateResponse(
         request=request, name="login.html", status_code=status_code,
-        context={"sign_in_users": users, "error": error, "next": _safe_next(request.query_params.get("next"))},
+        context={
+            "sign_in_users": users, "error": error, "next": _safe_next(request.query_params.get("next")),
+            "has_passkeys": session.exec(select(Passkey.id).limit(1)).first() is not None,
+        },
     )
 
 
@@ -57,10 +60,45 @@ async def login(request: Request, session: Session = Depends(get_session)):
     auth.login_limiter.reset(key)
     token = auth.open_session(session, user, auth.device_label(request.headers.get("user-agent")))
     response = RedirectResponse(_safe_next(form.get("next")), status_code=303)
+    _set_session_cookie(request, response, token)
+    return response
+
+
+def _set_session_cookie(request: Request, response, token: str) -> None:
     response.set_cookie(
         auth.SESSION_COOKIE, token, max_age=auth.SESSION_DAYS * 86400, httponly=True,
         samesite="lax", secure=request.url.scheme == "https",
     )
+
+
+def _site(request: Request) -> tuple[str, str]:
+    """WebAuthn site id (host name) and origin of the address the browser uses."""
+    return request.url.hostname or "localhost", f"{request.url.scheme}://{request.url.netloc}"
+
+
+@router.post("/login/passkey/options")
+def passkey_login_options(request: Request, session: Session = Depends(get_session)):
+    if not auth.sign_in_enabled(session):
+        raise HTTPException(status_code=404)
+    return passkeys.request_options(_site(request)[0])
+
+
+@router.post("/login/passkey")
+async def passkey_login(request: Request, session: Session = Depends(get_session)):
+    key = _client_key(request)
+    if auth.login_limiter.blocked(key):
+        return JSONResponse({"error": "Trop d’essais : réessayez dans quelques minutes."}, status_code=429)
+    try:
+        payload = await request.json()
+        user = passkeys.authenticate(session, payload, *_site(request))
+    except (ValueError, TypeError, KeyError, IndexError) as exc:
+        auth.login_limiter.failed(key)
+        message = str(exc) if isinstance(exc, ValueError) else "Réponse du navigateur illisible."
+        return JSONResponse({"error": message}, status_code=400)
+    auth.login_limiter.reset(key)
+    token = auth.open_session(session, user, auth.device_label(request.headers.get("user-agent")))
+    response = JSONResponse({"redirect": _safe_next(payload.get("next"))})
+    _set_session_cookie(request, response, token)
     return response
 
 
@@ -87,7 +125,7 @@ def _security(request, session, user, error=None, message=None, pending_secret=N
         current_session_id=getattr(request.state, "session_id", None),
         others=others, error=error, message=message, pending_secret=pending_secret,
         totp_uri=auth.totp_uri(pending_secret, user.name) if pending_secret else None,
-        min_password=auth.MIN_PASSWORD,
+        min_password=auth.MIN_PASSWORD, passkeys=passkeys.list_passkeys(session, user.id),
     )
     response.status_code = status_code
     return response
@@ -113,8 +151,7 @@ async def change_password(request: Request, session: Session = Depends(get_sessi
     if first:  # sign-in starts now: open a session so this browser stays signed in
         token = auth.open_session(session, user, auth.device_label(request.headers.get("user-agent")))
         response = RedirectResponse("/settings/security?saved=password", status_code=303)
-        response.set_cookie(auth.SESSION_COOKIE, token, max_age=auth.SESSION_DAYS * 86400,
-                            httponly=True, samesite="lax", secure=request.url.scheme == "https")
+        _set_session_cookie(request, response, token)
         return response
     return RedirectResponse("/settings/security?saved=password", status_code=303)
 
@@ -180,3 +217,29 @@ def revoke_others(request: Request, session: Session = Depends(get_session)):
     user = _require_user(request, session)
     auth.revoke_other_sessions(session, user.id, getattr(request.state, "session_id", None))
     return RedirectResponse("/settings/security#devices", status_code=303)
+
+
+@router.post("/settings/security/passkeys/options")
+def passkey_options(request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    if not user.password_hash:
+        raise HTTPException(status_code=400, detail="Choisissez d’abord un mot de passe.")
+    return passkeys.creation_options(session, user, _site(request)[0])
+
+
+@router.post("/settings/security/passkeys")
+async def passkey_add(request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    try:
+        passkeys.register(session, user, await request.json(), *_site(request))
+    except (ValueError, TypeError, KeyError, IndexError) as exc:
+        message = str(exc) if isinstance(exc, ValueError) else "Réponse du navigateur illisible."
+        return JSONResponse({"error": message}, status_code=400)
+    return {"redirect": "/settings/security?saved=passkey#passkeys"}
+
+
+@router.post("/settings/security/passkeys/{passkey_id}/delete")
+def passkey_delete(passkey_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    passkeys.delete_passkey(session, user.id, passkey_id)
+    return RedirectResponse("/settings/security#passkeys", status_code=303)

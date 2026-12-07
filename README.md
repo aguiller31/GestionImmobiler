@@ -316,6 +316,12 @@ signed-in devices and can sign them out. After 5 failed attempts from one addres
 15 minutes. Forgotten password: `python -m scripts.reset_password "Nom"` on the server removes the
 password and the code of that user (nobody left with a password = sign-in off).
 
+**Passkeys:** in **Sécurité**, « Ajouter une clé d’accès » saves a passkey (fingerprint, face or
+PIN of the phone or computer; ES256 or RS256, no attestation). The login page then offers « Se
+connecter avec une clé d’accès ». Browsers allow passkeys only on `https://` (or `localhost`), and
+a passkey is tied to the host name used when it was created: always open the app with the same
+address (see « Installable app » for HTTPS).
+
 The tenant pages (`/locataire/...`) and the API (`/api/...`) use their own links or tokens.
 
 ## Installable app (PWA)
