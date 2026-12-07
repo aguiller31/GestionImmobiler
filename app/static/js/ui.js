@@ -515,3 +515,23 @@
     });
   });
 })();
+
+// Document suggestions in an edit form: « Appliquer » fills the field (saved with « Enregistrer »).
+(() => {
+  const fill = (button) => {
+    const field = button.closest("form")?.elements[button.dataset.fill];
+    if (!field) return;
+    field.value = button.dataset.value;
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+    button.replaceWith(Object.assign(document.createElement("span"), { className: "muted", textContent: "appliqué" }));
+  };
+  document.addEventListener("click", (event) => {
+    const one = event.target.closest("[data-fill]");
+    if (one) return fill(one);
+    const all = event.target.closest("[data-fill-all]");
+    if (all) {
+      all.closest("[data-suggestions]").querySelectorAll("[data-fill]").forEach(fill);
+      all.remove();
+    }
+  });
+})();

@@ -74,7 +74,10 @@ form is hidden for that user. **Documents** in the top menu lists the files of a
 properties (filters: property, category, e-mail attachments, name). Categories include
 « Factures courantes » (recurring bills, shown on « Factures » with works invoices, and an
 expense category of the same name in **Finances**) and
-« Attestations » (insurance certificates, attestations…). Each property page ends with
+« Attestations » (insurance certificates, attestations…). After an upload, and in each
+document's edit form, the app suggests a category, date, amount, supplier and a readable name, read
+from the file name and the first two pages of a PDF (no OCR for images); nothing is changed until
+you click « Appliquer ». Each property page ends with
 an **Historique du bien** timeline (user actions, e-mails/notes with your contacts, calls if
 enabled, events). Background Gmail sync runs every `MAIL_SYNC_INTERVAL_MIN` minutes (default 60,
 `0` disables it); one failing account is recorded and does not stop the others.

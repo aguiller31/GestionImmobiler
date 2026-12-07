@@ -2,6 +2,7 @@
 {% for message in messages %}
   <p class="notice" role="status">{{ message }}</p>
 {% endfor %}
+{% if suggested %}{% with rows=suggested, mode='upload' %}{% include "partials/document_suggestions.html" %}{% endwith %}{% endif %}
 {% if documents %}
   {% if all_matching_ids|length > documents|length %}
     {% set form_id = 'zip-selection' if invoices_only else 'bulk-selection' %}

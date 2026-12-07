@@ -1,0 +1,46 @@
+{# Suggested changes of documents, read from their name and text.
+   mode "form": inside a document's edit form; « Appliquer » fills the field, nothing is saved
+   until « Enregistrer ». mode "upload": after an upload; « Appliquer » saves right away. #}
+{% if mode == 'form' %}
+  {% for row in rows %}
+    <div class="doc-suggestions" data-suggestions>
+      <p class="doc-suggestions-title">Suggestions <small class="muted">— d’après le nom et le contenu</small></p>
+      <ul>
+        {% for field, value in row.changes.items() %}
+          <li>
+            <span>{{ suggest.FIELD_LABELS[field] }} : <strong>{{ suggest.display(field, value) }}</strong></span>
+            <button type="button" class="link-button" data-fill="{{ suggest.FORM_FIELDS[field] }}"
+                    data-value="{{ suggest.form_value(field, value) }}">Appliquer</button>
+          </li>
+        {% endfor %}
+      </ul>
+      {% if row.changes|length > 1 %}<button type="button" class="compact" data-fill-all>Tout appliquer</button>{% endif %}
+    </div>
+  {% endfor %}
+{% elif rows %}
+  <section class="doc-suggestions upload" aria-labelledby="upload-suggestions-title">
+    <h3 id="upload-suggestions-title">Classement suggéré</h3>
+    <p class="muted">D’après le nom et le contenu des fichiers ajoutés. Rien n’est modifié sans votre accord.</p>
+    <ul>
+      {% for row in rows %}
+        <li>
+          <span class="doc-suggestion-name">{{ row.document.display_name }}</span>
+          <span class="doc-suggestion-values">
+            {% for field, value in row.changes.items() %}<span class="badge" title="{{ suggest.FIELD_LABELS[field] }}">{{ suggest.display(field, value) }}</span>{% endfor %}
+          </span>
+          <form method="post" action="/properties/{{ property.id }}/documents/{{ row.document.id }}/suggestions/apply"
+                hx-post="/properties/{{ property.id }}/documents/{{ row.document.id }}/suggestions/apply">
+            <button type="submit" class="compact">Appliquer</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+    {% if rows|length > 1 %}
+      <form method="post" action="/properties/{{ property.id }}/documents/suggestions/apply"
+            hx-post="/properties/{{ property.id }}/documents/suggestions/apply">
+        {% for row in rows %}<input type="hidden" name="document_ids" value="{{ row.document.id }}">{% endfor %}
+        <button type="submit" class="compact primary">Tout appliquer</button>
+      </form>
+    {% endif %}
+  </section>
+{% endif %}

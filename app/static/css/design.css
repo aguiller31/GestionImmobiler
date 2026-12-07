@@ -2080,6 +2080,20 @@ li.step-done strong { color: var(--muted); text-decoration: line-through; text-d
 .app-main > section:not([class]) > h2:first-child { margin-top: 0; }
 .app-main > section:not([class]) > :last-child { margin-bottom: 0; }
 
+
+/* Suggested changes of a document (edit form, after an upload). */
+.doc-suggestions {
+  border: 1px solid var(--line); border-left: 3px solid var(--primary);
+  border-radius: 6px; padding: .5rem .75rem; margin-bottom: .75rem; background: var(--surface-2);
+}
+.doc-suggestions-title { margin: 0 0 .25rem; font-weight: 600; }
+.doc-suggestions ul { list-style: none; margin: 0 0 .5rem; padding: 0; display: grid; gap: .25rem; }
+.doc-suggestions li { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
+.doc-suggestions.upload h3 { margin: 0 0 .25rem; font-size: 1rem; }
+.doc-suggestions.upload li { justify-content: space-between; border-top: 1px solid var(--line); padding-top: .35rem; }
+.doc-suggestion-name { font-weight: 600; min-width: 12rem; }
+.doc-suggestion-values { display: flex; flex-wrap: wrap; gap: .25rem; flex: 1; }
+.doc-suggestions form { margin: 0; }
 } /* @layer app */
 
 /* Collapsible sidebar (desktop): icons only, labels in tooltips. */

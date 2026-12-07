@@ -26,6 +26,7 @@ start-up; take a backup before upgrading.
 - Tenant portal behind a secret link: payments, receipts, problem reports.
 
 ### Rental management
+- Suggestions for documents, read from the file name and the text of a PDF's first pages: category, date, amount, supplier (including the ones you already typed, with their usual category) and a readable name instead of « scan_0042.pdf ». Shown after an upload (« Classement suggéré », one click per file or for all) and in the edit form (« Appliquer » fills the field). Nothing changes without a click; a sensitive document's text is not read.
 - Insurances and subscriptions per property (PNO, unpaid rent, electricity, gas, water…): key details, document, due dates in the agenda, subscriptions taken between two tenants, and payments recorded as expenses. A bill can be linked to a contract payment (when recording it or afterwards), and is then no longer offered as an expense, so it is not counted twice (migration 31).
 - Document categories « Factures courantes » (electricity, water, internet, insurance premiums…), listed with the invoices, and « Attestations ». Expenses get the matching « Factures courantes » category (suggested for such bills, exported to account 606100 in the FEC, left out of form 2044 like « Autre »).
 - Pages follow the kind of property: an open parking space has no inventory, check-in report or short-term rentals (« Box fermé » brings them back); keys, badges and remotes with their holder and return date, flagged when still out after the lease, and editable (migration 28).

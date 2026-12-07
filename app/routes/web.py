@@ -45,6 +45,7 @@ from app.models import (
     Tag,
     User,
 )
+from app.services import doc_suggest
 from app.services import contact_roles
 from app.services import access_items as access_items_svc
 from app.services import cotenants as cotenants_svc
@@ -179,6 +180,7 @@ templates.env.globals["asset_version"] = pwa_svc.asset_version()
 
 
 router = APIRouter()
+MAX_UPLOAD_SUGGESTIONS = 30  # documents read for suggestions after one upload (first PDF pages each)
 
 EVENT_LABELS = {
     EventKind.WORKS.value: "Travaux",
@@ -658,10 +660,11 @@ def _render_document_list(
     messages: list[str] | None = None,
     error: str | None = None,
     status_code: int = 200,
+    suggested: list[dict] | None = None,
     **filters,
 ) -> HTMLResponse:
     context = _document_list_context(session, property_, **filters)
-    context.update(messages=messages or [], error=error)
+    context.update(messages=messages or [], error=error, suggested=suggested or [], suggest=doc_suggest)
     return templates.TemplateResponse(
         request=request,
         name="partials/document_list.html",
@@ -1854,6 +1857,7 @@ async def upload_documents(
         )
     messages = []
     errors = []
+    added: list[Document] = []
     for uploaded in files:
         if not isinstance(uploaded, StarletteUploadFile) or not uploaded.filename:
             continue
@@ -1877,18 +1881,21 @@ async def upload_documents(
             )
             messages.append(message)
             if _document is not None:
+                added.append(_document)
                 log_activity(session, property_id, user.id, "document_upload",
                              f"Document ajouté : {_document.display_name}", "document", _document.id)
         except ValueError as exc:
             errors.append(f"{uploaded.filename} : {exc}")
         finally:
             await uploaded.close()
+    suggested = _document_suggestions(session, user.id, added[:MAX_UPLOAD_SUGGESTIONS])
     return _render_document_list(
         request,
         session,
         property_,
         messages=messages,
         error=" ".join(errors) or None,
+        suggested=suggested,
         folder=str(folder_id or ""),
     )
 
@@ -2597,6 +2604,87 @@ async def edit_document(
             "invoices_only": "/invoices" in request.headers.get("referer", ""),
         },
     )
+
+
+def _document_suggestions(session: Session, user_id: int, documents: list[Document]) -> list[dict]:
+    """Suggested changes of these documents (only those with something to suggest)."""
+    property_ids = [item.id for item in list_user_properties(session, user_id)]
+    known = doc_suggest.known_suppliers(session, property_ids)
+    rows = []
+    for document in documents:
+        content = doc_suggest.text_for(session, document, settings.library_path, settings.fts_index_sensitive)
+        changes = doc_suggest.changes(document, doc_suggest.suggest(document.display_name, content, known=known))
+        if changes:
+            rows.append({"document": document, "changes": changes})
+    return rows
+
+
+@router.get("/properties/{property_id}/documents/{document_id}/suggestions", response_class=HTMLResponse)
+def document_suggestions(property_id: int, document_id: int, request: Request,
+                         session: Session = Depends(get_session)):
+    """Suggestions shown in the edit form, loaded when it opens (not for every row of the list)."""
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    document = _member_document(session, property_id, document_id)
+    rows = _document_suggestions(session, user.id, [document])
+    return templates.TemplateResponse(
+        request=request, name="partials/document_suggestions.html",
+        context={"property": property_, "rows": rows, "mode": "form", "suggest": doc_suggest},
+    )
+
+
+@router.post("/properties/{property_id}/documents/{document_id}/suggestions/apply")
+async def apply_document_suggestions(property_id: int, document_id: int, request: Request,
+                                     session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    document = _member_document(session, property_id, document_id)
+    form = await request.form()
+    wanted = set(form.getlist("field"))
+    rows = _document_suggestions(session, user.id, [document])
+    changes = {field: value for field, value in (rows[0]["changes"] if rows else {}).items()
+               if not wanted or field in wanted}
+    try:
+        if changes:
+            doc_suggest.apply(session, document, changes, settings.library_path)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Fichier introuvable.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if changes:
+        log_activity(session, property_id, user.id, "document_edit",
+                     f"Document modifié (suggestions) : {document.display_name}", "document", document_id)
+    if request.headers.get("HX-Request"):
+        return Response(status_code=204, headers={"HX-Refresh": "true"})
+    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+
+
+@router.post("/properties/{property_id}/documents/suggestions/apply")
+async def apply_all_document_suggestions(property_id: int, request: Request,
+                                         session: Session = Depends(get_session)):
+    """« Tout appliquer » after an upload: every suggestion of the documents just added."""
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    form = await request.form()
+    try:
+        ids = [int(value) for value in form.getlist("document_ids")][:MAX_UPLOAD_SUGGESTIONS]
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Document invalide.") from exc
+    documents = [_member_document(session, property_id, document_id) for document_id in ids]
+    errors = []
+    for row in _document_suggestions(session, user.id, documents):
+        try:
+            doc_suggest.apply(session, row["document"], row["changes"], settings.library_path)
+        except (ValueError, FileNotFoundError) as exc:
+            session.rollback()
+            errors.append(f"{row['document'].display_name} : {exc}")
+    if errors:
+        raise HTTPException(status_code=400, detail=" ".join(errors))
+    log_activity(session, property_id, user.id, "document_edit",
+                 f"Suggestions appliquées à {len(documents)} document(s)", "property", property_id)
+    if request.headers.get("HX-Request"):
+        return Response(status_code=204, headers={"HX-Refresh": "true"})
+    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
 
 
 @router.post("/properties/{property_id}/documents/{document_id}/delete")
