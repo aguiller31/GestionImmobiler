@@ -105,6 +105,20 @@ def refresh_primary_points(session: Session, contact: Contact) -> None:
     contact.email = first_email.email if first_email else None
     contact.phone = first_phone.phone if first_phone else None
     session.add(contact)
+    _mirror_on_leases(session, contact)
+
+
+def _mirror_on_leases(session: Session, contact: Contact) -> None:
+    """The leases of a contact use its main e-mail and phone (receipts, notices and
+    reminders are sent there), so an edit on the contact applies to them too."""
+    from app.models import Tenant
+
+    if contact.id is None:
+        return
+    for tenant in session.exec(select(Tenant).where(Tenant.contact_id == contact.id)).all():
+        if tenant.email != contact.email or tenant.phone != contact.phone:
+            tenant.email, tenant.phone = contact.email, contact.phone
+            session.add(tenant)
 
 
 def _replace_point(session: Session, model, contact_id: int, value_field: str, norm_field: str,
@@ -117,9 +131,12 @@ def _replace_point(session: Session, model, contact_id: int, value_field: str, n
     current = next((row for row in rows if getattr(row, norm_field) == old_norm), None) if old_norm else None
     duplicate = next((row for row in rows if new_norm and getattr(row, norm_field) == new_norm), None)
     if current is not None:
-        if not new_value or (duplicate is not None and duplicate is not current):
+        if not new_value:
             session.delete(current)
         else:
+            if duplicate is not None and duplicate is not current:
+                session.delete(duplicate)  # the edited value becomes the main one
+                session.flush()
             setattr(current, value_field, new_value)
             setattr(current, norm_field, new_norm)
             session.add(current)
@@ -209,19 +226,28 @@ def update_email(session: Session, contact_id: int, email_id: int, email: str) -
 
 
 def sync_tenant_points(session: Session, contact_id: int, phone: str | None, email: str | None) -> None:
-    """A tenant's phone/e-mail are also added to their linked contact, so that
-    calls and e-mails get matched (never removes anything)."""
+    """A phone/e-mail typed on a lease becomes the main one of the linked contact (the
+    previous one is kept as a secondary value, so calls and e-mails still get matched)."""
     contact = session.get(Contact, contact_id)
     if contact is None:
         return
-    changed = False
-    if phone and normalize_phone(phone):
-        changed |= _add_phone_row(session, contact_id, phone)
-    if email and "@" in email:
-        changed |= _add_email_row(session, contact_id, email)
-    if changed:
-        refresh_primary_points(session, contact)
+    old_email, old_phone = contact.email, contact.phone
+    new_email = email if email and "@" in email else old_email
+    new_phone = phone if phone and normalize_phone(phone) else old_phone
+    if normalize_email(new_email) == normalize_email(old_email) and (new_phone or "") == (old_phone or ""):
+        _mirror_on_leases(session, contact)  # a field left empty on the lease shows the contact's
         session.commit()
+        return
+    contact.email, contact.phone = new_email, new_phone
+    apply_primary_points(session, contact, old_email, old_phone)
+    session.flush()
+    if old_email and normalize_email(old_email) != normalize_email(new_email):
+        _add_email_row(session, contact_id, old_email)
+    if old_phone and normalize_phone(old_phone) != normalize_phone(new_phone):
+        _add_phone_row(session, contact_id, old_phone)
+    session.flush()
+    refresh_primary_points(session, contact)
+    session.commit()
 
 
 def add_email(session: Session, contact_id: int, email: str) -> ContactEmail:
