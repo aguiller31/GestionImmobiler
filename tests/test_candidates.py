@@ -218,3 +218,48 @@ def test_occupation_is_saved_and_shown(session, client_for, home):
     page = client.get(f"/properties/{home_.id}/candidates").text
     assert "Étudiant</small>" in page and "un garant peut être exigé" in page
     assert client.post(f"/properties/{home_.id}/candidates", data={"name": "X", "occupation": "pirate"}).status_code == 400
+
+
+def test_combined_situations_fit_the_documents_and_the_e_mails(home):
+    owner, _ = home
+    tenant, guarantor = candidate_docs.lists(owner)
+    mixed = Candidate(property_id=1, name="Zoé", occupation="student,apprentice,cdd", income_cents=80000)
+    assert candidate_docs.occupations_of(mixed) == ["cdd", "apprentice", "student"]
+    assert candidate_docs.occupation_label(mixed) == "CDD + Alternance / apprentissage + Étudiant"
+    assert candidate_docs.guarantor_allowed(mixed)
+    mine = candidate_docs.for_candidate(tenant, mixed)
+    jobs = next(section for section in mine if section.title == "Situation professionnelle")
+    assert not jobs.one_of
+    assert [item.label.split(" :")[0] for item in jobs.items] == ["Salarié", "Alternant ou apprenti", "Étudiant"]
+    # Each situation counts as one document, the job keys are those of the full list.
+    progress = candidate_docs.progress(mixed, {jobs.items[0].key}, mine, guarantor)
+    assert "Étudiant : certificat de scolarité ou carte d’étudiant de l’année en cours" in progress["missing"]
+    assert progress["total"] == candidate_docs.progress(mixed, set(), tenant, guarantor)["total"] + 2
+    reason = candidate_docs.guarantor_reason(mixed, 55000)
+    assert reason.startswith("Vous cumulez un CDD, une alternance et des études")
+    # No situation, or « Autre »: the « selon le cas » section stays.
+    assert candidate_docs.for_candidate(tenant, Candidate(property_id=1, name="A", occupation="other")) == tenant
+    # Visale: optional, asked once the candidate chose it.
+    visale = next(item for section in tenant for item in section.items if "Visale" in item.label)
+    assert visale.optional
+    chosen = candidate_docs.for_candidate(tenant, Candidate(property_id=1, name="B", guarantee="visale"))
+    assert not next(item for section in chosen for item in section.items if item.key == visale.key).optional
+    text = candidate_docs.missing_request(mixed, "Studio", ["RIB"])
+    assert "garantie Visale" in text and "plus solide" in text
+    assert "plus solide" not in candidate_docs.missing_request(
+        Candidate(property_id=1, name="C", guarantee="person"), "Studio", ["RIB"])
+    temp = Candidate(property_id=1, name="D", occupation="temp")
+    assert [item.label.split(" :")[0] for section in candidate_docs.for_candidate(tenant, temp)
+            if section.title == "Situation professionnelle" for item in section.items] == [
+        "Intérim, missions ou petits boulots"]
+
+
+def test_several_situations_are_saved_from_checkboxes(session, client_for, home):
+    owner, home_ = home
+    client = client_for(owner)
+    client.post(f"/properties/{home_.id}/candidates",
+                data={"name": "Zoé", "occupation": ["student", "cdd"]})
+    row = session.query(Candidate).one()
+    assert row.occupation == "cdd,student"
+    page = client.get(f"/properties/{home_.id}/candidates").text
+    assert "CDD + Étudiant</small>" in page and "Pièces adaptées à" in page

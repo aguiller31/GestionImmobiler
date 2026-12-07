@@ -951,6 +951,10 @@ label:has(> input[type="radio"]) {
   color: var(--ink);
 }
 
+.occupation-choices { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0; }
+.occupation-choices > legend { flex-basis: 100%; }
+.occupation-choices > label { margin: 0; }
+
 small[id$="-help"],
 .help,
 .form-help,

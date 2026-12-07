@@ -107,6 +107,7 @@ def list_for(session: Session, property_: Property, monthly_cost_cents: int, ten
     for row in rows:
         done = checked(row)
         people = by_candidate.get(row.id, [])
+        mine = candidate_docs.for_candidate(list(tenant), row)
         guarantors_income = sum(person.income_cents or 0 for person in people)
         result.append({
             "candidate": row, "checked": done, "ratio": effort_ratio(row, monthly_cost_cents),
@@ -114,7 +115,8 @@ def list_for(session: Session, property_: Property, monthly_cost_cents: int, ten
             "ratio_with": _ratio((row.income_cents or 0) + guarantors_income, monthly_cost_cents) if people else None,
             "blocks": candidate_docs.guarantor_blocks(row, list(guarantor), people),
             "ask_guarantor": needs_guarantor_hint(row, monthly_cost_cents, people),
-            "docs": candidate_docs.progress(row, done, list(tenant), list(guarantor), people),
+            "tenant": mine, "suggest_guarantee": candidate_docs.suggest_guarantee(row, people),
+            "docs": candidate_docs.progress(row, done, mine, list(guarantor), people),
         })
     return result
 
@@ -165,9 +167,12 @@ def apply_form(candidate: Candidate, form) -> Candidate:
     status = str(form.get("status", candidate.status or "new"))
     if status not in STATUSES:
         raise ValueError("Statut inconnu.")
-    occupation = str(form.get("occupation", candidate.occupation or ""))
-    if occupation not in candidate_docs.OCCUPATIONS:
+    given = ([str(value) for value in form.getlist("occupation")] if hasattr(form, "getlist")
+             else str(form.get("occupation", "")).split(","))
+    given = [value.strip() for value in given if value.strip()]
+    if any(value not in candidate_docs.OCCUPATIONS for value in given):
         raise ValueError("Situation professionnelle inconnue.")
+    occupation = ",".join(key for key in candidate_docs.OCCUPATIONS if key in given)
     guarantee = str(form.get("guarantee", ""))
     if guarantee not in GUARANTEES:
         raise ValueError("Garantie inconnue.")

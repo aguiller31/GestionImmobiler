@@ -29,7 +29,10 @@ MAX_LINES = 80
 
 _JOBS = """# Situation professionnelle (selon le cas)
 Salarié : contrat de travail ou attestation d’employeur de moins d’un mois, et 3 derniers bulletins de salaire
+Intérim, missions ou petits boulots : contrats ou attestations des missions en cours et des 6 derniers mois, avec les bulletins de salaire correspondants
+Alternant ou apprenti : contrat d’apprentissage ou de professionnalisation, et 3 derniers bulletins de salaire
 Indépendant : extrait Kbis ou inscription au répertoire des métiers de moins de 3 mois, et 2 derniers bilans
+Demandeur d’emploi : attestation de France Travail et 3 derniers avis de paiement des allocations
 Retraité : dernier justificatif de pension ou de retraite
 Étudiant : certificat de scolarité ou carte d’étudiant de l’année en cours
 """
@@ -45,6 +48,7 @@ Dernier ou avant-dernier avis d’imposition, complet
 Rattaché au foyer fiscal d’un parent ou du garant : dernier avis d’imposition de ce foyer, complet
 # Autres pièces
 Justificatifs des autres ressources : allocations, bourse, pension alimentaire (facultatif)
+Visa Visale, si vous l’avez obtenu (facultatif si vous avez un garant)
 RIB, pour le prélèvement du loyer une fois le bail signé (facultatif)
 """
 
@@ -56,7 +60,7 @@ Pièce d’identité en cours de validité (recto verso)
 Propriétaire : dernier avis de taxe foncière ou titre de propriété
 Locataire : dernière quittance de loyer de moins de 3 mois
 Autre : facture d’électricité, de gaz, d’eau ou de téléphone de moins de 3 mois
-""" + _JOBS.replace("Étudiant : certificat de scolarité ou carte d’étudiant de l’année en cours\n", "") + """# Ressources
+""" + "\n".join(line for line in _JOBS.split("\n") if not line.startswith(("Étudiant", "Alternant"))) + """# Ressources
 Dernier ou avant-dernier avis d’imposition, complet (le même que celui du candidat s’il est rattaché à ce foyer)
 """
 
@@ -208,11 +212,12 @@ def _euros(cents: int) -> str:
     return f"{units:,}".replace(",", " ") + f",{rest:02d} €"
 
 
-# Occupation of a candidate: adapts the reason given when a guarantor is asked.
+# Situations of a candidate, which can be combined (a student on a work-study contract with a
+# fixed-term job): they pick the documents asked and the reason given for a guarantor.
 OCCUPATIONS = {
-    "": "Non précisée",
     "cdi": "CDI / fonctionnaire",
-    "cdd": "CDD, intérim, petits boulots",
+    "cdd": "CDD",
+    "temp": "Intérim, missions, petits boulots",
     "apprentice": "Alternance / apprentissage",
     "student": "Étudiant",
     "self": "Indépendant",
@@ -222,6 +227,69 @@ OCCUPATIONS = {
 }
 # Those of whom a guarantor may be required even with unpaid-rent insurance (art. 22-1).
 GUARANTOR_ALLOWED = ("student", "apprentice")
+# Start of a « Situation professionnelle » line (accents and case ignored) → situations it is for.
+SITUATION_LINES = (
+    ("salarie", {"cdi", "cdd"}),
+    ("interim", {"temp"}),
+    ("missions", {"temp"}),
+    ("petits boulots", {"temp"}),
+    ("alternant", {"apprentice"}),
+    ("apprenti", {"apprentice"}),
+    ("etudiant", {"student"}),
+    ("independant", {"self"}),
+    ("demandeur", {"jobseeker"}),
+    ("retraite", {"retired"}),
+)
+# Said to every candidate without a guarantor: a request, never a requirement.
+GUARANTEE_NOTE = ("Un garant n’est pas obligatoire, mais un dossier accompagné d’un garant ou de la garantie "
+                  "Visale d’Action Logement (gratuite, www.visale.fr) est plus solide et rassure davantage.")
+
+
+def occupations_of(candidate: Candidate) -> list[str]:
+    """The candidate's situations, stored comma-separated, in the order of OCCUPATIONS."""
+    given = {part.strip() for part in (candidate.occupation or "").split(",")}
+    return [key for key in OCCUPATIONS if key in given]
+
+
+def occupation_label(candidate: Candidate) -> str:
+    return " + ".join(OCCUPATIONS[key] for key in occupations_of(candidate))
+
+
+def guarantor_allowed(candidate: Candidate) -> bool:
+    return any(key in GUARANTOR_ALLOWED for key in occupations_of(candidate))
+
+
+def _situations(label: str) -> set[str] | None:
+    head = _plain(label.split(":", 1)[0]) if ":" in label else ""
+    found: set[str] = set()
+    for start, kinds in SITUATION_LINES:
+        if start in head:
+            found |= kinds
+    return found or None
+
+
+def for_candidate(sections: list[Section], candidate: Candidate) -> list[Section]:
+    """The candidate list fitted to their situations: in a « selon le cas » section of situation
+    lines (Salarié :, Étudiant :…), the lines of each of their situations are all asked and the
+    others dropped; with a Visale guarantee, the Visale visa is asked. Keys are unchanged, so
+    the checks stay when the situations change."""
+    mine = set(occupations_of(candidate))
+    visale = candidate.guarantee == "visale"
+    result = []
+    for section in sections:
+        items = section.items
+        one_of = section.one_of
+        title = section.title
+        if one_of and mine:
+            kept = [item for item in items if (_situations(item.label) or set()) & mine]
+            if kept and any(_situations(item.label) for item in items):
+                items, one_of = kept, False
+                title = re.sub(r"\s*\(selon le cas\)", "", title).strip()
+        if visale:
+            items = [Item(key=item.key, label=item.label, optional=False) if "visale" in _plain(item.label)
+                     else item for item in items]
+        result.append(Section(title=title, one_of=one_of, items=list(items)))
+    return result
 
 
 def signature(name: str, phone: str | None = None, email: str | None = None) -> str:
@@ -260,12 +328,33 @@ def _ratio_text(income_cents: int, monthly_cost_cents: int) -> str:
             f"les impayés, est d’au moins {MIN_RATIO:.0f} fois.")
 
 
+# Situations whose income stops at a date, as said in the guarantor e-mail.
+_LIMITED = {"cdd": "un CDD", "temp": "des missions ou petits boulots", "apprentice": "une alternance",
+            "student": "des études"}
+
+
+def _and(parts: list[str]) -> str:
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " et " + parts[-1]
+
+
 def guarantor_reason(candidate: Candidate, monthly_cost_cents: int) -> str:
-    """Why a guarantor is asked, worded for the candidate's occupation."""
+    """Why a guarantor is asked, worded for the candidate's situations (one or several)."""
     income = candidate.income_cents or 0
     amount = _euros(income) + " nets par mois" if income else ""
-    kind = candidate.occupation or ""
-    if kind == "student":
+    kinds = occupations_of(candidate)
+    kind = kinds[0] if len(kinds) == 1 else ""
+    limited = [key for key in kinds if key in _LIMITED]
+    if len(kinds) > 1:
+        what = _and([_LIMITED.get(key) or OCCUPATIONS[key].lower() for key in kinds])
+        if limited and income:
+            first = (f"Vous cumulez {what} : l’ensemble de vos revenus ({amount}) est pris en compte, mais "
+                     "une partie dépend de contrats ou d’études à durée limitée.")
+        elif limited:
+            first = f"Vous cumulez {what} ; vos revenus ne sont pas encore indiqués dans votre dossier."
+        else:
+            first = (f"Vous cumulez {what} : l’ensemble de vos revenus ({amount}) est pris en compte."
+                     if income else f"Vous cumulez {what} ; vos revenus ne sont pas encore indiqués.")
+    elif kind == "student":
         first = (f"Pendant vos études, vos revenus ({amount}, job étudiant ou bourse) sont appréciables, "
                  "mais ils dépendent souvent de votre emploi du temps." if income else
                  "Votre dossier ne fait pas apparaître de revenus propres, ce qui est fréquent pendant les études.")
@@ -273,7 +362,7 @@ def guarantor_reason(candidate: Candidate, monthly_cost_cents: int) -> str:
         first = (f"En alternance, votre rémunération ({amount}) est prise en compte, mais elle s’arrête avec "
                  "votre contrat." if income else
                  "En alternance, votre rémunération n’est pas encore indiquée dans votre dossier.")
-    elif kind == "cdd":
+    elif kind in ("cdd", "temp"):
         first = (f"Vos revenus en CDD, intérim ou missions ({amount}) sont bien pris en compte, mais leur durée "
                  "n’est pas garantie au-delà de vos contrats en cours." if income else
                  "Vos revenus en CDD, intérim ou missions ne sont pas encore indiqués dans votre dossier.")
@@ -331,7 +420,12 @@ def missing_request(candidate: Candidate, property_name: str, missing: list[str]
     """E-mail listing the documents still missing (candidate and guarantors)."""
     return "\n".join([_first_name(candidate), "", opening(candidate, property_name, now), "",
                       "Pour compléter votre dossier, il me manque :", *[f"- {label}" for label in missing],
-                      "", sign])
+                      *(["", GUARANTEE_NOTE] if suggest_guarantee(candidate) else []), "", sign])
+
+
+def suggest_guarantee(candidate: Candidate, guarantors: list | None = None) -> bool:
+    """No guarantor and no Visale yet: the e-mails mention that one strengthens the file."""
+    return not guarantors and candidate.guarantee not in ("person", "visale", "other")
 
 
 def needs_guarantor(candidate: Candidate) -> bool:

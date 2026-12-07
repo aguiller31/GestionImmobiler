@@ -224,7 +224,11 @@ line, `# Title` for a section, « (selon le cas) » in a title when one document
 enough, « (facultatif) » for a document not counted). The list belongs to the property's owner and
 serves all their properties; documents the law forbids asking for (décret n° 2015-1437: RIB,
 divorce judgment, photo…) are flagged. Each candidate has checkboxes for the documents received, a
-count, what is missing and an e-mail asking for it. A candidate can have guarantors (name, relation, net
+count, what is missing and an e-mail asking for it. A candidate ticks every situation that applies
+(CDD, temp work, work-study, student, self-employed, job seeker, retired…): in a « selon le cas »
+section of situation lines (`Salarié : …`, `Étudiant : …`), the lines of each of their situations
+are all asked and the others dropped. The Visale visa is listed as optional, and e-mails to a
+candidate without a guarantor say that a guarantor or Visale strengthens the file. A candidate can have guarantors (name, relation, net
 income): the table adds their income and the ratio of both incomes to the rent, and each
 guarantor's documents are checked separately. Without income or under three times the rent, the
 page suggests asking for a guarantor and prepares an e-mail giving the reason, offering Visale

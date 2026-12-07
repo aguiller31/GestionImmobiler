@@ -40,12 +40,13 @@ def _page(request, session, user, property_, error=None, status_code=200, draft=
         guarantees=candidates_svc.GUARANTEES, retention_days=candidates_svc.RETENTION_DAYS,
         docs_tenant=tenant, docs_guarantor=guarantor, docs_text=candidate_docs.full_text(owner),
         guarantor_letter=candidate_docs.GUARANTOR_LETTER, min_ratio=candidate_docs.MIN_RATIO,
-        occupations=candidate_docs.OCCUPATIONS, guarantor_allowed=candidate_docs.GUARANTOR_ALLOWED,
+        occupations=candidate_docs.OCCUPATIONS, occupations_of=candidate_docs.occupations_of,
+        occupation_label=candidate_docs.occupation_label, guarantor_allowed=candidate_docs.guarantor_allowed,
         guarantor_request=lambda row: candidate_docs.guarantor_request(
-            row["candidate"], property_.name, cost, guarantor, tenant, row["checked"], sign),
+            row["candidate"], property_.name, cost, guarantor, row["tenant"], row["checked"], sign),
         missing_request=lambda row: candidate_docs.missing_request(row["candidate"], property_.name, row["docs"]["missing"], sign),
         docs_mail="Bonjour,\n\nVoici les pièces à me transmettre pour votre dossier de location.\n\n"
-                  + candidate_docs.full_text(owner) + "\n\n" + sign,
+                  + candidate_docs.full_text(owner) + "\n\n" + candidate_docs.GUARANTEE_NOTE + "\n\n" + sign,
         docs_tenant_text=tenant_text, docs_guarantor_text=guarantor_text,
         docs_forbidden=candidate_docs.forbidden(tenant_text + "\n" + guarantor_text),
         docs_editable=owner.id == user.id, docs_draft=draft is not None, docs_custom=bool(owner.candidate_docs_tenant or owner.candidate_docs_guarantor),

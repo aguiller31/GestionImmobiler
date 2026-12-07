@@ -1801,7 +1801,7 @@ class Candidate(SQLModel, table=True):
     visit_at: datetime | None = Field(default=None)
     income_cents: int | None = Field(default=None)
     # Key of services/candidate_docs.OCCUPATIONS (student, CDD…): adapts the e-mails.
-    occupation: str | None = Field(default=None, max_length=12)
+    occupation: str | None = Field(default=None, max_length=120)  # comma-separated situations
     guarantee: str | None = Field(default=None, max_length=10)
     dossier_url: str | None = Field(default=None, max_length=300)
     # JSON list of the documents checked, as keys of services/candidate_docs.py (no file stored).
