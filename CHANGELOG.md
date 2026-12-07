@@ -9,6 +9,12 @@ unless `APP_VERSION` is set in `.env`.
 Database migration 33 runs by itself at start-up; take a backup before upgrading.
 
 ### Rental management
+- Lease clauses gathered from the standard lease and the example leases: agency fees, main
+  residence, urgent works, smoke detector, dangerous dogs, furniture breakdowns, asbestos file,
+  co-tenants' solidarity and deposit; options for tiles and ventilation, boiler and chimney,
+  garden, co-tenants' insurance, electronic registered letters, mixed use, rent supplement,
+  works increase or decrease, energy savings contribution; annexes for the rental permit and the
+  neighbourhood rents; bail mobilité for a furnished home.
 - Retain a candidate: the lease is created with the agreed terms, a tenant contact, the
   candidate's guarantors and Visale, and the moving-in tasks.
 - Housing lease rewritten after the standard lease: tenant identity, building and equipment,

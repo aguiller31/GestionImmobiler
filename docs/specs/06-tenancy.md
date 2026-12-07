@@ -212,6 +212,33 @@ SHALL be an entry task. The lease SHALL state in bold that the deed is signed by
 - `tests/test_surety_docs.py::test_forms_are_downloaded_by_the_owner_only`
 - `tests/test_surety_docs.py::test_parts_of_a_guarantor_forms_can_be_left_blank`
 
+### TEN-023 Lease clauses and options
+
+**Statement.** The housing lease SHALL gather the clauses of the standard lease and of the example
+leases. Always printed: the agency fees (none, no intermediary), personal occupation as main
+residence, access for urgent works, the smoke detector, the ban on first-category dogs, the
+furniture's damage and breakdowns (furnished or equipped home), the asbestos file of a
+co-ownership and, for co-tenants, the end of a leaving co-tenant's solidarity (six months at
+most) and the deposit returned when the last one leaves.
+
+As options on the lease form: no drilling of tiles and free ventilation (checked by default),
+yearly boiler and chimney maintenance with proof, garden upkeep, the landlord's insurance on the
+co-tenants' behalf (co-tenancy only), electronic registered letters, mixed professional and
+residential use, a rent supplement (rent control), a rent increase after the landlord's
+improvement works, a decrease for the tenant's works and the energy savings contribution
+(unfurnished only). Two annexes SHALL be offered: the rental permit and the neighbourhood rents.
+
+A furnished home SHALL be leasable as a bail mobilité (1 to 10 months, with one of the reasons of
+article 25-12): no renewal, no notice by the landlord, no revision, flat-rate charges, no deposit
+(refused when the lease holds one), no deposit bullet in the termination clause; the guarantor's
+default amount covers its months.
+
+**Verified by:**
+- `tests/test_lease_clauses.py::test_standard_clauses_are_always_in_the_lease`
+- `tests/test_lease_clauses.py::test_optional_clauses_follow_the_form`
+- `tests/test_lease_clauses.py::test_colocation_clauses`
+- `tests/test_lease_clauses.py::test_bail_mobilite`
+
 ## Security deposit
 
 ### TEN-030 Return deadline and penalty

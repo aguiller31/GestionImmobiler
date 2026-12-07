@@ -162,8 +162,34 @@
           {{ text('visit_hours', 'Visites, à défaut d’accord, entre', '17 h et 19 h', 40, hint='2 h par jour ouvrable') }}
           {{ text('works', 'Travaux depuis le dernier bail', limit=1000, wide=True) }}
           <label class="wide">Clauses particulières
-            <textarea name="clauses" rows="4" maxlength="5000" placeholder="ex. Ne pas percer le carrelage. Laisser dégagées les bouches de VMC.">{{ opts.clauses }}</textarea>
+            <textarea name="clauses" rows="4" maxlength="5000" placeholder="ex. Vélos rangés dans le local prévu à cet effet.">{{ opts.clauses }}</textarea>
           </label>
+        </div>
+      </fieldset>
+
+      <fieldset class="wide">
+        <legend>Bail mobilité <small class="muted">(si la durée choisie est « Bail mobilité »)</small></legend>
+        <div class="form-grid">
+          {{ text('mobility_months', 'Durée en mois', 'de 1 à 10', 2) }}
+          <label>Motif <small class="muted">(article 25-12)</small>
+            <select name="mobility_reason">
+              <option value="">— à préciser —</option>
+              {% for reason in mobility_reasons %}<option {% if opts.mobility_reason == reason %}selected{% endif %}>{{ reason }}</option>{% endfor %}
+            </select>
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset class="wide">
+        <legend>Clauses optionnelles</legend>
+        <div class="form-grid">
+          {% for key, (label, _) in clause_flags.items() %}
+            <label class="wide"><input type="hidden" name="{{ key }}" value="0"><input type="checkbox" name="{{ key }}" value="1" {% if opts[key] %}checked{% endif %}> {{ label }}</label>
+          {% endfor %}
+          {{ text('rent_complement', 'Complément de loyer (encadrement)', 'ex. 50 € : terrasse de 20 m² avec vue dégagée', 500, wide=True) }}
+          {{ text('works_increase', 'Majoration du loyer après travaux du bailleur', 'ex. 30 € par mois après remplacement des fenêtres, à compter du …', 500, wide=True) }}
+          {{ text('works_decrease', 'Diminution du loyer pour travaux du locataire', 'ex. 50 € par mois pendant 6 mois pour la remise en peinture', 500, wide=True) }}
+          {{ text('savings_contribution', 'Partage des économies de charges (location nue)', 'ex. 10 € par mois pendant 15 ans après isolation des combles', 500, wide=True) }}
         </div>
       </fieldset>
 

@@ -228,7 +228,10 @@ def info_sheets_pdf(session: Session, landlord: User, property_: Property, tenan
 
 def default_limit(tenant: Tenant, options: dict) -> int:
     """Rent and charges over the lease's first term, when no amount guaranteed is set."""
-    months = TERM_MONTHS.get(options.get("duration") or "", 12 if options.get("furnished") else 36)
+    if options.get("duration") == "mob":
+        months = int(options.get("mobility_months") or 10)
+    else:
+        months = TERM_MONTHS.get(options.get("duration") or "", 12 if options.get("furnished") else 36)
     return (tenant.rent_cents + (tenant.charges_cents or 0)) * months
 
 
