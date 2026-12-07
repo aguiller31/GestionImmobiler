@@ -4132,6 +4132,24 @@ details.add-more > summary {
   font-size: 0.9rem;
 }
 
+.revision-letter-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+.revision-letter-actions a,
+.revision-letter-actions .link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+}
+
+.revision-letter-actions svg { width: 1em; height: 1em; }
+.revision-draft.error { color: var(--danger, #b42318); }
+
 /* Rent receipt: reads like a letter, prints on one A4 page. */
 .receipt-toolbar {
   display: flex;

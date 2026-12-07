@@ -29,6 +29,7 @@ from app.services import calendar_sync
 from app.services import charges as charges_svc
 from app.services import finances as finances_svc
 from app.services import rent as rent_svc
+from app.services import revision_letter
 from app.services import revisions as revisions_svc
 from app.services import signature as signature_svc
 from app.services.activity import log_activity
@@ -240,6 +241,7 @@ async def revise_rent(
     try:
         irl_old = revisions_svc.parse_index(str(form.get("irl_old", "")), "Ancien indice")
         irl_new = revisions_svc.parse_index(str(form.get("irl_new", "")), "Nouvel indice")
+        irl_quarter, irl_year = revisions_svc.parse_quarter(str(form.get("irl_quarter", "")), str(form.get("irl_year", "")))
         raw_date = str(form.get("effective_date", "")).strip()
         try:
             effective = date.fromisoformat(raw_date) if raw_date else date.today()
@@ -248,7 +250,7 @@ async def revise_rent(
         old_rent = tenant.rent_cents
         revision = revisions_svc.apply_revision(
             session, tenant, irl_old=irl_old, irl_new=irl_new,
-            effective_date=effective, user_id=user.id,
+            effective_date=effective, user_id=user.id, irl_quarter=irl_quarter, irl_year=irl_year,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -260,6 +262,44 @@ async def revise_rent(
     if request.headers.get("HX-Request"):
         return _render_tenant_list_update(request, property_, session, user.id)
     return RedirectResponse(f"/properties/{property_id}#tenant-{tenant.id}", status_code=303)
+
+
+@router.get("/properties/{property_id}/tenants/{tenant_id}/revisions/{revision_id}/letter.pdf")
+def revision_letter_pdf(property_id: int, tenant_id: int, revision_id: int, request: Request,
+                        session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    try:
+        revision = revisions_svc.get(session, tenant.id, revision_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    pdf = revision_letter.letter_pdf(property_, tenant, revision, user)
+    return Response(pdf, media_type="application/pdf", headers={
+        "Content-Disposition": f'inline; filename="{revision_letter.filename(revision)}"'})
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/revisions/{revision_id}/draft", response_class=HTMLResponse)
+def revision_letter_draft(property_id: int, tenant_id: int, revision_id: int, request: Request,
+                          session: Session = Depends(get_session)):
+    """Save the e-mail with the letter attached in the user's drafts; answer with a link to them."""
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    try:
+        revision = revisions_svc.get(session, tenant.id, revision_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    try:
+        url = revision_letter.save_draft(session, user, property_, tenant, revision)
+    except ValueError as exc:
+        return HTMLResponse(f'<span class="revision-draft error" role="alert">{escape(str(exc))}</span>')
+    log_activity(session, property_id, user.id, "rent_revision",
+                 f"Lettre de révision du loyer préparée en brouillon pour {tenant.name}", "tenant", tenant.id)
+    link = (f' <a href="{escape(url)}" target="_blank" rel="noopener">Ouvrir le brouillon dans Gmail</a>'
+            if url else " Ouvrez le dossier « Brouillons » de votre messagerie pour le relire et l’envoyer.")
+    to = "" if tenant.email else " (sans destinataire : ajoutez l’adresse du locataire)"
+    return HTMLResponse(f'<span class="revision-draft" role="status">Brouillon enregistré avec la lettre en pièce jointe{to}.{link}</span>')
 
 
 @router.post("/properties/{property_id}/tenants/{tenant_id}/revision/skip")

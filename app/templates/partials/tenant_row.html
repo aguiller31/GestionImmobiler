@@ -4,6 +4,14 @@
 {% set revision_history = revisions.get(tenant.id, []) if revisions is defined else [] %}
 {% set tenant_active = is_tenant_current(tenant) %}
 {% set tenant_mailings = mailings.get(tenant.id, []) if mailings is defined else [] %}
+{% macro revision_letter(revision) -%}
+  {% set base = "/properties/" ~ property.id ~ "/tenants/" ~ tenant.id ~ "/revisions/" ~ revision.id %}
+  <span class="revision-letter-actions">
+    <a href="{{ base }}/letter.pdf" target="_blank" rel="noopener">{{ icon('file') }} Lettre PDF</a>
+    <button type="button" class="link-button" hx-post="{{ base }}/draft" hx-target="next .revision-draft-slot" hx-swap="innerHTML" title="Enregistre l’e-mail, lettre jointe, dans les brouillons de votre messagerie">{{ icon('mail') }} Préparer l’e-mail avec la lettre</button>
+    <span class="revision-draft-slot" aria-live="polite"></span>
+  </span>
+{%- endmacro %}
 <article class="tenant-row{% if status and status.overdue %} tenant-overdue{% endif %}" id="tenant-{{ tenant.id }}">
   <div class="card-title-row">
     <strong>{% if tenant.contact_id %}<a href="/contacts/{{ tenant.contact_id }}">{{ tenant.name }}</a>{% else %}{{ tenant.name }}{% endif %}</strong>
@@ -95,6 +103,10 @@
       {% endif %}
     </details>
   {% endif %}
+  {% set latest = revision_history[0] if revision_history else none %}
+  {% if tenant_active and latest and today is defined and (today - latest.effective_date).days <= 60 %}
+    <p class="notice info revision-letter">{{ icon('info') }} Loyer révisé au {{ latest.effective_date.strftime('%d/%m/%Y') }} ({{ latest.old_rent_cents|euros }} € → {{ latest.new_rent_cents|euros }} €) : prévenez le locataire par courrier. {{ revision_letter(latest) }}</p>
+  {% endif %}
   {% if tenant_active %}
     <details class="tenant-revision">
       <summary>Réviser le loyer (IRL){% if revision_date %} <small class="muted">— {% if today is defined and revision_date <= today %}possible depuis le{% else %}prochaine date :{% endif %} {{ revision_date.strftime('%d/%m/%Y') }}</small>{% endif %}</summary>
@@ -106,6 +118,10 @@
             class="form-grid" data-irl-form data-rent-cents="{{ tenant.rent_cents }}">
         <label>Ancien indice IRL <input name="irl_old" inputmode="decimal" required placeholder="Ex. : 142,06"></label>
         <label>Nouvel indice IRL <input name="irl_new" inputmode="decimal" required placeholder="Ex. : 145,47"></label>
+        {% set last_quarter = (revision_history|selectattr('irl_quarter')|map(attribute='irl_quarter')|first) if revision_history|selectattr('irl_quarter')|list else none %}
+        <label>Trimestre de l’indice <small class="muted">(pour la lettre)</small>
+          <select name="irl_quarter"><option value="">—</option>{% for q in range(1, 5) %}<option value="{{ q }}"{% if q == last_quarter %} selected{% endif %}>{{ '1er' if q == 1 else q ~ 'e' }} trimestre</option>{% endfor %}</select></label>
+        <label>Année du nouvel indice <input name="irl_year" inputmode="numeric" maxlength="4" placeholder="Ex. : {{ (today.year - 1) if today is defined else '' }}"></label>
         <label>Appliqué à partir du <input type="date" name="effective_date" value="{{ (revision_date if revision_date and today is defined and revision_date <= today else today).isoformat() if today is defined else '' }}"></label>
         <p class="wide irl-preview" aria-live="polite">Loyer actuel : {{ tenant.rent_cents|euros }} € hors charges.</p>
         <div class="form-actions wide"><button type="submit" class="compact">Appliquer la révision</button></div>
@@ -133,7 +149,7 @@
         <p><strong>Historique</strong></p>
         <ul class="revision-history">
           {% for revision in revision_history %}
-            <li>{{ revision.effective_date.strftime('%d/%m/%Y') }} : {{ revision.old_rent_cents|euros }} € → {{ revision.new_rent_cents|euros }} €{% if revision.irl_old %} <small class="muted">(IRL {{ revision.irl_old }} → {{ revision.irl_new }})</small>{% endif %}</li>
+            <li>{{ revision.effective_date.strftime('%d/%m/%Y') }} : {{ revision.old_rent_cents|euros }} € → {{ revision.new_rent_cents|euros }} €{% if revision.irl_old %} <small class="muted">(IRL {{ revision.irl_old }} → {{ revision.irl_new }})</small>{% endif %} {{ revision_letter(revision) }}</li>
           {% endfor %}
         </ul>
       {% endif %}

@@ -292,6 +292,12 @@ Agenda) skips one anniversary: the next one is suggested a year later; « Annule
 The revision day is the lease anniversary, unless the lease sets another one: fill « Date de
 révision du loyer » on the tenant (only day and month count, for example 1 January). It is used
 for the badge, the Agenda and the lease printed by the application.
+Give the quarter and year of the new index too: once a revision is applied, the lease offers
+« Lettre PDF », the letter telling the tenant (sender and date, recipient, subject, the indices of
+both years, the computation, the new rent with and without charges, signature; worded for a
+parking space or a cellar under the Code civil), and « Préparer l’e-mail avec la lettre », which
+saves an e-mail with the PDF attached in the drafts of your mailbox and links to Gmail's drafts,
+so you check it and send it yourself. Both stay in the revision history.
 
 **Finances.** Per property (**Finances** tab) you record expenses (works, property tax, condo
 fees, insurance, loan interest, management fees), optionally linked to the invoice document. The
@@ -705,7 +711,7 @@ Chaque contact a une chronologie « Échanges », visible aussi sur la page du b
 - Seules les données correspondant à un contact connu (adresse e-mail ou numéro) d’un bien visible sont enregistrées. Appels et e-mails sans contact sont comptés dans le résumé puis écartés.
 - E-mails : en-têtes seulement (date, sens, objet, pièce jointe, Message-ID, fil Gmail). Le corps n’est jamais lu ni stocké.
 - Le mot de passe d’application est saisi par chaque utilisateur dans « Mes réglages » et stocké **en clair dans la base** (jamais réaffiché ni journalisé) : protégez la base et ses sauvegardes. Alternative : indiquer le NOM d’une variable d’environnement (par exemple `GMAIL_APP_PASSWORD`, définie dans `.env`).
-- Boîte ouverte en lecture seule (`readonly=True`), seulement SELECT/SEARCH/FETCH (`BODY.PEEK`). L’application contacte Gmail lorsque vous cliquez sur « Synchroniser » ou « Tester la connexion », et périodiquement pour les comptes en « Synchronisation automatique » (`MAIL_SYNC_INTERVAL_MIN`).
+- Boîte ouverte en lecture seule (`readonly=True`), seulement SELECT/SEARCH/FETCH (`BODY.PEEK`). Seule écriture : « Préparer l’e-mail avec la lettre » (révision du loyer) ajoute un brouillon au dossier Brouillons (`APPEND`, dossier marqué `\Drafts`), sur action explicite. L’application contacte Gmail lorsque vous cliquez sur « Synchroniser » ou « Tester la connexion », et périodiquement pour les comptes en « Synchronisation automatique » (`MAIL_SYNC_INTERVAL_MIN`).
 
 **Envoi (SMTP)** : le premier compte de l’utilisateur sert aussi à envoyer, uniquement sur action explicite (avis d’échéance, quittance, relance, e-mail de test). Même adresse et même mot de passe d’application ; serveur déduit de l’IMAP (`imap.gmail.com` → `smtp.gmail.com:465`), ou indiqué dans les options avancées (`hôte` ou `hôte:587` pour STARTTLS). Le message part de l’adresse de l’utilisateur et apparaît dans ses messages envoyés.
 

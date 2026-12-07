@@ -572,3 +572,61 @@ def test_charge_settlement_routes(session, client):
     client.cookies.set("current_user_id", str(bob.id))
     assert client.get(url).status_code == 404
     assert client.post(url, data={"share": "1"}).status_code == 404
+
+
+def test_revision_letter_pdf_and_draft_with_the_letter(session, client):
+    from app.models import MailAccount
+    from app.services import mailer, revision_letter
+
+    user = create_user(session, "Alice")
+    user.postal_address = "13 port Saint-Étienne\n31000 Toulouse"
+    home = _property(session, user, "Parking 76", kind="parking", address="17 avenue Jean Rieux, 31500 Toulouse")
+    tenant = _tenant(session, home.id, rent_cents=5374, charges_cents=500, lease_start=date(2024, 2, 8),
+                     email="locataire@example.org")
+    client.cookies.set("current_user_id", str(user.id))
+    client.post(f"/properties/{home.id}/tenants/{tenant.id}/revision",
+                data={"irl_old": "145,77", "irl_new": "148,06", "irl_quarter": "3", "irl_year": "2026",
+                      "effective_date": date.today().isoformat()})
+    revision = session.exec(select(RentRevision)).one()
+    assert (revision.new_rent_cents, revision.irl_quarter, revision.irl_year, revision.charges_cents) == (5458, 3, 2026, 500)
+    data = revision_letter.letter_data(home, tenant, revision, user, date(2026, 12, 10))
+    assert data["old_label"] == "IRL du 3e trimestre 2025" and data["new_label"] == "IRL du 3e trimestre 2026"
+    assert data["what"] == "de l’emplacement de stationnement" and data["total_cents"] == 5958
+    assert revision_letter.city_of(user) == "Toulouse"
+    assert revision_letter.long_date(date(2027, 1, 1)) == "1er janvier 2027"
+    page = client.get(f"/properties/{home.id}").text
+    assert "prévenez le locataire par courrier" in page and f"/revisions/{revision.id}/letter.pdf" in page
+    pdf = client.get(f"/properties/{home.id}/tenants/{tenant.id}/revisions/{revision.id}/letter.pdf")
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+    assert client.get(f"/properties/{home.id}/tenants/{tenant.id}/revisions/999/letter.pdf").status_code == 404
+    subject, body = revision_letter.mail_text(home, tenant, revision, user)
+    assert "54,58 € hors charges, soit 59,58 € charges comprises" in body and "Parking 76" in subject
+
+    # No mail account: said in place.
+    answer = client.post(f"/properties/{home.id}/tenants/{tenant.id}/revisions/{revision.id}/draft")
+    assert "Ajoutez d’abord votre compte e-mail" in answer.text
+
+    class Drafts:
+        appended = []
+
+        def login(self, user, password):
+            return "OK", [b""]
+
+        def list(self):
+            return "OK", [b'(\\HasNoChildren \\Drafts) "/" "[Gmail]/Brouillons"']
+
+        def append(self, folder, flags, when, raw):
+            Drafts.appended.append((folder, flags, raw))
+            return "OK", [b""]
+
+        def logout(self):
+            return "BYE", [b""]
+
+    session.add(MailAccount(user_id=user.id, label="Perso", username="alice@gmail.com", app_password="pw"))
+    session.commit()
+    url = revision_letter.save_draft(session, user, home, tenant, revision, imap_factory=lambda host, timeout: Drafts())
+    assert url == "https://mail.google.com/mail/?authuser=alice%40gmail.com#drafts"
+    folder, flags, raw = Drafts.appended[0]
+    assert folder == '"[Gmail]/Brouillons"' and "\\Draft" in flags
+    assert b"locataire@example.org" in raw and b"revision-loyer-" in raw and b"application/pdf" in raw
+    assert mailer.drafts_url(MailAccount(user_id=1, label="x", username="a@ovh.fr", imap_host="ssl0.ovh.net")) is None

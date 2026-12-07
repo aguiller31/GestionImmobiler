@@ -399,6 +399,12 @@ def _migration_property_enclosed(connection) -> None:
     _add_column(connection, "properties", "enclosed", "BOOLEAN NOT NULL DEFAULT 0")
 
 
+def _migration_revision_letter(connection) -> None:
+    _add_column(connection, "rent_revisions", "irl_quarter", "INTEGER")
+    _add_column(connection, "rent_revisions", "irl_year", "INTEGER")
+    _add_column(connection, "rent_revisions", "charges_cents", "INTEGER")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -428,6 +434,7 @@ MIGRATIONS = [
     (26, _migration_former_roles),
     (27, _migration_candidate_occupation),
     (28, _migration_property_enclosed),
+    (29, _migration_revision_letter),
 ]
 
 

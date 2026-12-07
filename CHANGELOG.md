@@ -6,7 +6,7 @@ unless `APP_VERSION` is set in `.env`.
 
 ## 2.0.0 — 2026-12
 
-Landlord features, security and integrations. Database migrations 9 to 28 run by themselves at
+Landlord features, security and integrations. Database migrations 9 to 29 run by themselves at
 start-up; take a backup before upgrading.
 
 ### Data and security
@@ -32,6 +32,7 @@ start-up; take a backup before upgrading.
 - Candidate situations, which can be combined (fixed-term job + work-study + student…): the documents asked follow each situation (work-study contract, temp missions, France Travail statement…), the Visale visa is listed (optional with a guarantor) and e-mails say, as a suggestion, that a guarantor or Visale strengthens the file. Candidate occupation: the guarantor request explains the reason for that situation, thanks for the visit (to come or done), says what was already received and lists the rest; candidate e-mails end with the landlord's name, phone and e-mail.
 - Candidate guarantors: income, ratio with guarantors, their own document checks, a reasoned request e-mail and a model sworn statement; the default list gives validity periods and covers students and candidates on a parent's tax notice.
 - Contact roles can be marked as former (« Ancien syndic »); former contacts leave the emergency sheet.
+- Rent revision letter as PDF (indices of both years, computation, new rent with charges, signature; parking and cellar wording), and an e-mail with the letter attached saved in the mailbox drafts (IMAP), opened from a Gmail link (migration 29).
 - Rent revision day per tenant when the lease sets one other than its anniversary.
 - Bank statement reconciliation (CSV or OFX).
 - Residential leases and amendments as PDF; Code civil contracts for parkings and cellars.

@@ -1,14 +1,17 @@
 """Sending e-mails (SMTP) with the user's own mail account: the same address and app password
 as the mail import, so nothing else to configure. Gmail: smtp.gmail.com, port 465.
 
-Each user sends from their own address; replies arrive in their mailbox as usual.
+Each user sends from their own address; replies arrive in their mailbox as usual. A message can
+also be saved as a draft in that mailbox (IMAP APPEND to the drafts folder), to be checked there.
 """
 
 from __future__ import annotations
 
+import imaplib
 import mimetypes
 import smtplib
 import ssl
+import time
 from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
 
@@ -119,3 +122,60 @@ def send_as_user(
     message = build_message(account, display_name(user), to, subject, body, attachments)
     send(account, message, timeout, smtp_factory)
     return message
+
+
+def save_draft(account: MailAccount, message: EmailMessage, timeout: int = 30, imap_factory=None) -> None:
+    """Store the message in the account's drafts (IMAP APPEND), to be checked and sent from the
+    mailbox. The only write the application makes over IMAP; the folder is the one flagged
+    \\Drafts (« [Gmail]/Brouillons »), else « Drafts »."""
+    from app.services.mail_imap import close_mailbox, find_special_folder
+
+    password = account_password(account)
+    if not password:
+        raise ValueError("Mot de passe d’application manquant pour ce compte.")
+    try:
+        if imap_factory is not None:
+            imap = imap_factory(account.imap_host, timeout)
+        else:
+            imap = imaplib.IMAP4_SSL(account.imap_host, 993, ssl_context=ssl.create_default_context(), timeout=timeout)
+    except OSError as exc:
+        raise ValueError(f"Connexion impossible à {account.imap_host} : vérifiez la connexion.") from exc
+    try:
+        imap.login(account.username, password)
+        folder = find_special_folder(imap, b"\\drafts") or "Drafts"
+        status, _ = imap.append(folder, "(\\Draft \\Seen)", imaplib.Time2Internaldate(time.time()), message.as_bytes())
+        if status != "OK":
+            raise ValueError("Le brouillon n’a pas pu être enregistré dans la boîte e-mail.")
+    except imaplib.IMAP4.error as exc:
+        raise ValueError("Brouillon refusé : adresse ou mot de passe d’application incorrect.") from exc
+    except OSError as exc:
+        raise ValueError("Brouillon impossible : la connexion à la boîte e-mail a échoué.") from exc
+    finally:
+        close_mailbox(imap)
+
+
+def drafts_url(account: MailAccount) -> str | None:
+    """Gmail's drafts folder for this account, or None for another provider."""
+    host = (account.imap_host or "").lower()
+    if "gmail" in host or "googlemail" in host or account.username.lower().endswith(("@gmail.com", "@googlemail.com")):
+        from urllib.parse import quote
+
+        return f"https://mail.google.com/mail/?authuser={quote(account.username)}#drafts"
+    return None
+
+
+def save_draft_as_user(
+    session: Session, user: User, to: list[str], subject: str, body: str,
+    attachments: list[tuple[str, bytes]] = (), timeout: int = 30, imap_factory=None,
+) -> str | None:
+    """Save a draft in the user's mailbox; returns the link to Gmail's drafts, if Gmail."""
+    account = user_account(session, user.id)
+    if account is None:
+        raise ValueError("Ajoutez d’abord votre compte e-mail dans « Mes réglages » pour préparer un e-mail.")
+    from app.services.identity import display_name
+
+    message = build_message(account, display_name(user), [address for address in to if address], subject, body, attachments)
+    if not to:
+        del message["To"]
+    save_draft(account, message, timeout, imap_factory)
+    return drafts_url(account)

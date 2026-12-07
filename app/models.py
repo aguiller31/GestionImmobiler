@@ -1560,6 +1560,10 @@ class RentRevision(SQLModel, table=True):
     new_rent_cents: int
     irl_old: float | None = Field(default=None)
     irl_new: float | None = Field(default=None)
+    # Quarter (1-4) and year of the new index, and the charges then: printed on the letter.
+    irl_quarter: int | None = Field(default=None)
+    irl_year: int | None = Field(default=None)
+    charges_cents: int | None = Field(default=None)
     created_by: int | None = Field(
         default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False)
     )

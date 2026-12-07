@@ -112,6 +112,8 @@ def apply_revision(
     irl_new: float,
     effective_date: date,
     user_id: int | None,
+    irl_quarter: int | None = None,
+    irl_year: int | None = None,
 ) -> RentRevision:
     """Update the lease rent and keep the history. A lower index lowers the rent."""
     if tenant.lease_start > effective_date:
@@ -124,6 +126,9 @@ def apply_revision(
         new_rent_cents=new_rent,
         irl_old=irl_old,
         irl_new=irl_new,
+        irl_quarter=irl_quarter,
+        irl_year=irl_year,
+        charges_cents=tenant.charges_cents,
         created_by=user_id,
     )
     tenant.rent_cents = new_rent
@@ -158,3 +163,29 @@ def tenant_extras(session: Session, tenants: list[Tenant], today: date | None = 
         "revision_dates": {tenant.id: next_revision_date(tenant, today) for tenant in tenants},
         "today": today,
     }
+
+
+def parse_quarter(quarter: str, year: str) -> tuple[int | None, int | None]:
+    """Optional quarter (1-4) and year of the new index, for the letter."""
+    quarter, year = (quarter or "").strip(), (year or "").strip()
+    q = int(quarter) if quarter.isdigit() else None
+    if q is not None and not 1 <= q <= 4:
+        raise ValueError("Le trimestre de l’indice va de 1 à 4.")
+    y = int(year) if year.isdigit() else None
+    if year and (y is None or not 2000 <= y <= 2100):
+        raise ValueError("Année de l’indice invalide.")
+    return q, y
+
+
+def get(session: Session, tenant_id: int, revision_id: int) -> RentRevision:
+    revision = session.get(RentRevision, revision_id)
+    if revision is None or revision.tenant_id != tenant_id:
+        raise LookupError("Révision introuvable.")
+    return revision
+
+
+def last_quarter(session: Session, tenant_id: int) -> int | None:
+    """Quarter used at the previous revision, to prefill the next one."""
+    return session.exec(select(RentRevision.irl_quarter).where(
+        RentRevision.tenant_id == tenant_id, RentRevision.irl_quarter.is_not(None),
+    ).order_by(RentRevision.effective_date.desc())).first()
