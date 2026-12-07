@@ -374,7 +374,8 @@ Open **Contacts** to create people and organizations, add aliases and assign pro
 A role can be marked as former (« Ancien » when assigning it, or « Marquer comme ancien »
 later): it reads « Ancien syndic », « Ancien gestionnaire de parking »…, comes after the current
 roles on the property and leaves the emergency sheet. A role whose end date has passed counts as
-former too; tenant roles follow the leases. Editing a contact updates its leases (name, e-mail,
+former too; tenant roles follow the leases. The JSON export and import keep it (`"former": true` on a role; an
+import can mark an existing role as former, never the other way). Editing a contact updates its leases (name, e-mail,
 phone; the postal address is read from the contact). A lease typed or imported without picking
 the contact is linked to it when the contact is tenant of the property under the same name,
 alias, e-mail or phone.

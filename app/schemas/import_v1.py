@@ -52,6 +52,7 @@ class RoleAssignment(ImportModel):
     role: Literal["notary", "seller", "buyer", "tenant", "former_tenant", "syndic", "insurer", "bank", "broker", "agency", "contractor", "diagnostician", "parking_manager", "utility", "family", "other"] = Field(default="other", description="Database contact role value.")
     start_date: Date | None = Field(default=None, description="Role start date (YYYY-MM-DD).")
     end_date: Date | None = Field(default=None, description="Role end date (YYYY-MM-DD).")
+    former: bool = Field(default=False, description="True when the contact no longer holds this role (e.g. a former syndic or parking manager).")
 
     _dates = field_validator("start_date", "end_date", mode="before")(_parse_date)
 

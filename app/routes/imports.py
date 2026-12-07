@@ -359,7 +359,7 @@ def _export_property(session: Session, property_: Property) -> dict:
             "first_name": contact.first_name, "last_name": contact.last_name,
             "organization_name": contact.organization_name, "email": contact.email,
             "phone": contact.phone, "address": contact.address, "aliases": aliases,
-            "roles": [{"role": role.role.value, "start_date": role.start_date, "end_date": role.end_date} for role in roles],
+            "roles": [{"role": role.role.value, "start_date": role.start_date, "end_date": role.end_date, "former": role.former} for role in roles],
             "appears_in": appears, "notes": contact.notes, "source": "", "confidence": "high",
         })
     return ImportEnvelope(
@@ -580,10 +580,13 @@ def _preview_differences(session: Session, section: str, item: dict, record, pro
                 if current_role is None:
                     differences.append({
                         "field": f"roles.{role_data['role']}", "before": None,
-                        "after": {"start_date": _jsonable(role_data.get("start_date")), "end_date": _jsonable(role_data.get("end_date"))},
+                        "after": {"start_date": _jsonable(role_data.get("start_date")), "end_date": _jsonable(role_data.get("end_date")),
+                                  **({"former": True} if role_data.get("former") else {})},
                         "conflict": False,
                     })
                     continue
+                if role_data.get("former") and not current_role.former:
+                    differences.append({"field": f"roles.{role_data['role']}.former", "before": False, "after": True, "conflict": False})
                 for role_field in ("start_date", "end_date"):
                     incoming = role_data.get(role_field)
                     current = getattr(current_role, role_field)
@@ -1098,7 +1101,11 @@ def _apply_data(session: Session, data: dict, selected: set[str], property_id: i
                         _save(session, ContactProperty(
                             contact_id=record.id, property_id=property_.id, role=role,
                             start_date=role_data.get("start_date"), end_date=role_data.get("end_date"),
+                            former=bool(role_data.get("former")),
                         ), changes, created=True)
+                    elif role_data.get("former") and not exists.former:
+                        # A role now marked former (« ancien syndic »); never turned back to current.
+                        _assign_nonempty(exists, {"former": True}, {"former": "former"}, "overwrite", changes)
                 for appears in item.get("appears_in", []):
                     if property_ is None:
                         continue

@@ -15,6 +15,8 @@ from app.models import (
     ContactEmail,
     ContactKind,
     ContactPhone,
+    ContactProperty,
+    ContactRole,
     Document,
     DocumentCategory,
     DocumentContact,
@@ -505,3 +507,43 @@ def test_migration_copies_points_of_previously_imported_contacts(database_engine
     with Session(database_engine) as session:
         assert [row.email for row in session.exec(select(ContactEmail)).all()] == ["ancien@example.org"]
         assert len(session.exec(select(ContactPhone)).all()) == 1
+
+
+def test_former_role_is_exported_imported_and_undone(session, database_engine):
+    user = User(name="Owner")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    property_ = Property(kind="parking", name="Parking", address="Toulouse")
+    session.add(property_)
+    session.commit()
+    session.refresh(property_)
+    session.add(PropertyMember(user_id=user.id, property_id=property_.id, role=MemberRole.OWNER))
+    session.commit()
+    contact = create_contact(session, ContactKind.ORGANIZATION, "Parkings du Sud", user.id)
+    session.add(ContactProperty(contact_id=contact.id, property_id=property_.id,
+                                role=ContactRole.PARKING_MANAGER, former=True))
+    session.commit()
+    client = _client(database_engine, session, user)
+    exported = client.get(f"/properties/{property_.id}/export.json").json()
+    assert exported["contacts"][0]["roles"][0]["former"] is True
+    assert "former" in json.dumps(client.get("/import/schema").json())
+
+    # An existing current role marked former by an import, then undone.
+    role = session.exec(select(ContactProperty)).one()
+    role.former = False
+    session.add(role)
+    session.commit()
+    raw = json.dumps({"schema": "gestion-locative/1", "contacts": [{
+        "kind": "organization", "display_name": "Parkings du Sud",
+        "roles": [{"role": "parking_manager", "former": True}],
+    }]})
+    data = {"scope": "contacts", "property_id": str(property_.id), "policy": "fill_empty_only",
+            "selected": "contacts:0", "raw_json": raw}
+    assert client.post("/imports/apply", data=data).status_code == 303
+    session.refresh(role)
+    assert role.former
+    batch = session.exec(select(ImportBatch)).one()
+    assert client.post(f"/imports/{batch.id}/undo", data={}).status_code == 303
+    session.refresh(role)
+    assert not role.former
