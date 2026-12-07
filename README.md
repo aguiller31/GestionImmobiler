@@ -160,6 +160,14 @@ then status (to declare, declared, expert visit, accepted, compensated, refused,
 compensation received. A claim not yet declared shows its deadline (5 working days, 2 for a
 theft).
 
+**Tenant portal.** « Espace locataire » on a current lease creates a secret link (no account,
+no password) for the tenant: their rent and due day, whether they are up to date, their receipts
+as PDF (last 24 months) and a form to report a problem, which becomes a task of the property and
+a push notification to its members. Only a hash of the link is stored: it is shown once, can be
+replaced or switched off, and stops working three months after the lease ends. The tenant needs
+to reach the app (public address or VPN); `/locataire/` pages are rate-limited and never show
+anything else.
+
 **Guarantees.** Each lease lists what secures it: guarantors (caution solidaire), a Visale visa or
 an unpaid-rent insurance (GLI), with their reference, amount, end date and contact details.
 Guarantors and Visale are named in the generated lease, and an end date appears in the agenda.

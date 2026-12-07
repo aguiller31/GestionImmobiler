@@ -367,6 +367,13 @@ def _migration_loan_schedule(connection) -> None:
     _add_column(connection, "loan_applications", "first_payment_on", "DATE")
 
 
+def _migration_tenant_portal(connection) -> None:
+    _add_column(connection, "tenants", "portal_token_hash", "VARCHAR(64)")
+    connection.exec_driver_sql(
+        "CREATE INDEX IF NOT EXISTS ix_tenants_portal_token_hash ON tenants (portal_token_hash)"
+    )
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -389,6 +396,7 @@ MIGRATIONS = [
     (19, _migration_user_profile),
     (20, _migration_rent_control),
     (21, _migration_loan_schedule),
+    (22, _migration_tenant_portal),
 ]
 
 

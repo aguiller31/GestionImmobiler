@@ -979,6 +979,8 @@ class Tenant(SQLModel, table=True):
     deposit_conform: bool = Field(default=True)
     deposit_keys_returned: date | None = Field(default=None)
     deposit_returned_on: date | None = Field(default=None)
+    # Tenant portal (« Espace locataire »): SHA-256 of the secret link's token.
+    portal_token_hash: str | None = Field(default=None, max_length=64, index=True)
 
 
 class RentPayment(SQLModel, table=True):
