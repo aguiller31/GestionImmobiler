@@ -1797,6 +1797,8 @@ class Candidate(SQLModel, table=True):
     status: str = Field(default="new", max_length=12)
     visit_at: datetime | None = Field(default=None)
     income_cents: int | None = Field(default=None)
+    # Key of services/candidate_docs.OCCUPATIONS (student, CDD…): adapts the e-mails.
+    occupation: str | None = Field(default=None, max_length=12)
     guarantee: str | None = Field(default=None, max_length=10)
     dossier_url: str | None = Field(default=None, max_length=300)
     # JSON list of the documents checked, as keys of services/candidate_docs.py (no file stored).

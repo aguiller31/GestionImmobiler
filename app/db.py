@@ -391,6 +391,10 @@ def _migration_former_roles(connection) -> None:
     _add_column(connection, "contact_properties", "former", "BOOLEAN NOT NULL DEFAULT 0")
 
 
+def _migration_candidate_occupation(connection) -> None:
+    _add_column(connection, "candidates", "occupation", "VARCHAR(12)")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -418,6 +422,7 @@ MIGRATIONS = [
     (24, _migration_candidate_docs),
     (25, _migration_revision_date),
     (26, _migration_former_roles),
+    (27, _migration_candidate_occupation),
 ]
 
 

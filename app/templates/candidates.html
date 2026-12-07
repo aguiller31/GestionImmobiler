@@ -30,6 +30,11 @@
   <label>Visite
     <input type="datetime-local" name="visit_at" value="{{ c.visit_at.strftime('%Y-%m-%dT%H:%M') if c and c.visit_at else '' }}">
   </label>
+  <label>Situation professionnelle
+    <select name="occupation">
+      {% for key, label in occupations.items() %}<option value="{{ key }}"{% if c and (c.occupation or '') == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
   <label>Revenus nets mensuels (€)
     <input name="income" inputmode="decimal" value="{{ (c.income_cents|euros)|replace(' ', '') if c and c.income_cents else '' }}">
   </label>
@@ -86,7 +91,7 @@
                     </form>
                   {% endif %}
                 </td>
-                <td>{{ c.income_cents|euros ~ ' €' if c.income_cents else '—' }}</td>
+                <td>{{ c.income_cents|euros ~ ' €' if c.income_cents else '—' }}{% if c.occupation %}<br><small class="muted">{{ occupations[c.occupation] }}</small>{% endif %}</td>
                 <td>{% if row.ratio is not none %}<span class="badge {{ 'rented' if row.ratio >= min_ratio else 'error' }}">× {{ '%.1f'|format(row.ratio)|replace('.', ',') }}</span>{% else %}—{% endif %}</td>
                 <td>{% if row.guarantors %}{{ row.guarantors_income|euros }} €<br><small class="muted">{{ row.guarantors|length }} garant{{ 's' if row.guarantors|length > 1 }}</small>{% else %}—{% endif %}</td>
                 <td>{% if row.ratio_with is not none %}<span class="badge {{ 'rented' if row.ratio_with >= min_ratio else 'error' }}">× {{ '%.1f'|format(row.ratio_with)|replace('.', ',') }}</span>{% else %}—{% endif %}</td>
@@ -110,7 +115,7 @@
     <textarea id="docs-text" class="sr-only" readonly tabindex="-1" aria-hidden="true">{{ docs_text }}</textarea>
     <div class="form-actions">
       <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('docs-text').value).then(() => { this.textContent = 'Liste copiée' })">{{ icon('clipboard') }} Copier la liste</button>
-      <a role="button" class="secondary outline" href="mailto:?subject={{ ('Pièces à fournir — ' ~ property.name)|urlencode }}&body={{ docs_text|urlencode }}">Préparer un e-mail</a>
+      <a role="button" class="secondary outline" href="mailto:?subject={{ ('Pièces à fournir — ' ~ property.name)|urlencode }}&body={{ docs_mail|urlencode }}">Préparer un e-mail</a>
     </div>
     <details>
       <summary>Voir la liste</summary>
@@ -176,9 +181,9 @@
           </div>
         </div>
         {% if row.ask_guarantor %}
-          <p class="notice warning">{{ icon('alert') }} {% if c.income_cents %}Revenus inférieurs à {{ min_ratio|int }} fois le loyer charges comprises{% else %}Pas de revenus renseignés (étudiant…){% endif %} : demandez un garant, avec ses pièces et une attestation sur l’honneur.
-            {% if c.email and not read_only %}<a href="mailto:{{ c.email }}?subject={{ ('Votre dossier de location — ' ~ property.name)|urlencode }}&body={{ guarantor_request(c)|urlencode }}">Demander un garant par e-mail</a>{% endif %}
-            <br><small class="muted">Formulez-le comme une demande : si vous avez souscrit une assurance loyers impayés, la loi interdit d’exiger un garant, sauf d’un étudiant ou d’un apprenti (loi du 6 juillet 1989, art. 22-1). La garantie Visale, gratuite, est une alternative.</small></p>
+          <p class="notice warning">{{ icon('alert') }} {% if c.income_cents %}Revenus inférieurs à {{ min_ratio|int }} fois le loyer charges comprises{% else %}Pas de revenus renseignés{% endif %}{% if c.occupation %} ({{ occupations[c.occupation]|lower }}){% endif %} : demandez un garant, avec ses pièces et une attestation sur l’honneur.
+            {% if c.email and not read_only %}<a href="mailto:{{ c.email }}?subject={{ ('Votre dossier de location — ' ~ property.name)|urlencode }}&body={{ guarantor_request(row)|urlencode }}">Demander un garant par e-mail</a>{% endif %}
+            <br><small class="muted">{% if c.occupation in guarantor_allowed %}Étudiant ou apprenti : un garant peut être exigé, même si vous avez une assurance loyers impayés (loi du 6 juillet 1989, art. 22-1). L’e-mail le présente tout de même comme une proposition, avec la garantie Visale gratuite en alternative.{% else %}Formulez-le comme une demande : si vous avez souscrit une assurance loyers impayés, la loi interdit d’exiger un garant, sauf d’un étudiant ou d’un apprenti (loi du 6 juillet 1989, art. 22-1). La garantie Visale, gratuite, est une alternative.{% endif %}</small></p>
         {% endif %}
         {% if row.docs.missing %}
           <p class="doc-missing"><strong>Il manque :</strong></p>
@@ -190,7 +195,7 @@
           <div class="form-actions">
             <button type="submit">Enregistrer les pièces</button>
             {% if row.docs.missing and c.email %}
-              <a role="button" class="secondary outline" href="mailto:{{ c.email }}?subject={{ ('Votre dossier de location — ' ~ property.name)|urlencode }}&body={{ ('Bonjour,\n\nMerci pour votre dossier. Pour le compléter, il me manque :\n- ' ~ row.docs.missing|join('\n- ') ~ '\n\nBien cordialement,')|urlencode }}">Demander les pièces manquantes</a>
+              <a role="button" class="secondary outline" href="mailto:{{ c.email }}?subject={{ ('Votre dossier de location — ' ~ property.name)|urlencode }}&body={{ missing_request(row)|urlencode }}">Demander les pièces manquantes</a>
             {% endif %}
           </div>
         {% endif %}

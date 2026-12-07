@@ -179,3 +179,42 @@ def test_guarantor_request_explains_why(home):
     assert "Visale" in text and "Attestation sur l’honneur" in text and "Pièce d’identité" in text
     student = Candidate(property_id=1, name="Tom")
     assert "pas apparaître de revenus" in candidate_docs.guarantor_request(student, "Studio", 55000, guarantor)
+
+
+def test_emails_follow_occupation_visit_documents_and_are_signed(home):
+    from datetime import datetime
+
+    owner, _ = home
+    tenant, guarantor = candidate_docs.lists(owner)
+    sign = candidate_docs.signature("Claire Martin", "06 12 34 56 78", "claire@example.org")
+    now = datetime(2026, 12, 7, 10, 0)
+    apprentice = Candidate(property_id=1, name="Léo Roux", occupation="apprentice", income_cents=90000,
+                           status="visited", visit_at=datetime(2026, 12, 5, 18, 30))
+    text = candidate_docs.guarantor_request(apprentice, "Studio", 55000, guarantor, tenant, set(), sign, now)
+    assert "En alternance" in text and "1,6 fois le loyer" in text
+    assert "Merci d’avoir visité le logement « Studio » le 05/12/2026" in text
+    assert "pas encore reçu les pièces de votre propre dossier" in text
+    assert text.endswith("Bien cordialement,\n\nClaire Martin\nTél. 06 12 34 56 78\nclaire@example.org")
+    some = {tenant[0].items[0].key}
+    text = candidate_docs.guarantor_request(apprentice, "Studio", 55000, guarantor, tenant, some, sign, now)
+    assert "J’ai bien reçu une partie de votre dossier" in text and "pas encore reçu" not in text
+    coming = Candidate(property_id=1, name="Ana", occupation="cdd", income_cents=120000, status="visit",
+                       visit_at=datetime(2026, 12, 9, 17, 0))
+    text = candidate_docs.guarantor_request(coming, "Studio", 55000, guarantor, sign=sign, now=now)
+    assert "visite du 09/12/2026 à 17h00" in text and "CDD, intérim ou missions" in text
+    student = Candidate(property_id=1, name="Tom", occupation="student")
+    assert "fréquent pendant les études" in candidate_docs.guarantor_request(student, "Studio", 55000, guarantor)
+    missing = candidate_docs.missing_request(coming, "Studio", ["RIB"], sign, now)
+    assert "- RIB" in missing and missing.endswith("claire@example.org")
+
+
+def test_occupation_is_saved_and_shown(session, client_for, home):
+    owner, home_ = home
+    client = client_for(owner)
+    client.post(f"/properties/{home_.id}/candidates",
+                data={"name": "Inès Garcia", "email": "ines@example.org", "occupation": "student"})
+    row = session.query(Candidate).one()
+    assert row.occupation == "student"
+    page = client.get(f"/properties/{home_.id}/candidates").text
+    assert "Étudiant</small>" in page and "un garant peut être exigé" in page
+    assert client.post(f"/properties/{home_.id}/candidates", data={"name": "X", "occupation": "pirate"}).status_code == 400

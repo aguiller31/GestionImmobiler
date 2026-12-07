@@ -18,6 +18,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from sqlmodel import Session, select
 
@@ -207,33 +208,130 @@ def _euros(cents: int) -> str:
     return f"{units:,}".replace(",", " ") + f",{rest:02d} €"
 
 
+# Occupation of a candidate: adapts the reason given when a guarantor is asked.
+OCCUPATIONS = {
+    "": "Non précisée",
+    "cdi": "CDI / fonctionnaire",
+    "cdd": "CDD, intérim, petits boulots",
+    "apprentice": "Alternance / apprentissage",
+    "student": "Étudiant",
+    "self": "Indépendant",
+    "jobseeker": "Demandeur d’emploi",
+    "retired": "Retraité",
+    "other": "Autre",
+}
+# Those of whom a guarantor may be required even with unpaid-rent insurance (art. 22-1).
+GUARANTOR_ALLOWED = ("student", "apprentice")
+
+
+def signature(name: str, phone: str | None = None, email: str | None = None) -> str:
+    """Closing of the e-mails sent to candidates, with the landlord's contact details."""
+    lines = ["Bien cordialement,", "", name]
+    if phone:
+        lines.append(f"Tél. {phone}")
+    if email:
+        lines.append(email)
+    return "\n".join(lines)
+
+
+def _first_name(candidate: Candidate) -> str:
+    first = (candidate.name or "").strip().split(" ")[0]
+    return f"Bonjour {first}," if first else "Bonjour,"
+
+
+def opening(candidate: Candidate, property_name: str, now: datetime | None = None) -> str:
+    """Thanks matching where the candidate stands: visit to come, visit done or file only."""
+    now = now or datetime.now()
+    visit = candidate.visit_at
+    if visit is not None and visit > now and candidate.status in ("new", "visit"):
+        return (f"Merci pour votre intérêt pour le logement « {property_name} ». Je vous confirme la visite "
+                f"du {visit:%d/%m/%Y} à {visit:%H}h{visit:%M}.")
+    if visit is not None and visit <= now:
+        return f"Merci d’avoir visité le logement « {property_name} » le {visit:%d/%m/%Y} et pour votre candidature."
+    if candidate.status == "visited":
+        return f"Merci d’avoir visité le logement « {property_name} » et pour votre candidature."
+    return f"Merci pour votre candidature pour le logement « {property_name} »."
+
+
+def _ratio_text(income_cents: int, monthly_cost_cents: int) -> str:
+    ratio = f"{income_cents / monthly_cost_cents:.1f}".replace(".", ",")
+    return (f"Le loyer charges comprises de {_euros(monthly_cost_cents)} en représente une part importante : "
+            f"vos revenus sont de {ratio} fois le loyer, quand l’usage, notamment celui des assurances contre "
+            f"les impayés, est d’au moins {MIN_RATIO:.0f} fois.")
+
+
+def guarantor_reason(candidate: Candidate, monthly_cost_cents: int) -> str:
+    """Why a guarantor is asked, worded for the candidate's occupation."""
+    income = candidate.income_cents or 0
+    amount = _euros(income) + " nets par mois" if income else ""
+    kind = candidate.occupation or ""
+    if kind == "student":
+        first = (f"Pendant vos études, vos revenus ({amount}, job étudiant ou bourse) sont appréciables, "
+                 "mais ils dépendent souvent de votre emploi du temps." if income else
+                 "Votre dossier ne fait pas apparaître de revenus propres, ce qui est fréquent pendant les études.")
+    elif kind == "apprentice":
+        first = (f"En alternance, votre rémunération ({amount}) est prise en compte, mais elle s’arrête avec "
+                 "votre contrat." if income else
+                 "En alternance, votre rémunération n’est pas encore indiquée dans votre dossier.")
+    elif kind == "cdd":
+        first = (f"Vos revenus en CDD, intérim ou missions ({amount}) sont bien pris en compte, mais leur durée "
+                 "n’est pas garantie au-delà de vos contrats en cours." if income else
+                 "Vos revenus en CDD, intérim ou missions ne sont pas encore indiqués dans votre dossier.")
+    elif kind == "self":
+        first = (f"Les revenus d’une activité indépendante ({amount} en moyenne) varient d’un mois à l’autre."
+                 if income else "Les revenus de votre activité indépendante ne sont pas encore indiqués.")
+    elif kind == "jobseeker":
+        first = (f"Vos revenus actuels ({amount}, allocations comprises) sont pris en compte." if income else
+                 "Votre dossier ne fait pas apparaître de revenus pour le moment.")
+    else:
+        first = (f"Vos revenus indiqués sont de {amount}." if income else
+                 "Votre dossier ne fait pas apparaître de revenus propres.")
+    if income and monthly_cost_cents:
+        return f"{first} {_ratio_text(income, monthly_cost_cents)}"
+    return first
+
+
+def received_text(missing: list[str], done: int, tenant: list[Section]) -> list[str]:
+    """What the candidate already sent: nothing (the full list follows), a part, or all."""
+    if done == 0:
+        return ["", "Je n’ai pas encore reçu les pièces de votre propre dossier ; en voici la liste :", "",
+                as_text(tenant, "").strip()]
+    if missing:
+        return ["", "J’ai bien reçu une partie de votre dossier, merci. Il me manque encore :",
+                *[f"- {label}" for label in missing]]
+    return ["", "J’ai bien reçu toutes les pièces de votre dossier, merci."]
+
+
 def guarantor_request(candidate: Candidate, property_name: str, monthly_cost_cents: int,
-                      guarantor: list[Section]) -> str:
+                      guarantor: list[Section], tenant: list[Section] | None = None,
+                      checked: set[str] | None = None, sign: str = "Bien cordialement,",
+                      now: datetime | None = None) -> str:
     """E-mail asking a candidate for a guarantor, with the reason. Worded as a request: a landlord
     insured against unpaid rent may not require a guarantor, except from a student or an
     apprentice (loi n° 89-462, art. 22-1); and Visale is offered as a free alternative."""
-    first = (candidate.name or "").split(" ")[0]
-    lines = [f"Bonjour {first},".replace(" ,", ","), "",
-             f"Merci pour votre candidature pour le logement « {property_name} »."]
-    if candidate.income_cents and monthly_cost_cents:
-        ratio = candidate.income_cents / monthly_cost_cents
-        lines.append(
-            f"Au vu des revenus indiqués ({_euros(candidate.income_cents)} nets par mois), le loyer charges comprises "
-            f"de {_euros(monthly_cost_cents)} en représente une part importante : vos revenus sont de "
-            f"{ratio:.1f}".replace(".", ",") + f" fois le loyer, quand l’usage, notamment celui des assurances "
-            f"contre les impayés, est d’au moins {MIN_RATIO:.0f} fois.")
-    else:
-        lines.append("Votre dossier ne fait pas apparaître de revenus propres, ce qui est fréquent pendant les études.")
+    lines = [_first_name(candidate), "", opening(candidate, property_name, now),
+             "", guarantor_reason(candidate, monthly_cost_cents), "",
+             "Pour renforcer votre dossier, je vous propose d’y ajouter un garant : une personne (un parent "
+             "par exemple) qui s’engage à payer le loyer si vous ne pouviez plus le faire. Vous pouvez aussi "
+             "demander la garantie Visale d’Action Logement, gratuite (www.visale.fr), que j’accepte également."]
+    if tenant is not None:
+        mine = progress(candidate, checked or set(), tenant, [], [])
+        lines += received_text(mine["missing"], mine["done"], tenant)
     lines += [
-        "Pour renforcer votre dossier, je vous propose d’y ajouter un garant : une personne (un parent "
-        "par exemple) qui s’engage à payer le loyer si vous ne pouviez plus le faire. Vous pouvez aussi "
-        "demander la garantie Visale d’Action Logement, gratuite (www.visale.fr), que j’accepte également.",
         "", "Si vous avez un garant, voici les pièces à me transmettre :", "",
         as_text(guarantor, "Pièces à fournir par le garant").split("\n", 2)[-1].strip(),
         "", "Ainsi qu’une attestation sur l’honneur, datée et signée, sur ce modèle :", "",
-        GUARANTOR_LETTER.strip(), "", "Bien cordialement,",
+        GUARANTOR_LETTER.strip(), "", sign,
     ]
     return "\n".join(lines)
+
+
+def missing_request(candidate: Candidate, property_name: str, missing: list[str],
+                    sign: str = "Bien cordialement,", now: datetime | None = None) -> str:
+    """E-mail listing the documents still missing (candidate and guarantors)."""
+    return "\n".join([_first_name(candidate), "", opening(candidate, property_name, now), "",
+                      "Pour compléter votre dossier, il me manque :", *[f"- {label}" for label in missing],
+                      "", sign])
 
 
 def needs_guarantor(candidate: Candidate) -> bool:

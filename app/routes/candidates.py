@@ -10,6 +10,7 @@ from app.routes.web import _editable_property, _member_property, _render, _requi
 from app.services import candidate_docs
 from app.services import candidates as candidates_svc
 from app.services.activity import log_activity
+from app.services.identity import display_name, gmail_address
 
 router = APIRouter()
 
@@ -32,13 +33,19 @@ def _page(request, session, user, property_, error=None, status_code=200, draft=
     owner = candidate_docs.owner_of(session, property_.id, user)
     tenant, guarantor = candidate_docs.lists(owner)
     tenant_text, guarantor_text = draft or candidate_docs.texts(owner)
+    sign = candidate_docs.signature(display_name(user, property_), user.phone, user.email or gmail_address(user))
     response = _render(
         request, "candidates.html", session, property=property_, error=error, monthly_cost_cents=cost,
         rows=candidates_svc.list_for(session, property_, cost, tenant, guarantor), statuses=candidates_svc.STATUSES,
         guarantees=candidates_svc.GUARANTEES, retention_days=candidates_svc.RETENTION_DAYS,
         docs_tenant=tenant, docs_guarantor=guarantor, docs_text=candidate_docs.full_text(owner),
         guarantor_letter=candidate_docs.GUARANTOR_LETTER, min_ratio=candidate_docs.MIN_RATIO,
-        guarantor_request=lambda c: candidate_docs.guarantor_request(c, property_.name, cost, guarantor),
+        occupations=candidate_docs.OCCUPATIONS, guarantor_allowed=candidate_docs.GUARANTOR_ALLOWED,
+        guarantor_request=lambda row: candidate_docs.guarantor_request(
+            row["candidate"], property_.name, cost, guarantor, tenant, row["checked"], sign),
+        missing_request=lambda row: candidate_docs.missing_request(row["candidate"], property_.name, row["docs"]["missing"], sign),
+        docs_mail="Bonjour,\n\nVoici les pièces à me transmettre pour votre dossier de location.\n\n"
+                  + candidate_docs.full_text(owner) + "\n\n" + sign,
         docs_tenant_text=tenant_text, docs_guarantor_text=guarantor_text,
         docs_forbidden=candidate_docs.forbidden(tenant_text + "\n" + guarantor_text),
         docs_editable=owner.id == user.id, docs_draft=draft is not None, docs_custom=bool(owner.candidate_docs_tenant or owner.candidate_docs_guarantor),

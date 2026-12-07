@@ -165,6 +165,9 @@ def apply_form(candidate: Candidate, form) -> Candidate:
     status = str(form.get("status", candidate.status or "new"))
     if status not in STATUSES:
         raise ValueError("Statut inconnu.")
+    occupation = str(form.get("occupation", candidate.occupation or ""))
+    if occupation not in candidate_docs.OCCUPATIONS:
+        raise ValueError("Situation professionnelle inconnue.")
     guarantee = str(form.get("guarantee", ""))
     if guarantee not in GUARANTEES:
         raise ValueError("Garantie inconnue.")
@@ -182,6 +185,7 @@ def apply_form(candidate: Candidate, form) -> Candidate:
     candidate.phone = _text(form, "phone", 50)
     candidate.status = status
     candidate.income_cents = parse_amount(raw_income, "revenus mensuels") if raw_income else None
+    candidate.occupation = occupation or None
     candidate.guarantee = guarantee or None
     candidate.dossier_url = url
     candidate.visit_at = visit_at
