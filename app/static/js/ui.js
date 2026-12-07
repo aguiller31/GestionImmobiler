@@ -36,6 +36,32 @@
     });
   }
 
+  // With a Gmail mail account, e-mail links open Gmail's compose window (recipient, subject and
+  // body filled in): a plain mailto: link does nothing when no mail program handles it.
+  const gmail = document.body && document.body.dataset.gmail;
+  if (gmail) {
+    const composeUrl = (href) => {
+      const url = new URL(href);
+      const params = new URLSearchParams({ authuser: gmail, view: "cm", fs: "1", tf: "1" });
+      const to = decodeURIComponent(url.pathname || "");
+      if (to) params.set("to", to);
+      for (const [key, target] of [["subject", "su"], ["body", "body"], ["cc", "cc"], ["bcc", "bcc"]]) {
+        const value = url.searchParams.get(key);
+        if (value) params.set(target, value);
+      }
+      return "https://mail.google.com/mail/?" + params.toString();
+    };
+    document.addEventListener("click", (event) => {
+      const link = event.target.closest && event.target.closest('a[href^="mailto:"]');
+      if (!link || event.defaultPrevented || event.button !== 0) return;
+      event.preventDefault();
+      window.open(composeUrl(link.href), "_blank", "noopener");
+    });
+    document.querySelectorAll('a[href^="mailto:"]').forEach((link) => {
+      if (!link.title) link.title = "Ouvrir dans Gmail";
+    });
+  }
+
   // Sticky elements (section bar) sit just below the sticky header.
   const setOffset = () => {
     const sticky = header && getComputedStyle(header).position === "sticky";

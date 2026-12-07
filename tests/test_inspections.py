@@ -433,8 +433,8 @@ def test_inspection_pages_keep_query_counts_constant_with_100_items(
         assert forbidden.status_code == 404
         assert "Objet 099" in fill.text
         assert "Objet 099" in comparison.text
-        assert fill_queries == 16
-        assert compare_queries == 22
+        assert fill_queries == 17  # + the Gmail address (mailto links)
+        assert compare_queries == 23  # + the Gmail address
         assert small_fill_queries < 20
         assert small_compare_queries < 30
         print(

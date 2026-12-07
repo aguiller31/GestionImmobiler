@@ -29,6 +29,7 @@ def register_filters(env: Environment) -> None:
 
     env.globals["display_name"] = identity.display_name
     env.globals["role_label"] = contact_roles.role_label
+    env.globals["gmail_address"] = identity.gmail_address
     env.globals["role_is_former"] = contact_roles.is_former
     env.globals["landlord_lines"] = identity.landlord_lines
     env.globals["entity_of"] = identity.entity_of

@@ -75,15 +75,16 @@ def gmail_message_url(
 ) -> str | None:
     """Link that opens one e-mail in Gmail's web interface.
 
-    The account is addressed by its e-mail (``/mail/u/me@gmail.com/``): the numeric
-    ``/u/0/`` index depends on the order of the browser's sign-ins and often opened
-    the wrong mailbox. The message is found with an ``rfc822msgid:`` search on its
-    Message-ID, which works in the current Gmail UI, whereas the legacy
-    ``#all/<hex thread id>`` links no longer open reliably. The thread id is only a
-    fallback for messages without a Message-ID.
+    The account is chosen with ``?authuser=<address>``, which Gmail redirects to the
+    right ``/u/N/`` mailbox (the hash is kept): the numeric index depends on the order
+    of the browser's sign-ins, and ``/u/<address>/`` paths did not open. The message is
+    found with an ``rfc822msgid:`` search on its Message-ID; the hex thread id is only a
+    fallback for messages without one.
     """
-    account = quote(account_email.strip(), safe="@.") if account_email and "@" in account_email else str(index)
-    base = GMAIL_BASE_URL.format(account=account)
+    if account_email and "@" in account_email:
+        base = "https://mail.google.com/mail/?authuser=" + quote(account_email.strip(), safe="")
+    else:
+        base = GMAIL_BASE_URL.format(account=index)
     message_id = (message_id or "").strip()
     if message_id and not message_id.startswith("uid:"):
         bare = message_id.strip("<>").strip()

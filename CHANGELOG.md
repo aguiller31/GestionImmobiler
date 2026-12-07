@@ -49,6 +49,7 @@ start-up; take a backup before upgrading.
 - Docker image and `compose.yaml`; this changelog; version in the interface.
 
 ### Fixes
+- Gmail links did not open: an e-mail now opens through `?authuser=<address>`, and with a Gmail account every e-mail link (prefilled or not) opens Gmail’s compose window.
 - Searching or filtering with an empty choice (« Tous les biens »…) answered « L’action n’a pas pu être effectuée (422) »: contacts, documents, invoices, imports, inventory, inspections, timeline.
 - E-mails used a tenant's old address after a contact edit.
 - A contact edit did not reach a lease typed or imported without picking the contact; a renamed contact did not rename its leases.

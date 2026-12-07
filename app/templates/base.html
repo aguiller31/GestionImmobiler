@@ -32,7 +32,7 @@
       ]}, "eagerness": "moderate"}]}
     </script>
   </head>
-  <body data-user-id="{{ current_user.id if current_user else '' }}">
+  <body data-user-id="{{ current_user.id if current_user else '' }}"{% if current_user %}{% set gmail = gmail_address(current_user) %}{% if gmail %} data-gmail="{{ gmail }}"{% endif %}{% endif %}>
     {% from "partials/icons.html" import icon %}
     <a class="skip-link" href="#main-content">Aller au contenu</a>
     {% set path = request.url.path %}

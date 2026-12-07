@@ -3,7 +3,7 @@ postal address)."""
 
 from __future__ import annotations
 
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.models import Contact, Entity, Property, PropertyKind, Tenant, User
 
@@ -56,3 +56,18 @@ def tenant_address(tenant: Tenant, property_: Property) -> list[str]:
     if not address and property_.kind not in (PropertyKind.PARKING, PropertyKind.CELLAR):
         address = property_.address + (f", lot {property_.lot}" if property_.lot else "")
     return [line.strip() for line in address.splitlines() if line.strip()]
+
+
+def gmail_address(user) -> str | None:
+    """The user's Gmail address (first Gmail mail account), or None: mailto links then open
+    Gmail's compose window instead of a desktop mail program that may not exist."""
+    from app.models import MailAccount  # noqa: PLC0415
+
+    session = Session.object_session(user) if user is not None else None
+    if session is None or user.id is None:
+        return None
+    for account in session.exec(select(MailAccount).where(MailAccount.user_id == user.id).order_by(MailAccount.id)).all():
+        host = (account.imap_host or "").lower()
+        if "gmail" in host or "googlemail" in host or (account.username or "").lower().endswith(("@gmail.com", "@googlemail.com")):
+            return account.username
+    return None

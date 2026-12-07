@@ -203,7 +203,7 @@ def test_call_cannot_be_noted_while_call_features_are_hidden(session, tmp_path):
 
 def test_gmail_link_uses_message_id_search_for_the_right_account():
     url = mail_imap.gmail_message_url("<abc+1@mail.gmail.com>", "18a", "bob@gmail.com")
-    assert url == "https://mail.google.com/mail/u/bob@gmail.com/#search/rfc822msgid%3Aabc%2B1%40mail.gmail.com"
+    assert url == "https://mail.google.com/mail/?authuser=bob%40gmail.com#search/rfc822msgid%3Aabc%2B1%40mail.gmail.com"
     assert mail_imap.gmail_message_url(None, "18a", None, 1) == "https://mail.google.com/mail/u/1/#all/18a"
 
 
@@ -418,3 +418,18 @@ def test_tasker_file_with_comma_header_and_semicolon_rows_is_imported(session, t
     assert result["new"] == 1 and result["unmatched"] == 2 and result["deleted"] == 1
     call = session.exec(select(Interaction).where(Interaction.contact_id == contact.id)).one()
     assert (call.kind, call.direction, call.duration_seconds) == ("call", "incoming", 220)
+
+
+def test_gmail_address_turns_mailto_links_into_gmail_compose(session):
+    from app.models import MailAccount
+    from app.services.identity import gmail_address
+    from app.services.users import create_user
+
+    user = create_user(session, "Mail")
+    assert gmail_address(user) is None
+    session.add(MailAccount(user_id=user.id, label="Pro", imap_host="imap.exemple.fr", username="moi@exemple.fr"))
+    session.commit()
+    assert gmail_address(user) is None
+    session.add(MailAccount(user_id=user.id, label="Gmail", imap_host="imap.gmail.com", username="moi@gmail.com"))
+    session.commit()
+    assert gmail_address(user) == "moi@gmail.com"

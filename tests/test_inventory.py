@@ -330,6 +330,6 @@ def test_inventory_page_uses_constant_queries_with_200_items(
             response = client.get(f"/properties/{property_id}/inventory")
         assert response.status_code == 200
         assert "Objet 199" in response.text
-        assert statement_count == 7
+        assert statement_count == 8  # + the Gmail address (mailto links)
     finally:
         event.remove(database_engine, "before_cursor_execute", count_statements)
