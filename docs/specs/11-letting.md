@@ -1,0 +1,137 @@
+# 11 — Letting
+
+Scope: rental listings, candidates and their application documents, loan application files
+(« dossiers de prêt »).
+
+## Listings
+
+### LET-001 Prefilled listing
+
+**Statement.** A new listing SHALL be prefilled from the property (kind, surface, address, rent of
+the current lease, key information) and its photos in their order. Template placeholders SHALL be
+substituted, unknown ones SHALL be kept as typed. The furnished inventory MAY be inserted, grouped by
+room with quantities.
+
+**Verified by:**
+- `tests/test_listings.py::test_prefill_uses_property_current_tenant_key_info_and_photo_order`
+- `tests/test_listings.py::test_template_substitution_keeps_unknown_placeholders`
+- `tests/test_listings.py::test_inventory_is_inserted_by_room_and_quantity`
+
+### LET-002 Platforms and readiness
+
+**Statement.** Platform limits (title and text length, photo count) SHALL be read from a TOML file,
+and the editor SHALL warn when the listing is not ready for a platform.
+
+**Verified by:**
+- `tests/test_listings.py::test_platform_limits_read_from_toml_and_readiness_warnings`
+- `tests/test_listings.py::test_listing_editor_publication_mode_and_property_block_render`
+
+### LET-003 Publication and outcome
+
+**Statement.** Publishing SHALL record a snapshot of the listing with its rent in integer cents;
+closing SHALL record the outcome. Duplicating a listing SHALL create a draft with the same photos and
+no publication history.
+
+**Verified by:**
+- `tests/test_listings.py::test_publication_snapshot_is_integer_cents_and_close_records_outcome`
+- `tests/test_listings.py::test_duplicate_is_a_draft_with_same_photos_and_no_publication_history`
+
+### LET-004 Photos and performance
+
+**Statement.** The listing photos SHALL be downloadable as a ZIP in the selected order with
+numbered names. The listing cards SHALL be loaded with a constant number of queries.
+
+**Verified by:**
+- `tests/test_listings.py::test_photo_zip_uses_selected_order_and_expected_names`
+- `tests/test_listings.py::test_listing_card_query_count_is_constant_across_list_size`
+
+## Candidates
+
+### LET-010 Candidates and effort ratio
+
+**Statement.** A candidate SHALL have a name and MAY have an income, an occupation, one or more
+combinable situations and a link to their online file (HTTPS only). The application SHALL compute
+the ratio of income to rent, including the guarantors' incomes. The candidates pages SHALL list them
+by status.
+
+**Verified by:**
+- `tests/test_candidates.py::test_add_validates_and_computes_ratio`
+- `tests/test_candidates.py::test_guarantors_income_ratio_and_their_own_checks`
+- `tests/test_candidates.py::test_occupation_is_saved_and_shown`
+- `tests/test_candidates.py::test_several_situations_are_saved_from_checkboxes`
+- `tests/test_candidates.py::test_pages`
+
+### LET-011 Candidate data retention
+
+**Statement.** Refused or withdrawn candidates SHALL be purged three months after their last change;
+candidates still in progress SHALL be kept. The application SHALL NOT store candidates' documents,
+only which ones were checked.
+
+**Verified by:**
+- `tests/test_candidates.py::test_closed_candidates_are_purged_after_three_months`
+
+### LET-012 Lists of documents
+
+**Statement.** The lists of documents asked to a tenant and to a guarantor SHALL be editable texts,
+cleaned and parsed into sections, « one of » groups and optional items. The default lists SHALL ask
+for a school certificate for students, an optional bank details form, and the validity of identity
+documents. Documents forbidden by the decree of 2015 (bank statements, divorce judgement, identity
+photo, ...) SHALL be flagged. Saving an unchanged list SHALL keep the default.
+
+**Verified by:**
+- `tests/test_candidates.py::test_list_text_is_cleaned_and_parsed`
+- `tests/test_candidates.py::test_default_lists_ask_for_school_certificate_rib_and_validity`
+- `tests/test_candidates.py::test_forbidden_documents_are_flagged`
+- `tests/test_candidates.py::test_save_keeps_default_as_none`
+- `tests/test_candidates.py::test_documents_pages`
+
+### LET-013 Progress
+
+**Statement.** The progress of a candidate's file SHALL count completed sections, including each
+guarantor's.
+
+**Verified by:**
+- `tests/test_candidates.py::test_progress_counts_sections_and_guarantor`
+
+### LET-014 E-mails to candidates
+
+**Statement.** The application SHALL draft e-mails adapted to the candidate's occupation and
+situations (visit invitation, documents to send, documents received, guarantor request explaining
+why), naming the property by its kind, and signed with the landlord's contact details.
+
+**Verified by:**
+- `tests/test_candidates.py::test_emails_follow_occupation_visit_documents_and_are_signed`
+- `tests/test_candidates.py::test_combined_situations_fit_the_documents_and_the_e_mails`
+- `tests/test_candidates.py::test_guarantor_request_explains_why`
+- `tests/test_candidates.py::test_e_mails_name_the_property_by_its_kind`
+
+## Loan application files
+
+### LET-020 Application checklist
+
+**Statement.** A loan application MAY be created from a template of sections; documents SHALL be
+attached to sections, each document at most once per section. Progress SHALL count sections that
+are filled or waived, and MAY hold several documents per section. The checklist SHALL be computed
+with a constant number of queries.
+
+**Verified by:**
+- `tests/test_applications.py::test_template_application_attach_progress_and_uniqueness`
+- `tests/test_applications.py::test_waived_and_multiple_documents_progress`
+- `tests/test_pi_deployment.py::test_application_checklist_progress_uses_constant_query_count`
+
+### LET-021 Links and comparison
+
+**Statement.** Deleting a document SHALL remove its application links. Comparing offers (monthly
+payment, total cost) SHALL use integer arithmetic.
+
+**Verified by:**
+- `tests/test_applications.py::test_document_deletion_cascades_application_link`
+- `tests/test_applications.py::test_comparison_uses_integer_arithmetic`
+
+### LET-022 Application ZIP
+
+**Statement.** The application file SHALL be downloadable as a ZIP with one folder per section,
+unique names, and sensitive documents only when the user asks for them.
+
+**Verified by:**
+- `tests/test_applications.py::test_zip_layout_sensitive_toggle_and_collision`

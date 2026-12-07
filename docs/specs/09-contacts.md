@@ -1,0 +1,183 @@
+# 09 — Contacts and communications
+
+Scope: the contact book, links between contacts and properties, documents and applications,
+interactions imported from Gmail (IMAP) and phone call logs, the timeline, outgoing e-mail (SMTP).
+
+## Contacts
+
+### CON-001 Contact pages
+
+**Statement.** The contacts pages SHALL list the user's contacts with their roles on properties
+and, for each property, the contacts of all its members and the emergency numbers. The list and
+detail pages SHALL use a number of queries that does not grow with the number of documents.
+
+**Verified by:**
+- `tests/test_contacts.py::test_contacts_pages_show_member_contacts_and_emergency_numbers`
+- `tests/test_contacts.py::test_contact_list_and_detail_query_counts_do_not_scale_with_documents`
+
+### CON-002 Links to documents, folders, applications and leases
+
+**Statement.** A contact MAY be linked to documents (with a role such as issuer or recipient), in bulk
+to a folder's documents, to a loan application and to a lease, using contact pickers on those pages.
+
+**Verified by:**
+- `tests/test_contacts.py::test_folder_bulk_link_and_application_and_tenant_contact_references`
+- `tests/test_contacts.py::test_document_person_panel_and_tenant_application_contact_pickers`
+
+### CON-003 Contact suggestions from documents
+
+**Statement.** People found in documents SHALL be matched to existing contacts by e-mail first, then
+phone, then normalized name or alias. A suggestion rejected by the user SHALL stay rejected after a
+new scan.
+
+**Verified by:**
+- `tests/test_contacts.py::test_candidate_matching_prioritizes_email_phone_then_normalized_alias`
+- `tests/test_contacts.py::test_rejected_suggestion_stays_rejected_after_rescan`
+
+### CON-004 Merging contacts
+
+**Statement.** Merging two contacts SHALL move every reference (documents, properties, e-mails,
+phones, interactions) to the kept contact without duplicates.
+
+**Verified by:**
+- `tests/test_contacts.py::test_merge_moves_references_and_deduplicates_nullable_document_roles`
+- `tests/test_interactions.py::test_merge_moves_points_and_interactions_without_duplicates`
+
+### CON-005 Several e-mails and phones
+
+**Statement.** A contact MAY have several e-mail addresses and phones, one of each being the main
+one; the main values SHALL stay in sync with the contact card. Editing a phone SHALL keep its
+position and main flag.
+
+**Verified by:**
+- `tests/test_interactions.py::test_multiple_emails_and_phones_keep_primary_in_sync`
+- `tests/test_multi_user.py::test_phone_edit_keeps_position_and_primary`
+
+### CON-006 Phone numbers and e-mail matching
+
+**Statement.** Phone numbers SHALL be normalized (French national and international spellings are
+equal, E.164 output); withheld numbers SHALL be kept apart. E-mail matching SHALL ignore case.
+
+**Verified by:**
+- `tests/test_interactions.py::test_french_phone_variants_are_equal`
+- `tests/test_interactions.py::test_international_fallback_and_withheld_numbers`
+- `tests/test_interactions.py::test_email_matching_is_case_insensitive`
+- `tests/test_multi_user.py::test_normalize_phone_accepts_common_spellings`
+
+## Interactions
+
+### COM-001 Gmail synchronisation
+
+**Statement.** Each user MAY add Gmail accounts (IMAP, app password). Synchronisation SHALL be
+read-only, incremental and idempotent, SHALL read « All Mail » whatever the account language and the
+sent folder, SHALL decode headers (RFC 2047, UTF-8, missing subject), and SHALL only keep messages
+exchanged with known contacts. A password stored in the account SHALL win over an environment
+variable.
+
+**Verified by:**
+- `tests/test_interactions.py::test_gmail_sync_with_fake_imap_is_read_only_and_idempotent`
+- `tests/test_interactions.py::test_incremental_since_computation`
+- `tests/test_interactions.py::test_gmail_all_mail_folder_is_found_whatever_the_language`
+- `tests/test_interactions.py::test_sent_folder_is_read_too`
+- `tests/test_interactions.py::test_header_decoding_rfc2047_utf8_and_missing_subject`
+- `tests/test_multi_user.py::test_stored_app_password_wins_over_env`
+
+### COM-002 Connection errors
+
+**Statement.** Connection failures SHALL be explained in French (wrong password, network,
+IMAP disabled). In the automatic synchronisation, a failing account SHALL NOT stop the others.
+
+**Verified by:**
+- `tests/test_interactions.py::test_check_connection_errors_are_friendly`
+- `tests/test_multi_user.py::test_auto_sync_isolates_a_failing_account`
+
+### COM-003 Attachments
+
+**Statement.** E-mail attachments MAY be imported as documents through the library, with duplicates
+reported.
+
+**Verified by:**
+- `tests/test_interactions.py::test_attachment_import_goes_through_library_and_reports_duplicates`
+
+### COM-004 Gmail links
+
+**Statement.** Links to an e-mail SHALL open it in the right Gmail account (search by Message-ID);
+when the user has a Gmail account, `mailto:` links SHALL open Gmail's compose window.
+
+**Verified by:**
+- `tests/test_multi_user.py::test_gmail_link_uses_message_id_search_for_the_right_account`
+- `tests/test_multi_user.py::test_gmail_address_turns_mailto_links_into_gmail_compose`
+
+### COM-010 Phone call import
+
+**Statement.** Call logs SHALL be imported from the user's calls folder in XML (call types, epoch
+milliseconds, unknown attributes ignored) and CSV (header in French or English, any column order,
+Tasker dumps with a comma header and semicolon rows). XML with entities SHALL be refused.
+
+**Verified by:**
+- `tests/test_interactions.py::test_call_xml_types_epoch_ms_and_unknown_attributes`
+- `tests/test_interactions.py::test_xml_with_entities_is_refused`
+- `tests/test_interactions.py::test_csv_and_tasker_formats`
+- `tests/test_multi_user.py::test_call_csv_with_french_header_in_any_order`
+- `tests/test_multi_user.py::test_tasker_file_with_comma_header_and_semicolon_rows_is_imported`
+
+### COM-011 Call import safety
+
+**Statement.** The import SHALL be idempotent; calls with unknown numbers SHALL leave no trace. A file
+SHALL be deleted only after a successful import. The calls folder SHALL be validated (exists, not
+inside the data or library folders). Calls and the timeline SHALL need no network access.
+
+**Verified by:**
+- `tests/test_interactions.py::test_import_is_idempotent_and_unmatched_numbers_leave_no_trace`
+- `tests/test_interactions.py::test_directory_import_deletes_only_after_success`
+- `tests/test_multi_user.py::test_call_directory_validation`
+- `tests/test_interactions.py::test_no_network_access_for_calls_and_timeline`
+
+### COM-012 Call features follow the setting
+
+**Statement.** Without a calls folder, call features SHALL be hidden and noting a call SHALL be
+refused; with one, they SHALL be shown.
+
+**Verified by:**
+- `tests/test_multi_user.py::test_call_ui_hidden_without_folder_and_shown_with_one`
+- `tests/test_multi_user.py::test_call_cannot_be_noted_while_call_features_are_hidden`
+
+### COM-020 Manual interactions
+
+**Statement.** Users MAY note an interaction by hand and edit it; the contact SHALL show the date of
+the last contact.
+
+**Verified by:**
+- `tests/test_interactions.py::test_manual_interaction_edit_and_last_contact`
+
+### COM-021 Visibility
+
+**Statement.** A user SHALL NOT see interactions of contacts outside their properties, nor
+interactions attached to a property they cannot access.
+
+**Verified by:**
+- `tests/test_interactions.py::test_user_never_sees_interactions_of_contacts_outside_their_properties`
+- `tests/test_interactions.py::test_interaction_on_a_hidden_property_is_not_listed`
+
+### COM-022 Timeline
+
+**Statement.** The property timeline SHALL merge interactions, documents, events and the activity
+log, and SHALL be built with a constant number of queries.
+
+**Verified by:**
+- `tests/test_interactions.py::test_timeline_and_property_block_use_a_constant_number_of_queries`
+- `tests/test_multi_user.py::test_property_timeline_merges_sources_with_constant_queries`
+
+## Outgoing e-mail
+
+### COM-030 Sending as the user
+
+**Statement.** E-mails (receipts, notices, reminders, candidate messages) SHALL be sent over SMTP with
+the user's own account; the SMTP server SHALL be derived from the IMAP host (port 465) or given as
+`host[:port]` and validated. Attachments SHALL be included. A missing account or recipient address
+SHALL be explained.
+
+**Verified by:**
+- `tests/test_mailer.py::test_smtp_server_is_derived_from_imap_or_given`
+- `tests/test_mailer.py::test_send_as_user_builds_and_sends_with_attachments`
+- `tests/test_mailer.py::test_send_as_user_explains_missing_account_or_address`

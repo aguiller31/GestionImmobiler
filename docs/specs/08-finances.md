@@ -1,0 +1,207 @@
+# 08 — Finances, loans and tax
+
+Scope: expenses, yearly summary, invoices turned into expenses, bank statement import, cash flow and
+yield, short-term rentals, loan amortization, French property income tax (2044, LMNP), accounting
+export (FEC), tasks and agenda.
+
+## Expenses and yearly summary
+
+### FIN-001 Expenses
+
+**Statement.** An expense SHALL have a date, a category, a label and an amount in cents, and MAY
+have a company, its address, notes and a recoverable flag. The form SHALL validate amounts and
+dates; expenses SHALL be editable and deletable.
+
+**Verified by:**
+- `tests/test_landlord_tools.py::test_expense_form_validation`
+- `tests/test_landlord_tools.py::test_finance_pages_and_expense_routes`
+- `tests/test_expenses_from_invoices.py::test_expense_company_address_notes_and_editing`
+
+### FIN-002 Utility bills category
+
+**Statement.** « Factures courantes » (electricity, water, internet...) SHALL be an expense
+category, exported to account 606100 and counted as an unclassified expense for tax.
+
+**Verified by:**
+- `tests/test_expenses_from_invoices.py::test_utility_bills_are_an_expense_category`
+
+### FIN-003 Yearly summary
+
+**Statement.** The finances page SHALL show, per property and in total, the rent received, the
+expenses by category and the net result of a year, in a constant number of queries (three), and
+SHALL export it as CSV.
+
+**Verified by:**
+- `tests/test_landlord_tools.py::test_yearly_summary_in_three_queries`
+
+### FIN-004 Invoices to expenses
+
+**Statement.** Invoices and bills filed as documents with an amount SHALL be offered on the finances
+page to be added as expenses, with a suggested category, in a constant number of queries (three).
+Purchase invoices and documents already turned into an expense or linked to a contract payment
+SHALL NOT be offered. Several MAY be added at once.
+
+**Verified by:**
+- `tests/test_expenses_from_invoices.py::test_candidates_hide_purchase_invoices_and_already_added_ones`
+- `tests/test_expenses_from_invoices.py::test_candidates_cost_three_queries`
+- `tests/test_expenses_from_invoices.py::test_category_suggestions`
+- `tests/test_expenses_from_invoices.py::test_add_selected_invoices_from_the_finances_page`
+
+### FIN-005 Cash flow and yield
+
+**Statement.** The finances SHALL compute, per property and year, the net income (rent without
+charges, minus the landlord's non-recoverable expenses other than loan interest), the net yield on
+the purchase price, and the cash flow: everything received (charges included) minus every expense
+paid (recoverable ones included, loan interest excluded) minus the loan installments (insurance and
+fees included).
+
+**Verified by:**
+- `tests/test_cashflow.py::test_net_yield_and_cash_flow`
+
+## Bank
+
+### FIN-010 Bank statement import
+
+**Statement.** Bank statements SHALL be read from CSV (French or English number formats) and OFX.
+Credits SHALL be matched to a lease by amount and tenant name, with the reasons shown; a credit
+received at the end of a month SHALL be suggested for the next month's rent.
+
+**Verified by:**
+- `tests/test_bank.py::test_csv_and_ofx_are_read`
+- `tests/test_bank.py::test_bank_pages`
+
+### FIN-011 No double counting
+
+**Statement.** Recording a suggested credit SHALL record the payment once; importing the same
+statement again SHALL NOT record it twice.
+
+**Verified by:**
+- `tests/test_bank.py::test_suggestion_then_recording_is_never_doubled`
+
+## Short-term rentals
+
+### FIN-020 Stays
+
+**Statement.** A property MAY record short stays (dates, platform, amount, fees). Overlapping stays
+SHALL be refused; the yearly summary SHALL count nights, stays and net income, and the finances
+SHALL include them.
+
+**Verified by:**
+- `tests/test_bookings.py::test_parse_validates`
+- `tests/test_bookings.py::test_overlap_summary_and_finances`
+- `tests/test_bookings.py::test_pages`
+
+## Loans
+
+### LOAN-001 Constant installments
+
+**Statement.** The monthly installment of an amortizable loan SHALL be the annuity
+`C × r / (1 − (1 + r)^−n)` with `r` the yearly rate / 12, rounded half up to the cent; a zero rate
+SHALL divide the capital evenly. Each row SHALL give the interest on the remaining capital, the
+capital repaid and the remaining capital; the last row SHALL absorb the roundings.
+
+**Verified by:**
+- `tests/test_loans.py::test_monthly_payment_and_schedule`
+
+### LOAN-002 Same table as the bank
+
+**Statement.** With borrower insurance as a yearly rate on the remaining capital, the installment
+SHALL be the annuity at rate + insurance rate, constant over the loan. A first, broken period
+between the release of funds and the first installment SHALL count its interest by days (/365).
+Fees SHALL be shown at the release of funds. The schedule SHALL match a bank's amortization table
+to the cent.
+
+**Verified by:**
+- `tests/test_loans.py::test_schedule_matches_a_bank_table_to_the_cent`
+
+### LOAN-003 Fixed insurance
+
+**Statement.** Insurance computed on the initial capital (or typed as a monthly amount) SHALL be the
+same every month and added to the capital-and-interest annuity.
+
+**Verified by:**
+- `tests/test_loans.py::test_insurance_on_the_initial_capital_is_fixed`
+
+### LOAN-004 Loan details form
+
+**Statement.** The loan form SHALL save the insurance rate (thousandths of a percent) and basis, the
+fees, the release and first installment dates, and the installment printed by the bank; when the
+latter differs from the computed one by more than one euro, the schedule page SHALL say so.
+
+**Verified by:**
+- `tests/test_loans.py::test_loan_form_saves_the_bank_details`
+
+### LOAN-005 Schedule page and deductible interest
+
+**Statement.** The schedule page SHALL show totals, a by-year table and the detailed table with
+year totals, and SHALL export CSV. Recording a year SHALL create or update one expense holding the
+deductible costs of that year (interest, insurance, fees).
+
+**Verified by:**
+- `tests/test_loans.py::test_schedule_page_and_interest_expense`
+
+### LOAN-006 Loans in finances
+
+**Statement.** The finances page SHALL show, for the year, each loan's installments, interest,
+insurance and fees, and whether its deductible costs are recorded and up to date.
+
+**Verified by:**
+- `tests/test_loans.py::test_finances_page_shows_the_year_of_each_loan`
+
+## Tax
+
+### TAX-001 Unfurnished income (form 2044)
+
+**Statement.** For unfurnished rentals, the tax page SHALL fill the lines of form 2044 (gross rent
+without charges, management fees, insurance, works, property tax, loan interest on line 250) and
+compare the micro-foncier regime (30 % allowance, when allowed) with the real regime, naming the
+better one. Unclassified expenses SHALL be shown apart.
+
+**Verified by:**
+- `tests/test_tax.py::test_form_2044_and_regime_choice`
+- `tests/test_tax.py::test_tax_page`
+
+### TAX-002 Land deficit
+
+**Statement.** A deficit SHALL be split between the part deductible from global income (capped at
+the legal limit, excluding interest) and the part carried forward on rental income.
+
+**Verified by:**
+- `tests/test_tax.py::test_deficit_split`
+
+### TAX-003 Furnished income (LMNP)
+
+**Statement.** For furnished rentals, the tax page SHALL compare micro-BIC with the real regime,
+where depreciation (building without land share over 30 years, furniture over its own duration)
+SHALL only reduce the result down to zero; the first year SHALL be prorated by days.
+
+**Verified by:**
+- `tests/test_tax.py::test_lmnp_micro_bic_and_depreciation`
+- `tests/test_tax.py::test_first_year_depreciation_is_prorated`
+
+### TAX-004 Accounting export (FEC)
+
+**Statement.** The FEC export SHALL produce balanced entries (debit equals credit for each entry)
+with the French chart of accounts.
+
+**Verified by:**
+- `tests/test_fec.py::test_fec_lines_are_balanced`
+
+## Tasks and agenda
+
+### FIN-030 Tasks
+
+**Statement.** Users SHALL create, complete and delete tasks with an optional due date and property.
+
+**Verified by:**
+- `tests/test_landlord_tools.py::test_task_routes`
+
+### FIN-031 Agenda of deadlines
+
+**Statement.** The agenda SHALL gather every deadline (rents, revisions, tasks, leases, diagnostics,
+contracts, guarantees, deposits, maintenance) in a constant number of queries (six), and SHALL be
+exported as a valid iCalendar file.
+
+**Verified by:**
+- `tests/test_landlord_tools.py::test_upcoming_gathers_every_deadline_in_six_queries`
+- `tests/test_landlord_tools.py::test_ics_export_is_valid_icalendar`

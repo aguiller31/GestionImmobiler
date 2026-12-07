@@ -1,0 +1,170 @@
+# 06 — Tenancy
+
+Scope: leases and tenants, co-tenants, guarantors, lease documents, synchronisation between the
+lease and the tenant's contact card, security deposit, personal data retention, tenant portal.
+
+## Leases
+
+### TEN-001 Current tenant and rental status
+
+**Statement.** The current tenant of a property SHALL be the latest lease active today; a property
+without one SHALL be vacant. The rental status SHALL show the lease start and, when known, its end.
+
+**Verified by:**
+- `tests/test_tenancy.py::test_current_tenant_selects_latest_active_lease_and_vacancy_returns_none`
+- `tests/test_tenancy.py::test_rented_status_includes_start_and_end_dates`
+
+### TEN-002 Lease and event forms
+
+**Statement.** The tenant form SHALL validate money as euros with up to two decimals (stored in
+cents), dates, and the kind of a property event; invalid input SHALL be refused with a French
+message next to the form.
+
+**Verified by:**
+- `tests/test_tenancy.py::test_tenant_and_event_forms_validate_money_dates_and_event_kind`
+
+### TEN-003 Property page and emergency sheet
+
+**Statement.** The property page and its printable emergency sheet SHALL show the current tenant
+and the key information.
+
+**Verified by:**
+- `tests/test_tenancy.py::test_property_page_and_emergency_sheet_render_with_tenant_and_key_info`
+
+### TEN-004 Lease document
+
+**Statement.** The application SHALL generate a lease PDF holding the lease terms (parties,
+property, rent, charges, deposit, duration), with defaults taken from the property. The lease MAY
+be downloaded or saved as a document of the property. A parking space SHALL get a contract under
+the Civil Code instead of a residential lease.
+
+**Verified by:**
+- `tests/test_lease_doc.py::test_parse_form_defaults_follow_the_property`
+- `tests/test_lease_doc.py::test_lease_pdf_contains_the_lease_terms`
+- `tests/test_lease_doc.py::test_lease_page_download_and_save`
+- `tests/test_lease_doc.py::test_parking_gets_a_civil_code_contract`
+
+## Tenant contact card
+
+### TEN-010 Lease and contact stay in sync
+
+**Statement.** The tenant's e-mail SHALL be the same on the lease and on the contact card: editing
+it on either side (contact page, contact form, lease form) SHALL update the other, the new address
+SHALL become the main one, and removing the main address SHALL fall back to the next one. Leases
+without contact SHALL be linked to a contact of the same name.
+
+**Rationale.** Receipts and reminders were sent to an old address.
+
+**Verified by:**
+- `tests/test_contact_lease_sync.py::test_editing_the_contact_email_updates_the_lease`
+- `tests/test_contact_lease_sync.py::test_contact_form_edit_updates_the_lease`
+- `tests/test_contact_lease_sync.py::test_lease_edit_makes_the_new_email_the_main_one`
+- `tests/test_contact_lease_sync.py::test_removing_the_main_email_falls_back_to_the_next`
+- `tests/test_contact_lease_sync.py::test_leases_without_contact_are_linked_by_name`
+- `tests/test_contact_lease_sync.py::test_contact_page_edit_reaches_an_unlinked_lease`
+
+### TEN-011 Link to the tenant's contact page
+
+**Statement.** Tenant rows on the property page SHALL link to the tenant's contact page.
+
+**Verified by:**
+- `tests/test_contact_lease_sync.py::test_tenant_rows_link_to_the_contact_page`
+
+### TEN-012 Former roles
+
+**Statement.** A contact's role on a property MAY be former (explicitly or because its end date has
+passed); its label SHALL then read « Ancien ... » and every role SHALL have such a label. Former
+roles SHALL be listed apart on the pages.
+
+**Verified by:**
+- `tests/test_former_roles.py::test_labels`
+- `tests/test_former_roles.py::test_former_roles_pages`
+
+## Co-tenants and guarantors
+
+### TEN-020 Co-tenants
+
+**Statement.** A lease MAY have co-tenants with a share of the rent in basis points; the shares
+SHALL NOT exceed 100 % and names and numbers SHALL be validated. When a co-tenant leaves, they
+SHALL stop being listed from the day after, and their joint liability SHALL end six months after
+the leave date. Co-tenants SHALL appear on the lease PDF.
+
+**Verified by:**
+- `tests/test_cotenants.py::test_shares_and_validation`
+- `tests/test_cotenants.py::test_leaving_ends_solidarity_six_months_later`
+- `tests/test_cotenants.py::test_routes_and_lease_pdf`
+
+### TEN-021 Guarantors
+
+**Statement.** A lease MAY have guarantees: a person (with an optional limit in cents), Visale
+(Action Logement, with its reference) or a rent default insurance (GLI). Kind and amounts SHALL be
+validated. A guarantee MAY have an end date. Their names SHALL appear on the lease, the end date SHALL appear in the agenda, and they
+MAY be added, listed and deleted. Anonymizing the tenant SHALL remove their guarantors.
+
+**Verified by:**
+- `tests/test_guarantees.py::test_add_validate_and_names_for_the_lease`
+- `tests/test_guarantees.py::test_end_date_in_agenda`
+- `tests/test_guarantees.py::test_routes_add_list_and_delete`
+- `tests/test_guarantees.py::test_anonymizing_the_tenant_removes_guarantors`
+
+## Security deposit
+
+### TEN-030 Return deadline and penalty
+
+**Statement.** The deposit SHALL be due back one month after the keys are returned when the exit
+inspection matches the entry one, two months otherwise. Each started month of delay SHALL add a
+penalty of 10 % of the monthly rent. The statement SHALL subtract the listed deductions; when they
+exceed the deposit, the amount owed by the tenant SHALL be shown instead.
+
+**Verified by:**
+- `tests/test_deposit.py::test_deadline_and_late_months`
+- `tests/test_deposit.py::test_statement_with_deductions_and_penalty`
+- `tests/test_deposit.py::test_parse_form_validates`
+
+### TEN-031 Deposit page
+
+**Statement.** The deposit page SHALL save the return, produce a PDF statement and put the deadline
+in the agenda.
+
+**Verified by:**
+- `tests/test_deposit.py::test_page_save_pdf_and_agenda`
+
+## Personal data
+
+### TEN-040 Retention
+
+**Statement.** Former tenants whose lease ended more than `PRIVACY_RETENTION_YEARS` ago SHALL be
+listed for anonymization. Anonymizing SHALL remove names and contact details but SHALL keep the
+accounting amounts (rents, receipts, expenses).
+
+**Verified by:**
+- `tests/test_privacy.py::test_expired_tenants_are_anonymized_but_accounting_stays`
+
+### TEN-041 Right of access
+
+**Statement.** The « Données personnelles » page SHALL export everything known about a person.
+
+**Verified by:**
+- `tests/test_privacy.py::test_privacy_page_and_person_export`
+
+## Tenant portal
+
+### TEN-050 Portal links
+
+**Statement.** A landlord MAY create a private link for a tenant. Only a hash of the token SHALL be
+stored. Creating a new link SHALL invalidate the previous one; the link SHALL stop working when it
+is revoked or some time after the lease ends.
+
+**Verified by:**
+- `tests/test_portal.py::test_link_lifecycle`
+
+### TEN-051 Portal pages
+
+**Statement.** The portal (`/locataire/<token>`) SHALL work without signing in, even when sign-in
+is on. It SHALL show the tenant's lease, the landlord's contact details and the paid months; it
+SHALL serve receipts of paid months only (404 otherwise); it SHALL let the tenant report a problem,
+which creates a task for the landlord (empty reports refused). A wrong token SHALL answer 404 and
+the link SHALL open nothing else in the application.
+
+**Verified by:**
+- `tests/test_portal.py::test_portal_pages_work_without_signing_in`
