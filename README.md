@@ -279,6 +279,19 @@ is a double-click package that installs WireGuard, an always-on tunnel to the Fr
 the application server, the host name (hosts file, no DNS change) and a desktop icon. The
 WireGuard `.conf` is added by hand and never committed.
 
+## Backups
+
+With `APP_BACKUP_DIR` set, the app makes a backup every night at `BACKUP_HOUR` (local time, default
+3; `-1` = only by hand) and keeps the last `BACKUP_RETAIN` (default 7). **Sauvegardes** (Outils)
+shows them, the last error if any, and has a « Sauvegarder maintenant » button. A backup holds the
+database and every file; unchanged files are hard links to the previous backup, so a nightly backup
+costs little space. Each backup is verified (SQLite integrity and the fingerprint of every file)
+before older ones are deleted. With `APP_BACKUP_PASSPHRASE`, the database inside each backup is
+encrypted (AES-256-GCM, scrypt): keep the phrase somewhere else, it is needed to restore. Put the
+backup folder off the SD card (USB disk, or a folder synced by Nextcloud for an off-site copy).
+`scripts/backup.py` and `scripts/restore.py` use the same code (restore reads the phrase from
+`APP_BACKUP_PASSPHRASE`).
+
 ## Installable app (PWA)
 
 The application is a Progressive Web App:

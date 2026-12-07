@@ -1,3 +1,4 @@
+from app.db import MIGRATIONS
 import io
 
 from fastapi import FastAPI
@@ -334,7 +335,7 @@ def test_user_version_migration_adds_folder_contact_and_inventory_columns(tmp_pa
     assert "contact_id" in tenant_columns
     assert "bank_contact_id" in application_columns
     assert "is_furnished" in property_columns
-    assert version == 14
+    assert version == MIGRATIONS[-1][0]
     with engine.connect() as connection:
         tables = {
             row[0]

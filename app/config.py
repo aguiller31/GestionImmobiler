@@ -55,6 +55,10 @@ class Settings:
     caldav_sync_interval_min: int = 0
     caldav_timeout_sec: int = 20
     tmp_dir: Path | None = None
+    backup_dir: Path | None = None
+    backup_retain: int = 7
+    backup_hour: int = 3
+    backup_passphrase: str | None = None
 
     @property
     def database_path(self) -> Path:
@@ -169,6 +173,18 @@ def load_settings() -> Settings:
     if call_import_poll_sec < 10 or mail_timeout_sec < 5 or gmail_account_index < 0:
         raise ValueError("CALL_IMPORT_POLL_SEC, MAIL_TIMEOUT_SEC or GMAIL_ACCOUNT_INDEX invalid")
 
+    backup_override = os.getenv("APP_BACKUP_DIR", "").strip()
+    backup_dir = Path(backup_override).expanduser().resolve() if backup_override else None
+    try:
+        backup_retain = int(os.getenv("BACKUP_RETAIN", "7"))
+        backup_hour = int(os.getenv("BACKUP_HOUR", "3"))
+    except ValueError as exc:
+        raise ValueError("BACKUP_RETAIN and BACKUP_HOUR must be integers") from exc
+    if not 1 <= backup_retain <= 365:
+        raise ValueError("BACKUP_RETAIN must be between 1 and 365")
+    if not -1 <= backup_hour <= 23:
+        raise ValueError("BACKUP_HOUR must be -1 (no automatic backup) or between 0 and 23")
+
     trash_dir = (data_dir / "trash").resolve()
     validate_library_path(data_dir, library_dir)
     tmp_override = os.getenv("APP_TMP_DIR", "").strip()
@@ -211,6 +227,10 @@ def load_settings() -> Settings:
         caldav_sync_interval_min=caldav_sync_interval_min,
         caldav_timeout_sec=caldav_timeout_sec,
         tmp_dir=tmp_dir,
+        backup_dir=backup_dir,
+        backup_retain=backup_retain,
+        backup_hour=backup_hour,
+        backup_passphrase=os.getenv("APP_BACKUP_PASSPHRASE", "") or None,
     )
 
 

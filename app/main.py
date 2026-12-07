@@ -24,6 +24,8 @@ from app.routes.landlord import router as landlord_router
 from app.routes.property_merge import router as property_merge_router
 from app.routes.calendar import router as calendar_router
 from app.routes.pwa import router as pwa_router
+from app.routes.admin import router as admin_router
+from app.services.backups import start_backup_scheduler, stop_backup_scheduler
 
 
 APP_DIR = Path(__file__).parent
@@ -38,9 +40,11 @@ async def lifespan(_app: FastAPI):
     start_call_watcher(engine, settings)
     start_mail_scheduler(engine, settings)
     start_calendar_sync(engine, settings)
+    start_backup_scheduler(settings)
     try:
         yield
     finally:
+        stop_backup_scheduler()
         stop_calendar_sync()
         stop_mail_scheduler()
         stop_call_watcher()
@@ -97,4 +101,5 @@ app.include_router(landlord_router)
 app.include_router(property_merge_router)
 app.include_router(calendar_router)
 app.include_router(pwa_router)
+app.include_router(admin_router)
 app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")

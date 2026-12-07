@@ -1,5 +1,6 @@
 """Multi-user isolation, per-user mail/call settings, photo moves, timeline and
 the global documents page."""
+from app.db import MIGRATIONS
 
 import io
 from pathlib import Path
@@ -385,7 +386,7 @@ def test_migration_7_assigns_contact_owners_and_renormalizes_phones(tmp_path, mo
     assert owners == {creator_id: bob_id, linked_id: bob_id, orphan_id: alice_id}
     assert norm == "33612345678"
     assert folder == "/srv/calls"
-    assert version == 14
+    assert version == MIGRATIONS[-1][0]
 
 
 def test_tasker_file_with_comma_header_and_semicolon_rows_is_imported(session, tmp_path):
