@@ -397,7 +397,7 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
     lines += [h("Désignation des parties"), sub("Le bailleur"),
               Line(", ".join([display_name(landlord, property_), *landlord_lines(landlord, property_)])
                    + (f" — {landlord.email}" if landlord.email else "")),
-              sub("Les locataires" if plural else "Le locataire")]
+              sub("Locataires : " + ", ".join(people) if plural else "Le locataire")]
     details = [tenant.name]
     if get("tenant_birth"):
         details.append(f"né(e) le {get('tenant_birth')}")
