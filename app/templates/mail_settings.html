@@ -86,7 +86,7 @@
 
   <section aria-labelledby="mail-accounts-title">
     <h2 id="mail-accounts-title">Comptes Gmail</h2>
-    <p class="muted">Lecture seule : l’application n’envoie ni ne modifie aucun message et ne stocke que les en-têtes (date, sens, objet, pièce jointe).
+    <p class="muted">L’application relève les en-têtes de vos échanges (date, sens, objet, pièce jointe) sans modifier aucun message. Elle n’envoie un e-mail que lorsque vous le demandez (avis d’échéance, quittance, relance), avec votre premier compte : il part de votre adresse et apparaît dans vos messages envoyés.
       {% if auto_interval %}Les comptes cochés « Synchronisation automatique » sont relevés toutes les {{ auto_interval }} minutes.{% else %}La synchronisation automatique est désactivée sur ce serveur (<code>MAIL_SYNC_INTERVAL_MIN=0</code>).{% endif %}</p>
     <details><summary>Comment obtenir un mot de passe d’application ?</summary>
       <p>Activez la validation en deux étapes sur votre compte Google, puis créez un « mot de passe d’application » (myaccount.google.com → Sécurité → Mots de passe des applications). Activez aussi IMAP dans Gmail (Paramètres → Transfert et POP/IMAP). Le mot de passe est enregistré dans la base locale et n’est jamais réaffiché.</p>
@@ -111,6 +111,7 @@
             <summary>Options avancées</summary>
             <div class="form-grid">
               <label>Serveur IMAP <input name="imap_host" maxlength="255" value="{{ account.imap_host }}"></label>
+              <label>Serveur d’envoi (SMTP) <input name="smtp_host" maxlength="255" value="{{ account.smtp_host or '' }}" placeholder="automatique (smtp.gmail.com:465)"></label>
               <label>Dossier <input name="folder" maxlength="255" value="{{ account.folder }}"></label>
               <label>Variable d’environnement (facultatif) <input name="password_env" maxlength="100" value="{{ account.password_env or '' }}" placeholder="GMAIL_APP_PASSWORD"></label>
               {% if account.app_password %}<label class="inline-label"><input type="checkbox" name="clear_password" value="1"> Effacer le mot de passe enregistré</label>{% endif %}
@@ -123,6 +124,7 @@
         <div class="row-actions">
           <form method="post" action="/settings/mail/{{ account.id }}/sync"><button class="compact" type="submit">Synchroniser maintenant</button></form>
           <form method="post" action="/settings/mail/{{ account.id }}/test"><button class="compact secondary" type="submit">Tester la connexion</button></form>
+          <form method="post" action="/settings/mail/{{ account.id }}/send-test"><button class="compact secondary" type="submit">M’envoyer un e-mail de test</button></form>
           <form method="post" action="/settings/mail/{{ account.id }}/delete" onsubmit="return confirm('Supprimer ce compte ?')"><button class="compact secondary outline" type="submit">Supprimer</button></form>
         </div>
         {% if account.last_sync_at %}<small class="muted">Dernière synchronisation : {{ account.last_sync_at.strftime('%d/%m/%Y %H:%M') }} (UTC)</small>{% endif %}
@@ -140,6 +142,7 @@
         <summary>Options avancées</summary>
         <div class="form-grid">
           <label>Serveur IMAP <input name="imap_host" maxlength="255" value="imap.gmail.com"></label>
+          <label>Serveur d’envoi (SMTP) <input name="smtp_host" maxlength="255" placeholder="automatique (smtp.gmail.com:465)"></label>
           <label>Dossier <input name="folder" maxlength="255" value="[Gmail]/All Mail"></label>
           <label>Ou variable d’environnement du mot de passe <input name="password_env" maxlength="100" placeholder="GMAIL_APP_PASSWORD"></label>
         </div>

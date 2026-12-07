@@ -1484,6 +1484,7 @@ class MailAccount(SQLModel, table=True):
     password_env: str = Field(default="", max_length=100)
     app_password: str | None = Field(default=None, max_length=200)
     folder: str = Field(default="[Gmail]/All Mail", max_length=255)
+    smtp_host: str | None = Field(default=None, max_length=255)  # "host[:port]"; empty = from imap_host
     auto_sync: bool = Field(default=True)
     last_sync_at: datetime | None = Field(default=None)
     last_error: str | None = Field(default=None, max_length=500)

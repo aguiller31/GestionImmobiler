@@ -25,6 +25,7 @@ from app.models import (
     PropertyMember,
 )
 from app.routes.contacts import _member_contact, _member_property, _require_user, templates
+from app.services import mailer
 from app.services import call_import, interactions as svc, mail_imap
 from app.services import timeline as timeline_svc
 from app.services.contacts import (
@@ -709,7 +710,7 @@ def _mail_page(request, session, user, message=None, error=None, status_code=200
     )
 
 
-def _account_fields(label, imap_host, username, password_env, folder, app_password, auto_sync, *, existing=None) -> dict:
+def _account_fields(label, imap_host, username, password_env, folder, app_password, auto_sync, *, existing=None, smtp_host="") -> dict:
     label, imap_host = label.strip(), imap_host.strip() or "imap.gmail.com"
     username, password_env, folder = username.strip(), password_env.strip(), folder.strip()
     app_password = (app_password or "").strip()
@@ -729,9 +730,14 @@ def _account_fields(label, imap_host, username, password_env, folder, app_passwo
         raise HTTPException(status_code=400, detail="Saisissez le mot de passe d’application Gmail.")
     if len(label) > 100 or len(imap_host) > 255 or len(username) > 254 or len(folder) > 255:
         raise HTTPException(status_code=400, detail="Champ trop long.")
+    try:
+        smtp = mailer.validate_smtp_host(smtp_host)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     fields = {
         "label": label, "imap_host": imap_host, "username": username,
         "password_env": password_env, "folder": folder, "auto_sync": bool(auto_sync),
+        "smtp_host": smtp,
     }
     if app_password:
         fields["app_password"] = app_password.replace(" ", "")
@@ -771,11 +777,13 @@ def mail_add(
     request: Request,
     label: str = Form(""), imap_host: str = Form("imap.gmail.com"), username: str = Form(""),
     password_env: str = Form(""), folder: str = Form("[Gmail]/All Mail"),
-    app_password: str = Form(""), auto_sync: str = Form(""),
+    app_password: str = Form(""), auto_sync: str = Form(""), smtp_host: str = Form(""),
     session: Session = Depends(get_session),
 ):
     user = _require_user(request, session)
-    fields = _account_fields(label, imap_host, username, password_env, folder, app_password, auto_sync)
+    fields = _account_fields(
+        label, imap_host, username, password_env, folder, app_password, auto_sync, smtp_host=smtp_host
+    )
     session.add(MailAccount(user_id=user.id, **fields))
     session.commit()
     return RedirectResponse("/settings/account", status_code=303)
@@ -794,6 +802,7 @@ def mail_edit(
     label: str = Form(""), imap_host: str = Form("imap.gmail.com"), username: str = Form(""),
     password_env: str = Form(""), folder: str = Form("[Gmail]/All Mail"),
     app_password: str = Form(""), auto_sync: str = Form(""), clear_password: str = Form(""),
+    smtp_host: str = Form(""),
     session: Session = Depends(get_session),
 ):
     user = _require_user(request, session)
@@ -801,7 +810,8 @@ def mail_edit(
     if clear_password:
         account.app_password = None
     fields = _account_fields(
-        label, imap_host, username, password_env, folder, app_password, auto_sync, existing=account
+        label, imap_host, username, password_env, folder, app_password, auto_sync, existing=account,
+        smtp_host=smtp_host,
     )
     for key, value in fields.items():
         setattr(account, key, value)
@@ -825,6 +835,22 @@ def mail_test(account_id: int, request: Request, session: Session = Depends(get_
     account = _own_account(session, account_id, user.id)
     ok, message = mail_imap.check_connection(account, settings.mail_timeout_sec)
     return _mail_page(request, session, user, message=message if ok else None, error=None if ok else message)
+
+
+@router.post("/settings/mail/{account_id}/send-test", response_class=HTMLResponse)
+def mail_send_test(account_id: int, request: Request, session: Session = Depends(get_session)):
+    """Send a short e-mail to the account's own address."""
+    user = _require_user(request, session)
+    account = _own_account(session, account_id, user.id)
+    try:
+        message = mailer.build_message(
+            account, user.name, [account.username], "Test d’envoi — Gestion immobilière",
+            "Cet e-mail confirme que l’application peut envoyer des e-mails avec ce compte.",
+        )
+        mailer.send(account, message, settings.mail_timeout_sec)
+    except ValueError as exc:
+        return _mail_page(request, session, user, error=str(exc), status_code=400)
+    return _mail_page(request, session, user, message=f"E-mail de test envoyé à {account.username}.")
 
 
 @router.post("/settings/mail/{account_id}/sync", response_class=HTMLResponse)

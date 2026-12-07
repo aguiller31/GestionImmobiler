@@ -335,6 +335,11 @@ def _migration_sign_in(connection) -> None:
     _add_column(connection, "users", "totp_secret", "VARCHAR(64)")
 
 
+def _migration_smtp_host(connection) -> None:
+    """Optional sending server per mail account (empty: derived from the IMAP server)."""
+    _add_column(connection, "mail_accounts", "smtp_host", "VARCHAR(255)")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -351,6 +356,7 @@ MIGRATIONS = [
     (13, _migration_expense_company),
     (14, _migration_imported_contact_points),
     (15, _migration_sign_in),
+    (16, _migration_smtp_host),
 ]
 
 
