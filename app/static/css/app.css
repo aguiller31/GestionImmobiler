@@ -5001,3 +5001,11 @@ body {
 .badge.dpe-e { background: #f0b40f; color: #1a1a1a; border-color: transparent; }
 .badge.dpe-f { background: #eb7c25; color: #1a1a1a; border-color: transparent; }
 .badge.dpe-g { background: #d7221f; color: #fff; border-color: transparent; }
+
+/* Tax return helper: two regimes side by side, the lower one highlighted */
+.tax-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.75rem; margin-block: 0.75rem; }
+.tax-compare article { margin: 0; padding: 0.9rem 1rem; border: 1px solid var(--pico-muted-border-color); border-radius: 0.6rem; }
+.tax-compare article.best { border-color: #6bb58a; background: #f0f9f3; }
+.tax-compare h3 { margin: 0 0 0.4rem; font-size: 1rem; }
+.tax-compare p { margin: 0.2rem 0; }
+.tax-lines .amount { text-align: end; white-space: nowrap; }

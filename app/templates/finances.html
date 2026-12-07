@@ -46,6 +46,7 @@
         </select>
         <noscript><button type="submit">Afficher</button></noscript>
       </form>
+      {% if not property %}<a role="button" class="secondary outline" href="/finances/tax?year={{ year }}">Déclaration</a>{% endif %}
       {% if not property %}<a role="button" class="secondary outline" href="/finances/bank">{{ icon('upload') }} Relevé bancaire</a>{% endif %}
       {% if not property %}<a role="button" class="secondary outline" href="/finances.csv?year={{ year }}">{{ icon('download') }} Exporter (tableur)</a>{% endif %}
     </div>

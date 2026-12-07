@@ -315,6 +315,20 @@ def finances_page(request: Request, year: str | None = None, session: Session = 
     )
 
 
+@router.get("/finances/tax", response_class=HTMLResponse)
+def tax_page(request: Request, year: str | None = None, session: Session = Depends(get_session)):
+    """Figures for the yearly tax return (form 2044, micro-foncier or réel)."""
+    from app.services import tax as tax_svc
+
+    user = _require_user(request, session)
+    selected = _year(year) if year else date.today().year - 1  # the return is filed the following spring
+    summary = _summary_for(session, user.id, selected)
+    return _render(
+        request, "tax.html", session, year=selected, years=range(date.today().year, date.today().year - 8, -1),
+        foncier=tax_svc.unfurnished(summary), limits=tax_svc,
+    )
+
+
 @router.get("/finances.csv")
 def finances_csv(request: Request, year: str | None = None, session: Session = Depends(get_session)):
     user = _require_user(request, session)

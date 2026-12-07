@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Déclaration {{ year }} — Gestion immobilière{% endblock %}
+{% block content %}
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="/finances?year={{ year }}">Finances</a> <span aria-hidden="true">›</span>
+    <span aria-current="page">Déclaration</span>
+  </nav>
+  <div class="page-heading">
+    <div>
+      <p class="eyebrow">Revenus {{ year }}, à déclarer en {{ year + 1 }}</p>
+      <h1>Déclaration des revenus locatifs</h1>
+    </div>
+    <div class="heading-actions">
+      <form method="get" class="inline-form year-picker" data-autosubmit>
+        <label for="year">Année</label>
+        <select id="year" name="year">
+          {% for item in years %}<option value="{{ item }}" {% if item == year %}selected{% endif %}>{{ item }}</option>{% endfor %}
+        </select>
+        <noscript><button type="submit">Afficher</button></noscript>
+      </form>
+    </div>
+  </div>
+  <p class="page-intro">Les montants viennent des loyers encaissés et des dépenses saisies dans Finances. Les charges récupérables sont écartées des deux côtés. Vérifiez-les avant de les reporter : cette page prépare la déclaration, elle ne remplace pas les formulaires officiels ni un comptable.</p>
+
+  {% set f = foncier %}
+  <section class="card" aria-labelledby="foncier-title">
+    <h2 id="foncier-title">Location nue : revenus fonciers</h2>
+    {% if not f.properties %}
+      <p class="muted">Aucun bien loué nu.</p>
+    {% else %}
+      <p class="muted"><small>{{ f.properties|map(attribute='name')|join(', ') }}</small></p>
+      <div class="tax-compare">
+        <article class="{{ 'best' if f.best == 'micro' else '' }}">
+          <h3>Micro-foncier</h3>
+          {% if f.micro_allowed %}
+            <p>Revenu imposable : <strong>{{ f.micro_taxable|euros }} €</strong></p>
+            <p class="muted"><small>{{ f.gross|euros }} € de loyers bruts − 30 % d’abattement. À reporter case 4BE de la déclaration 2042, sans formulaire 2044.</small></p>
+          {% else %}
+            <p class="muted">Impossible : les loyers bruts dépassent {{ limits.MICRO_FONCIER_LIMIT|euros }} €.</p>
+          {% endif %}
+        </article>
+        <article class="{{ 'best' if f.best == 'reel' else '' }}">
+          <h3>Régime réel (2044)</h3>
+          {% if f.net >= 0 %}
+            <p>Revenu foncier net : <strong>{{ f.net|euros }} €</strong></p>
+          {% else %}
+            <p>Déficit foncier : <strong>{{ f.deficit|euros }} €</strong></p>
+            <p class="muted"><small>Dont {{ f.deficit_global|euros }} € imputables sur le revenu global (case 4BC) et {{ f.deficit_carried|euros }} € reportables sur les revenus fonciers des 10 années suivantes (case 4BB).</small></p>
+          {% endif %}
+          <p class="muted"><small>Option pour 3 ans au moins.</small></p>
+        </article>
+      </div>
+      <p class="notice info">{{ icon('info') }} {% if f.best == 'micro' %}Le micro-foncier donne le revenu imposable le plus bas.{% else %}Le régime réel donne le revenu imposable le plus bas.{% endif %} Le plafond de 15 000 € s’apprécie pour tout le foyer fiscal, y compris les biens gérés ailleurs.</p>
+
+      <h3>Lignes du formulaire 2044</h3>
+      <div class="table-scroll">
+        <table class="tax-lines">
+          <thead><tr><th scope="col">Ligne</th><th scope="col">Libellé</th><th scope="col" class="amount">Montant</th></tr></thead>
+          <tbody>
+            {% for line in f.lines %}<tr><td>{{ line.code }}</td><td>{{ line.label }}</td><td class="amount">{{ line.cents|euros }} €</td></tr>{% endfor %}
+            {% for line in f.deductions %}<tr><td>{{ line.code }}</td><td>{{ line.label }}</td><td class="amount">{{ line.cents|euros }} €</td></tr>{% endfor %}
+            <tr><td></td><th scope="row">Total des frais et charges</th><td class="amount">{{ f.total_deductions|euros }} €</td></tr>
+            <tr><td>420</td><th scope="row">Résultat foncier</th><td class="amount"><strong>{{ f.net|euros }} €</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+      {% if f.unclassified %}
+        <p class="notice warning">{{ icon('alert') }} {{ f.unclassified|euros }} € de dépenses sont classées « Autre » et ne sont pas comptées : choisissez leur catégorie dans Finances si elles sont déductibles.</p>
+      {% endif %}
+    {% endif %}
+  </section>
+{% endblock %}

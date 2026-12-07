@@ -124,6 +124,13 @@ prefectoral order in the property details. The app shows the resulting cap (majo
 warns on a current lease whose rent excluding charges is above it, and prints both values in the
 generated lease.
 
+**Tax return.** Finances → « Déclaration » (previous year by default) prepares the unfurnished
+rental income: the lines of form 2044 (gross rents, 20 € flat fee per unit, insurance, works,
+property tax, condo fees, loan interest) from the rents received and the expenses entered,
+leaving recoverable charges out, and compares micro-foncier (30 % allowance, up to 15 000 €) with
+the réel regime, including how a deficit splits between global income (up to 10 700 €) and
+carry-forward. Expenses filed as « Autre » are flagged. It prepares figures, it is not advice.
+
 **Guarantees.** Each lease lists what secures it: guarantors (caution solidaire), a Visale visa or
 an unpaid-rent insurance (GLI), with their reference, amount, end date and contact details.
 Guarantors and Visale are named in the generated lease, and an end date appears in the agenda.
