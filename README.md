@@ -608,7 +608,7 @@ the same checks as JSON (`"status": "ok"` or `"problem"`) for an external monito
 (standard Web Push; on iPhone, install the app on the home screen first). Every morning at
 `NOTIFY_HOUR` (default 8, `-1` = off) each user gets the deadlines of the day and the late rents;
 server alerts use the same channel. The server signs with its own VAPID key
-(`DATA_DIR/vapid.pem`, created on first use, included in backups) and encrypts each message for
+(`DATA_DIR/vapid.pem`, created on first use; not part of the backups) and encrypts each message for
 the device (RFC 8291); the browser's push service only relays it. Set `PUSH_CONTACT` to a real
 `mailto:` or `https://` address (Apple's push service requires one). Needs HTTPS, like the PWA.
 
