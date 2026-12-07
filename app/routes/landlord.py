@@ -349,6 +349,9 @@ def property_finances_page(
     property_ = _member_property(session, property_id, user.id)
     selected = _year(year)
     summary = finances_svc.yearly_summary(session, [property_], selected)
+    from app.services import cashflow as cashflow_svc
+
+    cash = cashflow_svc.compute(session, property_, summary["rows"][0], summary["expenses"], selected)
     documents = session.exec(
         select(Document)
         .where(Document.property_id == property_id, Document.trashed_at.is_(None))
@@ -358,7 +361,7 @@ def property_finances_page(
     return _render(
         request, "finances.html", session,
         summary=summary, year=selected, years=range(date.today().year, date.today().year - 8, -1),
-        property=property_, documents=documents, categories=finances_svc.CATEGORY_LABELS,
+        property=property_, documents=documents, categories=finances_svc.CATEGORY_LABELS, cash=cash,
         today=date.today(), error=request.query_params.get("error"),
         regularisation=charges_svc.property_statements(session, property_, selected),
         invoice_candidates=finances_svc.invoice_candidates(session, property_id, selected),

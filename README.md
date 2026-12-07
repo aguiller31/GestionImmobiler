@@ -143,6 +143,11 @@ insurance, a year-by-year table and every payment, exported as CSV. « Ajouter a
 a past year's interest and insurance as a « Intérêts d’emprunt » expense, once, so it reaches line
 250 of the tax return. Set « Première échéance » on the application for exact dates.
 
+**Net yield and cash-flow.** A property's Finances page adds the net yield (rents minus the
+expenses the landlord keeps, loan interest aside, over the purchase price) and the cash-flow of
+the year: everything received minus every expense and the year's payments of accepted loans
+(capital, interest, insurance), also shown per month.
+
 **Guarantees.** Each lease lists what secures it: guarantors (caution solidaire), a Visale visa or
 an unpaid-rent insurance (GLI), with their reference, amount, end date and contact details.
 Guarantors and Visale are named in the generated lease, and an end date appears in the agenda.

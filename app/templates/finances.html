@@ -66,6 +66,12 @@
     {% if property %}
       <article><span>Rendement brut</span><strong>{% if row.gross_yield is not none %}{{ row.gross_yield|decimal_fr }} %{% else %}—{% endif %}</strong>
         <small>{% if row.gross_yield is not none %}loyers de l’année / prix d’achat{% else %}<a href="/properties/{{ property.id }}/edit">indiquez le prix d’achat</a>{% endif %}</small></article>
+      {% if cash %}
+        <article><span>Rendement net</span><strong>{% if cash.net_yield is not none %}{{ cash.net_yield|decimal_fr }} %{% else %}—{% endif %}</strong>
+          <small>loyers − dépenses non récupérables, hors intérêts</small></article>
+        <article class="{{ 'positive' if cash.cash_flow >= 0 else 'negative' }}"><span>Cash-flow</span><strong>{{ cash.cash_flow|euros }} €</strong>
+          <small>{% if cash.has_loans %}après {{ cash.loan_payments|euros }} € de mensualités de prêt{% else %}aucun prêt accepté{% endif %}, soit {{ cash.monthly|euros }} € par mois</small></article>
+      {% endif %}
     {% endif %}
   </div>
 
