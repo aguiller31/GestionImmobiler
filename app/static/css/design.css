@@ -371,6 +371,31 @@ body.offline-page, body.portal { display: block; } /* offline, login and tenant 
 
 .app-nav-tools { margin-top: 0.5rem; }
 
+/* In-page tabs (property page) */
+.page-tabs { margin-bottom: 1rem; border-bottom: 1px solid var(--line); border-radius: 0; padding-bottom: 0; gap: 0.1rem; }
+.page-tabs[hidden] { display: none; }
+.page-tabs [role="tab"] {
+  all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; gap: 0.4rem;
+  padding: 0.5rem 0.7rem 0.55rem; margin-bottom: -1px; border-bottom: 2px solid transparent;
+  color: var(--muted); font-size: var(--text-sm); font-weight: 560; cursor: pointer; white-space: nowrap;
+}
+.page-tabs [role="tab"] .icon { width: 1rem; height: 1rem; }
+.page-tabs [role="tab"]:hover { color: var(--ink); }
+.page-tabs [role="tab"]:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: var(--r-sm); }
+.page-tabs [role="tab"][aria-selected="true"] { color: var(--ink); border-bottom-color: var(--primary); }
+.page-tabs [role="tab"][aria-selected="true"] .icon { color: var(--primary); }
+.tab-count {
+  min-width: 1.15rem; padding: 0 0.35rem; border-radius: 999px; background: var(--surface-sunken);
+  color: var(--ink-2); font-size: var(--text-xs); line-height: 1.15rem; text-align: center;
+}
+.tab-panel > * + * { margin-top: 1.25rem; }
+.js [data-tabs]:not(.tabs-ready) .tab-panel + .tab-panel { display: none; }
+.access-table td.row-actions { display: flex; gap: 0.35rem; justify-content: flex-end; }
+.access-table td.row-actions form { margin: 0; }
+
+/* Fields that only make sense for a parking space */
+form:not(:has(select[name="kind"] option[value="parking"]:checked)) .kind-parking-only { display: none; }
+
 /* « Mes biens » unfolds to the list of properties */
 #site-nav { position: relative; }
 .app-nav .nav-expand {

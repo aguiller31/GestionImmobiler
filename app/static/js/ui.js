@@ -460,3 +460,58 @@
     }
   });
 })();
+
+// In-page tabs ([data-tabs]): without script every panel shows, one after the other. With it,
+// one panel at a time; the tab is kept in the address (#tab-key) and a link to an element of
+// another panel (#sec-history, #tenant-3…) opens that panel first.
+(() => {
+  document.querySelectorAll("[data-tabs]").forEach((root) => {
+    const list = root.querySelector("[role='tablist']");
+    const tabs = [...list.querySelectorAll("[role='tab']")];
+    const panels = tabs.map((tab) => document.getElementById(tab.getAttribute("aria-controls")));
+    const select = (index, { focus = false, remember = true } = {}) => {
+      tabs.forEach((tab, i) => {
+        const on = i === index;
+        tab.setAttribute("aria-selected", String(on));
+        tab.tabIndex = on ? 0 : -1;
+        panels[i].hidden = !on;
+      });
+      if (focus) tabs[index].focus();
+      if (remember) history.replaceState(null, "", `#tab-${tabs[index].dataset.tab}`);
+    };
+    const fromHash = () => {
+      const id = decodeURIComponent(location.hash.slice(1));
+      if (!id) return -1;
+      if (id.startsWith("tab-")) return tabs.findIndex((tab) => tab.dataset.tab === id.slice(4));
+      const target = document.getElementById(id);
+      return target ? panels.findIndex((panel) => panel.contains(target)) : -1;
+    };
+    list.hidden = false;
+    root.classList.add("tabs-ready");
+    const start = fromHash();
+    select(Math.max(start, 0), { remember: false });
+    if (start >= 0 && !location.hash.startsWith("#tab-")) {
+      document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+    }
+    tabs.forEach((tab, index) => tab.addEventListener("click", () => select(index)));
+    list.addEventListener("keydown", (event) => {
+      const current = tabs.indexOf(document.activeElement);
+      if (current < 0) return;
+      const moves = { ArrowRight: 1, ArrowLeft: -1, Home: -current, End: tabs.length - 1 - current };
+      if (!(event.key in moves)) return;
+      event.preventDefault();
+      select((current + moves[event.key] + tabs.length) % tabs.length, { focus: true });
+    });
+    window.addEventListener("hashchange", () => {
+      const index = fromHash();
+      if (index >= 0) select(index, { remember: false });
+    });
+    document.addEventListener("click", (event) => {
+      const link = event.target.closest("a[href^='#']");
+      if (!link || link.closest("[role='tablist']")) return;
+      const target = document.getElementById(decodeURIComponent(link.hash.slice(1)));
+      const index = target ? panels.findIndex((panel) => panel.contains(target)) : -1;
+      if (index >= 0 && panels[index].hidden) select(index, { remember: false });
+    });
+  });
+})();

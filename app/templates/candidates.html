@@ -133,6 +133,7 @@
     <details>
       <summary>Modèle d’attestation de garant</summary>
       <p class="muted"><small>Une lettre sur l’honneur à faire remplir et signer par le garant. L’acte de cautionnement lui-même se signe avec le bail.</small></p>
+      <label for="guarantor-letter" class="sr-only">Modèle d’attestation de garant</label>
       <textarea id="guarantor-letter" rows="14" readonly>{{ guarantor_letter }}</textarea>
       <div class="form-actions"><button type="button" class="secondary outline" onclick="navigator.clipboard.writeText(document.getElementById('guarantor-letter').value).then(() => { this.textContent = 'Modèle copié' })">{{ icon('clipboard') }} Copier le modèle</button></div>
     </details>
