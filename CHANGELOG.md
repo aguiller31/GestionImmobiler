@@ -90,6 +90,10 @@ new `letters` table is created at start-up too.
   a cellar. A notice to leave now says « je le regrette sincèrement » instead of « Je sais que ce
   n’est jamais une nouvelle agréable ».
 
+### Finances
+- On phones the key figures sit in two compact columns, so rents, charges, expenses, result and
+  collection rate fit on one screen instead of a long column of cards.
+
 ### Contacts to Nextcloud
 - « Envoyer vers Nextcloud » on a contact copies it to your own Nextcloud address book (the account
   of « Mes réglages », one per user; the button is disabled without it). Sending again updates the

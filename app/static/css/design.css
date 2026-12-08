@@ -2426,3 +2426,13 @@ html:not(.js) dialog.side-panel { position: static; display: block; width: auto;
   .contact-filters .filter-grid { grid-template-columns: 1fr 1fr; gap: .5rem; }
   .contact-filters > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
+
+/* Finances on phones: two compact columns, so the six key figures fit one screen. */
+@media (max-width: 720px) {
+  .finance-cards { grid-template-columns: 1fr 1fr; gap: .5rem; margin-bottom: 1rem; }
+  .finance-cards > article { padding: .6rem .7rem; min-width: 0; margin: 0; align-content: start; }
+  .finance-cards span { font-size: .78rem; }
+  .finance-cards strong { font-size: 1.1rem; }
+  .finance-cards small { font-size: .7rem; line-height: 1.3; }
+  .finance-cards .finance-change { font-size: .7rem; }
+}
