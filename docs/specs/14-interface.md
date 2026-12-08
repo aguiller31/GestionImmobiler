@@ -90,3 +90,15 @@ to it from the property page; the property SHALL then show « Détenu par » wit
 
 **Verified by:**
 - `tests/e2e/test_pages.py::test_tenant_portal_uses_the_page_width`
+
+### UI-016 Drawings for properties without photo
+
+**Statement.** A property without photo SHALL show on the dashboard a drawing of its kind: block of
+flats, house (a name or notes with « maison », « villa », « pavillon »…), open parking space with
+its bay number, closed box, cellar, other premises. Drawings SHALL vary from one property to
+another (colours, floors, roof, cars…), stay the same for a property, be built on the server
+without any image file and never contain text typed by a user.
+
+**Verified by:**
+- `tests/test_illustrations.py::test_property_drawing_follows_the_kind`
+- `tests/test_illustrations.py::test_property_drawings_vary_and_never_hold_user_text`

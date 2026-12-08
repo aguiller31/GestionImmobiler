@@ -16,6 +16,11 @@ new `letters` table is created at start-up too.
 - In the printed inventory with photos, a photo shared by several items (same crop and drawing)
   is printed once, with the list of its items.
 
+### Drawings for properties without photo
+- On the dashboard, a property without photo shows a small drawing of its kind instead of an
+  icon: block of flats, house, parking space with its number, box, cellar, shop. Each one is a
+  little different (colours, floors, roof, cars), so three parking spaces do not look alike.
+
 ### First month of a lease
 - The first month is due on the day the lease starts (signing), not on the usual due day: no more
   « late » warning before the lease. It asks the rent and charges of the days left in the month

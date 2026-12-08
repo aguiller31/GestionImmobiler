@@ -146,7 +146,8 @@ internet…), « Attestations », « Locataires et baux », « Diagnostics », �
 ### Photos
 
 « Photos » on a property: drop several images, group them by room or context, edit captions,
-choose the cover shown on the dashboard card, open the full-screen viewer, download originals,
+choose the cover shown on the dashboard card (without photo, the card shows a drawing of the
+property's kind, UI-016), open the full-screen viewer, download originals,
 move a photo to another property (PHO-001 to PHO-004). Thumbnails are 320 px, the viewer loads a
 1600 px version; the original is never changed.
 
