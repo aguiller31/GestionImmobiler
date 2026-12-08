@@ -347,7 +347,7 @@ def test_document_person_panel_and_tenant_application_contact_pickers(
     session.commit()
     property_ = _property(session, user)
     existing_contact = create_contact(
-        session, "person", "Thibault Leroux", user.id, email="thibault@example.test"
+        session, "person", "Camille Fictive", user.id, email="camille@example.test"
     )
     link_property(session, existing_contact.id, property_.id, ContactRole.TENANT)
     document = _document(session, property_, user)
@@ -389,12 +389,12 @@ def test_document_person_panel_and_tenant_application_contact_pickers(
             follow_redirects=True,
         )
         assert linked.status_code == 200
-        assert "Thibault Leroux" in linked.text
+        assert "Camille Fictive" in linked.text
 
         tenant_response = client.post(
             f"/properties/{property_.id}/tenants",
             data={
-                "name": "Thibault Leroux",
+                "name": "Camille Fictive",
                 "phone": "",
                 "email": "",
                 "contact_id": str(existing_contact.id),
@@ -409,7 +409,7 @@ def test_document_person_panel_and_tenant_application_contact_pickers(
         )
         assert tenant_response.status_code == 200
         tenant = session.exec(
-            select(Tenant).where(Tenant.name == "Thibault Leroux")
+            select(Tenant).where(Tenant.name == "Camille Fictive")
         ).one()
         assert tenant.contact_id == existing_contact.id
         created_tenant_response = client.post(
