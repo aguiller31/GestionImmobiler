@@ -233,6 +233,26 @@ def _index_one(
         _record_result(session, document.id, "", "error")
 
 
+def index_pending(engine: Engine, config: Settings) -> int:
+    """Index every document still waiting, now (the demo data is indexed before it is copied)."""
+    if not initialize_text_index(engine, config.fts_enabled):
+        return 0
+    count = 0
+    with Session(engine) as session:
+        while True:
+            document = session.exec(
+                select(Document)
+                .outerjoin(DocumentText, DocumentText.document_id == Document.id)
+                .where(DocumentText.document_id.is_(None), Document.trashed_at.is_(None))
+                .order_by(Document.id)
+                .limit(1)
+            ).first()
+            if document is None:
+                return count
+            _index_one(session, document, config.data_dir, config)
+            count += 1
+
+
 def _index_loop(
     engine: Engine, data_dir: Path, config: Settings, stop_event: threading.Event
 ) -> None:

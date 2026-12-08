@@ -7,7 +7,7 @@ rien ici n’est installé ni chargé par le serveur.
 ```
 promo/
 ├── scripts/
-│   ├── seed_demo.py    données de démo, créées à travers l’application
+│   ├── seed_demo.py    lance scripts/demo_seed.py (données de démo)
 │   ├── capture.mjs     captures d’écran des pages montrées (Playwright)
 │   └── soundtrack.py   musique et sons de transition synthétisés (numpy), calés sur les images
 └── video/              projet Remotion (scènes dans src/, captures dans public/shots/)
@@ -30,11 +30,11 @@ indiquez un Chromium installé : `REMOTION_BROWSER=/chemin/vers/chrome npm run r
 
 ## Refaire les captures
 
-1. Créer les données de démo dans un dossier vide (depuis la racine du dépôt, avec
-   `requirements-dev.txt` installé) :
+1. Créer les données de démo dans un dossier vide (depuis la racine du dépôt ; le script est
+   `scripts/demo_seed.py`, `promo/scripts/seed_demo.py` le lance) :
 
    ```bash
-   APP_DATA_DIR=promo/.demo-data python promo/scripts/seed_demo.py
+   APP_DATA_DIR=promo/.demo-data python -m scripts.demo_seed
    ```
 
 2. Lancer l’application sur ces données :
