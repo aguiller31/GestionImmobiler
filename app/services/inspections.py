@@ -1003,3 +1003,40 @@ def attach_source_document(
 
 def cost_cents_to_euros(cents: int | None) -> str:
     return f"{Decimal(cents or 0) / 100:.2f}"
+
+
+# Surfaces every room has, added to a blank paper form unless the inventory already lists them.
+BLANK_FORM_SURFACES = ("Sol", "Murs", "Plafond", "Portes", "Fenêtres", "Prises et interrupteurs")
+
+
+def blank_form(session: Session, property_id: int, surfaces: bool = True) -> list[dict]:
+    """The rooms of a paper report to fill by hand, from the property's inventory.
+
+    One entry per inventory room, in its order: ``{"name", "items": [{"label", "quantity"}]}``.
+    The items are the active inventory items with their quantity; with ``surfaces``, the room's
+    floor, walls, ceiling… come first unless the inventory already has an item of that name.
+    Two queries whatever the size of the inventory.
+    """
+    rooms = list(session.exec(
+        select(InventoryRoom).where(InventoryRoom.property_id == property_id)
+        .order_by(InventoryRoom.sort_order, InventoryRoom.id)
+    ).all())
+    items = session.exec(
+        select(InventoryItem)
+        .where(InventoryItem.property_id == property_id, InventoryItem.is_active.is_(True))
+        .order_by(InventoryItem.sort_order, InventoryItem.id)
+    ).all()
+    by_room: dict[int, list[InventoryItem]] = {}
+    for item in items:
+        by_room.setdefault(item.room_id, []).append(item)
+    result = []
+    for room in rooms:
+        room_items = by_room.get(room.id, [])
+        known = {item.label_norm for item in room_items}
+        entries = []
+        if surfaces:
+            entries = [{"label": label, "quantity": None} for label in BLANK_FORM_SURFACES
+                       if normalize(label) not in known]
+        entries += [{"label": item.label, "quantity": item.quantity} for item in room_items]
+        result.append({"name": room.name, "items": entries})
+    return result

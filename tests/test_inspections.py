@@ -30,6 +30,7 @@ from app.models import (
     MemberRole,
     Photo,
     PropertyMember,
+    Tenant,
     User,
 )
 from app.config import settings
@@ -38,6 +39,7 @@ from app.routes.inspections import APP_DIR, router
 from app.services.inspections import (
     CONDITION_RANK,
     add_item,
+    blank_form,
     add_issue,
     apply_to_inventory,
     compare,
@@ -282,7 +284,7 @@ def test_tenant_issue_costs_are_integer_cents_and_pdf_archive_is_legacy(session)
 
     tenant = Tenant(
         property_id=property_.id,
-        name="Thibault Leroux",
+        name="Camille Fictive",
         rent_cents=70000,
         charges_cents=0,
         deposit_cents=85000,
@@ -672,3 +674,49 @@ def test_long_report_is_light_loads_rooms_on_demand_and_reuses_inventory_photos(
         assert session.get(Photo, photos[2].id) is not None
     session.refresh(item)
     assert (item.quantity, item.comment, item.condition, item.checked) == (2, "Tache", InventoryCondition.WORN, True)
+
+
+def test_blank_paper_form_lists_inventory_rooms_items_quantities_and_condition_boxes(session, database_engine):
+    user, property_ = create_inspection_property(session)
+    add_inventory(session, property_, "Cuisine", "Verres", 6, InventoryCondition.GOOD)
+    add_inventory(session, property_, "Cuisine", "Murs", 1, InventoryCondition.GOOD)
+    gone = add_inventory(session, property_, "Cuisine", "Vieux grille-pain", 1, InventoryCondition.BROKEN)
+    gone.is_active = False
+    session.add(gone)
+    session.commit()
+    tenant = Tenant(property_id=property_.id, name="Locataire Fictif", rent_cents=50000, charges_cents=0, deposit_cents=0, lease_start=date(2026, 1, 1))
+    session.add(tenant)
+    session.commit()
+
+    rooms = blank_form(session, property_.id)
+    assert [room["name"] for room in rooms] == ["Cuisine"]
+    labels = [item["label"] for item in rooms[0]["items"]]
+    # The inventory's own « Murs » replaces the standard line; removed items are left out.
+    assert labels.count("Murs") == 1 and "Vieux grille-pain" not in labels
+    assert labels[0] == "Sol" and {"label": "Verres", "quantity": 6} in rooms[0]["items"]
+    assert [item["label"] for item in blank_form(session, property_.id, surfaces=False)[0]["items"]] == ["Verres", "Murs"]
+
+    app = FastAPI()
+    app.include_router(router)
+    app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+
+    def override_session():
+        with Session(database_engine) as route_session:
+            yield route_session
+
+    app.dependency_overrides[get_session] = override_session
+    with TestClient(app) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        page = client.get(f"/properties/{property_.id}/inspections/blank-form").text
+        named = client.get(f"/properties/{property_.id}/inspections/blank-form",
+                           params={"kind": "exit", "tenant_id": tenant.id, "extra_lines": 1, "surfaces": "false"}).text
+        listing = client.get(f"/properties/{property_.id}/inspections").text
+    assert 'class="inspection-report print-document blank-form"' in page
+    assert "<td>Verres</td><td class=\"center\">6</td>" in page
+    # 8 lines (6 surfaces with Murs from the inventory, Verres) + 2 free lines, 6 boxes each.
+    assert page.count('<span class="paper-box" aria-hidden="true"></span>') == (6 + 1 + 2) * 6
+    assert "d’entrée <span class=\"paper-box\"></span> de sortie" in page
+    assert "Notes sur la pièce" in page and "Observations générales" in page
+    assert "État des lieux de sortie" in named and "Locataire Fictif" in named
+    assert named.count('<span class="paper-box" aria-hidden="true"></span>') == (2 + 1) * 6
+    assert f'action="/properties/{property_.id}/inspections/blank-form"' in listing

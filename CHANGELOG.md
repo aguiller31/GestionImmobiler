@@ -9,6 +9,12 @@ unless `APP_VERSION` is set in `.env`.
 Database migrations 33 to 40 run by themselves at start-up; take a backup before upgrading. The
 new `letters` table is created at start-up too.
 
+### Paper check-in/out report
+- « États des lieux » › « Imprimer un état des lieux à remplir à la main »: a sheet with the
+  inventory's rooms, items and quantities, a box to tick per condition, an observations column,
+  free lines, room notes, meters, keys and signatures. Floor, walls, ceiling, doors, windows and
+  sockets are added to each room unless the inventory already lists them (INS-009).
+
 ### A long inventory no longer lags
 - With hundreds of items and photos the inventory page was very slow, above all on a phone (on a
   test home of 200 items and 250 photos: 1.8 MB of page, 26 000 elements, 6.5 s to open on a slow

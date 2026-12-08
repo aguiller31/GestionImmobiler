@@ -577,6 +577,10 @@ doubt, ask an ADIL (free legal advice on housing).
    (INS-004).
 7. **Signed copy**: upload the signed scan; it is filed with the property's documents in
    « Locataires et baux » (INS-005).
+8. **On paper**: « Imprimer un état des lieux à remplir à la main » prints the inventory's rooms,
+   items and quantities with a box per condition to tick, observations, free lines and notes per
+   room, meters, keys and signatures. Choose the kind and the tenant or leave them to write by
+   hand; untick the standard surfaces (floor, walls…) if you do not want them (INS-009).
 
 ## Listings and short stays
 

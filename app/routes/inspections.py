@@ -57,6 +57,7 @@ from app.services.inspections import (
     cost_cents_to_euros,
     delete_meter,
     finalize,
+    blank_form,
     get_inspection_bundle,
     issue_deposit_summary,
     inventory_photo_counts,
@@ -407,6 +408,33 @@ async def new_legacy(
         f"/properties/{property_id}/inspections/{inspection.id}/report",
         status_code=303,
     )
+
+
+@router.get("/properties/{property_id}/inspections/blank-form", response_class=HTMLResponse)
+def inspection_blank_form(
+    property_id: int,
+    request: Request,
+    kind: str = "",
+    tenant_id: int | None = None,
+    surfaces: bool = True,
+    extra_lines: int = 2,
+    session: Session = Depends(get_session),
+):
+    """A paper report to print and fill by hand: the inventory's rooms, items and quantities,
+    one box per condition, observations and notes, meters, keys and signatures."""
+    property_ = _property(request, session, property_id)
+    tenant = session.get(Tenant, tenant_id) if tenant_id is not None else None
+    if tenant is not None and tenant.property_id != property_id:
+        tenant = None
+    context = _context(request, session, property_)
+    context.update(
+        rooms=blank_form(session, property_id, surfaces=surfaces),
+        kind=kind if kind in ("entry", "exit") else "",
+        tenant=tenant,
+        surfaces=surfaces,
+        extra_lines=max(0, min(extra_lines, 6)),
+    )
+    return templates.TemplateResponse(request=request, name="inspection_blank_form.html", context=context)
 
 
 @router.get(

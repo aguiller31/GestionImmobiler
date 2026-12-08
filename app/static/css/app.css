@@ -5044,6 +5044,51 @@ p.doc-missing { margin-block: 0.75rem 0.25rem; }
   line-height: 1;
 }
 
+/* Paper check-in/out report filled by hand (inspection_blank_form.html): empty boxes to tick,
+   lines to write on; on screen it looks like the sheet that will be printed. */
+.blank-form-options { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: end; }
+.blank-form-options label { margin: 0; }
+.blank-form-options select, .blank-form-options input[type=number] { margin: 0; width: auto; }
+.blank-form { max-width: 60rem; margin-inline: auto; }
+.blank-form .report-header { background: none; }
+.blank-form h1 { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; align-items: baseline; }
+.blank-choice { font-size: 0.7em; font-weight: 500; display: inline-flex; gap: 0.4rem; align-items: center; }
+.blank-form-header { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem 1.5rem; margin: 0.75rem 0; }
+.blank-form-header .wide { grid-column: 1 / -1; }
+.blank-form-header div { display: flex; gap: 0.5rem; align-items: baseline; }
+.blank-form-header dt { font-weight: 600; white-space: nowrap; }
+.blank-form-header dd { margin: 0; flex: 1; display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+.blank-form-legend { font-size: 0.85em; }
+.blank-form table { width: 100%; table-layout: fixed; border-collapse: collapse; min-width: 0; }
+.blank-form th, .blank-form td { border: 1px solid #888; padding: 0.3rem 0.4rem; height: 1.9rem; vertical-align: middle; font-size: 0.9em; }
+.blank-form th { background: #f1f1f1; font-weight: 600; }
+.blank-form .center { text-align: center; }
+.paper-box { display: inline-block; width: 0.85rem; height: 0.85rem; border: 1.2px solid #222; border-radius: 2px; vertical-align: middle; background: #fff; }
+.write-line { display: block; flex: 1; min-width: 8rem; border-bottom: 1px solid #555; height: 1.6rem; }
+.write-line.short { display: inline-block; flex: 0 0 9rem; width: 9rem; vertical-align: bottom; }
+.blank-notes { display: grid; gap: 0.1rem; margin-top: 0.5rem; }
+.blank-form .signature-blocks { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+.blank-form .signature-blocks section > div { height: 7rem; border: 1px solid #888; }
+@media (max-width: 40rem) {
+  .blank-form-header { grid-template-columns: 1fr; }
+  .blank-form .blank-items th { font-size: 0.65em; padding: 0.2rem; }
+}
+@media print {
+  .blank-form, .blank-form .report-header { max-width: none; background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; margin: 0 0 6pt !important; }
+  .print-document.blank-form .blank-items th { hyphens: none !important; font-size: 8.5pt !important; padding: 1pt !important; text-align: center !important; }
+  .print-document.blank-form .blank-items th:first-child, .print-document.blank-form .blank-items th:last-child { text-align: left !important; padding-left: 3pt !important; }
+  .print-document.blank-form table { width: calc(100% - 1pt) !important; }
+  .blank-form th, .blank-form td { height: 6.5mm !important; padding: 1pt 3pt !important; font-size: 9pt !important; border: 0.6pt solid #555 !important; vertical-align: middle !important; }
+  .blank-form th { background: #eee !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .blank-form .center { text-align: center !important; }
+  .paper-box { width: 3.2mm; height: 3.2mm; border: 0.8pt solid #000; }
+  .write-line { height: 6.5mm; border-bottom: 0.5pt solid #444; }
+  .blank-form .blank-room { break-inside: auto; }
+  .blank-form .blank-room h2 { break-after: avoid; }
+  .blank-form .signature-blocks section > div { height: 32mm; border: 0.6pt solid #555; }
+  .blank-signatures { break-inside: avoid; }
+}
+
 /* Printed inspection reports and inventories: A4, columns that wrap, photos large enough to see
    the details; as many pages as it takes. */
 @media print {
@@ -5412,3 +5457,4 @@ svg.chart { display: block; width: 100%; height: auto; margin-top: 0.5rem; overf
   .inspection-conditions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .inspection-item { padding: 0.65rem; }
 }
+

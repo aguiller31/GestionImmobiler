@@ -54,6 +54,13 @@
         <label>Date <input type="date" name="inspection_date" value="{{ today }}" required></label>
         <button type="submit">Commencer l’état des lieux</button>
       </form>
+      <form method="get" action="/properties/{{ property.id }}/inspections/blank-form" class="card">
+        <h3>{{ icon('file') }} Imprimer un état des lieux à remplir à la main</h3>
+        <p class="muted">Une feuille avec les pièces, les objets et les quantités de l’<a href="/properties/{{ property.id }}/inventory">inventaire</a>, une case à cocher par état, et de la place pour vos notes.</p>
+        <label>Type <select name="kind"><option value="">À cocher sur la feuille</option><option value="entry">Entrée</option><option value="exit">Sortie</option></select></label>
+        <label>Locataire <select name="tenant_id"><option value="">À écrire sur la feuille</option>{% for tenant in tenants %}<option value="{{ tenant.id }}" {% if selected_tenant_id == tenant.id %}selected{% endif %}>{{ tenant.name }}</option>{% endfor %}</select></label>
+        <button type="submit" class="secondary">Préparer la feuille</button>
+      </form>
       <form method="post" action="/properties/{{ property.id }}/inspections/legacy" class="card">
         <h3>{{ icon('file') }} Enregistrer un état des lieux déjà fait (PDF)</h3>
         <p class="muted">Vous avez un état des lieux papier ou rédigé par une agence ? Ajoutez d’abord le PDF dans les <a href="/properties/{{ property.id }}/documents">documents du bien</a>, puis choisissez-le ici.</p>

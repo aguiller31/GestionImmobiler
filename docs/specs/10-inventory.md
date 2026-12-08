@@ -196,6 +196,20 @@ photos only.
 **Verified by:**
 - `tests/test_inspections.py::test_long_report_is_light_loads_rooms_on_demand_and_reuses_inventory_photos`
 
+### INS-009 Paper report to fill by hand
+
+**Statement.** « Imprimer un état des lieux à remplir à la main » SHALL print a report with the
+property, blanks for the tenant, the date and the people present (or the chosen tenant and kind),
+meter and key tables, then one table per inventory room listing its active items with their
+quantity, one empty box per condition (Neuf, Bon, Usage, Mauvais, HS, Absent) and an observations
+column, a chosen number of free lines (0 to 6), lines for the room's notes, general observations
+and signature boxes. By default each room SHALL start with floor, walls, ceiling, doors, windows,
+sockets, unless the inventory already has an item of that name; this can be switched off. Two
+queries SHALL read the inventory whatever its size.
+
+**Verified by:**
+- `tests/test_inspections.py::test_blank_paper_form_lists_inventory_rooms_items_quantities_and_condition_boxes`
+
 ### INS-006 Performance
 
 **Statement.** Inspection pages SHALL use a constant number of queries (checked with 100 items).
