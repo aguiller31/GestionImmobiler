@@ -133,5 +133,8 @@ Two options, detailed in French in [deploy/README-pi.md](../deploy/README-pi.md#
    Pending migrations run once at start-up.
 5. Check `/health` and `/status`.
 
+With `APP_SELF_UPDATE=1`, the administrator can do steps 1, 3 and 4 from « Outils → Mise à jour »
+(see [operations.md](operations.md#updating-from-the-interface)).
+
 Rolling back to an older release is only safe by restoring the backup taken in step 1: migrations
 add columns and tables that an older release does not know about.

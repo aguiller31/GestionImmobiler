@@ -71,6 +71,7 @@ class Settings:
     notify_hour: int = 8
     push_contact: str = "mailto:noreply@example.com"
     admin_username: str = ""
+    self_update: bool = False
 
     @property
     def database_path(self) -> Path:
@@ -262,6 +263,7 @@ def load_settings() -> Settings:
         notify_hour=notify_hour,
         push_contact=push_contact,
         admin_username=os.getenv("ADMIN_USERNAME", "").strip(),
+        self_update=env_bool("APP_SELF_UPDATE", False),
     )
 
 

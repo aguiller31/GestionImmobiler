@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Mise à jour — Gestion immobilière{% endblock %}
+{% block content %}
+  <div class="page-heading">
+    <div><p class="eyebrow">Outils</p><h1>Mise à jour de l’application</h1></div>
+  </div>
+
+  {% if closed %}
+    <p class="notice warning" role="alert">{{ icon('alert') }} {{ closed }}</p>
+    <p class="muted"><small>Voir « Mettre à jour depuis l’interface » dans docs/operations.md.</small></p>
+  {% else %}
+  <p class="page-intro">Choisissez une branche, récupérez ses nouveautés, relisez-les, puis appliquez-les. Seules les avances rapides sont faites : une modification locale n’est jamais écrasée. La version précédente est gardée pour revenir en arrière.</p>
+
+  {% if error %}<p class="notice error" role="alert">{{ icon('alert') }} {{ error }}</p>{% endif %}
+  {% if request.query_params.get('fetched') %}<p class="notice success" role="status">{{ icon('check') }} Nouveautés récupérées.</p>{% endif %}
+  {% if request.query_params.get('restarted') %}<p class="notice success" role="status">{{ icon('check') }} Service redémarré : version {{ state.commit }}.</p>{% endif %}
+
+  <section class="card">
+    <h2>Version en service</h2>
+    <dl class="update-facts">
+      <div><dt>Branche</dt><dd><code>{{ state.branch }}</code></dd></div>
+      <div><dt>Version</dt><dd><code>{{ state.commit }}</code> du {{ state.date[8:10] }}/{{ state.date[5:7] }}/{{ state.date[:4] }} — {{ state.subject }}</dd></div>
+      {% if state.remote %}<div><dt>Dépôt</dt><dd><code>{{ state.remote }}</code></dd></div>{% endif %}
+      <div><dt>Dernière récupération</dt><dd>{{ state.fetched_at.strftime('%d/%m/%Y à %H:%M') if state.fetched_at else 'jamais' }}</dd></div>
+    </dl>
+    {% if state.dirty %}
+      <p class="notice warning">{{ icon('alert') }} Fichiers modifiés sur le serveur : {{ state.dirty|join(', ') }}. Aucune mise à jour n’est possible tant qu’ils ne sont pas enregistrés ou annulés (<code>git status</code>).</p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Nouveautés</h2>
+    <div class="update-branch">
+      <form method="get" action="/settings/updates" class="inline-form">
+        <label for="update-branch">Branche</label>
+        <select id="update-branch" name="branch" onchange="this.form.requestSubmit()">
+          {% for name in state.branches %}<option value="{{ name }}"{% if name == branch %} selected{% endif %}>{{ name }}{% if name == state.branch %} (en service){% endif %}</option>{% endfor %}
+        </select>
+        <noscript><button type="submit" class="secondary outline">Voir</button></noscript>
+      </form>
+      <form method="post" action="/settings/updates/fetch" class="inline-form">
+        <input type="hidden" name="branch" value="{{ branch }}">
+        <button type="submit" class="secondary outline">{{ icon('refresh') }} Récupérer les nouveautés</button>
+      </form>
+    </div>
+    {% if not state.branches %}
+      <p class="muted">Aucune branche connue du dépôt distant : récupérez les nouveautés.</p>
+    {% elif comparison %}
+      {% if comparison.ahead == 0 and comparison.is_current %}
+        <p>{{ icon('check') }} À jour avec <code>origin/{{ comparison.branch }}</code>.</p>
+      {% else %}
+        <p>
+          {% if not comparison.is_current %}La branche <code>{{ comparison.branch }}</code> n’est pas celle en service. {% endif %}
+          {% if comparison.ahead %}<strong>{{ comparison.ahead }} nouveauté{{ 's' if comparison.ahead > 1 }}</strong> sur <code>origin/{{ comparison.branch }}</code> ({{ comparison.target }}).{% else %}Pas de nouveauté par rapport à la version en service.{% endif %}
+        </p>
+      {% endif %}
+      {% if comparison.behind %}
+        <p class="notice warning">{{ icon('alert') }} La branche locale <code>{{ comparison.branch }}</code> a {{ comparison.behind }} commit{{ 's' if comparison.behind > 1 }} absent{{ 's' if comparison.behind > 1 }} de <code>origin/{{ comparison.branch }}</code> : elle ne peut pas être mise à jour (avance rapide impossible).</p>
+      {% endif %}
+      {% for text in comparison.warnings %}<p class="notice info">{{ icon('info') }} {{ text }}</p>{% endfor %}
+      {% if comparison.commits %}
+        <ol class="update-commits">
+          {% for commit in comparison.commits %}
+            <li><code>{{ commit.sha }}</code> <span>{{ commit.subject }}</span> <small class="muted">{{ commit.date[8:10] }}/{{ commit.date[5:7] }}/{{ commit.date[:4] }} · {{ commit.author }}</small></li>
+          {% endfor %}
+        </ol>
+        {% if comparison.ahead > comparison.commits|length %}<p class="muted"><small>… et {{ comparison.ahead - comparison.commits|length }} autres.</small></p>{% endif %}
+      {% endif %}
+
+      {% set can_checkout = not comparison.is_current %}
+      {% set can_pull = comparison.ahead > 0 %}
+      {% if (can_checkout or can_pull) and not state.dirty %}
+      <form method="post" action="/settings/updates/apply" class="update-apply"
+            onsubmit="return confirm('Appliquer la mise à jour ? Le service sera indisponible quelques secondes s’il redémarre.')">
+        <input type="hidden" name="branch" value="{{ comparison.branch }}">
+        <fieldset>
+          <legend>Que faire ?</legend>
+          {% if can_checkout %}
+            <label><input type="checkbox" name="checkout" value="1" checked> Passer sur la branche <code>{{ comparison.branch }}</code> (checkout)</label>
+          {% endif %}
+          {% if can_pull %}
+            <label><input type="checkbox" name="pull" value="1" checked {% if comparison.behind %}disabled{% endif %}> Mettre à jour depuis <code>origin/{{ comparison.branch }}</code> (pull, avance rapide)</label>
+          {% endif %}
+          <label><input type="checkbox" name="backup" value="1" {% if backup_configured %}checked{% else %}disabled{% endif %}> Sauvegarder la base et les fichiers avant{% if not backup_configured %} <small class="muted">(APP_BACKUP_DIR non défini)</small>{% endif %}</label>
+          <label><input type="checkbox" name="install" value="1" {% if 'requirements.txt' in comparison.files %}checked disabled{% endif %}> Réinstaller les dépendances Python{% if 'requirements.txt' in comparison.files %} <small class="muted">(requirements.txt a changé : toujours fait)</small>{% endif %}</label>
+          {% if systemd %}
+            <label><input type="checkbox" name="restart" value="1" checked> Redémarrer le service ensuite</label>
+          {% else %}
+            <p class="muted"><small>Le service ne tourne pas sous systemd : redémarrez-le à la main après la mise à jour.</small></p>
+          {% endif %}
+        </fieldset>
+        <button type="submit"{% if job and job.running %} disabled{% endif %}>{{ icon('download') }} Appliquer</button>
+      </form>
+      {% endif %}
+    {% endif %}
+  </section>
+
+  <section class="card" id="journal">
+    <h2>Journal</h2>
+    {% include "partials/update_job.html" %}
+    {% if request.query_params.get('restarting') %}<p class="notice info" data-restarting role="status">{{ icon('info') }} Redémarrage du service : la page se recharge dès qu’il répond.</p>{% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Revenir en arrière et redémarrer</h2>
+    {% if previous %}
+      <form method="post" action="/settings/updates/rollback" class="inline-form"
+            onsubmit="return confirm('Revenir à la version précédente ?')">
+        {% if systemd %}<input type="hidden" name="restart" value="1">{% endif %}
+        <button type="submit" class="secondary outline">Revenir à la version précédente (<code>{{ previous.branch }}</code>, {{ previous.commit[:7] }})</button>
+      </form>
+      <p class="muted"><small>Les migrations déjà faites sur la base ne sont pas annulées : en cas de souci, restaurez la sauvegarde faite avant la mise à jour.</small></p>
+    {% else %}
+      <p class="muted">Aucune version précédente gardée.</p>
+    {% endif %}
+    {% if systemd %}
+      <form method="post" action="/settings/updates/restart" class="inline-form" onsubmit="return confirm('Redémarrer le service ?')">
+        <button type="submit" class="secondary outline">{{ icon('refresh') }} Redémarrer le service</button>
+      </form>
+    {% endif %}
+  </section>
+  <script defer src="{{ url_for('static', path='js/updates.js') }}?v={{ asset_version }}"></script>
+  {% endif %}
+{% endblock %}

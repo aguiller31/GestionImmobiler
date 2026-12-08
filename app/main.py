@@ -32,6 +32,7 @@ from app.routes.auth import router as auth_router
 from app.routes.bank import router as bank_router
 from app.routes.candidates import router as candidates_router
 from app.routes.letters import router as letters_router
+from app.routes.updates import router as updates_router
 from app.routes.bookings import router as bookings_router
 from app.routes.diagnostics import router as diagnostics_router
 from app.routes.access_items import router as access_items_router
@@ -79,6 +80,9 @@ async def lifespan(_app: FastAPI):
         stop_call_watcher()
         stop_library_scanner()
         stop_text_indexer()
+        from app.services.updates import exit_if_restarting
+
+        exit_if_restarting()  # after an update from the interface: systemd starts the new code
 
 
 app = FastAPI(title="Gestion immobilière", lifespan=lifespan)
@@ -139,6 +143,7 @@ app.include_router(auth_router)
 app.include_router(bank_router)
 app.include_router(candidates_router)
 app.include_router(letters_router)
+app.include_router(updates_router)
 app.include_router(bookings_router)
 app.include_router(diagnostics_router)
 app.include_router(access_items_router)

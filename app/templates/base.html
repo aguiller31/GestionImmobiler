@@ -61,6 +61,9 @@
     ] %}
     {% if is_admin is not defined or is_admin %}
       {% set nav_tools = nav_tools[:4] + [("/users", "users", "Utilisateurs", path.startswith("/users"))] + nav_tools[4:] %}
+      {% if self_update %}
+        {% set nav_tools = nav_tools + [("/settings/updates", "refresh", "Mise à jour", path.startswith("/settings/updates"))] %}
+      {% endif %}
     {% endif %}
     {% macro nav_links(items) -%}
       {% for href, name, label, active in items %}

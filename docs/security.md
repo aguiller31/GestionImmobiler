@@ -42,6 +42,10 @@ synchronising the library (files on disk are not encrypted).
   `localhost`) and the same host name as when the passkey was created.
 - **Recovery.** `python -m scripts.reset_password "Name"` on the server.
 - **Administrator.** `ADMIN_USERNAME` restricts user management to one user.
+- **Updates from the interface.** Off unless `APP_SELF_UPDATE=1`; then only for the administrator
+  signed in with a password or passkey. Git and pip run as argument lists (no shell), with
+  timeouts and no prompts; branch names are checked against the remote's branches; only
+  fast-forwards; the remote's address is shown without its credentials.
 
 ## Authorization
 

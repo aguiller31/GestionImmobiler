@@ -703,7 +703,10 @@ message by its Message-ID in the right account
 Other tools: « Sécurité » (password, authenticator codes, passkeys, devices; ACC-010 to ACC-018),
 « API et webhooks » ([api.md](api.md)), « Sauvegardes et export »
 ([operations.md](operations.md#backups)), « Données personnelles », « Utilisateurs »
-(administrator only; ACC-003), « État du service » ([operations.md](operations.md#health-and-status)).
+(administrator only; ACC-003), « État du service » ([operations.md](operations.md#health-and-status)),
+« Mise à jour » (administrator only, when `APP_SELF_UPDATE=1`: fetch a branch, review its commits,
+check it out and/or update it, restart; PLAT-031 to PLAT-034,
+[operations.md](operations.md#updating-from-the-interface)).
 
 ## Sharing, roles and the tenant portal
 

@@ -1,0 +1,18 @@
+{% from "partials/icons.html" import icon %}
+<div id="update-job"{% if job and job.running %} hx-get="/settings/updates/job" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}
+     {% if job and job.restarting %} data-restarting{% endif %}>
+  {% if job %}
+    <p class="notice {{ 'info' if job.running else 'success' if job.ok else 'error' }}" role="status">
+      {{ icon('info' if job.running else 'check' if job.ok else 'alert') }}
+      {% if job.running %}{{ 'Retour arrière' if job.action == 'rollback' else 'Mise à jour' }} en cours…
+      {% elif job.restarting %}Redémarrage du service : la page se recharge dès qu’il répond.
+      {% elif job.ok and job.changed %}Terminé.
+      {% elif job.ok %}Terminé, rien n’a changé.
+      {% else %}Échec : rien n’a été redémarré.{% endif %}
+    </p>
+    <pre class="update-log">{% for line in job.lines %}{{ line }}
+{% endfor %}</pre>
+  {% else %}
+    <p class="muted">Aucune mise à jour depuis le dernier démarrage du service.</p>
+  {% endif %}
+</div>

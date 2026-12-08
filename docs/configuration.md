@@ -87,6 +87,7 @@ signature, notifications) are not environment variables: each user sets them in 
 | `PUSH_CONTACT` | `mailto:noreply@example.com` | `mailto:` or `https://` | Contact sent to push services (Apple requires a real one). |
 | `PRIVACY_RETENTION_YEARS` | `5` | 1–30 | Years after the end of a lease before a former tenant is listed for anonymization. |
 | `ADMIN_USERNAME` | empty | User name | Only this user (case and accents ignored) manages users. Empty, or no such user yet: everyone may. |
+| `APP_SELF_UPDATE` | `0` | `0`/`1` | Opens « Outils → Mise à jour » to the administrator: fetch a branch, review its commits, check it out and/or fast-forward it, restart. Needs `ADMIN_USERNAME`, a signed-in session and a git checkout. See [operations.md](operations.md#updating-from-the-interface). |
 
 ## Profiles
 

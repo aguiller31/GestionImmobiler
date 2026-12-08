@@ -2206,6 +2206,23 @@ li.step-done strong { color: var(--muted); text-decoration: line-through; text-d
 .lease-template-actions form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; margin: 0; }
 .lease-template-actions label { width: 100%; margin: 0; font-size: .9rem; }
 .lease-template-actions select, .lease-template-actions input { width: auto; min-width: 14rem; margin: 0; }
+
+/* Mise à jour (self-update) */
+.update-facts { display: grid; gap: .35rem; margin: 0; }
+.update-facts > div { display: grid; grid-template-columns: 11rem 1fr; gap: .75rem; }
+.update-facts dt { color: var(--muted-color, #667); font-weight: 500; }
+.update-facts dd { margin: 0; overflow-wrap: anywhere; }
+.update-branch { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin-bottom: 1rem; }
+.update-branch form { display: flex; gap: .5rem; align-items: center; margin: 0; }
+.update-branch label { margin: 0; }
+.update-branch select { width: auto; min-width: 14rem; margin: 0; }
+.update-commits { padding-left: 1.25rem; margin: .5rem 0 1rem; max-height: 22rem; overflow: auto; }
+.update-commits li { margin: .2rem 0; }
+.update-commits code { margin-right: .35rem; }
+.update-apply fieldset { display: grid; gap: .4rem; margin-bottom: 1rem; }
+.update-apply label { display: flex; gap: .5rem; align-items: baseline; margin: 0; }
+.update-log { max-height: 20rem; overflow: auto; font-size: .82rem; white-space: pre-wrap; padding: .75rem; }
+@media (max-width: 40rem) { .update-facts > div { grid-template-columns: 1fr; gap: 0; } }
 } /* @layer app */
 
 /* Collapsible sidebar (desktop): icons only, labels in tooltips. */

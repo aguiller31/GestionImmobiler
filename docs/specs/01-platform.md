@@ -133,6 +133,48 @@ backups in volumes.
 **Verified by:**
 - `tests/test_pi_deployment.py::test_docker_files_keep_secrets_out`
 
+### PLAT-031 Update from the interface is opt-in and for the administrator
+
+**Statement.** « Mise à jour » SHALL be closed unless `APP_SELF_UPDATE` is on, `ADMIN_USERNAME`
+names an existing user who is the one asking, that user signed in with a password or a passkey
+(the user cookie alone is not enough), and the application runs from a git checkout. Every other
+user SHALL get 403 on its actions.
+
+**Verified by:**
+- `tests/test_updates.py::test_update_page_is_for_the_signed_in_admin_only`
+
+### PLAT-032 Fetch and review before updating
+
+**Statement.** The page SHALL list the remote's branches, fetch them without any prompt, and for
+the chosen branch show the commits it would bring (at most 50), the files it changes and warnings
+when it changes the dependencies, the database migrations, the systemd unit or the settings. A
+branch name SHALL be accepted only when it is a branch of the remote.
+
+**Verified by:**
+- `tests/test_updates.py::test_fetch_and_compare_list_the_new_commits_and_risky_files`
+
+### PLAT-033 Checkout and pull without losing anything
+
+**Statement.** The administrator SHALL choose to switch to the branch (checkout, tracking the
+remote branch) and/or update it (fast-forward only), with an optional backup first. The
+dependencies SHALL be reinstalled when `requirements.txt` changed and the new code SHALL be
+imported before any restart. Nothing SHALL be done while tracked files are modified, and a branch
+with local commits missing on the remote SHALL be left as it is. The previous branch and commit
+SHALL be kept so that one action goes back to them.
+
+**Verified by:**
+- `tests/test_updates.py::test_apply_fast_forwards_switches_branch_and_goes_back`
+- `tests/test_updates.py::test_apply_never_overwrites_local_work`
+
+### PLAT-034 Restart through systemd
+
+**Statement.** After an update, under systemd, the service SHALL stop gracefully and exit with code
+75 so that `Restart=on-failure` starts the new code; without systemd it SHALL ask for a manual
+restart.
+
+**Verified by:**
+- `tests/test_updates.py::test_restart_stops_the_server_and_exits_for_systemd`
+
 ## HTTP security
 
 ### PLAT-040 Security headers

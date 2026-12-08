@@ -104,6 +104,46 @@ backups are usable and the passphrase is known.
   app writes, or schedule it. Anyone with access to the synchronised folder can read sensitive
   documents: the sensitive flag only protects them inside the app.
 
+## Updating from the interface
+
+« Outils → Mise à jour » (`/settings/updates`) updates a git installation without a terminal.
+It is closed unless all of these hold:
+
+- `APP_SELF_UPDATE=1` in `.env` (off by default);
+- `ADMIN_USERNAME` is set, that user exists and is the one using the page;
+- the administrator signed in with a password or a passkey (the `current_user_id` cookie alone,
+  used while sign-in is off, is not enough);
+- the application runs from a git checkout (`.git` present, `git` installed). The Docker image is
+  updated with `docker compose up -d --build` instead.
+
+The service user (`User=` in the unit) must own the checkout and be able to fetch from the remote
+without a prompt: a public HTTPS remote, or an SSH deploy key of that user. Git runs with
+`GIT_TERMINAL_PROMPT=0` and SSH in batch mode, so a missing credential fails instead of hanging.
+
+Steps:
+
+1. Pick a branch of `origin` and press « Récupérer les nouveautés » (`git fetch --prune origin`).
+2. Read the new commits (at most 50 listed) and the warnings: new dependencies
+   (`requirements.txt`), database migrations (`app/db.py`), a changed systemd unit, new settings.
+3. Tick what to do: « Passer sur la branche » (checkout, creating a local branch that tracks the
+   remote one) and/or « Mettre à jour » (pull, fast-forward only); a backup first (when
+   `APP_BACKUP_DIR` is set); reinstalling the dependencies (always done when `requirements.txt`
+   changed); restarting.
+4. The job runs in the background and its log is shown on the page. Before any restart the new
+   code is imported in a separate process (`python -c "import app.main"`): a broken update is
+   reported and the running service keeps going.
+5. Restart: the service stops gracefully and exits with code 75; `Restart=on-failure` in the
+   systemd unit starts it again on the new code, and the page reloads once `/health` answers.
+   Without systemd (`INVOCATION_ID` unset) the page asks to restart by hand.
+
+Safety: nothing happens while tracked files are modified on the server; a branch whose local
+commits are missing on the remote is never merged or reset; branch names must be branches of the
+remote. The previous branch and commit are kept in `APP_DATA_DIR/update-state.json`, and
+« Revenir à la version précédente » goes back to them (`git reset --keep`). Migrations already
+applied to the database are not undone: restore the backup taken before the update if an older
+release refuses the database. A changed `deploy/gestion-locative.service` must still be copied to
+`/etc/systemd/system/` by hand.
+
 ## Logs
 
 The application logs to standard output. With systemd:

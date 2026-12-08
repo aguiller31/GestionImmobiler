@@ -9,6 +9,13 @@ unless `APP_VERSION` is set in `.env`.
 Database migration 33 runs by itself at start-up; take a backup before upgrading. The new
 `letters` table is created at start-up too.
 
+### Updating from the interface
+- « Outils → Mise à jour », for the administrator only and off unless `APP_SELF_UPDATE=1`: pick a
+  branch, fetch it, read the new commits and the warnings (dependencies, migrations, systemd unit,
+  settings), then check it out and/or fast-forward it, with a backup first, the dependencies
+  reinstalled when needed, the new code checked before restarting, and a way back to the previous
+  version. Under systemd the service restarts by itself (exit code 75 and `Restart=on-failure`).
+
 ### Letters (« Courriers »)
 - A new « Courriers » section writes the acceptance of a candidate, a refusal and the notice to
   leave (congé) from ticked options, with the text shown as it will be sent and saved as a draft
