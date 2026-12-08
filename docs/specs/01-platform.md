@@ -225,6 +225,15 @@ SHALL be up to date. The check SHALL run in the test suite and in CI.
 **Verified by:**
 - `tests/test_traceability.py::test_specifications_and_tests_are_linked`
 
+### PLAT-062 Numbers are shown the French way
+
+**Statement.** Amounts SHALL be shown with a comma and two decimals, thousands separated by a
+narrow space; surfaces and quantities SHALL be shown with a comma and without useless decimals
+(« 28 m² », « 96,5 m² »).
+
+**Verified by:**
+- `tests/test_formatting.py::test_numbers_are_shown_the_french_way`
+
 ### PLAT-061 Documentation stays navigable
 
 **Statement.** Every relative link of the README, the CHANGELOG and the documents under `docs/`,

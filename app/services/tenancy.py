@@ -125,6 +125,9 @@ def save_tenant(
     session.add(tenant)
     session.commit()
     session.refresh(tenant)
+    from app.services.guarantees import follow_lease  # noqa: PLC0415
+
+    follow_lease(session, tenant)  # guarantors become « ancien garant » with the lease
     return tenant
 
 

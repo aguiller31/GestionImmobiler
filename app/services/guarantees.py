@@ -9,7 +9,7 @@ from datetime import date
 
 from sqlmodel import Session, select
 
-from app.models import LeaseGuarantee, Tenant
+from app.models import ContactProperty, ContactRole, LeaseGuarantee, Tenant
 from app.services.charges import parse_amount
 
 KINDS = {
@@ -35,6 +35,29 @@ def guarantor_names(session: Session, tenant: Tenant) -> list[str]:
     rows = for_tenants(session, [tenant.id]).get(tenant.id, [])
     return [row.name if row.kind == "person" else f"Visale ({row.reference or 'visa à joindre'})"
             for row in rows if row.kind in ("person", "visale")]
+
+
+def follow_lease(session: Session, tenant: Tenant, commit: bool = True) -> None:
+    """The « Garant » role of each guarantor's contact ends with the lease (it then reads
+    « Ancien garant »), or with the last of their leases on the property when they guarantee
+    several. One query when the lease has no guarantor contact."""
+    contact_ids = {row for row in session.exec(select(LeaseGuarantee.contact_id).where(
+        LeaseGuarantee.tenant_id == tenant.id, LeaseGuarantee.contact_id.is_not(None))).all()}
+    if not contact_ids:
+        return
+    ends: dict[int, list] = defaultdict(list)
+    for contact_id, lease_end in session.exec(
+            select(LeaseGuarantee.contact_id, Tenant.lease_end).join(Tenant, Tenant.id == LeaseGuarantee.tenant_id)
+            .where(LeaseGuarantee.contact_id.in_(contact_ids), Tenant.property_id == tenant.property_id)).all():
+        ends[contact_id].append(lease_end)
+    for role in session.exec(select(ContactProperty).where(
+            ContactProperty.contact_id.in_(contact_ids), ContactProperty.property_id == tenant.property_id,
+            ContactProperty.role == ContactRole.GUARANTOR)).all():
+        dates = ends.get(role.contact_id, [])
+        role.end_date = None if not dates or None in dates else max(dates)
+        session.add(role)
+    if commit:
+        session.commit()
 
 
 def _text(form, key: str, limit: int) -> str | None:

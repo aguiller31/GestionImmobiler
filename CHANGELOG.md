@@ -15,7 +15,8 @@ new `letters` table is created at start-up too.
   refusal) unless they become the tenant or you keep it; an existing contact with the same e-mail
   is used instead.
 - When a candidate becomes the tenant, their guarantors become contacts too (« Garant » role),
-  linked from the lease's guarantees.
+  linked from the lease's guarantees. Their role turns into « Ancien garant » when the lease ends.
+- Surfaces are shown the French way (« 28 m² », « 96,5 m² » instead of « 28.0 m² »).
 - New letters in « Courriers »: « Proposer une visite » (date, slots, availability or
   confirmation, meeting place, access, what to prepare) and « Remercier pour les pièces » (read
   from the documents ticked: received, missing with a deadline, DossierFacile, guarantor or

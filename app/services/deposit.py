@@ -126,6 +126,9 @@ def save(session: Session, tenant: Tenant, values: dict) -> None:
     tenant.deposit_keys_returned = values["keys_returned"]
     tenant.deposit_returned_on = values["returned_on"]
     session.add(tenant)
+    from app.services.guarantees import follow_lease  # noqa: PLC0415
+
+    follow_lease(session, tenant, commit=False)  # the keys returned may have ended the lease
     session.commit()
 
 

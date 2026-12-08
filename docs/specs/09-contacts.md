@@ -102,10 +102,14 @@ SHALL be removed.
 contact of the user, with their e-mail, phone, a note naming the tenant (and the relation given)
 and the « Garant » role on the property from the start of the lease; the guarantee of the lease
 SHALL link to that contact. When the user already has a contact with the guarantor's e-mail
-address, that contact SHALL be used instead of a new one.
+address, that contact SHALL be used instead of a new one. The « Garant » role SHALL end with the
+lease (its end date, typed or set by the keys returned), reading « Ancien garant » afterwards, or
+with the last of the leases the contact guarantees on the property; removing the end date SHALL
+make it current again.
 
 **Verified by:**
 - `tests/test_candidate_contacts.py::test_retained_candidate_guarantors_become_contacts`
+- `tests/test_candidate_contacts.py::test_guarantor_role_ends_with_the_lease`
 
 ## Interactions
 

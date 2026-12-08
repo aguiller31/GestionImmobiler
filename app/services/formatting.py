@@ -19,9 +19,18 @@ def decimal_fr(value: float | int | None, digits: int = 2) -> str:
     return f"{value:,.{digits}f}".replace(",", " ").replace(".", ",")
 
 
+def number_fr(value: float | int | None) -> str:
+    """28.0 -> "28", 96.5 -> "96,5": surfaces and quantities, without useless decimals."""
+    if value is None:
+        return "—"
+    text = f"{value:,.2f}".rstrip("0").rstrip(".")
+    return text.replace(",", "\u202f").replace(".", ",")
+
+
 def register_filters(env: Environment) -> None:
     env.filters["euros"] = euros
     env.filters["decimal_fr"] = decimal_fr
+    env.filters["number_fr"] = number_fr
     from app.config import settings
 
     env.globals["app_version"] = settings.version

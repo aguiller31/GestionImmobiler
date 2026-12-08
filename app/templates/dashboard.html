@@ -84,7 +84,7 @@
               </a>
               <div class="property-card-body">
                 <h2><a href="/properties/{{ property.id }}">{{ property.name }}</a>{% if property.archived %} <span class="badge">Archivé</span>{% endif %}</h2>
-                <p class="muted">{{ kind_labels[property.kind.value] }}{% if property.surface_m2 %}, {{ property.surface_m2 }} m²{% endif %} — {{ property.address }}</p>
+                <p class="muted">{{ kind_labels[property.kind.value] }}{% if property.surface_m2 %}, {{ property.surface_m2|number_fr }} m²{% endif %} — {{ property.address }}</p>
                 <p class="card-status">
                   {% if tenant %}
                     <span class="badge rented">Loué</span> <span>{{ tenant.name }}</span> <span class="amount">{{ tenant.rent_cents|euros }} €/mois</span>
