@@ -75,8 +75,9 @@ notice). « First letting since the acquisition » SHALL replace the previous te
 SHALL default to the 3rd quarter last published at the lease start (the previous year's before
 15 October) and SHALL be printed in bold. Charges SHALL default to a monthly provision; the yearly
 settlement on actual expenses, any shortfall being paid by the tenant, SHALL be printed in bold.
-A clause, on by default, SHALL state in bold that the household waste tax (TEOM) is paid on top
-and that its proof is sent every 1 November; a task SHALL remind the landlord to send it.
+A clause, on by default, SHALL state in bold that the household waste tax (TEOM) is paid on top,
+with its proof, when the landlord chose to claim it (1 November by default, see TEN-026); a task
+SHALL remind the landlord to send it.
 
 **Verified by:**
 - `tests/test_lease_from_candidate.py::test_irl_quarter_defaults_to_the_latest_third_quarter`

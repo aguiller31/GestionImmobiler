@@ -22,6 +22,7 @@
         <div class="dropdown-menu">
           <a href="/properties/{{ property.id }}/applications/compare">Comparer les prêts</a>
           <a href="/imports?property_id={{ property.id }}&amp;scope=bundle">Import JSON</a>
+          {% if my_role is defined and my_role and my_role.value == 'owner' %}<a href="/properties/{{ property.id }}/export.json" download="{{ property.name }}.json">Exporter en JSON</a>{% endif %}
           <form method="post" action="/properties/{{ property.id }}/folders/apply-template" class="template-action">
             <button class="menu-item" type="submit">Appliquer le modèle de dossiers</button>
           </form>

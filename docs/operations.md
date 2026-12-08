@@ -142,7 +142,7 @@ All tools use the same services as the web application and read the same `.env` 
 | `python scripts/restore.py SNAPSHOT --data-dir DIR [--library-dir DIR]` | Restore a backup into an empty folder. |
 | `python -m scripts.reset_password "Name"` | Remove a user's password and second factor and close their sessions. With no password left, sign-in is off. |
 | `python scripts/import_folder.py SOURCE [--mapping FILE] [--report FILE.csv] [--apply]` | Import an existing folder of documents. Without `--apply` it only writes the plan. See [user-guide.md](user-guide.md#importing-an-existing-folder). |
-| `python scripts/migrate_to_library.py [--apply]` | One-off move from the old hash-named store to the readable library. Dry run by default. |
+| `python scripts/migrate_to_library.py [--data-dir DIR] [--library-dir DIR] [--apply] [--purge-old]` | One-off move from the old hash-named store to the readable library. Dry run by default (a CSV plan under `reports/`); `--apply` copies and verifies and keeps the old `files` tree; `--purge-old` removes that tree, only after a verified backup. |
 | `python scripts/seed_contacts.py --input FILE.toml [--user NAME]` | Create contacts from a TOML file (see `seed_contacts.example.toml`). |
 | `python scripts/check_traceability.py [--check]` | Check specifications against tests and regenerate the matrix (development). |
 

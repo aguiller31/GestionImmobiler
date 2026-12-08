@@ -9,7 +9,7 @@ requirement. The link is checked in CI by `scripts/check_traceability.py`, which
 
 | File | Area | Prefix |
 | --- | --- | --- |
-| [01-platform.md](01-platform.md) | Configuration, database, deployment, backups, monitoring, HTTP security | `PLAT` |
+| [01-platform.md](01-platform.md) | Configuration, database, deployment, backups, monitoring, HTTP security, documentation | `PLAT` |
 | [02-access.md](02-access.md) | Users, sign-in, passkeys, roles and sharing, data isolation | `ACC` |
 | [03-properties.md](03-properties.md) | Properties, kinds, key information, entities, merge, navigation | `PROP` |
 | [04-documents.md](04-documents.md) | Documents, folders, library on disk, photos, text index, suggestions | `DOC`, `LIB`, `PHO` |

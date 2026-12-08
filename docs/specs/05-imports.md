@@ -114,10 +114,13 @@ empty only). Empty imported values SHALL NOT erase data. Items MAY be excluded o
 
 ### IMP-014 Round trip
 
-**Statement.** Exporting a property to JSON and importing the result SHALL change nothing.
+**Statement.** Exporting a property to JSON and importing the result SHALL change nothing. The
+export SHALL be offered to the property's owners (« Plus → Exporter en JSON ») and refused to the
+other members.
 
 **Verified by:**
 - `tests/test_json_import.py::test_export_reimport_is_idempotent`
+- `tests/test_json_import.py::test_property_menu_offers_the_json_export_to_owners_only`
 
 ### IMP-015 No guessing
 

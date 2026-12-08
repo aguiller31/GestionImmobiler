@@ -134,7 +134,17 @@ See [data-model.md](data-model.md) for the tables and migrations.
   light and dark themes follow the system.
 - `static/js/ui.js`: small enhancements (dialogs, bulk selection, scroll restoration after
   actions, suggestion buttons). Other JS files are page-specific.
-- PWA: manifest, service worker generated with the asset version, offline page, share target.
+- PWA:
+  - manifest (`/manifest.webmanifest`): icons (any, maskable, monochrome), screenshots, shortcuts
+    (Agenda, Finances, Documents, Importer), `display_override` with `window-controls-overlay`,
+    `launch_handler`, `handle_links`;
+  - service worker (`/sw.js`, from `static/js/sw.js` with the asset version): precached shell,
+    network-first pages with navigation preload, the last 60 pages per user kept for offline
+    reading with a banner (forms are never replayed), « Mettre à jour » when a new version is
+    ready;
+  - share target and file handlers landing on `/share`; Badging API for overdue items;
+    persistent storage request, cross-document View Transitions, Speculation Rules prefetch,
+    safe-area insets. Installation and offline mode need HTTPS (or `localhost`).
 
 ## Security model
 

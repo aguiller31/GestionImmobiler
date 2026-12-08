@@ -547,3 +547,21 @@ def test_former_role_is_exported_imported_and_undone(session, database_engine):
     assert client.post(f"/imports/{batch.id}/undo", data={}).status_code == 303
     session.refresh(role)
     assert not role.former
+
+
+def test_property_menu_offers_the_json_export_to_owners_only(session, client_for):
+    from app.services.properties import create_property, parse_property_form
+    from app.services.users import create_user
+
+    owner = create_user(session, "Owner export")
+    viewer = create_user(session, "Viewer export")
+    values = parse_property_form({"kind": "apartment", "name": "Export", "address": "1 rue A, Toulouse"},
+                                 owner, session)
+    property_ = create_property(session, owner.id, values)
+    session.add(PropertyMember(user_id=viewer.id, property_id=property_.id, role=MemberRole.VIEWER))
+    session.commit()
+    link = f'href="/properties/{property_.id}/export.json"'
+    assert link in client_for(owner).get(f"/properties/{property_.id}").text
+    assert link not in client_for(viewer).get(f"/properties/{property_.id}").text
+    assert client_for(viewer).get(f"/properties/{property_.id}/export.json").status_code == 404
+    assert client_for(owner).get(f"/properties/{property_.id}/export.json").json()["schema"] == "gestion-locative/1"

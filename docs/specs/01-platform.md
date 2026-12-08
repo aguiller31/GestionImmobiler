@@ -182,3 +182,15 @@ SHALL be up to date. The check SHALL run in the test suite and in CI.
 
 **Verified by:**
 - `tests/test_traceability.py::test_specifications_and_tests_are_linked`
+
+### PLAT-061 Documentation stays navigable
+
+**Statement.** Every relative link of the README, the CHANGELOG and the documents under `docs/`,
+`deploy/` and `promo/` SHALL lead to an existing file and, when it names an anchor, to an existing
+heading of that file (GitHub anchors). Every document of `docs/` SHALL be listed in the index
+`docs/README.md`, and the README SHALL link the index and the user guide.
+
+**Verified by:**
+- `tests/test_docs.py::test_documentation_links_and_anchors_resolve`
+- `tests/test_docs.py::test_every_document_is_listed_in_the_index`
+- `tests/test_docs.py::test_slug_follows_github`

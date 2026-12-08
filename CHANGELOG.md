@@ -8,6 +8,12 @@ unless `APP_VERSION` is set in `.env`.
 
 Database migration 33 runs by itself at start-up; take a backup before upgrading.
 
+### Documentation
+- User guide covering every page, developer guide, index of the documentation; the README is now a
+  short English overview linking to them. A test checks every link and anchor of the
+  documentation.
+- « Plus → Exporter en JSON » on a property (owners): the export existed but had no button.
+
 ### Inspections and inventory
 - Linking gallery photos to an inventory item: a « Galerie » button on the row opens a dialog with
   the photos of the item's room first; tick or untick several and save once. Photos whose caption
