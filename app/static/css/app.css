@@ -2740,7 +2740,13 @@ button.rent-month.overdue {
 button.rent-month.pending {
   background: transparent;
   border-color: var(--pico-muted-border-color);
-  color: var(--pico-color);
+  color: var(--ink, #1b2433); /* --pico-color is the buttons' white text here */
+}
+
+button.rent-month.pending.due-today {
+  border-color: #b7791f;
+  color: #6b4300;
+  font-weight: 600;
 }
 
 /* ------------------------------------------------------------------

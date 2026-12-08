@@ -148,6 +148,7 @@ are made by ordered migrations in `app/db.py`.
 | 33 | `lease_from_candidate` | Saved lease form (`Tenant.lease_options`), lease of a retained candidate (`Candidate.tenant_id`) |
 | 34 | `candidate_contacts` | Temporary contacts (`Contact.temporary`), candidate's contact (`Candidate.contact_id`), letters to any contact (`Letter.contact_id`) |
 | 35 | `guarantor_contacts` | Guarantor's contact on a lease guarantee (`LeaseGuarantee.contact_id`) |
+| 36 | `first_payment_deposit` | Deposit asked with the first month of a lease (`RentPayment.deposit_cents`) |
 
 ### Writing a migration
 

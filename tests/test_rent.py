@@ -241,3 +241,73 @@ def test_tenant_form_saves_due_day(session):
         assert "entre 1 et 31" in bad.text
     tenant = session.exec(select(Tenant)).one()
     assert tenant.rent_due_day == 31 and tenant.rent_tracking_since == date(2026, 1, 1)
+
+
+# ------------------------------------------------------------- first month of a lease
+
+
+def test_first_month_is_due_at_signing_prorated_with_the_deposit(session):
+    from app.services import finances, rent_mail
+
+    user = create_user(session, "Claire")
+    home = _property(session, user, "Studio")
+    # Lease from 15 December, rent due on the 5th: December is paid at signing.
+    tenant = _tenant(session, home.id, lease_start=date(2026, 12, 15), rent_tracking_since=None,
+                     deposit_cents=50000)
+
+    def first(today):
+        status = rent.rent_status_for_tenants(session, [tenant], today)[tenant.id]
+        return status, next(entry for entry in status["months"] if entry["month"] == "2026-12")
+
+    # Lease generated ahead: the first payment is listed, not late.
+    status, entry = first(date(2026, 11, 20))
+    assert entry["future"] and entry["pending"] and not entry["overdue"] and status["overdue"] == []
+    assert entry["due_date"] == date(2026, 12, 15) and status["first"]["month"] == "2026-12"
+    # 17 days of 31: 50 000 × 17/31 = 27 419 and 5 000 × 17/31 = 2 742, plus the deposit.
+    assert (entry["rent_due_cents"], entry["deposit_cents"], entry["due_cents"]) == (30161, 50000, 80161)
+    assert status["first_period"]["days"] == 17
+    # After the 5th (the usual due day) but before signing: still not late.
+    assert not first(date(2026, 12, 10))[1]["overdue"]
+    # Signing day: to collect today; the day after: late.
+    status, entry = first(date(2026, 12, 15))
+    assert entry["due_today"] and not entry["overdue"] and status["due_today"]
+    status, entry = first(date(2026, 12, 16))
+    assert entry["overdue"] and status["overdue_cents"] == 80161
+
+    # The notice asks for the same total on the signing day.
+    data = rent_mail.notice_data(home, tenant, "2026-12", user)
+    assert data["due_date"] == date(2026, 12, 15) and data["first_day"] == date(2026, 12, 15)
+    assert data["rent_cents"] + data["charges_cents"] + data["deposit_cents"] == 80161
+
+    # Checked as paid: the whole sum is received, only the rent counts in the finances.
+    row = rent.set_payment(session, tenant, "2026-12", True, user.id, today=date(2026, 12, 16))
+    assert row.is_paid and row.received_cents == 80161 and row.deposit_cents == 50000
+    assert rent.paid_amounts(row, tenant) == (27419, 2742)
+    summary = finances.yearly_summary(session, [home], 2026)
+    assert (summary["rows"][0]["rent"], summary["rows"][0]["charges"]) == (27419, 2742)
+    # A rent change afterwards does not change what was due that month.
+    tenant.rent_cents = 60000
+    session.add(tenant)
+    session.commit()
+    assert rent.total_due(row, tenant) == 80161
+    # Partial transfer: the rent is covered first, the rest goes to the deposit.
+    rent.set_payment(session, tenant, "2026-12", False, user.id, today=date(2026, 12, 16))
+    tenant.rent_cents = 50000
+    row = rent.set_received(session, tenant, "2026-12", 40000, user.id, today=date(2026, 12, 16))
+    assert not row.is_paid and rent.paid_amounts(row, tenant) == (27419, 2742)
+    with pytest.raises(ValueError, match="dépasse"):
+        rent.set_received(session, tenant, "2026-12", 50000, user.id, add=True, today=date(2026, 12, 16))
+
+
+def test_first_month_of_a_lease_starting_on_the_first_is_whole(session):
+    user = create_user(session, "Claire")
+    home = _property(session, user, "T2")
+    tenant = _tenant(session, home.id, lease_start=date(2027, 2, 1), rent_tracking_since=None, deposit_cents=0)
+    status = rent.rent_status_for_tenants(session, [tenant], date(2026, 12, 8))[tenant.id]
+    assert [entry["month"] for entry in status["months"]] == ["2027-02"]
+    assert status["months"][0]["due_cents"] == 55000 and status["first_period"]["full"]
+    # Tracking started after the first month (an older lease): nothing special.
+    older = _tenant(session, home.id, lease_start=date(2025, 1, 15), rent_tracking_since=date(2026, 1, 1),
+                    deposit_cents=90000)
+    status = rent.rent_status_for_tenants(session, [older], date(2026, 12, 8))[older.id]
+    assert status["first"] is None and all(entry["deposit_cents"] == 0 for entry in status["months"])

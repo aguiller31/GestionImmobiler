@@ -6,8 +6,17 @@ unless `APP_VERSION` is set in `.env`.
 
 ## Unreleased
 
-Database migrations 33 to 35 run by themselves at start-up; take a backup before upgrading. The
+Database migrations 33 to 36 run by themselves at start-up; take a backup before upgrading. The
 new `letters` table is created at start-up too.
+
+### First month of a lease
+- The first month is due on the day the lease starts (signing), not on the usual due day: no more
+  « late » warning before the lease. It asks the rent and charges of the days left in the month
+  plus the security deposit; the card shows the detail and « à encaisser aujourd’hui » on the
+  day, and it turns late the day after. A lease prepared ahead already shows this payment. The
+  notice and the bank statement matching follow; the deposit is not counted as rent in
+  « Finances ».
+- Surfaces are shown the French way (« 28 m² », « 96,5 m² » instead of « 28.0 m² »).
 
 ### Candidates' contacts and more letters
 - Each rental candidate gets a temporary contact (« Candidat » role), so their Gmail e-mails, calls
@@ -16,7 +25,6 @@ new `letters` table is created at start-up too.
   is used instead.
 - When a candidate becomes the tenant, their guarantors become contacts too (« Garant » role),
   linked from the lease's guarantees. Their role turns into « Ancien garant » when the lease ends.
-- Surfaces are shown the French way (« 28 m² », « 96,5 m² » instead of « 28.0 m² »).
 - New letters in « Courriers »: « Proposer une visite » (date, slots, availability or
   confirmation, meeting place, access, what to prepare) and « Remercier pour les pièces » (read
   from the documents ticked: received, missing with a deadline, DossierFacile, guarantor or

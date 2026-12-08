@@ -2,14 +2,25 @@
 <div class="rent-payments" id="tenant-{{ tenant.id }}-rent">
   <p class="rent-payments-title"><strong>Paiements du loyer</strong>
     <small class="muted">— attendu le {{ status.due_day }} de chaque mois{% if status.due_day > 28 %} (dernier jour pour les mois plus courts){% endif %}</small></p>
+  {% if status.first %}
+    {% set first = status.first %}{% set period = status.first_period %}
+    <div class="notice {{ 'error' if first.overdue else ('warning' if first.due_today else 'info') }} rent-first" role="{{ 'alert' if first.overdue or first.due_today else 'status' }}">
+      <p><strong>Paiement à la signature, le {{ first.due_date.strftime('%d/%m/%Y') }}{% if first.due_today %} : à encaisser aujourd’hui{% elif first.overdue %} : non reçu{% endif %}</strong></p>
+      <ul class="rent-first-detail">
+        <li>Loyer {% if period.full %}de {{ first.label }}{% else %}du {{ first.due_date.strftime('%d/%m') }} au {{ period.end.strftime('%d/%m') }} ({{ period.days }} jours sur {{ period.days_in_month }}, au prorata){% endif %} : {{ period.rent|euros }} € + charges {{ period.charges|euros }} €</li>
+        {% if first.deposit_cents %}<li>Dépôt de garantie : {{ first.deposit_cents|euros }} € <small class="muted">(non compté dans les revenus)</small></li>{% endif %}
+        <li><strong>Total : {{ first.due_cents|euros }} €</strong>{% if first.received_cents %} — {{ first.received_cents|euros }} € reçus, reste {{ first.remaining_cents|euros }} €{% endif %}</li>
+      </ul>
+    </div>
+  {% endif %}
   {% macro month_button(entry) %}
     <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/rent/{{ entry.month }}"
           hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/rent/{{ entry.month }}"
           hx-target="#tenant-list" hx-swap="innerHTML">
       <input type="hidden" name="is_paid" value="{{ '0' if entry.is_paid else '1' }}">
       <button type="submit" role="switch" aria-checked="{{ 'true' if entry.is_paid else ('mixed' if entry.partial else 'false') }}"
-              class="rent-month {{ 'paid' if entry.is_paid else ('partial' if entry.partial else ('overdue' if entry.overdue else 'pending')) }}"
-              title="{{ entry.label|capitalize }} — {% if entry.is_paid %}reçu{% if entry.paid_at %} (le {{ entry.paid_at.strftime('%d/%m/%Y') }}){% endif %}, cliquer pour annuler{% elif entry.partial %}{{ entry.received_cents|euros }} € reçus sur {{ entry.due_cents|euros }} €, reste {{ entry.remaining_cents|euros }} €{% if entry.overdue %} (en retard){% endif %} — cliquer si le reste est reçu{% elif entry.overdue %}en retard depuis le {{ entry.due_date.strftime('%d/%m/%Y') }}, cliquer si reçu{% else %}attendu le {{ entry.due_date.strftime('%d/%m/%Y') }}, cliquer si reçu{% endif %}">
+              class="rent-month {{ 'paid' if entry.is_paid else ('partial' if entry.partial else ('overdue' if entry.overdue else ('pending due-today' if entry.due_today else 'pending'))) }}"
+              title="{{ entry.label|capitalize }} — {% if entry.is_paid %}reçu{% if entry.paid_at %} (le {{ entry.paid_at.strftime('%d/%m/%Y') }}){% endif %}, cliquer pour annuler{% elif entry.partial %}{{ entry.received_cents|euros }} € reçus sur {{ entry.due_cents|euros }} €, reste {{ entry.remaining_cents|euros }} €{% if entry.overdue %} (en retard){% endif %} — cliquer si le reste est reçu{% elif entry.overdue %}en retard depuis le {{ entry.due_date.strftime('%d/%m/%Y') }}, cliquer si reçu{% else %}attendu le {{ entry.due_date.strftime('%d/%m/%Y') }}, cliquer si reçu{% endif %}{% if entry.first %} — paiement à la signature : {{ entry.due_cents|euros }} €{% if entry.deposit_cents %} dont dépôt de garantie {{ entry.deposit_cents|euros }} €{% endif %}{% endif %}">
         <span aria-hidden="true">{{ '☑' if entry.is_paid else ('½' if entry.partial else '☐') }}</span>&nbsp;{{ entry.short_label }}{% if entry.partial %}<small class="rent-month-rest">reste {{ entry.remaining_cents|euros }} €</small>{% endif %}
       </button>
     </form>

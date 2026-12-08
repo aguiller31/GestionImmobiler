@@ -99,7 +99,7 @@ def property_statements(session: Session, property_: Property, year: int) -> dic
         share = sum(item["share"] for item in categories)
         months = _lease_months(tenant, year)
         rows = payments.get(tenant.id, {})
-        provisions = sum(due_amounts(rows.get(month), tenant)[1] for month in months)
+        provisions = sum(due_amounts(rows.get(month), tenant, month)[1] for month in months)
         lease_start = max(first, tenant.lease_start)
         lease_end = min(last, tenant.lease_end) if tenant.lease_end else last
         statements.append({

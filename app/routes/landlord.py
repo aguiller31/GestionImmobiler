@@ -213,7 +213,7 @@ def _record_amount(property_id, tenant_id, month, request, session, form):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     label = rent_svc.month_label(rent_svc.parse_month(month))
-    due = sum(rent_svc.due_amounts(row, tenant))
+    due = rent_svc.total_due(row, tenant)
     state = "complet" if row.is_paid else f"{euros(row.received_cents or 0)} € reçus sur {euros(due)} €"
     log_activity(
         session, property_id, user.id, "rent_payment",

@@ -357,6 +357,12 @@ overdue when it is unpaid and its due date has passed (the due day itself is not
 The dashboard lists overdue months with « Marquer payé »; the property page shows a banner and a
 « Loyer en retard » badge (RENT-005).
 
+- **First month**: it is paid on the day the lease starts (signing), with the rent of the days
+  left in the month and the security deposit. The card shows the detail and the total; the month
+  is not late before that day, reads « à encaisser aujourd’hui » on the day and turns late the day
+  after. A lease prepared ahead already shows this first payment. The deposit is never counted as
+  rent in « Finances » (RENT-009). Months checked as paid are counted in « Finances » (rent and
+  charges received).
 - **Partial payments**: « J’ai reçu un montant » adds an amount; the month shows what remains and
   turns paid when the total is reached (RENT-008).
 - **Amounts of the time**: a paid month keeps the rent and charges in force when it was paid; a

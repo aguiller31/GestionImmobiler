@@ -1042,6 +1042,9 @@ class RentPayment(SQLModel, table=True):
     # paid (is_paid) once it reaches rent + charges. None on rows from before
     # v10: a paid month counts as fully received.
     received_cents: int | None = Field(default=None, ge=0)
+    # The security deposit asked with the first month of a lease (paid at signing with the
+    # rent of the first days); never counted as rent.
+    deposit_cents: int | None = Field(default=None, ge=0)
 
 
 class Event(SQLModel, table=True):

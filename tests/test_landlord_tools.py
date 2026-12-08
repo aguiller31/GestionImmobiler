@@ -497,7 +497,8 @@ def test_charge_statement_prorates_by_days_and_compares_provisions(session, data
     _recoverable(session, home.id, date(2025, 9, 1), 36500, category=ExpenseCategory.OTHER)
     _recoverable(session, home.id, date(2025, 9, 1), 99999, recoverable=False)  # landlord's
     _recoverable(session, home.id, date(2024, 9, 1), 99999)  # other year
-    # March paid before a provision change: its snapshot (5 000) is kept.
+    # March, the first month (from the 15th: 17 days of 31), paid before a provision change: its
+    # snapshot (5 000 × 17/31 = 2 742) is kept.
     rent.set_payment(session, tenant, "2025-03", True, user.id, today=date(2025, 4, 1))
     tenant.charges_cents = 6000
     session.add(tenant)
@@ -509,8 +510,8 @@ def test_charge_statement_prorates_by_days_and_compares_provisions(session, data
     statement = data["statements"][0]
     assert statement["days"] == 292 and statement["months"] == 10
     assert statement["share_cents"] == 58400 + 29200
-    assert statement["provisions_cents"] == 5000 + 9 * 6000
-    assert statement["balance_cents"] == 87600 - 59000
+    assert statement["provisions_cents"] == 2742 + 9 * 6000
+    assert statement["balance_cents"] == 87600 - 56742
     assert statement["suggested_provision_cents"] == 9125  # 876 € * 365/292 / 12
 
     # A flat-mate for the whole year: the expenses are shared by days of occupation.

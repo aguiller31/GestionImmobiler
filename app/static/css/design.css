@@ -2235,6 +2235,12 @@ li.step-done strong { color: var(--muted); text-decoration: line-through; text-d
 .contact-temporary { display: flex; gap: .75rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .contact-temporary p { margin: 0; }
 .contact-temporary form { margin: 0; }
+  /* Payment at signing: first rent (prorated) and deposit */
+  .rent-first { margin-block: var(--space-2, .5rem) var(--space-3, .75rem); }
+  .rent-first p { margin: 0 0 .25rem; }
+  .rent-first-detail { margin: 0; padding-inline-start: 1.1rem; font-size: .875rem; }
+  .rent-first-detail li { margin: .1rem 0; }
+
 } /* @layer app */
 
 /* Collapsible sidebar (desktop): icons only, labels in tooltips. */

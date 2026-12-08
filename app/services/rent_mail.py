@@ -179,19 +179,24 @@ def receipt_pdf(data: dict) -> bytes:
 
 def notice_data(property_: Property, tenant: Tenant, month: str, landlord: User) -> dict:
     first_day = rent_svc.parse_month(month)
-    due_day = tenant.rent_due_day or 1
+    rent_cents, charges_cents = rent_svc.due_amounts(None, tenant, month)
+    first = rent_svc.is_first_month(tenant, first_day)
     return {
         "property": property_, "tenant": tenant, "landlord": landlord, "month": month,
-        "month_label": rent_svc.month_label(first_day), "first_day": first_day, "last_day": _last_day(first_day),
-        "due_date": rent_svc.due_date(first_day, due_day),
-        "rent_cents": tenant.rent_cents, "charges_cents": tenant.charges_cents,
+        "month_label": rent_svc.month_label(first_day),
+        # The first month runs from the start of the lease, paid at signing with the deposit.
+        "first_day": tenant.lease_start if first else first_day, "last_day": _last_day(first_day),
+        "due_date": rent_svc.month_due_date(tenant, first_day),
+        "rent_cents": rent_cents, "charges_cents": charges_cents,
+        "deposit_cents": rent_svc.deposit_due(None, tenant, month), "first": first,
         "issued_on": date.today(),
     }
 
 
 def notice_pdf(data: dict) -> bytes:
     landlord, tenant, property_ = data["landlord"], data["tenant"], data["property"]
-    total = data["rent_cents"] + data["charges_cents"]
+    deposit = data.get("deposit_cents") or 0
+    total = data["rent_cents"] + data["charges_cents"] + deposit
     lines = [
         Line("Avis d’échéance", size=18, bold=True),
         Line(f"Période : {data['month_label']} (du {_fr(data['first_day'])} au {_fr(data['last_day'])})", size=11),
@@ -199,7 +204,9 @@ def notice_pdf(data: dict) -> bytes:
         Line("Montant à payer", bold=True, space_before=14),
         Line(f"{premises(property_)['rent_label']} : {_euros(data['rent_cents'])}"),
         Line(f"Provision pour charges : {_euros(data['charges_cents'])}"),
-        Line(f"Total à payer avant le {_fr(data['due_date'])} : {_euros(total)}", bold=True),
+        *([Line(f"Dépôt de garantie : {_euros(deposit)}")] if deposit else []),
+        Line((f"Total à payer le jour de la signature du bail, le {_fr(data['due_date'])}" if data.get("first")
+              else f"Total à payer avant le {_fr(data['due_date'])}") + f" : {_euros(total)}", bold=True),
         Line(
             "Merci d’effectuer votre règlement à l’échéance. Ce document n’est pas une quittance : "
             "la quittance vous sera remise une fois le paiement reçu.",
@@ -238,7 +245,9 @@ def _reminder_lines(level: str, data: dict) -> list[Line]:
     landlord, tenant, property_ = data["landlord"], data["tenant"], data["property"]
     detail = [
         Line(f"{entry['label'].capitalize()} (échéance du {_fr(entry['due_date'])}) : "
-             f"{_euros(entry['remaining_cents'])} restant dus")
+             f"{_euros(entry['remaining_cents'])} restant dus"
+             + (f", dont le dépôt de garantie de {_euros(entry['deposit_cents'])} demandé à la signature"
+                if entry.get("deposit_cents") else ""))
         for entry in data["months"]
     ]
     total = _euros(data["total_cents"])

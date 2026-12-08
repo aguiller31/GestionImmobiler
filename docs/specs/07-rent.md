@@ -73,6 +73,25 @@ when their sum reaches the amount due. Finances SHALL count the amounts actually
 - `tests/test_landlord_tools.py::test_partial_payment_routes_and_receipt`
 - `tests/test_landlord_tools.py::test_finances_count_partial_payments`
 
+### RENT-009 First month paid at signing
+
+**Statement.** When rent is followed from the start of the lease, its first month SHALL be due on
+the day the lease starts (signing), whatever the due day, and SHALL ask the rent and charges in
+proportion to the days of the lease in that month plus the security deposit. It SHALL be listed
+as soon as the lease is recorded, even when the lease starts later, SHALL NOT be late before that
+day, SHALL be shown as « à encaisser aujourd’hui » on that day and as late from the next day. The
+card SHALL show the detail (period, prorated rent and charges, deposit, total). Its notice SHALL
+ask the same total for the signing day. Once received, the amounts SHALL be kept with the month;
+the rent and charges SHALL be counted first in what is received, and the deposit SHALL NOT be
+counted as rent in the finances or the receipts. A bank credit of that total SHALL be suggested for
+the first month.
+
+**Verified by:**
+- `tests/test_rent.py::test_first_month_is_due_at_signing_prorated_with_the_deposit`
+- `tests/test_rent.py::test_first_month_of_a_lease_starting_on_the_first_is_whole`
+- `tests/test_bank.py::test_transfer_at_signing_goes_to_the_first_month`
+- `tests/test_rent_mail.py::test_reminders_list_overdue_months_and_are_sent`
+
 ## Receipts, notices and reminders
 
 ### RENT-010 Receipts
