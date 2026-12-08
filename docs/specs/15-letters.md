@@ -28,8 +28,10 @@ available, file left incomplete, rent too high for the income, no reason) and SH
 other value; the editor SHALL remind that a refusal can never rest on a discriminatory ground. It
 SHALL thank for the visit and the file as ticked, MAY suggest the Visale guarantee only with the
 income reason, and SHALL be able to say that the candidate's details are erased within three
-months. Marking a refusal as sent SHALL set the candidate to « Non retenu », which starts the
-three-month deletion (LET-011).
+months. In the warm tone, each reason SHALL be followed by a sincere regret written for it, in
+words neutral about the landlord's gender; the sober tone SHALL give the reason alone. Marking a
+refusal as sent SHALL set the candidate to « Non retenu », which starts the three-month deletion
+(LET-011).
 
 **Verified by:**
 - `tests/test_letters.py::test_refusal_gives_only_a_neutral_reason_and_closes_the_candidate`

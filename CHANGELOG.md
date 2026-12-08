@@ -29,6 +29,11 @@ new `letters` table is created at start-up too.
 - A letter can go to someone in none of the lists. « Autre (saisir le destinataire) » asks for
   their name, and optionally their postal address (printed on the letter), their e-mail and the
   property concerned. Migration 40.
+- Warmer refusals. « Je sais que ce n’est pas la réponse que vous espériez » is gone. In the warm
+  tone, each reason now comes with a regret written for it (« Je le regrette sincèrement, d’autant
+  que votre candidature avait toute sa place »…), and the wish at the end fits a parking space or
+  a cellar. A notice to leave now says « je le regrette sincèrement » instead of « Je sais que ce
+  n’est jamais une nouvelle agréable ».
 
 ### Contacts to Nextcloud
 - « Envoyer vers Nextcloud » on a contact copies it to your own Nextcloud address book (the account

@@ -87,12 +87,22 @@ def test_refusal_gives_only_a_neutral_reason_and_closes_the_candidate(session, o
     lea = candidates.add(session, home.id, {"name": "Léa Petit", "status": "visited"})
     letter = _letter(session, owner, "refuse", f"c{lea.id}")
     output, ctx = _text(session, owner, letter)
-    assert "pour le temps pris pour la visite" in output.body and "retenu un autre dossier" in output.body
+    assert "pour le temps que vous avez pris pour la visite" in output.body and "retenu un autre dossier" in output.body
+    assert "Je le regrette sincèrement" in output.body and "espériez" not in output.body
     assert "Visale" not in output.body and "effacées d’ici trois mois" in output.body
     assert any("discriminatoire" in text for _, text in svc.checks(letter, ctx, svc.values(letter, ctx)))
     letter.options = json.dumps({**svc.stored(letter), "reason": "balance"})
     output, _ = _text(session, owner, letter)
     assert "trop lourd au regard des ressources" in output.body and "garantie Visale" in output.body
+    # Every reason ends with a regret of its own in the warm tone, and with the reason alone in the sober one;
+    # the words stay neutral about the landlord's gender.
+    for reason in ("other", "rented", "incomplete", "balance", "none"):
+        letter.options = json.dumps({**svc.stored(letter), "reason": reason, "tone": "warm"})
+        warm, _ = _text(session, owner, letter)
+        letter.options = json.dumps({**svc.stored(letter), "reason": reason, "tone": "sober"})
+        sober, _ = _text(session, owner, letter)
+        assert "regrette" in warm.body and "regrette" not in sober.body, reason
+        assert not any(word in warm.body for word in ("désolé", "navré", "Je sais que")), reason
     with pytest.raises(ValueError):
         svc.parse("refuse", ctx, {"tone": "warm", "closing": "auto", "reason": "origine"})
     svc.mark_sent(session, owner, letter)

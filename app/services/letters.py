@@ -783,31 +783,65 @@ def _accept(ctx: Context, v: dict) -> Output:
 
 
 def _refuse(ctx: Context, v: dict) -> Output:
+    """A refusal that stays kind: thanks, a neutral reason said plainly, then a sincere regret.
+
+    Warm tone: the reason is followed by a regret written for that reason (never a guess at the
+    reader's feelings); sober tone: the reason alone. Gender-neutral (« je le regrette », not
+    « navré »), since the landlord's gender is not known.
+    """
     warm = v["tone"] == "warm"
     place = _place(ctx)
+    noun = {"parking": "la place", "cellar": "la cave", "house": "la maison"}.get(ctx.kind_value, "le logement")
     paragraphs = []
     thanks = v["thanks"]
+    much = "Merci beaucoup" if warm else "Merci"
     if "visit" in thanks and "file" in thanks:
-        paragraphs.append(f"Merci pour l’intérêt que vous avez porté à {place}, pour le temps pris pour la visite et pour votre dossier.")
+        paragraphs.append(f"{much} pour l’intérêt que vous avez porté à {place}, pour le temps que vous avez pris "
+                          "pour la visite et pour le soin apporté à votre dossier." if warm else
+                          f"Merci pour l’intérêt que vous avez porté à {place}, pour le temps pris pour la visite et pour votre dossier.")
     elif "visit" in thanks:
-        paragraphs.append(f"Merci pour l’intérêt que vous avez porté à {place} et pour le temps pris pour la visite.")
+        paragraphs.append(f"{much} pour l’intérêt que vous avez porté à {place} et pour le temps "
+                          f"{'que vous avez pris' if warm else 'pris'} pour la visite.")
     elif "file" in thanks:
-        paragraphs.append(f"Merci pour l’intérêt que vous avez porté à {place} et pour votre dossier.")
-    reason = {
-        "other": "J’ai reçu plusieurs candidatures et j’ai finalement retenu un autre dossier.",
-        "rented": {"parking": "La place n’est malheureusement plus disponible : elle vient d’être louée.",
-                   "cellar": "La cave n’est malheureusement plus disponible : elle vient d’être louée.",
-                   "house": "La maison n’est malheureusement plus disponible : elle vient d’être louée."}.get(
-                       ctx.kind_value, "Le logement n’est malheureusement plus disponible : il vient d’être loué."),
-        "incomplete": "Faute d’avoir pu réunir à temps toutes les pièces du dossier, je ne peux pas donner suite à votre candidature.",
-        "balance": "Après étude, le montant du loyer me paraît trop lourd au regard des ressources indiquées dans votre dossier ; "
-                   "je ne peux donc pas donner une suite favorable à votre candidature.",
-        "none": "Je ne suis malheureusement pas en mesure de donner une suite favorable à votre candidature.",
-    }[v["reason"]]
-    paragraphs.append(reason + (" Je sais que ce n’est pas la réponse que vous espériez." if warm else ""))
+        paragraphs.append(f"{much} pour l’intérêt que vous avez porté à {place} et pour votre dossier.")
+    rented = {"parking": "La place n’est malheureusement plus disponible : elle vient d’être louée.",
+              "cellar": "La cave n’est malheureusement plus disponible : elle vient d’être louée.",
+              "house": "La maison n’est malheureusement plus disponible : elle vient d’être louée."}.get(
+                  ctx.kind_value, "Le logement n’est malheureusement plus disponible : il vient d’être loué.")
+    reasons = {
+        "other": (
+            "J’ai reçu plusieurs candidatures et j’ai finalement retenu un autre dossier.",
+            "J’ai reçu plusieurs candidatures, toutes sérieuses, et le choix a été difficile : j’ai finalement "
+            "retenu un autre dossier. Je le regrette sincèrement, d’autant que votre candidature avait toute sa place.",
+        ),
+        "rented": (
+            rented,
+            f"{rented} Je le regrette sincèrement, et je vous prie de m’excuser de ne pas avoir pu vous "
+            "répondre plus tôt.",
+        ),
+        "incomplete": (
+            "Faute d’avoir pu réunir à temps toutes les pièces du dossier, je ne peux pas donner suite à votre candidature.",
+            "Toutes les pièces du dossier n’ont malheureusement pas pu être réunies à temps, et je ne peux donc pas "
+            "retenir votre candidature. Je le regrette vraiment, car je sais combien ces démarches demandent "
+            "du temps et de l’énergie.",
+        ),
+        "balance": (
+            "Après étude, le montant du loyer me paraît trop lourd au regard des ressources indiquées dans votre dossier ; "
+            "je ne peux donc pas donner une suite favorable à votre candidature.",
+            "Après une étude attentive de votre dossier, le loyer me semble trop lourd au regard des ressources "
+            "indiquées, et je ne voudrais pas qu’il vous mette en difficulté. Je ne peux donc pas donner une suite "
+            "favorable à votre candidature, et je le regrette sincèrement.",
+        ),
+        "none": (
+            "Je ne suis malheureusement pas en mesure de donner une suite favorable à votre candidature.",
+            "Après réflexion, je ne suis malheureusement pas en mesure de donner une suite favorable à votre "
+            "candidature. Croyez bien que je le regrette.",
+        ),
+    }
+    paragraphs.append(reasons[v["reason"]][1 if warm else 0])
     extra = []
     if "visale" in v["after"] and v["reason"] == "balance":
-        extra.append("Un conseil si cela peut vous aider : la garantie Visale d’Action Logement, gratuite, rassure "
+        extra.append("Un conseil, si cela peut vous être utile : la garantie Visale d’Action Logement, gratuite, rassure "
                      "beaucoup de propriétaires et renforce un dossier (visale.fr).")
     if "keep" in v["after"]:
         extra.append("Si un autre de mes biens se libère prochainement, puis-je revenir vers vous ?")
@@ -818,10 +852,12 @@ def _refuse(ctx: Context, v: dict) -> Output:
     if v["personal"]:
         paragraphs.append(v["personal"])
     if "wish" in v["after"]:
-        paragraphs.append("Je vous souhaite sincèrement de trouver très vite le logement qui vous convient."
-                          if warm else "Je vous souhaite de trouver rapidement un logement.")
+        wanted = {"la place": "la place", "la cave": "la cave"}.get(noun, "le logement")
+        paragraphs.append(f"Je vous souhaite de tout cœur de trouver très vite {wanted} qui vous convient, et "
+                          "bonne continuation dans vos recherches." if warm
+                          else f"Je vous souhaite de trouver rapidement {wanted} qui vous convient.")
     name = ctx.property_.name if ctx.property_ else ""
-    return Output(f"Votre candidature — {name}", _compose(ctx, v, paragraphs))
+    return Output(f"Votre candidature — {name}" if name else "Votre candidature", _compose(ctx, v, paragraphs))
 
 
 def _within(value: str) -> str:
@@ -1097,8 +1133,9 @@ def _notice(ctx: Context, v: dict) -> Output:
         if grounds:
             paragraphs.append(f"Cette décision fait suite à {_join(grounds)}, dont nous avons déjà parlé.")
     elif warm:
-        paragraphs.append("Je sais que ce n’est jamais une nouvelle agréable. Cette décision n’a rien à voir avec vous : "
-                          "elle tient à ma situation.")
+        paragraphs.append("Je mesure ce que ce changement représente pour vous, et je le regrette sincèrement. "
+                          "Cette décision ne tient en rien à vous ni à la façon dont vous avez occupé le logement : "
+                          "elle tient uniquement à ma situation.")
     if "early" in mail:
         paragraphs.append("Si vous trouvez un logement avant cette date, vous pourrez partir plus tôt : vous ne paierez "
                           "le loyer et les charges que jusqu’à votre départ.")
