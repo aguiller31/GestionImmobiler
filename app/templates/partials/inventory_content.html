@@ -177,10 +177,8 @@
       </div>
       {% if include_photos %}
         <div class="inventory-print-photos">
-          {% for item in items_by_room[room.id] %}
-            {% for photo_id in photos_by_item.get(item.id, []) %}
-              <figure>{{ photo_view(property.id, photo_id, photo_views.get(item.id ~ '-' ~ photo_id), item.label, lazy=false) }}<figcaption>{{ item.label }}</figcaption></figure>
-            {% endfor %}
+          {% for shot in report_photos.get(room.id, []) %}
+            <figure>{{ photo_view(property.id, shot.photo_id, shot.view, shot['items']|join(', '), lazy=false) }}<figcaption>{{ shot['items']|join(', ') }}</figcaption></figure>
           {% endfor %}
         </div>
       {% endif %}

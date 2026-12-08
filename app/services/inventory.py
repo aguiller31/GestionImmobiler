@@ -91,6 +91,27 @@ def get_inventory(session: Session, property_id: int) -> dict:
     }
 
 
+def report_photos(rooms, items_by_room: dict, photos_by_item: dict, photo_views: dict) -> dict[int, list[dict]]:
+    """Photos of the printed inventory, room by room: a photo shown the same way (same file, same
+    crop and drawing) for several items is printed once, captioned with all of them. It goes in
+    the room of its first item; the items of other rooms are named with their room."""
+    by_room: dict[int, list[dict]] = {}
+    seen: dict[tuple, dict] = {}
+    for room in rooms:
+        for item in items_by_room.get(room.id, []):
+            for photo_id in photos_by_item.get(item.id, []):
+                view = photo_views.get(f"{item.id}-{photo_id}")
+                key = (photo_id, view["json"] if view else None)
+                entry = seen.get(key)
+                if entry is None:
+                    entry = seen[key] = {"photo_id": photo_id, "view": view, "room_id": room.id, "items": []}
+                    by_room.setdefault(room.id, []).append(entry)
+                label = item.label if entry["room_id"] == room.id else f"{room.name} — {item.label}"
+                if label not in entry["items"]:
+                    entry["items"].append(label)
+    return by_room
+
+
 def inventory_totals(items: list[InventoryItem]) -> dict[str, int]:
     active_items = [item for item in items if item.is_active]
     return {

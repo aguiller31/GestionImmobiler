@@ -780,7 +780,8 @@ au format PDF » to keep a file):
 - **Inventory**: a document titled « Inventaire et état détaillé du mobilier » with the property,
   one table per room (item, quantity, category, condition, brand and model, notes) and signature
   blocks for landlord and tenant. Tick « Inclure les photos à l’impression » to add each item's
-  photos, full size.
+  photos, full size, with their crop and drawing; a photo shared by several items is printed
+  once, with the list of its items.
 - **Check-in report**: header, meters, one table per room, issues, signature blocks, and with
   « Ajouter une annexe photo » the photos at full width (up to 11.5 cm high).
 - **Emergency sheet**, receipts, statements.

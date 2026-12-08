@@ -83,9 +83,10 @@
           </tbody>
         </table>
         {% if include_photos %}
-          {% for item in room_items %}{% for photo_id in photos_by_item.get(item.id, []) %}
-            <figure class="print-photo">{{ photo_view(property.id, photo_id, photo_views.get(item.id ~ '-' ~ photo_id), item.label, size='display', lazy=false) }}<figcaption>{{ room.name }} — {{ item.label }}</figcaption></figure>
-          {% endfor %}{% endfor %}
+          {# A photo shown the same way for several items is printed once, with all their names. #}
+          {% for shot in report_photos.get(room.id, []) %}
+            <figure class="print-photo">{{ photo_view(property.id, shot.photo_id, shot.view, shot['items']|join(', '), size='display', lazy=false) }}<figcaption>{{ room.name }} — {{ shot['items']|join(', ') }}</figcaption></figure>
+          {% endfor %}
         {% endif %}
       </section>
     {% endif %}{% endfor %}

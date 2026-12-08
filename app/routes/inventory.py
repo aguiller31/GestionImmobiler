@@ -43,6 +43,7 @@ from app.services.inventory import (
     reorder_item,
     set_item_photos,
     set_photo_edits,
+    report_photos,
     unlink_purchase_document,
     update_item,
 )
@@ -150,6 +151,8 @@ def _inventory_context(
         "photo_counts": inventory["photo_counts"],
         "photos_by_item": inventory["photos_by_item"],
         "photo_views": inventory["photo_views"],
+        "report_photos": report_photos(inventory["rooms"], items_by_room, inventory["photos_by_item"],
+                                       inventory["photo_views"]) if include_photos else {},
         "totals": inventory["totals"],
         "conditions": list(InventoryCondition),
         "condition_labels": INVENTORY_CONDITION_LABELS,

@@ -86,3 +86,32 @@ def test_inventory_photo_is_cropped_and_annotated_without_a_new_image(session):
     assert links[item.id].edits is None
     assert links[other_item.id].edits is None  # the other item's photo is untouched
 
+
+def test_printed_report_shows_a_shared_photo_once_with_all_its_items(session):
+    user = create_user(session, "Alice")
+    property_ = create_test_property(session, user, "Appartement")
+    kitchen = create_room(session, property_.id, "Cuisine")
+    living = create_room(session, property_.id, "Séjour")
+    plates = create_item(session, property_.id, kitchen.id, "Assiettes")
+    glasses = create_item(session, property_.id, kitchen.id, "Verres")
+    cups = create_item(session, property_.id, kitchen.id, "Tasses")
+    table = create_item(session, property_.id, living.id, "Table basse")
+    shelf = create_photo(session, property_.id, user.id, "a")
+    for item in (plates, glasses, table):
+        attach_photo(session, property_.id, item.id, shelf.id)
+    # Cropped for the cups: another picture, printed on its own.
+    attach_photo(session, property_.id, cups.id, shelf.id)
+    from app.services.inventory import set_photo_edits  # noqa: PLC0415
+    set_photo_edits(session, property_.id, cups.id, shelf.id, {"ratio": 1.5, "crop": [0, 0, 0.5, 0.5]})
+
+    app = FastAPI()
+    app.include_router(inventory_router)
+    app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+    app.dependency_overrides[get_session] = lambda: session
+    with TestClient(app) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        page = client.get(f"/properties/{property_.id}/inventory?include_photos=true").text
+    printed = page.split('class="print-only inventory-print print-document"', 1)[1]
+    assert printed.count('class="print-photo"') == 2
+    assert "<figcaption>Cuisine — Assiettes, Verres, Séjour — Table basse</figcaption>" in printed
+    assert "<figcaption>Cuisine — Tasses</figcaption>" in printed

@@ -13,6 +13,8 @@ new `letters` table is created at start-up too.
 - A photo of an inventory item opens in an editor: zoom, crop, and draw freehand on it (colours,
   widths, undo) to show a scratch or a stain. It works from the gallery too, before linking the
   photo. Only a few numbers are stored: the original file stays as it is and no copy is made.
+- In the printed inventory with photos, a photo shared by several items (same crop and drawing)
+  is printed once, with the list of its items.
 
 ### First month of a lease
 - The first month is due on the day the lease starts (signing), not on the usual due day: no more
