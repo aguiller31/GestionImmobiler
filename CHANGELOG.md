@@ -6,8 +6,12 @@ unless `APP_VERSION` is set in `.env`.
 
 ## Unreleased
 
-Database migrations 33 to 41 run by themselves at start-up; take a backup before upgrading. The
+Database migrations 33 to 42 run by themselves at start-up; take a backup before upgrading. The
 new `letters` table is created at start-up too.
+
+### Bug fixes
+- Finalizing a check-in/out report from the fill page no longer ends in an error.
+- A property's JSON export no longer fails when a candidate or a guarantor is among its contacts.
 
 ### Electronic check-in/out report
 - « Signer » on a finalized report: the landlord and the tenants sign on the screen with a finger;

@@ -549,6 +549,35 @@ def test_former_role_is_exported_imported_and_undone(session, database_engine):
     assert not role.former
 
 
+def test_every_contact_role_can_be_exported(session, database_engine):
+    """The export schema lists every role, so a candidate or guarantor never breaks the export."""
+    from typing import get_args
+
+    from app.schemas.import_v1 import AppearsIn, RoleAssignment
+
+    every = {r.value for r in ContactRole}
+    assert set(get_args(RoleAssignment.model_fields["role"].annotation)) == every
+    assert set(get_args(AppearsIn.model_fields["role"].annotation)) == every | {""}
+    user = User(name="Owner")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    property_ = Property(kind="apartment", name="T2", address="Toulouse")
+    session.add(property_)
+    session.commit()
+    session.refresh(property_)
+    session.add(PropertyMember(user_id=user.id, property_id=property_.id, role=MemberRole.OWNER))
+    for role in (ContactRole.CANDIDATE, ContactRole.GUARANTOR):
+        contact = create_contact(session, ContactKind.PERSON, f"Personne {role.value}", user.id)
+        session.add(ContactProperty(contact_id=contact.id, property_id=property_.id, role=role))
+    session.commit()
+    client = _client(database_engine, session, user)
+    exported = client.get(f"/properties/{property_.id}/export.json")
+    assert exported.status_code == 200
+    roles = {r["role"] for c in exported.json()["contacts"] for r in c["roles"]}
+    assert roles == {"candidate", "guarantor"}
+
+
 def test_property_menu_offers_the_json_export_to_owners_only(session, client_for):
     from app.services.properties import create_property, parse_property_form
     from app.services.users import create_user

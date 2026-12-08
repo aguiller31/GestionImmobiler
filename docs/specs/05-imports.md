@@ -140,6 +140,7 @@ contact page; undo SHALL remove what the import added.
 - `tests/test_json_import.py::test_contact_import_links_property_role_and_document_source`
 - `tests/test_json_import.py::test_imported_contact_shows_its_email_and_phone_and_undo_removes_them`
 - `tests/test_json_import.py::test_former_role_is_exported_imported_and_undone`
+- `tests/test_json_import.py::test_every_contact_role_can_be_exported`
 
 ### IMP-017 New properties
 

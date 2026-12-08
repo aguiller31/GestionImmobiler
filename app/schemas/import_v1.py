@@ -49,7 +49,7 @@ def _parse_date(value):
 
 
 class RoleAssignment(ImportModel):
-    role: Literal["notary", "seller", "buyer", "tenant", "former_tenant", "syndic", "insurer", "bank", "broker", "agency", "contractor", "diagnostician", "parking_manager", "utility", "family", "other"] = Field(default="other", description="Database contact role value.")
+    role: Literal["notary", "seller", "buyer", "tenant", "former_tenant", "syndic", "insurer", "bank", "broker", "agency", "contractor", "diagnostician", "parking_manager", "utility", "family", "candidate", "guarantor", "other"] = Field(default="other", description="Database contact role value.")
     start_date: Date | None = Field(default=None, description="Role start date (YYYY-MM-DD).")
     end_date: Date | None = Field(default=None, description="Role end date (YYYY-MM-DD).")
     former: bool = Field(default=False, description="True when the contact no longer holds this role (e.g. a former syndic or parking manager).")
@@ -60,7 +60,7 @@ class RoleAssignment(ImportModel):
 class AppearsIn(ImportModel):
     file_name: str = Field(default="", description="Original document file name.")
     document_id: int | None = Field(default=None, description="Existing document ID when known.")
-    role: Literal["", "notary", "seller", "buyer", "tenant", "former_tenant", "syndic", "insurer", "bank", "broker", "agency", "contractor", "diagnostician", "parking_manager", "utility", "family", "other"] = Field(default="", description="The person's role in this document.")
+    role: Literal["", "notary", "seller", "buyer", "tenant", "former_tenant", "syndic", "insurer", "bank", "broker", "agency", "contractor", "diagnostician", "parking_manager", "utility", "family", "candidate", "guarantor", "other"] = Field(default="", description="The person's role in this document.")
     page: int | None = Field(default=None, ge=1, description="Page number when known.")
     note: str = Field(default="", description="Short explanation.")
 
