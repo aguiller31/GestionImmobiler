@@ -530,7 +530,8 @@ doubt, ask an ADIL (free legal advice on housing).
     photos to tick or untick them, then « Enregistrer »: several photos are linked or unlinked at
     once.
   - **Zoom, crop, draw** (INV-013): tap a photo of the item (or the pencil on a photo of the
-    gallery, before linking it). « Agrandir » zooms in, « Recadrer » keeps the part you drag,
+    gallery, before linking it). « Agrandir » zooms in (at 100 % the whole photo fits the
+    window; − goes down to 50 %), « Recadrer » keeps the part you drag,
     « Dessiner » draws freehand to point at a scratch or a stain (colour, width, « Annuler le
     trait »). Only the numbers are saved: the original photo stays untouched in the gallery and
     for the other items, and no copy of the image takes up space.

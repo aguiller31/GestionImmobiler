@@ -13,6 +13,7 @@ new `letters` table is created at start-up too.
 - A photo of an inventory item opens in an editor: zoom, crop, and draw freehand on it (colours,
   widths, undo) to show a scratch or a stain. It works from the gallery too, before linking the
   photo. Only a few numbers are stored: the original file stays as it is and no copy is made.
+  At 100 % the whole photo fits the window (tall photos included), and it zooms out to 50 %.
 - In the printed inventory with photos, a photo shared by several items (same crop and drawing)
   is printed once, with the list of its items.
 

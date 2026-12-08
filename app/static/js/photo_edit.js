@@ -4,7 +4,8 @@
 (() => {
   "use strict";
   const SVG = "http://www.w3.org/2000/svg";
-  const ZOOMS = [1, 1.5, 2, 3, 4];
+  const ZOOMS = [0.5, 0.75, 1, 1.5, 2, 3, 4];
+  const FIT = ZOOMS.indexOf(1); // 100 % = the whole photo fits the window
 
   function init(form) {
     if (form.dataset.ready) return;
@@ -21,7 +22,7 @@
       state = { crop: saved.crop || null, strokes: saved.strokes || [] };
     } catch (_error) { /* start from the plain photo */ }
     let ratio = 1;
-    let zoom = 0;
+    let zoom = FIT;
     let mode = "view";
     let current = null; // stroke or crop being dragged
 
@@ -69,9 +70,19 @@
       field.value = edits.crop || edits.strokes ? JSON.stringify(edits) : "";
     }
 
+    function fitWidth() {
+      // The widest the photo can be while showing all of it, in height too.
+      const style = getComputedStyle(stage);
+      const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+      const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      const width = stage.clientWidth - padX;
+      const maxHeight = (parseFloat(style.maxHeight) || window.innerHeight * 0.6) - padY;
+      return Math.max(80, Math.min(width, maxHeight * ratio));
+    }
+
     function applyZoom() {
       const factor = ZOOMS[zoom];
-      canvas.style.width = `${factor * 100}%`;
+      canvas.style.width = `${Math.round(fitWidth() * factor)}px`;
       zoomLevel.value = `${Math.round(factor * 100)} %`;
     }
 
@@ -85,6 +96,7 @@
     function ready() {
       ratio = image.naturalWidth / image.naturalHeight || 1;
       overlay.setAttribute("viewBox", `0 0 ${ratio} 1`);
+      applyZoom();
       draw();
     }
 
@@ -133,7 +145,7 @@
       if (!button) return;
       if (button.dataset.zoom !== undefined) {
         const step = Number(button.dataset.zoom);
-        zoom = step === 0 ? 0 : Math.min(ZOOMS.length - 1, Math.max(0, zoom + step));
+        zoom = step === 0 ? FIT : Math.min(ZOOMS.length - 1, Math.max(0, zoom + step));
         applyZoom();
       } else if (button.hasAttribute("data-undo")) {
         state.strokes.pop();
@@ -151,6 +163,7 @@
     else image.addEventListener("load", ready, { once: true });
     setMode();
     applyZoom();
+    window.addEventListener("resize", () => form.isConnected && applyZoom());
   }
 
   const scan = (root) => root.querySelectorAll?.("[data-photo-editor]").forEach(init);
