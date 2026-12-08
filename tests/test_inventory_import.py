@@ -259,6 +259,55 @@ def test_inventory_actions_answer_htmx_with_the_block_filters_and_a_message(sess
     assert other.headers["location"] == f"/properties/{home.id}/inventory"
 
 
+def test_photo_actions_redraw_only_the_item_row(session, database_engine, setup, tmp_path, monkeypatch):
+    import dataclasses
+    import io
+
+    from PIL import Image
+
+    user, home, fridge, sofa, photo = setup
+    monkeypatch.setattr(inventory_routes, "settings", dataclasses.replace(
+        inventory_routes.settings, data_dir=tmp_path, library_dir=tmp_path / "library"))
+    home.library_dir = "Appart"
+    session.add(home)
+    session.commit()
+    client = _client(database_engine, user, inventory_routes.router)
+    hx = {"HX-Request": "true", "HX-Current-URL": f"http://x/properties/{home.id}/inventory"}
+    base = f"/properties/{home.id}/inventory/items"
+
+    def row_only(response, item):
+        assert response.status_code == 200, response.text
+        assert response.text.lstrip().startswith(f'<tr id="inventory-row-{item.id}"')
+        assert 'id="inventory-content"' not in response.text and response.text.count("<tr") == 1
+        assert response.headers["HX-Retarget"] == f"#inventory-row-{item.id}"
+        assert response.headers["HX-Reswap"] == "outerHTML"
+        return json.loads(response.headers["HX-Trigger"])["app-toast"]
+
+    assert row_only(client.post(f"{base}/{fridge.id}/photos/link", data={"photo_id": photo.id}, headers=hx),
+                    fridge) == "Photo liée à l’objet."
+    response = client.post(f"{base}/{fridge.id}/photos/{photo.id}/delete", headers=hx)
+    assert row_only(response, fridge) == "Photo déliée." and f"/photos/{photo.id}/" not in response.text
+    assert row_only(client.post(f"{base}/{fridge.id}/photos/set", data={"photo_ids": [photo.id]}, headers=hx),
+                    fridge) == "1 photo liée."
+    edits = json.dumps({"ratio": 1, "crop": [0.1, 0.1, 0.5, 0.5]})
+    assert row_only(client.post(f"{base}/{sofa.id}/photos/{photo.id}/edits", data={"edits": edits}, headers=hx),
+                    sofa) == "Photo recadrée ou annotée."
+    # A photo taken with the camera button: processed off the event loop, then the row alone.
+    jpeg = io.BytesIO()
+    Image.new("RGB", (40, 30), "red").save(jpeg, "JPEG")
+    upload = client.post(f"{base}/{sofa.id}/photos", headers=hx,
+                         files={"files": ("canape.jpg", jpeg.getvalue(), "image/jpeg")})
+    assert row_only(upload, sofa) == "Photo(s) ajoutée(s)."
+    assert len(inventory_svc.get_inventory(session, home.id)["photos_by_item"][sofa.id]) == 2
+    assert "data-instant-photos" in upload.text and "onchange=" not in upload.text
+    # The row is hidden by the search on screen: the whole block, as for the other actions.
+    hidden = client.post(f"{base}/{fridge.id}/photos/{photo.id}/delete",
+                         headers={**hx, "HX-Current-URL": f"http://x/properties/{home.id}/inventory?query=canap"})
+    assert hidden.text.lstrip().startswith('<div id="inventory-content"') and "HX-Retarget" not in hidden.headers
+    # Without JavaScript: back to the page.
+    assert client.post(f"{base}/{sofa.id}/photos/{photo.id}/delete").status_code == 303
+
+
 def test_every_inventory_action_stays_on_the_page(session, database_engine, setup):
     user, home, fridge, sofa, photo = setup
     page = _client(database_engine, user, inventory_routes.router).get(f"/properties/{home.id}/inventory").text

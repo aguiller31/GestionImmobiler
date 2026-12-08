@@ -166,6 +166,32 @@
     window.addEventListener("resize", () => form.isConnected && applyZoom());
   }
 
+  // Camera button of an inventory row: the photos taken show at once, greyed with a spinner,
+  // while they are sent; the server then sends back the row alone (routes/inventory.py).
+  document.addEventListener("change", (event) => {
+    const input = event.target.closest && event.target.closest("input[data-instant-photos]");
+    if (!input || !input.files.length) return;
+    const form = input.form;
+    for (const file of Array.from(input.files).slice(0, 6)) {
+      const chip = document.createElement("span");
+      chip.className = "inventory-photo-chip is-pending";
+      chip.title = "Envoi en cours…";
+      const image = new Image();
+      image.alt = "";
+      image.decoding = "async";
+      image.src = URL.createObjectURL(file);
+      image.addEventListener("load", () => URL.revokeObjectURL(image.src), { once: true });
+      chip.append(image);
+      form.before(chip);
+    }
+    form.requestSubmit();
+  });
+  document.addEventListener("htmx:afterRequest", (event) => {
+    if (event.detail.successful) return;
+    const row = event.detail.elt.closest && event.detail.elt.closest("tr");
+    if (row) row.querySelectorAll(".is-pending").forEach((chip) => chip.remove());
+  });
+
   const scan = (root) => root.querySelectorAll?.("[data-photo-editor]").forEach(init);
   document.addEventListener("htmx:load", (event) => scan(event.detail.elt.parentNode || document));
   scan(document);

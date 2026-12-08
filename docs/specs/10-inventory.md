@@ -96,11 +96,14 @@ exported from one property SHALL import into another.
 ### INV-012 Actions stay on the page
 
 **Statement.** Every inventory action SHALL keep the user on the inventory page; with HTMX it SHALL
-answer the updated block, keeping the filters, and a confirmation message.
+answer the updated block, keeping the filters, and a confirmation message. A photo action on an
+item (add, link, unlink, choose in the gallery, crop or draw) SHALL answer that item's row only,
+unless the filters on screen hide it. Uploaded photos SHALL be processed off the server's event loop.
 
 **Verified by:**
 - `tests/test_inventory_import.py::test_inventory_actions_answer_htmx_with_the_block_filters_and_a_message`
 - `tests/test_inventory_import.py::test_every_inventory_action_stays_on_the_page`
+- `tests/test_inventory_import.py::test_photo_actions_redraw_only_the_item_row`
 
 ## Inspections
 

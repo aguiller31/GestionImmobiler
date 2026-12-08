@@ -1,0 +1,97 @@
+{# One inventory item as a table row. Included by inventory_content.html; also sent alone after a
+   photo action (routes/inventory.py, _after_item_change) so that only this row is redrawn. #}
+{% if photo_view is not defined %}{% from "partials/icons.html" import icon %}{% from "partials/photo_view.html" import photo_view %}{% endif %}
+<tr id="inventory-row-{{ item.id }}">
+  <td>
+    <form id="inventory-item-{{ item.id }}" method="post" action="/properties/{{ property.id }}/inventory/items/{{ item.id }}/edit" hx-post="/properties/{{ property.id }}/inventory/items/{{ item.id }}/edit"></form>
+    <input type="checkbox" name="item_ids" value="{{ item.id }}" form="bulk-condition-form" aria-label="Sélectionner {{ item.label }} pour l’action groupée">
+    <label class="sr-only" for="item-label-{{ item.id }}">Objet</label>
+    <input id="item-label-{{ item.id }}" form="inventory-item-{{ item.id }}" name="label" value="{{ item.label }}" maxlength="200" required>
+    {% set item_photos = photos_by_item.get(item.id, []) %}
+    <div class="inventory-item-photos">
+      {% for photo_id in item_photos[:3] %}<button type="button" class="inventory-photo-chip" title="Agrandir, recadrer ou annoter"
+          hx-get="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photos/{{ photo_id }}/editor"
+          hx-target="#inventory-photo-dialog" hx-swap="innerHTML" aria-haspopup="dialog">{{ photo_view(property.id, photo_id, photo_views.get(item.id ~ '-' ~ photo_id), 'Photo de ' ~ item.label, cover=true) }}</button>{% endfor %}
+      {% if item_photos|length > 3 %}<a class="inventory-photo-more" href="#item-{{ item.id }}-photos" onclick="const d=document.getElementById('item-{{ item.id }}-more');d.open=true;document.getElementById('item-{{ item.id }}-photos').open=true">+{{ item_photos|length - 3 }}</a>{% endif %}
+      <form class="inventory-camera no-print" method="post" enctype="multipart/form-data" action="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photos" hx-post="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photos">
+        <label class="inventory-camera-button" title="Ajouter une photo de {{ item.label }}">{{ icon('image') }}<span>{{ 'Photo' if not item_photos else '' }}</span>
+          <input class="sr-only" type="file" name="files" accept="image/*" capture="environment" multiple data-instant-photos aria-label="Ajouter une photo de {{ item.label }}">
+        </label>
+      </form>
+      <button type="button" class="inventory-gallery-button no-print" title="Choisir dans la galerie du bien"
+              hx-get="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photo-picker"
+              hx-target="#inventory-photo-dialog" hx-swap="innerHTML" aria-haspopup="dialog">{{ icon('folder') }}<span>Galerie</span></button>
+    </div>
+  </td>
+  <td>
+    <div class="inventory-quantity no-print">
+      <form id="quantity-down-{{ item.id }}" method="post" action="/properties/{{ property.id }}/inventory/items/{{ item.id }}/quantity" hx-post="/properties/{{ property.id }}/inventory/items/{{ item.id }}/quantity"><input type="hidden" name="delta" value="-1"><button class="secondary compact" type="submit" aria-label="Diminuer la quantité de {{ item.label }}">−</button></form>
+      <output aria-label="Quantité">{{ item.quantity }}</output>
+      <form id="quantity-up-{{ item.id }}" method="post" action="/properties/{{ property.id }}/inventory/items/{{ item.id }}/quantity" hx-post="/properties/{{ property.id }}/inventory/items/{{ item.id }}/quantity"><input type="hidden" name="delta" value="1"><button class="secondary compact" type="submit" aria-label="Augmenter la quantité de {{ item.label }}">+</button></form>
+    </div>
+    <input class="inventory-quantity-print" form="inventory-item-{{ item.id }}" type="number" name="quantity" min="0" value="{{ item.quantity }}">
+  </td>
+  <td>
+    <label class="sr-only" for="item-category-{{ item.id }}">Catégorie</label>
+    <select id="item-category-{{ item.id }}" form="inventory-item-{{ item.id }}" name="category">
+      {% for category in categories %}<option value="{{ category.value }}" {% if item.category == category %}selected{% endif %}>{{ category_labels[category] }}</option>{% endfor %}
+    </select>
+  </td>
+  <td>
+    <label class="sr-only" for="item-condition-{{ item.id }}">État</label>
+    <select id="item-condition-{{ item.id }}" form="inventory-item-{{ item.id }}" name="condition">
+      {% for condition in conditions %}<option value="{{ condition.value }}" {% if item.condition == condition %}selected{% endif %}>{{ condition_icons[condition] }} {{ condition_labels[condition] }}</option>{% endfor %}
+    </select>
+  </td>
+  <td><label class="sr-only" for="item-brand-{{ item.id }}">Marque / modèle</label><input id="item-brand-{{ item.id }}" form="inventory-item-{{ item.id }}" name="brand_model" value="{{ item.brand_model or '' }}" maxlength="200" placeholder="Marque / modèle"></td>
+  <td><label class="sr-only" for="item-notes-{{ item.id }}">Notes</label><input id="item-notes-{{ item.id }}" form="inventory-item-{{ item.id }}" name="notes" value="{{ item.notes or '' }}" maxlength="5000" placeholder="Notes"></td>
+  <td>
+    {% if item.purchase_document_id and item.purchase_document_id in document_map %}
+      <a class="inventory-document-chip" href="/properties/{{ property.id }}/documents/{{ item.purchase_document_id }}/preview">{{ document_map[item.purchase_document_id].display_name }}</a>
+    {% endif %}
+    <label class="sr-only" for="item-document-{{ item.id }}">Facture ou justificatif</label>
+    <select id="item-document-{{ item.id }}" form="inventory-item-{{ item.id }}" name="purchase_document_id">
+      <option value="">Aucun justificatif</option>
+      {% for document in documents %}<option value="{{ document.id }}" {% if item.purchase_document_id == document.id %}selected{% endif %}>{{ document.display_name }} — {{ document.category.value }}</option>{% endfor %}
+    </select>
+    <details id="item-{{ item.id }}-purchase" class="no-print">
+      <summary>Détails d’achat</summary>
+      <label for="item-purchase-date-{{ item.id }}">Date d’achat</label>
+      <input id="item-purchase-date-{{ item.id }}" form="inventory-item-{{ item.id }}" name="purchase_date" type="date" value="{{ item.purchase_date.isoformat() if item.purchase_date else '' }}">
+      <label for="item-purchase-price-{{ item.id }}">Prix unitaire d’achat (centimes)</label>
+      <input id="item-purchase-price-{{ item.id }}" form="inventory-item-{{ item.id }}" name="purchase_price_cents" type="number" min="0" step="1" value="{{ item.purchase_price_cents if item.purchase_price_cents is not none else '' }}">
+      <label class="inventory-active"><input form="inventory-item-{{ item.id }}" type="checkbox" name="is_active" {% if item.is_active %}checked{% endif %}> Actif</label>
+    </details>
+  </td>
+  <td class="no-print">
+    <button class="compact" type="submit" form="inventory-item-{{ item.id }}">Enregistrer</button>
+    <details id="item-{{ item.id }}-more">
+      <summary>Plus</summary>
+      <form method="post" action="/properties/{{ property.id }}/inventory/items/{{ item.id }}/reorder/up" hx-post="/properties/{{ property.id }}/inventory/items/{{ item.id }}/reorder/up"><button class="secondary compact" type="submit">Monter l’objet</button></form>
+      <form method="post" action="/properties/{{ property.id }}/inventory/items/{{ item.id }}/reorder/down" hx-post="/properties/{{ property.id }}/inventory/items/{{ item.id }}/reorder/down"><button class="secondary compact" type="submit">Descendre l’objet</button></form>
+      <form method="post" action="/properties/{{ property.id }}/inventory/items/{{ item.id }}/move" hx-post="/properties/{{ property.id }}/inventory/items/{{ item.id }}/move">
+        <label>Déplacer vers <select name="room_id">{% for target_room in rooms %}<option value="{{ target_room.id }}" {% if item.room_id == target_room.id %}selected{% endif %}>{{ target_room.name }}</option>{% endfor %}</select></label>
+        <button class="secondary compact" type="submit">Déplacer</button>
+      </form>
+      <details id="item-{{ item.id }}-photos">
+        <summary>Photos ({{ photo_counts.get(item.id, 0) }})</summary>
+        <div class="inventory-photo-thumbnails">
+          {% for photo_id in photos_by_item.get(item.id, []) %}
+            <div>
+              <a href="/properties/{{ property.id }}/photos/{{ photo_id }}/display">{{ photo_view(property.id, photo_id, photo_views.get(item.id ~ '-' ~ photo_id), 'Photo de ' ~ item.label) }}</a>
+              <button type="button" class="secondary compact" hx-get="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photos/{{ photo_id }}/editor" hx-target="#inventory-photo-dialog" hx-swap="innerHTML" aria-haspopup="dialog">{{ icon('edit') }} Recadrer / annoter</button>
+              <form method="post" action="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photos/{{ photo_id }}/delete" hx-post="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photos/{{ photo_id }}/delete"><button class="secondary outline compact" type="submit">Délier</button></form>
+            </div>
+          {% endfor %}
+        </div>
+        <form class="inventory-photo-upload" method="post" enctype="multipart/form-data" action="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photos" hx-post="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photos">
+          <label>Ajouter des photos (traitement une par une)<input type="file" name="files" accept="image/*" capture="environment" multiple required></label>
+          <button class="secondary compact" type="submit">Téléverser</button>
+        </form>
+        <button type="button" class="secondary compact" hx-get="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photo-picker" hx-target="#inventory-photo-dialog" hx-swap="innerHTML" aria-haspopup="dialog">{{ icon('folder') }} Choisir dans la galerie</button>
+      </details>
+      <form method="post" action="/properties/{{ property.id }}/inventory/items/{{ item.id }}/duplicate" hx-post="/properties/{{ property.id }}/inventory/items/{{ item.id }}/duplicate"><button class="secondary compact" type="submit">Dupliquer</button></form>
+      <form method="post" action="/properties/{{ property.id }}/inventory/items/{{ item.id }}/delete" hx-post="/properties/{{ property.id }}/inventory/items/{{ item.id }}/delete" hx-confirm="Supprimer cet objet de l’inventaire ?"><button class="secondary outline compact" type="submit">Supprimer l’objet</button></form>
+    </details>
+  </td>
+</tr>

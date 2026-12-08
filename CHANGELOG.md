@@ -16,6 +16,10 @@ new `letters` table is created at start-up too.
   At 100 % the whole photo fits the window (tall photos included), and it zooms out to 50 %.
 - In the printed inventory with photos, a photo shared by several items (same crop and drawing)
   is printed once, with the list of its items.
+- Photo actions in the inventory no longer stall the page. Adding, linking, unlinking, cropping or
+  drawing redraws only that item's row, not the whole inventory. A photo taken with the camera
+  button shows at once, greyed with a spinner, while it is sent. The server processes it in the
+  background, so it keeps answering the other actions.
 
 ### Contacts to Nextcloud
 - « Envoyer vers Nextcloud » on a contact copies it to your own Nextcloud address book (the account

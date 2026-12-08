@@ -5169,6 +5169,20 @@ svg.photo-edited { display: block; height: auto; max-width: 100%; }
   border-radius: var(--r-sm, 4px);
 }
 .inventory-photo-chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+/* A photo being sent (js/photo_edit.js): shown at once, greyed, with a turning ring. */
+.inventory-photo-chip.is-pending { position: relative; cursor: progress; }
+.inventory-photo-chip.is-pending img {
+  display: block; width: 2.25rem; height: 2.25rem; object-fit: cover; opacity: 0.45;
+  border-radius: var(--r-sm, 4px); border: 1px solid var(--line);
+}
+.inventory-photo-chip.is-pending::after {
+  content: ""; position: absolute; inset: 0; margin: auto; width: 1rem; height: 1rem;
+  border: 2px solid var(--primary); border-right-color: transparent; border-radius: 50%;
+  animation: photo-pending 0.8s linear infinite;
+}
+@keyframes photo-pending { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: reduce) { .inventory-photo-chip.is-pending::after { animation-duration: 2.4s; } }
+.inventory-camera.htmx-request .inventory-camera-button { pointer-events: none; opacity: 0.6; }
 .inventory-photo-chip svg.photo-edited {
   width: 2.25rem; height: 2.25rem; aspect-ratio: 1 !important; border-radius: var(--r-sm, 4px);
   border: 1px solid var(--line);
