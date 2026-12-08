@@ -16,8 +16,18 @@ export const FEATURES: Item[] = [
   },
   {
     id: "Candidats", topic: "Candidats", lines: ["Un dossier", "sur mesure."],
-    support: "CDD, alternance, études : les pièces demandées suivent le candidat, garants compris.",
+    support: "CDD, alternance, garants : les pièces demandées suivent le candidat, bulletins datés du bon mois.",
     src: "shots/candidates.jpg", from: [230, 0, 1440, 900], to: [255, 250, 1396, 560], mark: [275, 382, 1375, 471],
+  },
+  {
+    id: "Bail", topic: "Bail", lines: ["Le bail,", "à cocher."],
+    support: "Clauses du bail type, options, bail mobilité : cochez, le projet se remplit.",
+    src: "shots/lease-form.jpg", from: [230, 0, 1440, 900], to: [255, 1350, 1396, 1980], mark: [272, 1715, 1380, 1825],
+  },
+  {
+    id: "Signature", topic: "Signature", lines: ["À prévoir,", "surligné."],
+    support: "Le projet se termine par la page de signature : en jaune l’indispensable, en orange ce qui se remplit le jour J.",
+    src: "shots/lease-signing.jpg", from: [0, 0, 1440, 900], to: [100, 130, 1340, 1100], mark: [132, 266, 1280, 366],
   },
   {
     id: "Contrats", topic: "Assurances et abonnements", lines: ["Zéro", "double compte."],
@@ -28,6 +38,16 @@ export const FEATURES: Item[] = [
     id: "Parking", topic: "Parking", lines: ["Un parking", "n’est pas un T2."],
     support: "Pas d’inventaire, des badges et télécommandes à récupérer, une quittance qui dit « emplacement ».",
     src: "shots/parking.jpg", from: [230, 0, 1440, 900], to: [255, 130, 1396, 790], mark: [255, 539, 1395, 781],
+  },
+  {
+    id: "Inventaire", topic: "Inventaire", lines: ["La bonne photo,", "suggérée."],
+    support: "canape-bleu-sejour.jpg pour le canapé : les photos qui le nomment et celles de sa pièce d’abord.",
+    src: "shots/inventory-photos.jpg", from: [0, 0, 1440, 900], to: [280, 150, 1150, 750], mark: [304, 276, 436, 430],
+  },
+  {
+    id: "EtatDesLieux", topic: "État des lieux", lines: ["L’état,", "d’un coup d’œil."],
+    support: "L’état choisi ressort ; le rapport s’imprime en A4 lisible, photos en grand.",
+    src: "shots/inspection.jpg", from: [230, 0, 1440, 900], to: [255, 1390, 1396, 1960], mark: [294, 1476, 936, 1524],
   },
   {
     id: "Declaration", topic: "Impôts", lines: ["Votre 2044,", "pré-remplie."],

@@ -7,7 +7,7 @@ import sys, wave
 import numpy as np
 
 SR, FPS = 44100, 30
-N_FEATURES = 17  # promo/video/src/scenes/features.ts
+N_FEATURES = 21  # promo/video/src/scenes/features.ts
 rng = np.random.default_rng(7)
 t_of = lambda f: f / FPS
 idx = lambda sec: int(sec * SR)

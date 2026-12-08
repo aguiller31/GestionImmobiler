@@ -1,6 +1,6 @@
 # Vidéo de présentation
 
-Vidéo promotionnelle de l’application (1 min 41, 1920×1080, 30 i/s), faite avec
+Vidéo promotionnelle de l’application (1 min 57, 1920×1080, 30 i/s), faite avec
 [Remotion](https://www.remotion.dev/) (React). Ce dossier est indépendant de l’application :
 rien ici n’est installé ni chargé par le serveur.
 
@@ -45,7 +45,8 @@ indiquez un Chromium installé : `REMOTION_BROWSER=/chemin/vers/chrome npm run r
 
 3. Capturer les écrans (le script crée un lien d’espace locataire pour le capturer, puis marque
    un loyer en retard comme payé, pour l’écran « après » ; la lettre de révision est convertie
-   en image avec `pdftoppm`, de poppler-utils) :
+   en image avec `pdftoppm`, de poppler-utils, comme la dernière page du projet de bail ; la
+   galerie de l’inventaire est ouverte sur le canapé) :
 
    ```bash
    node promo/scripts/capture.mjs http://127.0.0.1:8000 promo/video/public/shots

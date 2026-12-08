@@ -33,6 +33,8 @@ const desktop = [
   ["/properties/1/candidates", "candidates"],
   ["/properties/2/contracts", "contracts"],
   ["/properties/4", "parking"],
+  ["/properties/1/tenants/1/lease", "lease-form"],
+  ["/properties/1/inspections/1", "inspection"],
 ];
 const phone = [
   ["/", "m-dashboard-late"],
@@ -43,7 +45,7 @@ const phone = [
 const browser = await chromium.launch();
 
 async function shoot(viewport, scale, pages) {
-  const context = await browser.newContext({ viewport, deviceScaleFactor: scale, reducedMotion: "reduce" });
+  const context = await browser.newContext({ viewport, deviceScaleFactor: scale, reducedMotion: "reduce", locale: "fr-FR" });
   await context.addCookies([{ name: "current_user_id", value: "1", url: BASE }]);
   const page = await context.newPage();
   await page.goto(BASE + "/");
@@ -54,6 +56,16 @@ async function shoot(viewport, scale, pages) {
     await page.addStyleTag({ content: ".pwa-toast,.toast-box{display:none!important}" });
     // Payments of each contract, unfolded for the shot.
     await page.evaluate(() => document.querySelectorAll(".contract-payments").forEach((d) => (d.open = true)));
+    // The lease form as a landlord fills it: a few suggestions ticked (not saved).
+    if (name === "lease-form") {
+      await page.evaluate((ticks) => {
+        for (const label of document.querySelectorAll("#lease-form label.pick")) {
+          if (ticks.includes(label.textContent.trim())) label.querySelector("input").checked = true;
+        }
+      }, ["électrique", "ballon électrique", "cave", "local vélos privatif", "ascenseur", "interphone", "digicode",
+          "local vélos", "local poubelles", "fibre optique", "D", "française", "salarié(e)", "célibataire",
+          "de 1975 à 1989", "1 000", "2"]);
+    }
     await page.screenshot({ path: `${OUT}/${name}.jpg`, fullPage: true, type: "jpeg", quality: 86 });
   }
   await context.close();
@@ -81,6 +93,37 @@ await shoot({ width: 1440, height: 900 }, 2, desktop);
   execFileSync("pdftoppm", ["-r", "348", "-jpeg", "-jpegopt", "quality=86", "-singlefile",
     `${OUT}/revision-letter.pdf`, `${OUT}/revision-letter`]);
   execFileSync("rm", [`${OUT}/revision-letter.pdf`]);
+  await context.close();
+}
+// The inventory gallery opened on an item: suggested photos first, one of them ticked.
+{
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
+  await context.addCookies([{ name: "current_user_id", value: "1", url: BASE }]);
+  const page = await context.newPage();
+  await page.goto(BASE + "/properties/1/inventory");
+  await page.waitForTimeout(800);
+  await page.goto(BASE + "/properties/1/inventory");
+  await page.addStyleTag({ content: ".pwa-toast,.toast-box{display:none!important}" });
+  await page.locator("tr:has(input[value='Canapé 3 places']) .inventory-gallery-button").click();
+  await page.waitForSelector("#inventory-photo-dialog[open]");
+  await page.locator(".photo-dialog-suggested .photo-tile").first().click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${OUT}/inventory-photos.jpg`, type: "jpeg", quality: 86 });
+
+  // The draft lease: its last page, « À prévoir pour la signature », highlighted.
+  await page.goto(BASE + "/properties/1/tenants/1/lease");
+  const bytes = await page.evaluate(async () => {
+    const form = document.querySelector("#lease-form");
+    const data = new FormData(form);
+    data.set("action", "draft");
+    const response = await fetch(form.getAttribute("action") || location.pathname, { method: "POST", body: data });
+    return Array.from(new Uint8Array(await response.arrayBuffer()));
+  });
+  writeFileSync(`${OUT}/lease-draft.pdf`, Buffer.from(bytes));
+  const pages = execFileSync("pdfinfo", [`${OUT}/lease-draft.pdf`]).toString().match(/Pages:\s+(\d+)/)[1];
+  execFileSync("pdftoppm", ["-r", "348", "-jpeg", "-jpegopt", "quality=86", "-singlefile", "-f", pages, "-l", pages,
+    `${OUT}/lease-draft.pdf`, `${OUT}/lease-signing`]);
+  execFileSync("rm", [`${OUT}/lease-draft.pdf`]);
   await context.close();
 }
 await shoot({ width: 390, height: 844 }, 3, phone);
