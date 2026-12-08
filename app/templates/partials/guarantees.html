@@ -7,7 +7,7 @@
     <ul class="guarantee-list">
       {% for item in tenant_guarantees %}
         <li>
-          <strong>{{ item.name }}</strong> <span class="badge">{{ guarantee_kinds.get(item.kind, item.kind) }}</span>
+          <strong>{% if item.contact_id %}<a href="/contacts/{{ item.contact_id }}" title="Fiche contact et échanges">{{ item.name }}</a>{% else %}{{ item.name }}{% endif %}</strong> <span class="badge">{{ guarantee_kinds.get(item.kind, item.kind) }}</span>
           {% if item.reference %}<small class="muted">n° {{ item.reference }}</small>{% endif %}
           {% if item.limit_cents %}<small>— jusqu’à {{ item.limit_cents|euros }} €</small>{% endif %}
           {% if item.ends_on %}<small{% if today is defined and item.ends_on < today %} class="guarantee-ended"{% endif %}>— fin le {{ item.ends_on.strftime('%d/%m/%Y') }}</small>{% endif %}

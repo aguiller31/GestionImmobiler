@@ -287,7 +287,7 @@ def lease_defaults(session: Session, property_: Property) -> dict:
 
 def retain(session: Session, property_: Property, candidate: Candidate, form, user_id: int | None):
     """The candidate becomes the tenant: a lease with the terms typed, their guarantors and Visale
-    as guarantees, a contact, and the tasks of the entry. Returns the new lease (Tenant)."""
+    as guarantees, a contact for them and for each guarantor, and the tasks of the entry. Returns the new lease (Tenant)."""
     from datetime import date  # noqa: PLC0415
 
     from app.models import ContactKind, ContactRole, LeaseGuarantee  # noqa: PLC0415
@@ -322,8 +322,9 @@ def retain(session: Session, property_: Property, candidate: Candidate, form, us
     if candidate.guarantee == "visale":
         session.add(LeaseGuarantee(tenant_id=tenant.id, kind="visale", name="Action Logement"))
     for person in guarantors_of(session, candidate.id):
-        session.add(LeaseGuarantee(tenant_id=tenant.id, kind="person", name=person.name,
-                                   email=person.email, phone=person.phone))
+        known = candidate_contacts.guarantor(session, person, candidate, user_id, start)
+        session.add(LeaseGuarantee(tenant_id=tenant.id, kind="person", name=person.name, email=person.email,
+                                   phone=person.phone, contact_id=known.id if known else None))
     occupation = candidate_docs.occupation_label(candidate)
     lease_doc.remember(tenant, {"occupation": occupation} if occupation else {})
     candidate.status, candidate.tenant_id, candidate.updated_at = "accepted", tenant.id, _now()

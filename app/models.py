@@ -130,6 +130,7 @@ class ContactRole(str, Enum):
     UTILITY = "utility"
     FAMILY = "family"
     CANDIDATE = "candidate"
+    GUARANTOR = "guarantor"
     OTHER = "other"
 
 
@@ -1816,6 +1817,8 @@ class LeaseGuarantee(SQLModel, table=True):
     limit_cents: int | None = Field(default=None)  # amount guaranteed, if limited
     ends_on: date | None = Field(default=None)
     notes: str | None = Field(default=None, max_length=1000)
+    # The guarantor's contact (made when a candidate becomes the tenant), for their exchanges.
+    contact_id: int | None = Field(default=None, sa_column=_fk("contacts.id", "SET NULL", nullable=True, index=False))
 
 
 class Candidate(SQLModel, table=True):

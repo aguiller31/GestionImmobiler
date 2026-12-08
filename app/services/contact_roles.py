@@ -27,6 +27,7 @@ ROLE_LABELS = {
     ContactRole.UTILITY: "Fournisseur d’énergie",
     ContactRole.FAMILY: "Famille",
     ContactRole.CANDIDATE: "Candidat",
+    ContactRole.GUARANTOR: "Garant",
     ContactRole.OTHER: "Autre",
 }
 
@@ -47,6 +48,7 @@ FORMER_LABELS = {
     ContactRole.UTILITY: "Ancien fournisseur d’énergie",
     ContactRole.FAMILY: "Famille (ancien lien)",
     ContactRole.CANDIDATE: "Ancien candidat",
+    ContactRole.GUARANTOR: "Ancien garant",
     ContactRole.OTHER: "Autre (ancien)",
 }
 

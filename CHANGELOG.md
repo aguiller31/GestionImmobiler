@@ -6,7 +6,7 @@ unless `APP_VERSION` is set in `.env`.
 
 ## Unreleased
 
-Database migrations 33 and 34 run by themselves at start-up; take a backup before upgrading. The
+Database migrations 33 to 35 run by themselves at start-up; take a backup before upgrading. The
 new `letters` table is created at start-up too.
 
 ### Candidates' contacts and more letters
@@ -14,6 +14,8 @@ new `letters` table is created at start-up too.
   and notes appear in « Échanges ». It is deleted with the candidate (three months after a
   refusal) unless they become the tenant or you keep it; an existing contact with the same e-mail
   is used instead.
+- When a candidate becomes the tenant, their guarantors become contacts too (« Garant » role),
+  linked from the lease's guarantees.
 - New letters in « Courriers »: « Proposer une visite » (date, slots, availability or
   confirmation, meeting place, access, what to prepare) and « Remercier pour les pièces » (read
   from the documents ticked: received, missing with a deadline, DossierFacile, guarantor or

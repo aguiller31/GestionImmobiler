@@ -428,6 +428,9 @@ The « Candidats » tab follows the people applying to rent the property.
   synchronisation), calls and notes appear in « Échanges »; click the candidate's name. It is
   deleted with the candidate, three months after a refusal, unless they become your tenant or you
   press « Garder ce contact ». A contact you already had with the same e-mail is used instead.
+- **Their guarantors**: when the candidate becomes your tenant, each guarantor becomes a contact
+  too (« Garant » role on the property, CON-009), and their name in the lease's « Garanties »
+  opens it, with their e-mails and calls.
 
 ## Letters: visits, documents, acceptance, refusal, notice
 

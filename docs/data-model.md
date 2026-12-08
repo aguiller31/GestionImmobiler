@@ -64,7 +64,7 @@ are made by ordered migrations in `app/db.py`.
 | --- | --- |
 | `Tenant` | A lease: tenant name and contact, rent, charges, deposit, dates, due day, tracking start, revision settings, automatic e-mails, portal token hash, deposit return. |
 | `CoTenant` | Co-tenants with share and leave date. |
-| `LeaseGuarantee` | Guarantees (person, Visale, GLI) with limit and end date. |
+| `LeaseGuarantee` | Guarantees (person, Visale, GLI) with limit and end date; a guarantor's contact. |
 | `RentPayment` | One row per month: paid flag, amount received, snapshot of rent and charges paid. |
 | `RentRevision` | History of revisions (indices, old and new rent). |
 | `RentMailing` | Notices, receipts and reminders sent, to keep automatic sending idempotent. |
@@ -147,6 +147,7 @@ are made by ordered migrations in `app/db.py`.
 | 32 | `loan_details` | Insurance rate and basis, fees, release date |
 | 33 | `lease_from_candidate` | Saved lease form (`Tenant.lease_options`), lease of a retained candidate (`Candidate.tenant_id`) |
 | 34 | `candidate_contacts` | Temporary contacts (`Contact.temporary`), candidate's contact (`Candidate.contact_id`), letters to any contact (`Letter.contact_id`) |
+| 35 | `guarantor_contacts` | Guarantor's contact on a lease guarantee (`LeaseGuarantee.contact_id`) |
 
 ### Writing a migration
 

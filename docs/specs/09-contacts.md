@@ -96,6 +96,17 @@ SHALL be removed.
 - `tests/test_candidate_contacts.py::test_retained_candidate_keeps_their_contact_as_tenant`
 - `tests/test_candidate_contacts.py::test_older_candidates_get_a_contact_and_orphans_are_removed`
 
+### CON-009 Guarantors become contacts with the lease
+
+**Statement.** When a candidate becomes the tenant, each of their guarantors SHALL become a lasting
+contact of the user, with their e-mail, phone, a note naming the tenant (and the relation given)
+and the « Garant » role on the property from the start of the lease; the guarantee of the lease
+SHALL link to that contact. When the user already has a contact with the guarantor's e-mail
+address, that contact SHALL be used instead of a new one.
+
+**Verified by:**
+- `tests/test_candidate_contacts.py::test_retained_candidate_guarantors_become_contacts`
+
 ## Interactions
 
 ### COM-001 Gmail synchronisation

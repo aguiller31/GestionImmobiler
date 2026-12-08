@@ -434,6 +434,11 @@ def _migration_candidate_contacts(connection) -> None:
     _add_column(connection, "letters", "contact_id", "INTEGER REFERENCES contacts(id) ON DELETE CASCADE")
 
 
+def _migration_guarantor_contacts(connection) -> None:
+    # A guarantor taken over from a candidate becomes a contact, linked to the guarantee.
+    _add_column(connection, "lease_guarantees", "contact_id", "INTEGER REFERENCES contacts(id) ON DELETE SET NULL")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -469,6 +474,7 @@ MIGRATIONS = [
     (32, _migration_loan_details),
     (33, _migration_lease_from_candidate),
     (34, _migration_candidate_contacts),
+    (35, _migration_guarantor_contacts),
 ]
 
 

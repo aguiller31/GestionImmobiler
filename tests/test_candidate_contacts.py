@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 from sqlmodel import select
 
-from app.models import Candidate, Contact, ContactEmail, ContactProperty, ContactRole, Interaction
+from app.models import Candidate, Contact, LeaseGuarantee, ContactEmail, ContactProperty, ContactRole, Interaction
 from app.services import candidate_contacts, candidates
 from app.services.contacts import create_contact
 from app.services.properties import create_property, parse_property_form
@@ -78,3 +78,22 @@ def test_older_candidates_get_a_contact_and_orphans_are_removed(session):
     session.commit()
     assert candidate_contacts.purge_orphans(session, owner.id) == 1
     assert session.get(Contact, old.contact_id) is not None
+
+
+def test_retained_candidate_guarantors_become_contacts(session):
+    owner, home = _setup(session)
+    known = create_contact(session, "person", "Paul Petit", owner.id, email="paul@example.org")
+    lea = candidates.add(session, home.id, {"name": "Léa Petit", "email": "lea@example.org"}, owner.id)
+    candidates.add_guarantor(session, lea, {"name": "Anne Petit", "relation": "mère", "email": "anne@example.org",
+                                            "phone": "06 55 44 33 22"})
+    candidates.add_guarantor(session, lea, {"name": "Paul", "email": "PAUL@example.org"})
+    tenant = candidates.retain(session, home, lea, {"lease_start": date(2026, 4, 1).isoformat(), "rent": "520"}, owner.id)
+    rows = session.exec(select(LeaseGuarantee).where(LeaseGuarantee.tenant_id == tenant.id)
+                        .order_by(LeaseGuarantee.id)).all()
+    anne = session.get(Contact, rows[0].contact_id)
+    assert anne.display_name == "Anne Petit" and not anne.temporary and anne.user_id == owner.id
+    assert anne.email == "anne@example.org" and "Léa Petit (mère)" in anne.notes
+    assert _roles(session, anne.id) == [ContactRole.GUARANTOR]
+    assert rows[1].contact_id == known.id and _roles(session, known.id) == [ContactRole.GUARANTOR]
+    assert session.exec(select(ContactProperty.start_date).where(
+        ContactProperty.contact_id == anne.id)).one() == date(2026, 4, 1)
