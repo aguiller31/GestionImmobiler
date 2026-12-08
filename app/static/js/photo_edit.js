@@ -1,0 +1,159 @@
+// Zoom, crop and freehand drawing on an inventory photo (partials/inventory_photo_editor.html).
+// Everything is kept in fractions of the photo and sent as a small JSON: the image itself is
+// never re-encoded (see app/services/photo_edits.py).
+(() => {
+  "use strict";
+  const SVG = "http://www.w3.org/2000/svg";
+  const ZOOMS = [1, 1.5, 2, 3, 4];
+
+  function init(form) {
+    if (form.dataset.ready) return;
+    form.dataset.ready = "1";
+    const image = form.querySelector("[data-image]");
+    const overlay = form.querySelector("[data-overlay]");
+    const canvas = form.querySelector("[data-canvas]");
+    const stage = form.querySelector("[data-stage]");
+    const field = form.querySelector("[data-edits]");
+    const zoomLevel = form.querySelector("[data-zoom-level]");
+    let state = { crop: null, strokes: [] };
+    try {
+      const saved = JSON.parse(field.value || "{}");
+      state = { crop: saved.crop || null, strokes: saved.strokes || [] };
+    } catch (_error) { /* start from the plain photo */ }
+    let ratio = 1;
+    let zoom = 0;
+    let mode = "view";
+    let current = null; // stroke or crop being dragged
+
+    const mode_ = () => form.querySelector("input[name=mode]:checked").value;
+    const color = () => form.querySelector("input[name=color]:checked").value;
+    const width = () => Number(form.elements.width.value);
+    const round = (value) => Math.round(Math.min(1, Math.max(0, value)) * 10000) / 10000;
+
+    function point(event) {
+      const box = overlay.getBoundingClientRect();
+      return [round((event.clientX - box.left) / box.width), round((event.clientY - box.top) / box.height)];
+    }
+
+    function el(name, attributes) {
+      const node = document.createElementNS(SVG, name);
+      for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+      return node;
+    }
+
+    function draw() {
+      overlay.replaceChildren();
+      for (const stroke of state.strokes) {
+        overlay.append(el("polyline", {
+          points: stroke.points.map(([x, y]) => `${x * ratio},${y}`).join(" "),
+          fill: "none", stroke: stroke.color, "stroke-width": stroke.width,
+          "stroke-linecap": "round", "stroke-linejoin": "round",
+        }));
+      }
+      const crop = state.crop;
+      if (crop) {
+        const [x, y, w, h] = crop;
+        // Darken what the crop leaves out; the kept part stays clear with a dashed border.
+        overlay.append(el("path", {
+          d: `M0 0H${ratio}V1H0Z M${x * ratio} ${y}v${h}h${w * ratio}v${-h}Z`,
+          "fill-rule": "evenodd", fill: "rgba(0,0,0,.55)",
+        }));
+        overlay.append(el("rect", {
+          x: x * ratio, y, width: w * ratio, height: h, fill: "none", stroke: "#fff",
+          "stroke-width": 0.004, "stroke-dasharray": "0.015 0.01",
+        }));
+      }
+      const edits = { ratio: Math.round(ratio * 10000) / 10000 };
+      if (crop && crop[2] >= 0.02 && crop[3] >= 0.02) edits.crop = crop;
+      if (state.strokes.length) edits.strokes = state.strokes;
+      field.value = edits.crop || edits.strokes ? JSON.stringify(edits) : "";
+    }
+
+    function applyZoom() {
+      const factor = ZOOMS[zoom];
+      canvas.style.width = `${factor * 100}%`;
+      zoomLevel.value = `${Math.round(factor * 100)} %`;
+    }
+
+    function setMode() {
+      mode = mode_();
+      form.querySelector("[data-draw-tools]").hidden = mode !== "draw";
+      form.querySelector("[data-crop-tools]").hidden = mode !== "crop";
+      stage.dataset.mode = mode;
+    }
+
+    function ready() {
+      ratio = image.naturalWidth / image.naturalHeight || 1;
+      overlay.setAttribute("viewBox", `0 0 ${ratio} 1`);
+      draw();
+    }
+
+    overlay.addEventListener("pointerdown", (event) => {
+      if (mode === "view") return;
+      event.preventDefault();
+      overlay.setPointerCapture(event.pointerId);
+      const start = point(event);
+      if (mode === "draw") {
+        current = { color: color(), width: width(), points: [start] };
+        state.strokes.push(current);
+      } else {
+        current = { start };
+        state.crop = [start[0], start[1], 0, 0];
+      }
+      draw();
+    });
+    overlay.addEventListener("pointermove", (event) => {
+      if (!current) return;
+      const [x, y] = point(event);
+      if (mode === "draw") {
+        const last = current.points[current.points.length - 1];
+        if (Math.hypot(x - last[0], y - last[1]) < 0.003 || current.points.length >= 2000) return;
+        current.points.push([x, y]);
+      } else {
+        const [sx, sy] = current.start;
+        state.crop = [Math.min(sx, x), Math.min(sy, y), round(Math.abs(x - sx)), round(Math.abs(y - sy))];
+      }
+      draw();
+    });
+    const end = () => {
+      if (current && mode === "crop" && state.crop && (state.crop[2] < 0.02 || state.crop[3] < 0.02)) {
+        state.crop = null; // a click, not a drag
+      }
+      current = null;
+      draw();
+    };
+    overlay.addEventListener("pointerup", end);
+    overlay.addEventListener("pointercancel", end);
+
+    form.addEventListener("change", (event) => {
+      if (event.target.name === "mode") setMode();
+    });
+    form.addEventListener("click", (event) => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      if (button.dataset.zoom !== undefined) {
+        const step = Number(button.dataset.zoom);
+        zoom = step === 0 ? 0 : Math.min(ZOOMS.length - 1, Math.max(0, zoom + step));
+        applyZoom();
+      } else if (button.hasAttribute("data-undo")) {
+        state.strokes.pop();
+        draw();
+      } else if (button.hasAttribute("data-clear")) {
+        state.strokes = [];
+        draw();
+      } else if (button.hasAttribute("data-crop-reset")) {
+        state.crop = null;
+        draw();
+      }
+    });
+
+    if (image.complete && image.naturalWidth) ready();
+    else image.addEventListener("load", ready, { once: true });
+    setMode();
+    applyZoom();
+  }
+
+  const scan = (root) => root.querySelectorAll?.("[data-photo-editor]").forEach(init);
+  document.addEventListener("htmx:load", (event) => scan(event.detail.elt.parentNode || document));
+  scan(document);
+})();

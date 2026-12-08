@@ -1,0 +1,18 @@
+{# A photo as an inventory item shows it: the stored crop and drawing (services/photo_edits.py)
+   are drawn over the untouched file with an SVG, so no edited copy of the image is ever stored.
+   `view` is photo_edits.view(...) or None (the plain photo). #}
+{% macro photo_view(property_id, photo_id, view, alt, size="thumbnail", lazy=true, cover=false) -%}
+  {% set src = "/properties/" ~ property_id ~ "/photos/" ~ photo_id ~ "/" ~ size %}
+  {%- if view -%}
+    <svg class="photo-edited" viewBox="{{ view.viewbox }}" style="aspect-ratio: {{ view.aspect }}"
+         preserveAspectRatio="xMidYMid {{ 'slice' if cover else 'meet' }}" role="img" aria-label="{{ alt }}{% if view.drawn %} (annotée){% endif %}">
+      <image href="{{ src }}" x="0" y="0" width="{{ view.ratio }}" height="1" preserveAspectRatio="none"></image>
+      {%- for stroke in view.strokes %}
+      <polyline points="{{ stroke.points }}" fill="none" stroke="{{ stroke.color }}" stroke-width="{{ stroke.width }}"
+                stroke-linecap="round" stroke-linejoin="round"></polyline>
+      {%- endfor %}
+    </svg>
+  {%- else -%}
+    <img {% if lazy %}loading="lazy" {% endif %}src="{{ src }}" alt="{{ alt }}">
+  {%- endif -%}
+{%- endmacro %}

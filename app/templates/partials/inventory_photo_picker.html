@@ -2,12 +2,18 @@
    The photos taken in the item's room come first; those already linked are ticked. #}
 {% from "partials/icons.html" import icon %}
 {% macro tile(photo) -%}
+  <div class="photo-tile-wrap">
   <label class="photo-tile" title="{{ photo.caption or photo.original_name or 'Photo du bien' }}">
     <input type="checkbox" name="photo_ids" value="{{ photo.id }}" {% if photo.id in linked %}checked{% endif %}>
     <img loading="lazy" src="/properties/{{ property.id }}/photos/{{ photo.id }}/thumbnail" alt="{{ photo.caption or photo.original_name or 'Photo du bien' }}">
     <span class="photo-tile-check" aria-hidden="true">{{ icon('check') }}</span>
     {% if photo.caption or photo.original_name %}<span class="photo-tile-name">{{ photo.caption or photo.original_name }}</span>{% endif %}
   </label>
+  <button type="button" class="photo-tile-edit" title="Agrandir, recadrer ou annoter avant de lier"
+          aria-label="Agrandir, recadrer ou annoter {{ photo.caption or photo.original_name or 'la photo' }}"
+          hx-get="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photos/{{ photo.id }}/editor"
+          hx-target="#inventory-photo-dialog" hx-swap="innerHTML">{{ icon('edit') }}</button>
+  </div>
 {%- endmacro %}
 <form class="photo-dialog-form" method="post"
       action="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photos/set"
@@ -20,7 +26,7 @@
     <button type="button" class="secondary outline compact" onclick="this.closest('dialog').close()" aria-label="Fermer">✕</button>
   </header>
   <div class="photo-dialog-body">
-    <p class="muted"><small>Touchez les photos à lier ; touchez à nouveau pour délier.</small></p>
+    <p class="muted"><small>Touchez les photos à lier ; touchez à nouveau pour délier. Le crayon permet d’agrandir, recadrer ou dessiner sur une photo avant de la lier (l’original n’est pas modifié).</small></p>
     {% if suggested %}
       <section class="photo-dialog-suggested">
         <h3>Suggérées <small class="muted">— légende ou nom de fichier proche de « {{ item.label }} »</small></h3>

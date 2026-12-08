@@ -46,6 +46,20 @@ at once.
 - `tests/test_inventory.py::test_gallery_rooms_match_the_usual_inventory_room_names`
 - `tests/test_inventory.py::test_gallery_suggests_photos_whose_caption_or_file_name_names_the_item`
 
+### INV-013 Crop and drawing on an item's photo
+
+**Statement.** A photo of an item SHALL open in an editor to zoom, crop and draw freehand (six
+colours, three widths, undo, clear), from the item's row or from the gallery before the photo is
+linked (saving then links it). The crop and the strokes SHALL be stored as checked JSON on the
+item's link to the photo, in fractions of the photo, and drawn over the untouched file with an SVG
+in the inventory and in the printed report: no new image SHALL be stored, and the same photo SHALL
+stay unchanged in the gallery and for the other items. Malformed edits SHALL be refused (400).
+
+**Verified by:**
+- `tests/test_photo_edits.py::test_photo_edits_are_checked_and_kept_small`
+- `tests/test_photo_edits.py::test_photo_edit_view_draws_the_crop_and_strokes_in_photo_space`
+- `tests/test_photo_edits.py::test_inventory_photo_is_cropped_and_annotated_without_a_new_image`
+
 ### INV-004 Totals, CSV and performance
 
 **Statement.** Inventory values SHALL be summed in integer cents and exported as French CSV

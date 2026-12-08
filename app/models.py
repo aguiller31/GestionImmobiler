@@ -512,6 +512,8 @@ class InventoryItemPhoto(SQLModel, table=True):
         )
     )
     sort_order: int = Field(default=0)
+    # Crop and drawing for this item (JSON, services/photo_edits.py): the photo file is untouched.
+    edits: str | None = Field(default=None)
 
 
 class Inspection(SQLModel, table=True):

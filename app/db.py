@@ -434,6 +434,11 @@ def _migration_candidate_contacts(connection) -> None:
     _add_column(connection, "letters", "contact_id", "INTEGER REFERENCES contacts(id) ON DELETE CASCADE")
 
 
+def _migration_inventory_photo_edits(connection) -> None:
+    # Crop and drawing of an inventory photo, stored as numbers rather than a new image.
+    _add_column(connection, "inventory_item_photos", "edits", "TEXT")
+
+
 def _migration_first_payment_deposit(connection) -> None:
     # The first month of a lease is paid at signing with the security deposit.
     _add_column(connection, "rent_payments", "deposit_cents", "INTEGER")
@@ -481,6 +486,7 @@ MIGRATIONS = [
     (34, _migration_candidate_contacts),
     (35, _migration_guarantor_contacts),
     (36, _migration_first_payment_deposit),
+    (37, _migration_inventory_photo_edits),
 ]
 
 

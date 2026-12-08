@@ -1,0 +1,55 @@
+{# Zoom, crop and draw on a photo for an inventory item (dialog, js/photo_edit.js).
+   The edits are saved as numbers on the item's link to the photo: the file is never changed,
+   and the same photo stays untouched in the gallery and for the other items. #}
+{% from "partials/icons.html" import icon %}
+<form class="photo-dialog-form photo-editor" method="post" data-photo-editor
+      action="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photos/{{ photo.id }}/edits"
+      hx-post="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photos/{{ photo.id }}/edits"
+      hx-target="#inventory-content" hx-swap="outerHTML"
+      hx-on::after-request="if (event.detail.successful) this.closest('dialog').close()">
+  <header class="photo-dialog-header">
+    <h2 id="photo-dialog-title">Photo de « {{ item.label }} »</h2>
+    <button type="button" class="secondary outline compact" onclick="this.closest('dialog').close()" aria-label="Fermer">✕</button>
+  </header>
+  <input type="hidden" name="edits" value="{{ edits or '' }}" data-edits>
+  <div class="photo-editor-tools" role="toolbar" aria-label="Outils de la photo">
+    <div class="photo-editor-group" role="radiogroup" aria-label="Mode">
+      <label><input type="radio" name="mode" value="view" checked> {{ icon('search') }} Agrandir</label>
+      <label><input type="radio" name="mode" value="crop"> {{ icon('move') }} Recadrer</label>
+      <label><input type="radio" name="mode" value="draw"> {{ icon('edit') }} Dessiner</label>
+    </div>
+    <div class="photo-editor-group" aria-label="Zoom">
+      <button type="button" class="secondary outline compact" data-zoom="-1" aria-label="Dézoomer">−</button>
+      <output data-zoom-level aria-live="polite">100 %</output>
+      <button type="button" class="secondary outline compact" data-zoom="1" aria-label="Zoomer">+</button>
+      <button type="button" class="secondary outline compact" data-zoom="0">Ajuster</button>
+    </div>
+    <div class="photo-editor-group" data-draw-tools hidden>
+      <span class="photo-editor-colors" role="radiogroup" aria-label="Couleur du trait">
+        {% for color in colors %}<label class="photo-editor-color" style="--swatch: {{ color }}"><input type="radio" name="color" value="{{ color }}" {% if loop.first %}checked{% endif %} aria-label="Couleur {{ loop.index }}"><span aria-hidden="true"></span></label>{% endfor %}
+      </span>
+      <select name="width" aria-label="Épaisseur du trait">
+        <option value="0.004">Fin</option>
+        <option value="0.008" selected>Moyen</option>
+        <option value="0.018">Épais</option>
+      </select>
+      <button type="button" class="secondary outline compact" data-undo>Annuler le trait</button>
+      <button type="button" class="secondary outline compact" data-clear>Tout effacer</button>
+    </div>
+    <div class="photo-editor-group" data-crop-tools hidden>
+      <small class="muted">Faites glisser pour choisir la partie à garder.</small>
+      <button type="button" class="secondary outline compact" data-crop-reset>Photo entière</button>
+    </div>
+  </div>
+  <div class="photo-editor-stage" data-stage>
+    <div class="photo-editor-canvas" data-canvas>
+      <img src="/properties/{{ property.id }}/photos/{{ photo.id }}/display" alt="{{ photo.caption or item.label }}" data-image draggable="false">
+      <svg data-overlay aria-hidden="true"></svg>
+    </div>
+  </div>
+  <footer class="photo-dialog-footer">
+    <span class="muted"><small>{% if linked %}Seule cette photo de « {{ item.label }} » change ; l’original est conservé.{% else %}La photo sera liée à « {{ item.label }} ».{% endif %}</small></span>
+    <button type="button" class="secondary outline" onclick="this.closest('dialog').close()">Annuler</button>
+    <button type="submit">Enregistrer</button>
+  </footer>
+</form>

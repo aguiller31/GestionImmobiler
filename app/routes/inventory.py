@@ -37,10 +37,12 @@ from app.services.inventory import (
     load_templates,
     move_item,
     photo_choices,
+    photo_link,
     rename_room,
     reorder_room,
     reorder_item,
     set_item_photos,
+    set_photo_edits,
     unlink_purchase_document,
     update_item,
 )
@@ -147,6 +149,7 @@ def _inventory_context(
         "items_by_room": items_by_room,
         "photo_counts": inventory["photo_counts"],
         "photos_by_item": inventory["photos_by_item"],
+        "photo_views": inventory["photo_views"],
         "totals": inventory["totals"],
         "conditions": list(InventoryCondition),
         "condition_labels": INVENTORY_CONDITION_LABELS,
@@ -729,6 +732,36 @@ async def inventory_set_photos(property_id: int, item_id: int, request: Request,
     if removed:
         parts.append(f"{removed} déliée{'s' if removed > 1 else ''}")
     return _after_change(request, session, property_, (", ".join(parts) or "Aucun changement") + ".")
+
+
+@router.get("/properties/{property_id}/inventory/items/{item_id}/photos/{photo_id}/editor", response_class=HTMLResponse)
+def inventory_photo_editor(property_id: int, item_id: int, photo_id: int, request: Request,
+                           session: Session = Depends(get_session)):
+    """Zoom, crop and draw on a photo for an item (dialog); nothing is saved until « Enregistrer »."""
+    from app.services import photo_edits  # noqa: PLC0415
+
+    _user, property_ = _property(request, session, property_id)
+    try:
+        item, photo, link = photo_link(session, property_.id, item_id, photo_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return templates.TemplateResponse(request=request, name="partials/inventory_photo_editor.html", context={
+        "property": property_, "item": item, "photo": photo, "linked": link is not None,
+        "edits": link.edits if link else None, "colors": photo_edits.COLORS,
+    })
+
+
+@router.post("/properties/{property_id}/inventory/items/{item_id}/photos/{photo_id}/edits")
+async def inventory_photo_edits(property_id: int, item_id: int, photo_id: int, request: Request,
+                                session: Session = Depends(get_session)):
+    _user, property_ = _property(request, session, property_id)
+    raw = str((await request.form()).get("edits", ""))
+    try:
+        link = set_photo_edits(session, property_.id, item_id, photo_id, raw)
+    except (ValueError, LookupError) as exc:
+        raise _service_error(exc) from exc
+    return _after_change(request, session, property_,
+                         "Photo recadrée ou annotée." if link.edits else "Photo liée telle quelle.")
 
 
 @router.post("/properties/{property_id}/inventory/items/{item_id}/photos/link")

@@ -61,21 +61,22 @@ def get_inventory(session: Session, property_id: int) -> dict:
             .order_by(InventoryItem.sort_order, InventoryItem.id)
         ).all()
     )
-    photo_rows = session.exec(
-        select(
-            InventoryItemPhoto.item_id,
-            func.count(InventoryItemPhoto.id),
-            func.group_concat(InventoryItemPhoto.photo_id, ","),
-        )
+    from app.services import photo_edits  # noqa: PLC0415
+
+    # One query for every link: the photos of each item, in order, with their crop and drawing.
+    links = session.exec(
+        select(InventoryItemPhoto.item_id, InventoryItemPhoto.photo_id, InventoryItemPhoto.edits)
         .join(InventoryItem, InventoryItem.id == InventoryItemPhoto.item_id)
         .where(InventoryItem.property_id == property_id)
-        .group_by(InventoryItemPhoto.item_id)
+        .order_by(InventoryItemPhoto.item_id, InventoryItemPhoto.sort_order, InventoryItemPhoto.id)
     ).all()
-    photo_counts = {item_id: count for item_id, count, _ids in photo_rows}
-    photos_by_item = {
-        item_id: [int(photo_id) for photo_id in ids.split(",") if photo_id]
-        for item_id, _count, ids in photo_rows
-    }
+    photos_by_item: dict[int, list[int]] = {}
+    photo_views = {}
+    for item_id, photo_id, edits in links:
+        photos_by_item.setdefault(item_id, []).append(photo_id)
+        if edits:
+            photo_views[f"{item_id}-{photo_id}"] = photo_edits.view(edits)
+    photo_counts = {item_id: len(ids) for item_id, ids in photos_by_item.items()}
     items_by_room: dict[int, list[InventoryItem]] = {room.id: [] for room in rooms}
     for item in items:
         items_by_room.setdefault(item.room_id, []).append(item)
@@ -85,6 +86,7 @@ def get_inventory(session: Session, property_id: int) -> dict:
         "items_by_room": items_by_room,
         "photo_counts": photo_counts,
         "photos_by_item": photos_by_item,
+        "photo_views": photo_views,  # "item-photo" -> crop and drawing to show
         "totals": inventory_totals(items),
     }
 
@@ -505,6 +507,32 @@ def attach_photo(
     session.commit()
     session.refresh(link)
     return link
+
+
+def set_photo_edits(session: Session, property_id: int, item_id: int, photo_id: int, raw) -> InventoryItemPhoto:
+    """Crop and drawing of a photo for an item; links the photo first when it is not yet (edited
+    from the gallery before being assigned). ValueError on malformed edits."""
+    from app.services import photo_edits  # noqa: PLC0415
+
+    edits = photo_edits.normalize(raw)
+    link = attach_photo(session, property_id, item_id, photo_id)
+    link.edits = edits
+    session.add(link)
+    session.commit()
+    session.refresh(link)
+    return link
+
+
+def photo_link(session: Session, property_id: int, item_id: int, photo_id: int):
+    """(item, photo, link or None) of a photo of the property for an item; LookupError."""
+    item = session.exec(select(InventoryItem).where(InventoryItem.id == item_id,
+                                                    InventoryItem.property_id == property_id)).first()
+    photo = session.exec(select(Photo).where(Photo.id == photo_id, Photo.property_id == property_id)).first()
+    if item is None or photo is None:
+        raise LookupError("Objet ou photo introuvable")
+    link = session.exec(select(InventoryItemPhoto).where(InventoryItemPhoto.item_id == item_id,
+                                                         InventoryItemPhoto.photo_id == photo_id)).first()
+    return item, photo, link
 
 
 PHOTO_CHOICES_LIMIT = 300

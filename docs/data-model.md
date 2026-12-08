@@ -97,7 +97,7 @@ are made by ordered migrations in `app/db.py`.
 
 | Table | Purpose |
 | --- | --- |
-| `InventoryRoom`, `InventoryItem`, `InventoryItemPhoto` | Furnished inventory by room, with photos. |
+| `InventoryRoom`, `InventoryItem`, `InventoryItemPhoto` | Furnished inventory by room, with photos. `InventoryItemPhoto.edits` holds the crop and drawing of the photo for that item (JSON in fractions of the photo, `services/photo_edits.py`; migration 37). |
 | `Inspection`, `InspectionRoom`, `InspectionItem`, `InspectionMeter`, `InspectionIssue`, `InspectionPhoto` | Entry and exit inspections. |
 | `Listing`, `ListingPhoto`, `ListingPublication` | Rental listings and their publications. |
 | `Candidate`, `CandidateGuarantor` | Candidates (with their contact), their guarantors and the documents checked. |
