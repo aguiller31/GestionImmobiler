@@ -38,6 +38,7 @@ app/
   db.py              Engine, SQLite pragmas, MIGRATIONS (ordered, tracked with PRAGMA user_version)
   models.py          SQLModel tables and enums
   middleware.py      Security headers, CSRF origin check, rate limit, sign-in, read-only role
+  errors.py          Error pages for browser navigations (HTMX and the API keep JSON)
   timeutil.py        utcnow() (naive UTC, replaces the deprecated datetime.utcnow)
   routes/            HTTP handlers: parse input, call services, render templates
   services/          Business logic, one module per domain (no HTTP objects)

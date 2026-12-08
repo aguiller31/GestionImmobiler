@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
+from app import errors
 from sqlmodel import Session
 
 from app.db import engine, initialize_database
@@ -125,6 +126,7 @@ class CalendarChangesMiddleware:
             request_sync()
 
 
+errors.install(app)
 app.add_middleware(EmptyQueryMiddleware)
 app.add_middleware(CalendarChangesMiddleware)
 app.add_middleware(ReadOnlyMiddleware)

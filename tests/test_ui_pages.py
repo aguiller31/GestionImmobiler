@@ -109,3 +109,30 @@ def test_quick_search_finds_pages_properties_and_own_contacts(session, client):
     # The palette is on every page, opened with Ctrl+K or « / ».
     page = client.get("/").text
     assert 'id="palette"' in page and 'hx-get="/search/quick"' in page and 'aria-keyshortcuts="Control+K"' in page
+
+
+def test_classic_form_errors_show_a_readable_page_and_htmx_keeps_json(session, client_for):
+    owner = create_user(session, "Alice")
+    values = parse_property_form({"kind": "apartment", "name": "T2 Fictif", "address": "1 rue Fictive, Lyon"},
+                                 owner, session)
+    home = create_property(session, owner.id, values)
+    session.commit()
+    client = client_for(owner)
+    page = {"Accept": "text/html", "Sec-Fetch-Mode": "navigate"}
+
+    # The route's own message, in a page with a way back.
+    refused = client.post(f"/properties/{home.id}/tenants", data={}, headers=page)
+    assert refused.status_code == 400 and refused.headers["content-type"].startswith("text/html")
+    assert "Le nom du locataire est obligatoire" in refused.text and "history.back()" in refused.text
+    # A missing required field (FastAPI validation) gets a French sentence, not the raw list.
+    missing = client.post("/settings/calls/preview", data={}, headers=page)
+    assert missing.status_code == 422 and "Le formulaire est incomplet" in missing.text
+    assert '"loc"' not in missing.text
+    unknown = client.get("/properties/999999", headers=page)
+    assert unknown.status_code == 404 and "Page introuvable" in unknown.text
+
+    # HTMX and the API keep JSON, which the interface shows in a toast.
+    toast = client.post("/settings/calls/preview", data={}, headers={"HX-Request": "true"})
+    assert toast.status_code == 422 and toast.json() == {"detail": "Le formulaire est incomplet ou une valeur n’est pas valide."}
+    assert client.get("/api/v1/nope", headers=page).headers["content-type"].startswith("application/json")
+

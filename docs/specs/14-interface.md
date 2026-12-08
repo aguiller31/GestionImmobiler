@@ -110,3 +110,13 @@ without any image file and never contain text typed by a user.
 **Verified by:**
 - `tests/test_illustrations.py::test_property_drawing_follows_the_kind`
 - `tests/test_illustrations.py::test_property_drawings_vary_and_never_hold_user_text`
+
+### UI-017 Readable errors
+
+**Statement.** When a classic form or a link is refused (invalid or missing value, missing page,
+no access), the browser SHALL show a page in French with the reason, a « Retour » button that
+keeps what was typed and a link to the home page, never raw JSON. HTMX requests and the API SHALL
+keep their JSON answer with a French `detail`, shown by the interface in a message.
+
+**Verified by:**
+- `tests/test_ui_pages.py::test_classic_form_errors_show_a_readable_page_and_htmx_keeps_json`

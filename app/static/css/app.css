@@ -4707,6 +4707,10 @@ body {
   border-radius: 1.1rem;
 }
 
+.error-card {
+  width: min(28rem, 100%);
+}
+
 .offline-card .row-actions {
   display: flex;
   flex-wrap: wrap;
