@@ -153,6 +153,8 @@ are made by ordered migrations in `app/db.py`.
 | 38 | `tenant_insurance` | Date the tenant's home insurance certificate was last received (`Tenant.insurance_checked_on`) |
 | 39 | `carddav` | Contacts sent to Nextcloud (`CalendarAccount.contacts_addressbook`, `contacts_href`; `Contact.carddav_sent_at`) |
 | 40 | `letter_other_recipient` | Recipient typed by hand on a letter (`Letter.other_name`, `other_address`, `other_email`) |
+| 41 | `weekly_digest` | Weekly e-mail summary chosen by the user (`User.weekly_digest`) |
+| 42 | `property_lease_details` | Home description for its leases on the property (`Property.lease_details`), copied from the latest lease |
 
 ### Writing a migration
 

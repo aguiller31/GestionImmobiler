@@ -963,6 +963,43 @@ def _lease_pdf_response(request, session, property_, user, pdf: bytes, filename:
     return RedirectResponse(f"/properties/{property_.id}/documents?folder={folder.id}", status_code=303)
 
 
+@router.get("/properties/{property_id}/lease-details", response_class=HTMLResponse)
+def lease_details_page(property_id: int, request: Request, session: Session = Depends(get_session)):
+    """« Descriptif pour le bail »: the home's description, typed once, reused by every lease."""
+    from app.services import lease_doc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    if lease_doc.is_standalone(property_):
+        raise HTTPException(status_code=404, detail="Un parking ou une cave loué seul n’a pas de descriptif de logement.")
+    opts = {key: "" for key in lease_doc.PROPERTY_FIELDS}
+    opts.update(lease_doc.property_details(property_), lot=property_.lot or "")
+    opts["habitat"] = opts["habitat"] or "collectif"
+    opts["regime"] = opts["regime"] or "copropriété"
+    query = request.query_params
+    return _render(request, "property_lease_details.html", session, property=property_, opts=opts,
+                   suggestions=lease_doc.SUGGESTIONS, saved=query.get("saved") == "1", error=query.get("error"))
+
+
+@router.post("/properties/{property_id}/lease-details")
+async def lease_details_save(property_id: int, request: Request, session: Session = Depends(get_session)):
+    from app.services import lease_doc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    if lease_doc.is_standalone(property_):
+        raise HTTPException(status_code=404, detail="Un parking ou une cave loué seul n’a pas de descriptif de logement.")
+    back = f"/properties/{property_id}/lease-details"
+    try:
+        options = lease_doc.parse_property_details(await request.form(), property_)
+    except ValueError as exc:
+        return RedirectResponse(f"{back}?error={quote(str(exc))}", status_code=303)
+    lease_doc.save_property_details(property_, options)
+    session.add(property_)
+    session.commit()
+    return RedirectResponse(f"{back}?saved=1", status_code=303)
+
+
 @router.get("/properties/{property_id}/tenants/{tenant_id}/lease", response_class=HTMLResponse)
 def lease_page(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
     from app.services import lease_bundle, lease_doc, lease_entry, surety_docs
@@ -1062,7 +1099,9 @@ async def lease_generate(property_id: int, tenant_id: int, request: Request, ses
         filename = f"bail-{tenant.lease_start.isoformat()}-{tenant.name}.pdf"
         return _lease_pdf_response(request, session, property_, user, pdf, filename, form)
     lease_doc.remember(tenant, options)
+    lease_doc.save_property_details(property_, options)  # the home's description lives on the property
     session.add(tenant)
+    session.add(property_)
     session.commit()
     if action == "keep":
         if htmx:

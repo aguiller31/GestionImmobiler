@@ -214,6 +214,87 @@ KINDS = {"0": "Nu (non meublé)", "1": "Meublé (mobilier du décret 2015-981)",
 DEFAULT_ANNEXES = ("dpe", "erp", "notice", "inspection", "surface", "repairs", "charges_list")
 
 
+# The fields that describe the home rather than one lease: kept on the property (« Descriptif pour
+# le bail »), they fill every lease of the property, and editing them in a lease updates the property.
+PROPERTY_FIELDS = ("rooms", "habitat", "regime", "tantiemes", "tantiemes_total", "period", "fiscal_id", "heating",
+                   "hot_water", "private_annexes", "common_equipment", "internet", "dpe_class", "max_occupants",
+                   "description", "furniture_list")
+
+
+def property_details(property_: Property) -> dict:
+    """The property's description for its leases: {field: text, "picks": {field: [ticked]}}."""
+    try:
+        value = json.loads(property_.lease_details or "{}")
+    except ValueError:
+        return {"picks": {}}
+    if not isinstance(value, dict):
+        return {"picks": {}}
+    details = {key: value[key] for key in PROPERTY_FIELDS if isinstance(value.get(key), str)}
+    picks = value.get("picks") if isinstance(value.get("picks"), dict) else {}
+    details["picks"] = {key: list(items) for key, items in picks.items() if key in PROPERTY_FIELDS and isinstance(items, list)}
+    return details
+
+
+def _with_property_details(options: dict, property_: Property) -> dict:
+    details = property_details(property_)
+    if len(details) == 1 and not details["picks"]:
+        return options  # nothing typed on the property yet: keep the lease's own values
+    for key in PROPERTY_FIELDS:
+        if key in details:
+            options[key] = details[key]
+    picks = {key: value for key, value in (options.get("picks") or {}).items() if key not in PROPERTY_FIELDS}
+    options["picks"] = {**picks, **details["picks"]}
+    return options
+
+
+def save_property_details(property_: Property, options: dict) -> None:
+    """Keep the home's part of the lease options on the property (lot included)."""
+    details = {key: str(options.get(key) or "") for key in PROPERTY_FIELDS}
+    details["picks"] = {key: value for key, value in (options.get("picks") or {}).items() if key in PROPERTY_FIELDS}
+    property_.lease_details = json.dumps(details, ensure_ascii=False)
+    if options.get("lot") is not None and str(options["lot"]).strip() != (property_.lot or ""):
+        property_.lot = str(options["lot"]).strip()[:100] or None
+
+
+def parse_property_details(form, property_: Property) -> dict:
+    """The « Descriptif pour le bail » form of the property: same fields and checks as in the lease."""
+    options = {key: "" for key in PROPERTY_FIELDS}
+    options.update(property_details(property_))
+    options["lot"] = property_.lot or ""
+    for key in (*PROPERTY_FIELDS, "lot"):
+        if key in form:
+            options[key] = str(form.get(key, "")).strip()[:TEXT_FIELDS[key]]
+    if options.get("habitat") not in ("collectif", "individuel", ""):
+        raise ValueError("Type d’habitat invalide.")
+    if options.get("regime") not in ("copropriété", "monopropriété", ""):
+        raise ValueError("Régime juridique invalide.")
+    picks = {}
+    for key in PROPERTY_FIELDS:
+        if key not in SUGGESTIONS:
+            continue
+        multi, values = SUGGESTIONS[key]
+        chosen = [value for value in values if value in form.getlist(f"{key}__pick")]
+        if chosen:
+            picks[key] = chosen if multi else chosen[:1]
+    options["picks"] = picks
+    _check_shares(options)
+    return options
+
+
+def _check_shares(options: dict) -> None:
+    for key in ("tantiemes", "tantiemes_total"):
+        value = str(options.get(key) or "").replace(" ", "").replace("\u202f", "")
+        if key == "tantiemes_total" and not value and options["picks"].get(key):
+            value = options["picks"][key][0].replace(" ", "")
+        if value and not value.isdigit():
+            raise ValueError("Tantièmes : un nombre entier, sans lettres.")
+        options[key] = value
+    if options["picks"].get("tantiemes_total"):
+        options["picks"] = {k: v for k, v in options["picks"].items() if k != "tantiemes_total"}
+    if options["tantiemes"] and options["tantiemes_total"] and int(options["tantiemes"]) > int(options["tantiemes_total"]):
+        raise ValueError("Tantièmes : la quote-part dépasse le total.")
+
+
 def defaults(property_: Property, tenant: Tenant) -> dict:
     """The form values before anything is typed: from the property and the lease."""
     furnished = bool(property_.is_furnished)
@@ -230,7 +311,7 @@ def defaults(property_: Property, tenant: Tenant) -> dict:
         # file found by itself (services/lease_bundle.py).
         "bundle": {},
     })
-    return options
+    return _with_property_details(options, property_)
 
 
 def stored(tenant: Tenant) -> dict:
@@ -247,7 +328,8 @@ def load_options(property_: Property, tenant: Tenant) -> dict:
     for key, value in stored(tenant).items():
         if key in options and (value is None or type(value) is type(options[key]) or key == "surface"):
             options[key] = value
-    return options
+    # The home's description comes from the property, whatever an older lease kept.
+    return _with_property_details(options, property_)
 
 
 def remember(tenant: Tenant, options: dict) -> None:
@@ -351,17 +433,7 @@ def parse_form(form, property_: Property, tenant: Tenant) -> dict:
             if chosen:
                 picks[key] = chosen if multi else chosen[:1]
         options["picks"] = picks
-    for key in ("tantiemes", "tantiemes_total"):
-        value = options[key].replace(" ", "").replace("\u202f", "")
-        if key == "tantiemes_total" and not value and options["picks"].get(key):
-            value = options["picks"][key][0].replace(" ", "")
-        if value and not value.isdigit():
-            raise ValueError("Tantièmes : un nombre entier, sans lettres.")
-        options[key] = value
-    if options["picks"].get("tantiemes_total"):
-        options["picks"] = {k: v for k, v in options["picks"].items() if k != "tantiemes_total"}
-    if options["tantiemes"] and options["tantiemes_total"] and int(options["tantiemes"]) > int(options["tantiemes_total"]):
-        raise ValueError("Tantièmes : la quote-part dépasse le total.")
+    _check_shares(options)
     if options["rent_complement"] and field(options, "dpe_class").upper() in ("F", "G"):
         raise ValueError("Complément de loyer impossible pour un logement classé F ou G au DPE.")
     months = options["mobility_months"]

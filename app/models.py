@@ -387,6 +387,9 @@ class Property(SQLModel, table=True):
     purchase_price_cents: int | None = Field(default=None)
     purchase_date: date | None = Field(default=None)
     is_furnished: bool | None = Field(default=None)
+    # Description of the home for its leases (habitat, heating, annexes, equipment… as JSON, with
+    # the suggestions ticked): typed once here, it fills every lease (services/lease_doc.py).
+    lease_details: str | None = Field(default=None)
     # A parking space closed by walls and a door (« box »): it then has an inventory and check-in reports.
     enclosed: bool = Field(default=False)
     # Rent control (encadrement des loyers), monthly rent per m² excluding charges, in cents.

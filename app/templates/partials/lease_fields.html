@@ -1,0 +1,23 @@
+{# Lease form fields with suggestions to tick (lease form and the property's « Descriptif pour le bail »).
+   Needs `opts` and `suggestions` in the context: import « with context ». #}
+{% macro picks(name) %}
+  {% if name in suggestions %}{% set multi, values = suggestions[name] %}{% set chosen = (opts.picks or {}).get(name, []) %}
+    <span class="picks" role="group" aria-label="Suggestions">
+      {% for value in values %}<label class="pick"><input type="{{ 'checkbox' if multi else 'radio' }}" name="{{ name }}__pick" value="{{ value }}" {% if value in chosen %}checked{% endif %}> {{ value }}</label>{% endfor %}
+      {% if not multi %}<label class="pick"><input type="radio" name="{{ name }}__pick" value="" {% if not chosen %}checked{% endif %}> aucun</label>{% endif %}
+    </span>
+  {% endif %}
+{% endmacro %}
+{% macro text(name, label, placeholder='', limit=120, wide=False, hint='') %}
+  {% if name in suggestions %}
+  <div class="wide lease-field">
+    <label for="lease-{{ name }}">{{ label }}{% if hint %} <small class="muted">({{ hint }})</small>{% endif %}</label>
+    {{ picks(name) }}
+    <input id="lease-{{ name }}" name="{{ name }}" value="{{ opts[name] }}" maxlength="{{ limit }}" placeholder="{{ placeholder or 'autre, à préciser' }}">
+  </div>
+  {% else %}
+  <label{% if wide %} class="wide"{% endif %}>{{ label }}{% if hint %} <small class="muted">({{ hint }})</small>{% endif %}
+    <input name="{{ name }}" value="{{ opts[name] }}" maxlength="{{ limit }}"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}>
+  </label>
+  {% endif %}
+{% endmacro %}

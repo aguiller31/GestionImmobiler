@@ -462,6 +462,40 @@ def _migration_weekly_digest(connection) -> None:
     _add_column(connection, "users", "weekly_digest", "BOOLEAN NOT NULL DEFAULT 0")
 
 
+def _migration_property_lease_details(connection) -> None:
+    # The home's description for its leases moves from each lease to the property: start from the
+    # most recent lease that has one.
+    import json
+
+    from app.services.lease_doc import PROPERTY_FIELDS
+
+    _add_column(connection, "properties", "lease_details", "TEXT")
+    columns = {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(tenants)").fetchall()}
+    if not {"property_id", "lease_options", "lease_start"} <= columns:
+        return  # a very old schema: nothing typed in a lease yet
+    rows = connection.exec_driver_sql(
+        "SELECT property_id, lease_options FROM tenants WHERE lease_options IS NOT NULL "
+        "ORDER BY lease_start, id"
+    ).fetchall()
+    latest: dict[int, dict] = {}
+    for property_id, raw in rows:
+        try:
+            options = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(options, dict):
+            continue
+        values = {key: options[key] for key in PROPERTY_FIELDS if isinstance(options.get(key), str) and options[key]}
+        picks = {key: value for key, value in (options.get("picks") or {}).items() if key in PROPERTY_FIELDS}
+        if values or picks:
+            latest[property_id] = {**values, "picks": picks}
+    for property_id, details in latest.items():
+        connection.exec_driver_sql(
+            "UPDATE properties SET lease_details = ? WHERE id = ? AND lease_details IS NULL",
+            (json.dumps(details, ensure_ascii=False), property_id),
+        )
+
+
 def _migration_tenant_insurance(connection) -> None:
     # Yearly reminder of the tenant's home insurance certificate.
     _add_column(connection, "tenants", "insurance_checked_on", "DATE")
@@ -524,6 +558,7 @@ MIGRATIONS = [
     (39, _migration_carddav),
     (40, _migration_letter_other_recipient),
     (41, _migration_weekly_digest),
+    (42, _migration_property_lease_details),
 ]
 
 

@@ -90,27 +90,7 @@
       </div>
     </form>
     {% else %}
-    {% macro picks(name) %}
-      {% if name in suggestions %}{% set multi, values = suggestions[name] %}{% set chosen = (opts.picks or {}).get(name, []) %}
-        <span class="picks" role="group" aria-label="Suggestions">
-          {% for value in values %}<label class="pick"><input type="{{ 'checkbox' if multi else 'radio' }}" name="{{ name }}__pick" value="{{ value }}" {% if value in chosen %}checked{% endif %}> {{ value }}</label>{% endfor %}
-          {% if not multi %}<label class="pick"><input type="radio" name="{{ name }}__pick" value="" {% if not chosen %}checked{% endif %}> aucun</label>{% endif %}
-        </span>
-      {% endif %}
-    {% endmacro %}
-    {% macro text(name, label, placeholder='', limit=120, wide=False, hint='') %}
-      {% if name in suggestions %}
-      <div class="wide lease-field">
-        <label for="lease-{{ name }}">{{ label }}{% if hint %} <small class="muted">({{ hint }})</small>{% endif %}</label>
-        {{ picks(name) }}
-        <input id="lease-{{ name }}" name="{{ name }}" value="{{ opts[name] }}" maxlength="{{ limit }}" placeholder="{{ placeholder or 'autre, à préciser' }}">
-      </div>
-      {% else %}
-      <label{% if wide %} class="wide"{% endif %}>{{ label }}{% if hint %} <small class="muted">({{ hint }})</small>{% endif %}
-        <input name="{{ name }}" value="{{ opts[name] }}" maxlength="{{ limit }}"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}>
-      </label>
-      {% endif %}
-    {% endmacro %}
+    {% from "partials/lease_fields.html" import picks, text with context %}
     {% if kept %}<p class="notice success" role="status">{{ icon('check') }} Brouillon du bail enregistré : vous le retrouverez ici tel quel.</p>{% endif %}
     {% if reset %}<p class="notice success" role="status">{{ icon('check') }} Formulaire remis aux valeurs par défaut.</p>{% endif %}
     <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease" class="form-grid" id="lease-form"
@@ -149,34 +129,8 @@
 
       <fieldset class="wide">
         <legend>Logement</legend>
-        <div class="form-grid">
-          <label>Type d’habitat
-            <select name="habitat">{% for value in ('collectif', 'individuel') %}<option {% if opts.habitat == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select>
-          </label>
-          <label>Régime juridique
-            <select name="regime">{% for value in ('copropriété', 'monopropriété') %}<option {% if opts.regime == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select>
-          </label>
-          {{ text('lot', 'N° de lot', limit=40) }}
-          {{ text('tantiemes', 'Tantièmes du lot', 'en chiffres, ex. 120', 12, hint='imprimés en chiffres et en lettres') }}
-          {{ text('tantiemes_total', 'Sur un total de', 'autre total, en chiffres', 12) }}
-          {{ text('period', 'Période de construction', limit=60) }}
-          {{ text('fiscal_id', 'Identifiant fiscal du logement', limit=40, hint='avis de taxe foncière') }}
-          {{ text('heating', 'Chauffage', '', 120) }}
-          {{ text('hot_water', 'Eau chaude', '', 120) }}
-          {{ text('private_annexes', 'Annexes privatives', 'précisions', 300) }}
-          {{ text('common_equipment', 'Équipements communs', '', 300) }}
-          {{ text('internet', 'Internet', '', 120) }}
-          {{ text('dpe_class', 'Classe DPE', '', 2) }}
-          {{ text('max_occupants', 'Occupants au maximum', '', 3) }}
-          <div class="wide lease-field">
-            <label for="lease-furniture_list">Mobilier fourni <small class="muted">(nu avec quelques meubles : la liste est reprise au bail ; meublé : en plus de l’inventaire)</small></label>
-            {{ picks('furniture_list') }}<textarea id="lease-furniture_list" name="furniture_list" rows="2" maxlength="2000" placeholder="autres meubles, à préciser">{{ opts.furniture_list }}</textarea>
-          </div>
-          <div class="wide lease-field">
-            <label for="lease-description">Description, équipements</label>
-            {{ picks('description') }}<textarea id="lease-description" name="description" rows="3" maxlength="3000">{{ opts.description }}</textarea>
-          </div>
-        </div>
+        <p class="muted wide"><small>Repris du <a href="/properties/{{ property.id }}/lease-details">descriptif du bien</a> : ce que vous changez ici le met à jour pour les prochains baux.</small></p>
+        {% include "partials/lease_home_fields.html" %}
       </fieldset>
 
       <fieldset class="wide">

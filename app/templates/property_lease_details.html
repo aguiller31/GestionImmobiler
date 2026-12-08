@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/lease_fields.html" import picks, text with context %}
+{% block title %}Descriptif pour le bail — {{ property.name }}{% endblock %}
+{% block content %}
+  <div class="page-heading">
+    <div><p class="eyebrow">{{ property.name }}</p><h1>Descriptif pour le bail</h1></div>
+  </div>
+  <p class="page-intro">Décrivez le logement une fois : chaque bail de ce bien reprend ces informations (habitat, chauffage, annexes, équipements…). Vous pouvez encore les ajuster dans un bail ; elles sont alors mises à jour ici.</p>
+  {% if saved %}<p class="notice success" role="status">{{ icon('check') }} Descriptif enregistré : il sera repris dans les baux de ce bien.</p>{% endif %}
+  {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="/properties/{{ property.id }}/lease-details" class="form-grid" id="lease-details-form">
+    {{ text('rooms', 'Pièces principales', limit=10) }}
+    <div class="wide">{% include "partials/lease_home_fields.html" %}</div>
+    <div class="form-actions wide">
+      <button type="submit">Enregistrer le descriptif</button>
+      <a href="/properties/{{ property.id }}" class="secondary">Retour au bien</a>
+    </div>
+  </form>
+{% endblock %}

@@ -5,6 +5,7 @@
       <a class="compact secondary outline" role="button" href="/properties/{{ property.id }}/diagnostics">Diagnostics</a>
       <a class="compact secondary outline" role="button" href="/properties/{{ property.id }}/contracts">Assurances et abonnements</a>
       <a class="compact secondary outline" role="button" href="/properties/{{ property.id }}/claims">Sinistres</a>
+      {% if property.kind.value not in ("parking", "cellar") %}<a class="compact secondary outline" role="button" href="/properties/{{ property.id }}/lease-details" title="Habitat, chauffage, annexes, équipements : repris dans chaque bail">Descriptif pour le bail</a>{% endif %}
       <button class="secondary compact" type="button" hx-get="/properties/{{ property.id }}/edit?partial=true" hx-target="#property-info" hx-swap="outerHTML">Modifier</button>
     </div>
   </div>

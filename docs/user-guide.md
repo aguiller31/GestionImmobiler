@@ -261,6 +261,11 @@ recorded the deadline leaves the agenda (TEN-030, TEN-031).
 « Bail et avenants » on a lease opens the lease form. Everything typed is saved with the lease,
 so the draft and the lease to sign always say the same thing (TEN-005).
 
+The description of the home (habitat, régime, lot and tantièmes, période de construction,
+chauffage, eau chaude, annexes, équipements, internet, mobilier…) belongs to the property: fill it
+once with « Descriptif pour le bail » in the property's general information, and every lease of
+the property starts from it. Changing it in a lease updates the property too (TEN-004).
+
 ### What the lease contains
 
 - **Housing** (loi du 6 juillet 1989; furnished, unfurnished, or unfurnished with some

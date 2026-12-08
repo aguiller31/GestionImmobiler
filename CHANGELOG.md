@@ -90,6 +90,12 @@ new `letters` table is created at start-up too.
   a cellar. A notice to leave now says « je le regrette sincèrement » instead of « Je sais que ce
   n’est jamais une nouvelle agréable ».
 
+### Lease
+- « Descriptif pour le bail » in the property's general information: habitat, régime, lot and
+  tantièmes, construction period, heating, hot water, annexes, equipment, internet, furniture… are
+  typed once for the property and fill every lease; a change made in a lease updates the property.
+  Existing properties take the description of their latest lease (migration 42).
+
 ### Quick search
 - Ctrl+K (⌘ K) or « / » opens a quick search from any page: pages and actions, properties,
   contacts and documents as you type, accents ignored; arrows and Entrée to open, Échap to close.

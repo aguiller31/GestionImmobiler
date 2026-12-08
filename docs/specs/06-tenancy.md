@@ -36,13 +36,19 @@ and the key information.
 **Statement.** The application SHALL generate a lease PDF holding the lease terms (parties,
 property, rent, charges, deposit, duration), with defaults taken from the property. The lease MAY
 be downloaded or saved as a document of the property. A parking space SHALL get a contract under
-the Civil Code instead of a residential lease.
+the Civil Code instead of a residential lease. The description of the home (rooms, habitat, legal
+regime, lot and shares, construction period, fiscal id, heating, hot water, annexes, common
+equipment, internet, DPE class, occupants, furniture, equipment) SHALL be kept on the property
+(« Descriptif pour le bail ») and fill every lease of the property; changing it in a lease SHALL
+update the property.
 
 **Verified by:**
 - `tests/test_lease_doc.py::test_parse_form_defaults_follow_the_property`
 - `tests/test_lease_doc.py::test_lease_pdf_contains_the_lease_terms`
 - `tests/test_lease_doc.py::test_lease_page_download_and_save`
 - `tests/test_lease_doc.py::test_parking_gets_a_civil_code_contract`
+- `tests/test_lease_doc.py::test_home_description_is_kept_on_the_property_and_fills_every_lease`
+- `tests/test_lease_doc.py::test_migration_moves_the_latest_lease_description_to_the_property`
 
 ### TEN-005 Draft lease and lease to sign
 
