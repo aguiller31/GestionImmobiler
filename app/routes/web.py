@@ -2425,8 +2425,6 @@ def preview_document_page(
     user = _require_user(request, session)
     property_ = _member_property(session, property_id, user.id)
     document = _member_document(session, property_id, document_id)
-    if document.mime != "application/pdf" and not document.mime.startswith("image/"):
-        raise HTTPException(status_code=415, detail="Aperçu indisponible pour ce fichier.")
     try:
         with library.open_for_read(document, settings.library_path):
             pass

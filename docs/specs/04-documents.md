@@ -78,7 +78,9 @@ current filters, including those not shown on the current page, and a pseudo-fol
 
 **Statement.** PDF documents SHALL be served with HTTP range support for in-browser preview.
 Image thumbnails SHALL be generated once at 320 pixels and cached. A file whose content does not
-match its type (a « PDF » that is not one) SHALL be refused.
+match its type (a « PDF » that is not one) SHALL be refused. A document's name in the lists SHALL
+open its preview page (with « Télécharger »); a file that cannot be shown in the browser SHALL get
+the same page with a message instead of an error.
 
 **Verified by:**
 - `tests/test_documents.py::test_image_thumbnail_is_cached_at_320_pixels_and_wrong_pdf_is_rejected`

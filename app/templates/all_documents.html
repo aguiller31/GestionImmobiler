@@ -58,7 +58,7 @@
                   {% if document.mime.startswith('image/') %}<img class="document-thumbnail" src="/properties/{{ document.property_id }}/documents/{{ document.id }}/thumbnail" alt="" loading="lazy">
                   {% elif document.mime == 'application/pdf' %}<span class="pdf-icon" aria-hidden="true">PDF</span>
                   {% else %}<span class="pdf-icon" aria-hidden="true">DOC</span>{% endif %}
-                  <a href="/properties/{{ document.property_id }}/documents/{{ document.id }}/download">{{ document.display_name }}</a>
+                  <a href="/properties/{{ document.property_id }}/documents/{{ document.id }}/preview" title="Ouvrir l’aperçu">{{ document.display_name }}</a>
                   {% if document.is_sensitive %}<span class="badge sensitive" title="Document sensible">🔒 Sensible</span>{% endif %}
                   {% if document.file_status == 'missing' %}<span class="badge" role="status">Introuvable</span>{% endif %}
                 </div>
@@ -68,7 +68,6 @@
               <td>{% if document.doc_date %}{{ document.doc_date.strftime('%d/%m/%Y') }}{% else %}—{% endif %}</td>
               <td>
                 <div class="document-actions">
-                  {% if document.mime == 'application/pdf' or document.mime.startswith('image/') %}<a class="compact" href="/properties/{{ document.property_id }}/documents/{{ document.id }}/preview" target="_blank" rel="noopener">Aperçu</a>{% endif %}
                   <a class="compact" href="/properties/{{ document.property_id }}/documents/{{ document.id }}/download">Télécharger</a>
                 </div>
               </td>

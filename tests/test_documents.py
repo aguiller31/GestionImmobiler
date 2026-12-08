@@ -372,6 +372,10 @@ def test_document_routes_upload_preview_range_rename_and_zip(
         )
         assert preview_page.status_code == 200
         assert "<iframe" in preview_page.text
+        assert f"/documents/{document.id}/download" in preview_page.text  # « Télécharger » on the page
+        listing = client.get(f"/properties/{property_.id}/documents").text
+        # The name opens the preview; the actions keep « Télécharger ».
+        assert f'href="/properties/{property_.id}/documents/{document.id}/preview" title="Ouvrir l’aperçu"' in listing
         download = client.get(
             f"/properties/{property_.id}/documents/{document.id}/download"
         )
@@ -424,3 +428,13 @@ def test_document_routes_upload_preview_range_rename_and_zip(
         with zipfile.ZipFile(io.BytesIO(zip_response.content)) as archive:
             assert archive.namelist() == ["Renommé é.pdf.pdf"]
             assert archive.read(archive.namelist()[0]) == payload
+
+        sheet = client.post(
+            f"/properties/{property_.id}/documents/upload",
+            headers={"HX-Request": "true"},
+            files=[("files", ("loyers.csv", b"mois;montant\n", "text/csv"))],
+        )
+        assert sheet.status_code == 200
+        sheet_doc = session.exec(select(Document).where(Document.display_name == "loyers.csv")).one()
+        sheet_page = client.get(f"/properties/{property_.id}/documents/{sheet_doc.id}/preview")
+        assert sheet_page.status_code == 200 and "Pas d’aperçu pour ce type de fichier" in sheet_page.text

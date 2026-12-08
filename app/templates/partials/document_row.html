@@ -12,7 +12,7 @@
       {% else %}
         <span class="pdf-icon" aria-hidden="true">DOC</span>
       {% endif %}
-      <a href="/properties/{{ property.id }}/documents/{{ document.id }}/download">{{ document.display_name }}</a>
+      <a href="/properties/{{ property.id }}/documents/{{ document.id }}/preview" title="Ouvrir l’aperçu">{{ document.display_name }}</a>
       {% if document.is_sensitive %}<span class="badge sensitive" aria-label="Document sensible" title="Document sensible">Sensible</span>{% endif %}
       {% if document.sha256 in duplicate_hashes|default([]) %}<span class="badge" title="Plusieurs fichiers de ce bien ont le même contenu">doublon</span>{% endif %}
       {% if document.file_status == 'missing' %}<span class="badge" role="status">Introuvable</span>{% endif %}
@@ -28,9 +28,6 @@
   <td>{% for tag in tags if tags is defined %}<span class="badge">{{ tag }}</span>{% endfor %}{% if application_links is defined %}{% for bank in application_links.get(document.id, []) %}<span class="badge">Prêt : {{ bank }}</span>{% endfor %}{% endif %}</td>
   <td>
     <div class="document-actions">
-      {% if document.mime == 'application/pdf' or document.mime.startswith('image/') %}
-        <a class="compact" href="/properties/{{ property.id }}/documents/{{ document.id }}/preview" target="_blank" rel="noopener">{{ icon('eye') }} Aperçu</a>
-      {% endif %}
       <a class="compact" href="/properties/{{ property.id }}/documents/{{ document.id }}/download">{{ icon('download') }} Télécharger</a>
       <details class="document-edit-toggle">
         <summary>{{ icon('edit') }} Modifier</summary>

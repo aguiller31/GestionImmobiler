@@ -9,6 +9,11 @@ unless `APP_VERSION` is set in `.env`.
 Database migrations 33 to 42 run by themselves at start-up; take a backup before upgrading. The
 new `letters` table is created at start-up too.
 
+### Documents
+- A document's name opens its preview page instead of downloading it; « Télécharger » stays in the
+  actions and on the preview page. Files the browser cannot show (Word, CSV…) get the same page
+  with a message instead of an error.
+
 ### Demo mode
 - `python -m scripts.demo` starts the application with five fictitious lets and a guided tour
   (`/demo`, 26 steps, a bar on every page). Nothing leaves the demo (e-mail, Nextcloud,

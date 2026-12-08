@@ -139,11 +139,7 @@
             {% for row in folder.documents %}
               {% set doc = row.document %}
               <li>
-                {% if doc.mime == 'application/pdf' or doc.mime.startswith('image/') %}
-                  <a href="/properties/{{ row.property.id }}/documents/{{ doc.id }}/preview">{{ doc.display_name }}</a>
-                {% else %}
-                  <a href="/properties/{{ row.property.id }}/documents/{{ doc.id }}/download">{{ doc.display_name }}</a>
-                {% endif %}
+                <a href="/properties/{{ row.property.id }}/documents/{{ doc.id }}/preview">{{ doc.display_name }}</a>
                 <span class="badge">{{ doc.category.value }}</span>
                 <small>{{ doc.doc_date.strftime('%d/%m/%Y') if doc.doc_date else 'Date non renseignée' }}</small>
                 {% if row.link.role %}<span class="badge">{{ role_labels[row.link.role] }}</span>{% endif %}
