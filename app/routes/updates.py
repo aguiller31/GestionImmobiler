@@ -45,11 +45,30 @@ def updates_page(request: Request, session: Session = Depends(get_session)):
             comparison = updates.compare(branch)
         except updates.UpdateError as exc:
             error = error or str(exc)
+    updates.take_notice(settings)  # seen here: no banner afterwards
     return _render(
         request, "updates.html", session, closed=None, state=state, branch=branch, comparison=comparison,
+        news=updates.news(settings), watching=bool(settings.update_check_sec), config_check_sec=settings.update_check_sec,
+        checked_at=updates.watch_state(settings).get("checked_at"),
         error=error, job=updates.current_job(), previous=updates.previous(settings),
         systemd=updates.under_systemd(), backup_configured=settings.backup_dir is not None,
     )
+
+
+@router.post(f"{PAGE}/dismiss")
+def dismiss(request: Request, session: Session = Depends(get_session)):
+    """« Ignorer » the news found by the watcher (only the administrator sees them)."""
+    from app.services.users import admin_user
+
+    user = _current_user(request, session)
+    admin = admin_user(session, settings.admin_username) if settings.admin_username else None
+    if user is None or admin is None or user.id != admin.id:
+        raise HTTPException(status_code=403, detail="Réservé à l’administrateur.")
+    updates.dismiss(settings)
+    if request.headers.get("HX-Request"):
+        return HTMLResponse("")
+    return RedirectResponse(PAGE, status_code=303)
+
 
 
 @router.post(f"{PAGE}/fetch")

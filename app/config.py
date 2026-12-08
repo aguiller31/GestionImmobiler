@@ -72,6 +72,7 @@ class Settings:
     push_contact: str = "mailto:noreply@example.com"
     admin_username: str = ""
     self_update: bool = False
+    update_check_sec: int = 30
 
     @property
     def database_path(self) -> Path:
@@ -209,6 +210,12 @@ def load_settings() -> Settings:
         raise ValueError("NOTIFY_HOUR must be an integer") from exc
     if not -1 <= notify_hour <= 23:
         raise ValueError("NOTIFY_HOUR must be -1 (no daily notification) or between 0 and 23")
+    try:
+        update_check_sec = int(os.getenv("APP_UPDATE_CHECK_SEC", "30"))
+    except ValueError as exc:
+        raise ValueError("APP_UPDATE_CHECK_SEC must be an integer") from exc
+    if update_check_sec != 0 and not 10 <= update_check_sec <= 86400:
+        raise ValueError("APP_UPDATE_CHECK_SEC must be 0 (no check) or between 10 and 86400")
     push_contact = os.getenv("PUSH_CONTACT", "").strip() or "mailto:noreply@example.com"
     if not push_contact.startswith(("mailto:", "https://")):
         raise ValueError("PUSH_CONTACT must start with mailto: or https://")
@@ -264,6 +271,7 @@ def load_settings() -> Settings:
         push_contact=push_contact,
         admin_username=os.getenv("ADMIN_USERNAME", "").strip(),
         self_update=env_bool("APP_SELF_UPDATE", False),
+        update_check_sec=update_check_sec,
     )
 
 

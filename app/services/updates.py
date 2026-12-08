@@ -13,6 +13,7 @@ a branch name is used only when it is one of the remote's branches.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 import signal
@@ -28,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[2]
 REMOTE = "origin"
 RESTART_EXIT_CODE = 75
 STATE_FILE = "update-state.json"
+logger = logging.getLogger(__name__)
 MAX_COMMITS = 50
 # Files whose change needs more than a restart.
 WATCHED = {
@@ -315,6 +317,170 @@ def _check_import(root: Path) -> None:
         lines = done.stderr.strip().splitlines()
         raise UpdateError("La nouvelle version ne se charge pas : " + (lines[-1] if lines else "erreur inconnue")
                           + ". Revenez à la version précédente avant de redémarrer.")
+
+
+# ------------------------------------------------------------ watching for news
+
+WATCH_FILE = "update-watch.json"
+
+
+def _watch_path(config) -> Path:
+    return Path(config.data_dir) / WATCH_FILE
+
+
+def watch_state(config) -> dict:
+    """``seen``: the last tip of each remote branch already looked at (notified once);
+    ``news``: the branches with commits the running version lacks, until ignored or applied."""
+    try:
+        state = json.loads(_watch_path(config).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return state if isinstance(state, dict) else {}
+
+
+def _save_watch(config, state: dict) -> None:
+    path = _watch_path(config)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+    temporary.replace(path)
+
+
+def remote_heads(root: Path | None = None) -> dict[str, str]:
+    """{branch: commit} of every branch of the remote, as last fetched."""
+    root = root or ROOT
+    prefix = f"refs/remotes/{REMOTE}/"
+    heads = {}
+    for line in git(root, "for-each-ref", "--format=%(refname) %(objectname)", prefix).splitlines():
+        name, _, sha = line.partition(" ")
+        if name.startswith(prefix) and name != prefix + "HEAD":
+            heads[name[len(prefix):]] = sha
+    return heads
+
+
+def check_news(config, root: Path | None = None, fetch_first: bool = True) -> list[dict]:
+    """Fetch every branch, then list the ones whose tip is new since the last check and that
+    bring commits the running version lacks. Each new tip is reported once: it is not
+    reported again, whatever the administrator does, until another commit arrives. The first
+    check only takes note of the branches (nothing to report). Returns what is new."""
+    root = root or ROOT
+    if fetch_first:
+        fetch(root)
+    state = watch_state(config)
+    first = "seen" not in state
+    seen, news = state.setdefault("seen", {}), state.setdefault("news", {})
+    heads = remote_heads(root)
+    fresh = []
+    for branch, sha in sorted(heads.items()):
+        if seen.get(branch) == sha:
+            continue
+        seen[branch] = sha
+        ahead = int(git(root, "rev-list", "--count", f"HEAD..{sha}"))
+        if first or not ahead:
+            continue
+        item = {"branch": branch, "sha": sha[:7], "ahead": ahead, "subject": git(root, "log", "-1", "--format=%s", sha),
+                "at": datetime.now().isoformat(timespec="seconds"), "shown": False}
+        news[branch] = item
+        fresh.append(item)
+    for branch in list(seen):
+        if branch not in heads:  # deleted on the remote
+            seen.pop(branch)
+            news.pop(branch, None)
+    for branch in list(news):  # applied since: nothing new any more
+        if branch in heads and not int(git(root, "rev-list", "--count", f"HEAD..{heads[branch]}")):
+            news.pop(branch)
+    state["checked_at"] = datetime.now().isoformat(timespec="seconds")
+    _save_watch(config, state)
+    return fresh
+
+
+def news(config) -> list[dict]:
+    return sorted(watch_state(config).get("news", {}).values(), key=lambda item: item["branch"])
+
+
+def take_notice(config) -> list[dict]:
+    """The news not shown yet, marked as shown: the banner appears once, then only the menu
+    keeps a count until the administrator ignores them or updates."""
+    state = watch_state(config)
+    fresh = [item for item in state.get("news", {}).values() if not item.get("shown")]
+    if fresh:
+        for item in fresh:
+            item["shown"] = True
+        _save_watch(config, state)
+    return sorted(fresh, key=lambda item: item["branch"])
+
+
+def dismiss(config) -> None:
+    """« Ignorer »: forget the news (the same commits are never reported again)."""
+    state = watch_state(config)
+    if state.get("news"):
+        state["news"] = {}
+        _save_watch(config, state)
+
+
+def _notify_admin(engine, config, fresh: list[dict]) -> None:
+    from sqlmodel import Session  # noqa: PLC0415
+
+    from app.services import push  # noqa: PLC0415
+    from app.services.users import admin_user  # noqa: PLC0415
+
+    with Session(engine) as session:
+        admin = admin_user(session, config.admin_username)
+        if admin is None:
+            return
+        names = ", ".join(f"{item['branch']} ({item['ahead']})" for item in fresh)
+        push.notify_user(session, config, admin.id, "Mise à jour disponible",
+                         f"Nouveautés sur {names} : {fresh[0]['subject']}", "/settings/updates")
+
+
+_watch_stop: threading.Event | None = None
+_watch_thread: threading.Thread | None = None
+
+
+def start_update_watcher(engine, config, root: Path | None = None) -> None:
+    """Every APP_UPDATE_CHECK_SEC seconds (30 by default), when updating from the interface is
+    on: fetch and tell the administrator about new commits on any branch."""
+    global _watch_stop, _watch_thread
+    root = root or ROOT
+    if (not config.self_update or not config.admin_username or not config.update_check_sec
+            or not is_repository(root) or (_watch_thread is not None and _watch_thread.is_alive())):
+        return
+    _watch_stop = threading.Event()
+    stop = _watch_stop
+
+    def loop() -> None:
+        failures = 0
+        while not stop.wait(config.update_check_sec * min(2 ** failures, 20)):  # slower while it fails
+            job = current_job()
+            if job is not None and job.running:
+                continue  # never fetch while an update is applied
+            try:
+                fresh = check_news(config, root)
+                failures = 0
+            except UpdateError as exc:
+                failures += 1
+                if failures == 1:
+                    logger.warning("update check failed: %s", exc)
+                continue
+            except Exception:
+                logger.exception("update check failed")
+                continue
+            if fresh:
+                try:
+                    _notify_admin(engine, config, fresh)
+                except Exception:
+                    logger.exception("update notification failed")
+
+    _watch_thread = threading.Thread(target=loop, name="update-watch", daemon=True)
+    _watch_thread.start()
+
+
+def stop_update_watcher() -> None:
+    global _watch_stop, _watch_thread
+    if _watch_stop is not None:
+        _watch_stop.set()
+    if _watch_thread is not None:
+        _watch_thread.join(timeout=2)
+    _watch_stop = _watch_thread = None
 
 
 # ------------------------------------------------------------------ background job

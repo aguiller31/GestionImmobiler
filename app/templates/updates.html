@@ -16,6 +16,21 @@
   {% if request.query_params.get('fetched') %}<p class="notice success" role="status">{{ icon('check') }} Nouveautés récupérées.</p>{% endif %}
   {% if request.query_params.get('restarted') %}<p class="notice success" role="status">{{ icon('check') }} Service redémarré : version {{ state.commit }}.</p>{% endif %}
 
+  {% if news %}
+    <section class="card" id="update-news">
+      <h2>Nouveautés détectées</h2>
+      <ul class="update-news">
+        {% for item in news %}
+          <li><a href="/settings/updates?branch={{ item.branch|urlencode }}"><code>{{ item.branch }}</code></a> : {{ item.ahead }} nouveauté{{ 's' if item.ahead > 1 }}, dernière « {{ item.subject }} » <small class="muted">({{ item.sha }}, vue le {{ item.at[8:10] }}/{{ item.at[5:7] }} à {{ item.at[11:16] }})</small></li>
+        {% endfor %}
+      </ul>
+      <form method="post" action="/settings/updates/dismiss" class="inline-form">
+        <button type="submit" class="secondary outline compact">Ignorer ces nouveautés</button>
+      </form>
+      <p class="muted"><small>Ignorées, elles ne sont plus signalées : seul un nouveau commit l’est.</small></p>
+    </section>
+  {% endif %}
+
   <section class="card">
     <h2>Version en service</h2>
     <dl class="update-facts">
@@ -23,6 +38,7 @@
       <div><dt>Version</dt><dd><code>{{ state.commit }}</code> du {{ state.date[8:10] }}/{{ state.date[5:7] }}/{{ state.date[:4] }} — {{ state.subject }}</dd></div>
       {% if state.remote %}<div><dt>Dépôt</dt><dd><code>{{ state.remote }}</code></dd></div>{% endif %}
       <div><dt>Dernière récupération</dt><dd>{{ state.fetched_at.strftime('%d/%m/%Y à %H:%M') if state.fetched_at else 'jamais' }}</dd></div>
+      <div><dt>Vérification automatique</dt><dd>{% if watching %}toutes les {{ config_check_sec }} s, sur toutes les branches{% if checked_at %} (dernière à {{ checked_at[11:19] }}){% endif %}{% else %}désactivée (APP_UPDATE_CHECK_SEC=0){% endif %}</dd></div>
     </dl>
     {% if state.dirty %}
       <p class="notice warning">{{ icon('alert') }} Fichiers modifiés sur le serveur : {{ state.dirty|join(', ') }}. Aucune mise à jour n’est possible tant qu’ils ne sont pas enregistrés ou annulés (<code>git status</code>).</p>

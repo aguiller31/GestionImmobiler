@@ -48,6 +48,7 @@ from app.services.backups import start_backup_scheduler, stop_backup_scheduler
 from app.services.rent_mail import start_rent_mail_scheduler, stop_rent_mail_scheduler
 from app.services.push import start_push_scheduler, stop_push_scheduler
 from app.services.monitoring import start_monitoring, stop_monitoring
+from app.services.updates import start_update_watcher, stop_update_watcher
 
 
 APP_DIR = Path(__file__).parent
@@ -68,10 +69,12 @@ async def lifespan(_app: FastAPI):
     start_rent_mail_scheduler(engine, settings)
     start_push_scheduler(engine, settings)
     start_monitoring(engine, settings)
+    start_update_watcher(engine, settings)
     try:
         yield
     finally:
         stop_monitoring()
+        stop_update_watcher()
         stop_push_scheduler()
         stop_rent_mail_scheduler()
         stop_backup_scheduler()

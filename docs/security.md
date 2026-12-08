@@ -45,7 +45,8 @@ synchronising the library (files on disk are not encrypted).
 - **Updates from the interface.** Off unless `APP_SELF_UPDATE=1`; then only for the administrator
   signed in with a password or passkey. Git and pip run as argument lists (no shell), with
   timeouts and no prompts; branch names are checked against the remote's branches; only
-  fast-forwards; the remote's address is shown without its credentials.
+  fast-forwards; the remote's address is shown without its credentials. The automatic check only
+  fetches (it never changes the checkout) and only the administrator sees what it found.
 
 ## Authorization
 

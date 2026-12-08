@@ -367,6 +367,12 @@ def _render(
                    # The sidebar's « Mes biens » list: active properties, read only when the page renders it.
                    nav_properties=lambda: [row for row in list_user_properties(session, current.id) if not row.archived]
                    if current is not None else [])
+    if context["self_update"] and current is not None and context["is_admin"]:
+        from app.services import updates as updates_svc  # noqa: PLC0415
+
+        # New commits found by the update watcher: a banner once, then a count in the menu.
+        context.update(update_banner=lambda: updates_svc.take_notice(settings),
+                       update_count=lambda: len(updates_svc.news(settings)))
     property_ = context.get("property")
     if current is not None and getattr(property_, "id", None) and "my_role" not in context:
         context["my_role"] = sharing.member_role(session, property_.id, current.id)

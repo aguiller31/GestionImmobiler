@@ -88,6 +88,7 @@ signature, notifications) are not environment variables: each user sets them in 
 | `PRIVACY_RETENTION_YEARS` | `5` | 1–30 | Years after the end of a lease before a former tenant is listed for anonymization. |
 | `ADMIN_USERNAME` | empty | User name | Only this user (case and accents ignored) manages users. Empty, or no such user yet: everyone may. |
 | `APP_SELF_UPDATE` | `0` | `0`/`1` | Opens « Outils → Mise à jour » to the administrator: fetch a branch, review its commits, check it out and/or fast-forward it, restart. Needs `ADMIN_USERNAME`, a signed-in session and a git checkout. See [operations.md](operations.md#updating-from-the-interface). |
+| `APP_UPDATE_CHECK_SEC` | `30` | `0` or 10–86400 | With `APP_SELF_UPDATE=1`: how often every branch of `origin` is fetched to tell the administrator about new commits (banner once, phone notification, count in the menu). `0` turns the check off. See [operations.md](operations.md#watching-for-new-commits). |
 
 ## Profiles
 

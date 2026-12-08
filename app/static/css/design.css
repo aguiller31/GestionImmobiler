@@ -2241,6 +2241,12 @@ li.step-done strong { color: var(--muted); text-decoration: line-through; text-d
   .rent-first-detail { margin: 0; padding-inline-start: 1.1rem; font-size: .875rem; }
   .rent-first-detail li { margin: .1rem 0; }
 
+  /* Update watcher: banner once, list on the update page */
+  .update-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 1rem; }
+  .update-banner p { margin: 0; }
+  .update-banner-actions { display: flex; gap: .75rem; align-items: center; }
+  .update-news { margin: 0 0 .5rem; padding-inline-start: 1.1rem; }
+
 } /* @layer app */
 
 /* Collapsible sidebar (desktop): icons only, labels in tooltips. */

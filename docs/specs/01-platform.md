@@ -175,6 +175,23 @@ restart.
 **Verified by:**
 - `tests/test_updates.py::test_restart_stops_the_server_and_exits_for_systemd`
 
+### PLAT-035 Watching for new commits
+
+**Statement.** When updating from the interface is on and `APP_UPDATE_CHECK_SEC` is not 0, the
+application SHALL fetch the remote every `APP_UPDATE_CHECK_SEC` seconds (30 by default) and look at
+every branch. A branch whose tip changed and that brings commits the running version lacks SHALL be
+reported to the administrator once: a banner on the next page (« Voir », « Ignorer »), a
+notification on their devices and a count in the menu. The same commit SHALL NOT be reported
+again, whether the administrator ignores it or does nothing; a new commit SHALL be. The first
+check SHALL only take note of the branches; news SHALL disappear once applied or ignored, and
+only the administrator SHALL see or ignore them. No check SHALL run without the feature, a git
+checkout, or while an update is applied.
+
+**Verified by:**
+- `tests/test_updates.py::test_watcher_reports_each_new_commit_once_on_every_branch`
+- `tests/test_updates.py::test_watcher_banner_and_ignore_for_the_admin`
+- `tests/test_updates.py::test_watcher_thread_needs_the_feature_and_a_repository`
+
 ## HTTP security
 
 ### PLAT-040 Security headers

@@ -740,7 +740,8 @@ Other tools: « Sécurité » (password, authenticator codes, passkeys, devices;
 ([operations.md](operations.md#backups)), « Données personnelles », « Utilisateurs »
 (administrator only; ACC-003), « État du service » ([operations.md](operations.md#health-and-status)),
 « Mise à jour » (administrator only, when `APP_SELF_UPDATE=1`: fetch a branch, review its commits,
-check it out and/or update it, restart; PLAT-031 to PLAT-034,
+check it out and/or update it, restart; new commits on any branch are announced once by a banner
+and a notification, « Ignorer » silences them until the next commit; PLAT-031 to PLAT-035,
 [operations.md](operations.md#updating-from-the-interface)).
 
 ## Sharing, roles and the tenant portal

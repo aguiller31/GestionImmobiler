@@ -62,7 +62,8 @@
     {% if is_admin is not defined or is_admin %}
       {% set nav_tools = nav_tools[:4] + [("/users", "users", "Utilisateurs", path.startswith("/users"))] + nav_tools[4:] %}
       {% if self_update %}
-        {% set nav_tools = nav_tools + [("/settings/updates", "refresh", "Mise à jour", path.startswith("/settings/updates"))] %}
+        {% set waiting = update_count() if update_count is defined else 0 %}
+        {% set nav_tools = nav_tools + [("/settings/updates", "refresh", "Mise à jour" ~ (" (" ~ waiting ~ " nouveauté" ~ ("s" if waiting > 1 else "") ~ ")" if waiting else ""), path.startswith("/settings/updates"))] %}
       {% endif %}
     {% endif %}
     {% macro nav_links(items) -%}
@@ -132,6 +133,19 @@
     </header>
 
     <main id="main-content" class="app-main">
+      {% if update_banner is defined and not path.startswith("/settings/updates") %}
+        {% set fresh_updates = update_banner() %}
+        {% if fresh_updates %}
+          <div class="notice info update-banner" role="status" id="update-banner">
+            <p>{{ icon('refresh') }} <strong>Mise à jour disponible</strong> :
+              {% for item in fresh_updates %}{{ item.ahead }} nouveauté{{ 's' if item.ahead > 1 }} sur <code>{{ item.branch }}</code> (« {{ item.subject }} »){{ ', ' if not loop.last else '.' }}{% endfor %}</p>
+            <p class="update-banner-actions">
+              <a href="/settings/updates?branch={{ fresh_updates[0].branch|urlencode }}">Voir</a>
+              <button type="button" class="link-button" hx-post="/settings/updates/dismiss" hx-target="#update-banner" hx-swap="outerHTML">Ignorer</button>
+            </p>
+          </div>
+        {% endif %}
+      {% endif %}
       {% if property is defined and property and property.id is defined and property.id and path.startswith("/properties/" ~ property.id) and not path.endswith("/edit") and not path.endswith("/merge") %}
         {% include "partials/property_tabs.html" %}
       {% endif %}

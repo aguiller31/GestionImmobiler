@@ -37,6 +37,10 @@ new `letters` table is created at start-up too.
   marked as sent is added to their exchanges.
 
 ### Updating from the interface
+- Every 30 seconds (`APP_UPDATE_CHECK_SEC`) every branch of the remote is checked: the
+  administrator is told once about each new commit (banner with « Voir » / « Ignorer », phone
+  notification, count in the menu); ignored or left alone, it is not reported again until the
+  next commit.
 - « Outils → Mise à jour », for the administrator only and off unless `APP_SELF_UPDATE=1`: pick a
   branch, fetch it, read the new commits and the warnings (dependencies, migrations, systemd unit,
   settings), then check it out and/or fast-forward it, with a backup first, the dependencies
