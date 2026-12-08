@@ -15,6 +15,7 @@ from pathlib import Path
 from sqlmodel import Session, select
 
 from app.models import User
+from app.services.formatting import s
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +31,7 @@ def _euros(cents: int) -> str:
 def _lines(entries: list[str]) -> list[str]:
     lines = entries[:SHOWN]
     if len(entries) > SHOWN:
-        lines.append(f"… et {len(entries) - SHOWN} autre(s)")
+        lines.append(f"… et {len(entries) - SHOWN} autre{s(len(entries) - SHOWN)}")
     return lines
 
 

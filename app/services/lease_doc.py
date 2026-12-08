@@ -22,6 +22,7 @@ from app.services.bookings import MONTHS
 from app.services.identity import display_name, landlord_lines, tenant_address
 from app.services import signature as signature_svc
 from app.services.simple_pdf import Line, mark, render
+from app.services.formatting import s
 
 ANNEXES = [
     ("dpe", "Diagnostic de performance énergétique (DPE)"),
@@ -731,7 +732,7 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
             f"Chauffage : {get('heating')}" if get("heating") else "",
             f"eau chaude sanitaire : {get('hot_water')}" if get("hot_water") else "") if part) + "."))
     if get("max_occupants"):
-        lines.append(Line(f"Le logement est équipé pour recevoir {get('max_occupants')} personne(s) au maximum."))
+        lines.append(Line(f"Le logement est équipé pour recevoir {get('max_occupants')} personne{s(int(get('max_occupants')) if str(get('max_occupants')).isdigit() else 2)} au maximum."))
     lines.append(Line("Le logement répond aux critères de décence (décret n° 2002-120 du 30 janvier 2002). Rappel : en "
                       "France métropolitaine, le niveau de performance minimal correspond à la classe F du DPE depuis "
                       "le 1er janvier 2025, E à compter du 1er janvier 2028 et D à compter du 1er janvier 2034."

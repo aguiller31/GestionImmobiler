@@ -10,6 +10,7 @@ from app.models import CalendarAccount
 from app.routes.interactions import _mail_page
 from app.routes.web import _require_user
 from app.services import calendar_sync
+from app.services.formatting import s
 
 router = APIRouter()
 
@@ -46,11 +47,11 @@ async def save_calendar(request: Request, session: Session = Depends(get_session
 
 
 def _summary(summary: dict) -> str:
-    parts = [f"{summary['sent']} élément(s) envoyé(s)"]
+    parts = [f"{summary['sent']} élément{s(summary['sent'])} envoyé{s(summary['sent'])}"]
     if summary["deleted"]:
-        parts.append(f"{summary['deleted']} retiré(s)")
+        parts.append(f"{summary['deleted']} retiré{s(summary['deleted'])}")
     if summary["from_nextcloud"]:
-        parts.append(f"{summary['from_nextcloud']} tâche(s) mise(s) à jour depuis Nextcloud")
+        parts.append(f"{summary['from_nextcloud']} tâche{s(summary['from_nextcloud'])} mise{s(summary['from_nextcloud'])} à jour depuis Nextcloud")
     return ", ".join(parts) + "."
 
 

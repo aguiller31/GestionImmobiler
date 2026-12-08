@@ -151,7 +151,7 @@ def test_json_import_replace_then_undo_restores_items_and_photo_links(session, d
         "raw_json": raw, "scope": "inventory", "property_id": str(home.id), "inventory_mode": "replace"})
     assert preview.status_code == 200
     assert "Remplacer l’inventaire actuel" in preview.text
-    assert "2 pièce(s) et 2 objet(s) supprimé(s), 1 lien(s) photo" in preview.text
+    assert "2 pièces et 2 objets supprimés, 1 lien photo" in preview.text
     assert 'value="inventory:0"' in preview.text and 'value="inventory:1"' in preview.text
 
     response = client.post("/imports/apply", data={

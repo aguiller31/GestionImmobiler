@@ -56,7 +56,7 @@ from app.services.json_import import (
     percent_to_basis_points,
 )
 from app.services.folders import apply_template, effective_defaults
-from app.services.formatting import plural
+from app.services.formatting import plural, s
 from app.services.library import allocate_property_directory
 from app.services import inventory_import
 from app.services.text import normalize
@@ -212,12 +212,12 @@ def record_batch(session: Session, user: User, property_id: int | None, scope: s
 def inventory_summary(result: inventory_import.InventoryPlan) -> str:
     parts = []
     if result.mode == "replace":
-        parts.append(f"inventaire remplacé ({result.removed_items} objet(s) retiré(s))")
-    parts.append(f"{result.added_items} objet(s) ajouté(s)")
+        parts.append(f"inventaire remplacé ({result.removed_items} objet{s(result.removed_items)} retiré{s(result.removed_items)})")
+    parts.append(f"{result.added_items} objet{s(result.added_items)} ajouté{s(result.added_items)}")
     if result.updated_items:
         parts.append(f"{result.updated_items} mis à jour")
     if result.new_rooms:
-        parts.append(f"{result.new_rooms} pièce(s) créée(s)")
+        parts.append(f"{result.new_rooms} pièce{s(result.new_rooms)} créée{s(result.new_rooms)}")
     return "Inventaire : " + ", ".join(parts)
 
 
@@ -708,8 +708,8 @@ def _inventory_preview(session: Session, rooms: list[dict], property_id: int | N
     if mode == "replace" and (result.removed_items or result.removed_rooms):
         rows.append({
             "key": "inventory:replace", "section": "inventory", "index": -1,
-            "label": f"Inventaire actuel — {result.removed_rooms} pièce(s) et {result.removed_items} objet(s) "
-                     f"supprimé(s), {result.removed_photo_links} lien(s) photo retiré(s)",
+            "label": f"Inventaire actuel — {result.removed_rooms} pièce{s(result.removed_rooms)} et {result.removed_items} objet{s(result.removed_items)} "
+                     f"supprimé{s(result.removed_rooms + result.removed_items)}, {result.removed_photo_links} lien{s(result.removed_photo_links)} photo retiré{s(result.removed_photo_links)}",
             "action": "delete", "confidence": "—", "source": "",
             "fields": {"pièces supprimées": result.removed_rooms, "objets supprimés": result.removed_items,
                        "liens photo retirés": result.removed_photo_links},
@@ -732,8 +732,8 @@ def _inventory_preview(session: Session, rooms: list[dict], property_id: int | N
             action = "unchanged"
         rows.append({
             "key": f"inventory:{index}", "section": "inventory", "index": index,
-            "label": f"{planned['name']} — {len(planned['add'])} objet(s) ajouté(s), "
-                     f"{len(planned['update'])} mis à jour, {planned['unchanged']} inchangé(s)",
+            "label": f"{planned['name']} — {len(planned['add'])} objet{s(len(planned['add']))} ajouté{s(len(planned['add']))}, "
+                     f"{len(planned['update'])} mis à jour, {planned['unchanged']} inchangé{s(planned['unchanged'])}",
             "action": action, "confidence": "high", "source": "",
             "fields": json.loads(json.dumps(room, default=_jsonable)), "matches": [], "sensitive": False,
             "unknown_folder": None, "checked": action != "unchanged", "ambiguous_reference": False,

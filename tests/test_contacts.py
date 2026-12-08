@@ -513,9 +513,11 @@ def test_contact_list_and_detail_query_counts_do_not_scale_with_documents(sessio
 
 
 def test_plural_filter_follows_french_rules():
-    from app.services.formatting import plural
+    from app.services.formatting import plural, s
 
     assert plural(0, "document") == "0 document"
+    # Agreement inside generated messages: « 1 objet ajouté », « 3 objets ajoutés ».
+    assert [f"{n} objet{s(n)} ajouté{s(n)}" for n in (0, 1, 3)] == ["0 objet ajouté", "1 objet ajouté", "3 objets ajoutés"]
     assert plural(1, "document lié", "documents liés") == "1 document lié"
     assert plural(3, "nouveau message", "nouveaux messages") == "3 nouveaux messages"
     assert plural(2, "fichier") == "2 fichiers"

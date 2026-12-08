@@ -33,6 +33,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from sqlmodel import Session, select
 
 from app.models import PushSubscription, User
+from app.services.formatting import s
 
 logger = logging.getLogger(__name__)
 
@@ -198,7 +199,7 @@ def digest(session: Session, user: User, today: date) -> tuple[str, str] | None:
     title = f"{len(items)} échéance{'s' if len(items) > 1 else ''} aujourd’hui" + (f", dont {late} en retard" if late else "")
     lines = [f"• {item['title']} ({item['property_name']})" for item in items[:4]]
     if len(items) > 4:
-        lines.append(f"… et {len(items) - 4} autre(s)")
+        lines.append(f"… et {len(items) - 4} autre{s(len(items) - 4)}")
     return title, "\n".join(lines)
 
 

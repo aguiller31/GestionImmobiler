@@ -17,6 +17,7 @@ from sqlmodel import Session, select
 
 from app.models import CalendarAccount, MailAccount, User
 from app.services import backups, mailer, push
+from app.services.formatting import s
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +61,7 @@ def checks(session: Session, config, now: datetime | None = None) -> list[dict]:
     results.append(_check(
         "mail", "Synchronisation des e-mails",
         None if not mail_total else not mail_errors,
-        f"En erreur : {', '.join(mail_errors)}" if mail_errors else f"{mail_total} compte(s)" if mail_total else "Aucun compte",
+        f"En erreur : {', '.join(mail_errors)}" if mail_errors else f"{mail_total} compte{s(mail_total)}" if mail_total else "Aucun compte",
     ))
 
     calendar_errors = session.exec(select(CalendarAccount.id).where(CalendarAccount.last_error.is_not(None))).all()
@@ -68,7 +69,7 @@ def checks(session: Session, config, now: datetime | None = None) -> list[dict]:
     results.append(_check(
         "calendar", "Agenda Nextcloud",
         None if not calendar_total else not calendar_errors,
-        f"{len(calendar_errors)} agenda(s) en erreur" if calendar_errors else f"{calendar_total} agenda(s)" if calendar_total else "Aucun agenda",
+        f"{len(calendar_errors)} agenda{s(len(calendar_errors))} en erreur" if calendar_errors else f"{calendar_total} agenda{s(calendar_total)}" if calendar_total else "Aucun agenda",
     ))
     return results
 

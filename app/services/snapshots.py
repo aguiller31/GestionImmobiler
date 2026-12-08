@@ -8,6 +8,7 @@ import sqlite3
 from pathlib import Path
 
 from app.services.library import legacy_hash_path, resolve
+from app.services.formatting import s
 
 
 HASH_PATTERN = re.compile(r"[0-9a-f]{64}\Z")
@@ -100,7 +101,7 @@ def verify_database(
         ]
     if missing:
         raise ValueError(
-            f"{len(missing)} fichier(s) référencé(s) manquant(s), premier : {missing[0]}"
+            f"{len(missing)} fichier{s(len(missing))} référencé{s(len(missing))} manquant{s(len(missing))}, premier : {missing[0]}"
         )
     return len(hashes)
 

@@ -10,6 +10,7 @@ from app.routes.web import _render, _require_user
 from app.services import merge as merge_svc
 from app.services.activity import log_activity
 from app.services.properties import list_user_properties
+from app.services.formatting import s
 
 router = APIRouter()
 
@@ -84,9 +85,9 @@ async def merge_properties(
         summary = merge_svc.merge_properties(session, target, source, user.id, choices)
     except (ValueError, OSError) as exc:
         raise HTTPException(status_code=400, detail=f"La fusion a échoué, rien n’a été modifié : {exc}") from exc
-    detail = f"{summary['files']} fichier(s) déplacé(s)"
+    detail = f"{summary['files']} fichier{s(summary['files'])} déplacé{s(summary['files'])}"
     if summary["renamed"]:
-        detail += f", dont {summary['renamed']} renommé(s) pour éviter un doublon de nom"
+        detail += f", dont {summary['renamed']} renommé{s(summary['renamed'])} pour éviter un doublon de nom"
     log_activity(
         session, target.id, user.id, "property_merge",
         f"Bien « {summary['source_name']} » fusionné dans ce bien ({detail})", "property", target.id,

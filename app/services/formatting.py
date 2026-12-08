@@ -34,6 +34,11 @@ def plural(count: int | None, singular: str, plural_form: str | None = None) -> 
     return f"{count} {word}"
 
 
+def s(count: int | None) -> str:
+    """The plural ending for words agreeing with ``count``: f"{n} objet{s(n)} ajouté{s(n)}"."""
+    return "s" if abs(count or 0) >= 2 else ""
+
+
 def register_filters(env: Environment) -> None:
     env.filters["euros"] = euros
     env.filters["decimal_fr"] = decimal_fr

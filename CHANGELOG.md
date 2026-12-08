@@ -28,6 +28,8 @@ new `letters` table is created at start-up too.
 - « Importer des données »: the history shows the property's name, « Tout » and « 3 changements »
   instead of an id, « bundle », « applied » and « changement(s) »; an undone import is marked
   « annulé ». Listing readiness reads « Au moins 1 photo ».
+- Messages with a count (imports, calendar sync, monitoring, digests, merges, lease occupants…)
+  agree with it instead of writing « (s) ».
 - The unused `/docs` and `/redoc` pages, which loaded Swagger from a CDN, are turned off; nothing
   is loaded from another site any more (PLAT-040).
 

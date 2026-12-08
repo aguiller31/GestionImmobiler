@@ -35,6 +35,7 @@ from app.services import signature as signature_svc
 from app.services.activity import log_activity
 from app.services.properties import list_user_properties
 from app.services.tenancy import parse_event_form, save_event
+from app.services.formatting import s
 
 router = APIRouter()
 
@@ -520,7 +521,7 @@ async def add_expenses_from_invoices(property_id: int, request: Request, session
     total = sum(expense.amount_cents for expense in expenses)
     log_activity(
         session, property_id, user.id, "expense_add",
-        f"{len(expenses)} dépense(s) ajoutée(s) depuis les factures ({euros(total)} €)", "expense", expenses[0].id,
+        f"{len(expenses)} dépense{s(len(expenses))} ajoutée{s(len(expenses))} depuis les factures ({euros(total)} €)", "expense", expenses[0].id,
     )
     return RedirectResponse(
         f"/properties/{property_id}/finances?year={year}&added={len(expenses)}#expenses", status_code=303

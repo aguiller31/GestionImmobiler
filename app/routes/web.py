@@ -167,7 +167,7 @@ from app.services import onboarding as onboarding_svc
 from app.services import rent as rent_svc
 from app.services import pwa as pwa_svc
 from app.services import revisions as revisions_svc
-from app.services.formatting import euros, register_filters
+from app.services.formatting import euros, register_filters, s
 
 
 APP_DIR = Path(__file__).parent.parent
@@ -2733,7 +2733,7 @@ async def apply_all_document_suggestions(property_id: int, request: Request,
     if errors:
         raise HTTPException(status_code=400, detail=" ".join(errors))
     log_activity(session, property_id, user.id, "document_edit",
-                 f"Suggestions appliquées à {len(documents)} document(s)", "property", property_id)
+                 f"Suggestions appliquées à {len(documents)} document{s(len(documents))}", "property", property_id)
     if request.headers.get("HX-Request"):
         return Response(status_code=204, headers={"HX-Refresh": "true"})
     return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)

@@ -44,6 +44,7 @@ from app.models import (
 )
 from app.services.agenda import _fold, _ics_escape, upcoming
 from app.services.text import normalize
+from app.services.formatting import s
 
 logger = logging.getLogger(__name__)
 
@@ -596,7 +597,7 @@ def sync_account(session: Session, account: CalendarAccount, *, timeout: int = 2
 def check_connection(account: CalendarAccount, *, timeout: int = 20, transport=None) -> str:
     calendars = Client(account, timeout=timeout, transport=transport).calendars()
     names = ", ".join(sorted(item["name"] for item in calendars)[:8])
-    return f"Connexion réussie : {len(calendars)} agenda(s) trouvé(s){' (' + names + ')' if names else ''}."
+    return f"Connexion réussie : {len(calendars)} agenda{s(len(calendars))} trouvé{s(len(calendars))}{' (' + names + ')' if names else ''}."
 
 
 def forget_items(session: Session, account: CalendarAccount) -> None:

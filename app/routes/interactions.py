@@ -39,6 +39,7 @@ from app.services.contacts import (
     update_email,
     update_phone,
 )
+from app.services.formatting import s
 
 router = APIRouter()
 TMP_MAX_AGE = timedelta(days=1)
@@ -866,7 +867,7 @@ def mail_sync_account(account_id: int, request: Request, session: Session = Depe
         engine, account.id, contact_ids, user.id, timeout=settings.mail_timeout_sec
     )
     message = (
-        f"Synchronisation lancée pour {len(contact_ids)} contact(s)." if started
+        f"Synchronisation lancée pour {len(contact_ids)} contact{s(len(contact_ids))}." if started
         else "Une synchronisation est déjà en cours."
     )
     return _mail_page(request, session, user, message=message)
