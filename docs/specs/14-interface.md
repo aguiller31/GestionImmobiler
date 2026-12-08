@@ -126,15 +126,18 @@ French sentence.
 
 ### UI-018 Demo data built through the application
 
-**Statement.** `scripts/demo_seed.py` SHALL create the demo data (five fictitious properties,
+**Statement.** `app/demo_seed.py` SHALL create the demo data (five fictitious properties,
 tenants, a flat-share, short stays, documents with indexed text, letters, a finalized inspection,
 a co-owner, a tenant space…) by calling the application's own routes in-process, without any
-test-only dependency (httpx is not installed on the Raspberry Pi). `python -m scripts.demo` SHALL
-keep it in `demo-data/`, never in the user's data folder, rebuild it when it was made in an
-earlier month, and start the server with `DEMO_MODE=1`.
+test-only dependency (httpx is not installed on the Raspberry Pi). It SHALL be kept apart from the
+user's data (`DEMO_DIR`, by default `<data dir>/demo`, which backups do not include; `demo-data/`
+for `python -m scripts.demo`), rebuilt when it was made in an earlier month, and served with
+`DEMO_MODE=1`. The demo process SHALL receive only a whitelist of environment variables, so it never
+sees the real application's secrets.
 
 **Verified by:**
 - `tests/test_demo.py::test_seed_runs_without_httpx_and_every_tour_step_opens`
+- `tests/test_demo.py::test_demo_process_gets_only_whitelisted_environment`
 
 ### UI-019 Demo mode sends nothing
 
@@ -163,3 +166,22 @@ pristine copy (`<data dir>.pristine`). Outside demo mode these pages SHALL NOT e
 - `tests/test_demo.py::test_restore_puts_back_the_pristine_copy`
 - `tests/test_demo.py::test_demo_pages_do_not_exist_outside_demo_mode`
 - `tests/test_demo.py::test_seed_runs_without_httpx_and_every_tour_step_opens`
+
+### UI-021 Demo from the sign-in page
+
+**Statement.** With `DEMO_ENABLED` (on by default), the sign-in page SHALL offer « Découvrir la
+démo ». The application SHALL build the demo data in the background after start-up, start the demo
+server (a separate process on 127.0.0.1) at the first visit, show a waiting page meanwhile, and
+stop it after `DEMO_IDLE_MIN` minutes without a request; each start SHALL begin again from the
+original data. A visiting browser's requests SHALL be forwarded to the demo at the same address:
+only the demo's own cookies (stored with a `demo__` prefix) SHALL reach it, never the real
+session. « Quitter la démo » SHALL forget every demo cookie and return to the sign-in page. A page
+asked while the demo is stopped SHALL go through the waiting page and come back. With
+`DEMO_ENABLED=0` none of this SHALL exist.
+
+**Verified by:**
+- `tests/test_demo.py::test_sign_in_page_offers_the_demo_only_when_enabled`
+- `tests/test_demo.py::test_try_waits_while_preparing_then_enters_the_demo`
+- `tests/test_demo.py::test_leaving_the_demo_forgets_every_demo_cookie`
+- `tests/test_demo.py::test_proxy_isolates_cookies_and_restarts_a_stopped_demo`
+- `tests/test_demo.py::test_demo_host_builds_starts_and_restarts_from_the_original_data`

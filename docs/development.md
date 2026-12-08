@@ -205,11 +205,13 @@ A pull request is merged only when every job is green.
 
 ## Demo data and presentation video
 
-`scripts/demo_seed.py` creates fictitious properties, tenants, documents, loans, inventory,
+`app/demo_seed.py` creates fictitious properties, tenants, documents, loans, inventory,
 check-in reports, letters, short stays and exchanges through the application's own routes, called
 in-process by a small ASGI client (no httpx, so it runs on the Pi); `scripts/demo.py` runs it and
-starts the demo mode, `app/services/demo.py` holds the restore, the guided tour and the outbound
-guards (see [installation.md](installation.md#demo-data)). When a feature is added, add it to the
+starts the demo mode, `app/services/demo.py` holds the seeding, the restore, the guided tour and
+the outbound guards. In the real application, `app/services/demo_host.py` builds the data, starts
+and stops the demo process, and `app/demo_proxy.py` forwards a visiting browser's requests to it
+(only `demo__` cookies, renamed both ways) (see [installation.md](installation.md#demo-data)). When a feature is added, add it to the
 seed and, if it is worth showing, a step to `demo.tour()`: `tests/test_demo.py` opens every step.
 The browser tests use the same seed (through `promo/scripts/seed_demo.py`, kept as a wrapper). `promo/` also holds
 the presentation video (Remotion) and the scripts that capture its screenshots; see

@@ -15,6 +15,11 @@ new `letters` table is created at start-up too.
   notifications, webhooks and updates are refused with a message), and « Réinitialiser » or a
   restart restores the original data. The demo data is built through the application without
   test dependencies, so it also runs on the Raspberry Pi (UI-018 to UI-020).
+- « Découvrir la démo » on the sign-in page: the application builds the demo data in the
+  background, starts the demo server at the first visit (a separate process with its own data and
+  none of your secrets, served at the same address), and stops it after `DEMO_IDLE_MIN` minutes
+  without a visit. « Quitter la démo » goes back to the sign-in page. `DEMO_ENABLED=0` removes it
+  (UI-021).
 - The demo data adds a flat let by the night, a flat-share, a co-owner, letters, a finalized
   check-in report, an online listing, done tasks and a report from the tenant space.
 

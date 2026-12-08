@@ -2369,6 +2369,11 @@ li.step-done strong { color: var(--muted); text-decoration: line-through; text-d
 .demo-aside ul { margin: 0; padding-inline-start: 1.1rem; font-size: var(--text-sm); }
 .demo-aside ul li { display: list-item; margin: 0 0 .4rem; padding: 0; list-style: disc; }
 .demo-aside p { font-size: var(--text-sm); }
+.login-demo { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--line); text-align: start; }
+.login-demo h2 { margin: 0 0 .25rem; font-size: var(--text-md); }
+.login-demo p { margin: 0 0 .6rem; color: var(--muted); font-size: var(--text-sm); }
+.login-demo [role="button"] { width: 100%; margin: 0; }
+.demo-wait progress { margin: .5rem 0; }
 } /* @layer app */
 
 /* Collapsible sidebar (desktop): icons only, labels in tooltips. */

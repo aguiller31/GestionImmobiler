@@ -38,6 +38,8 @@ app/
   db.py              Engine, SQLite pragmas, MIGRATIONS (ordered, tracked with PRAGMA user_version)
   models.py          SQLModel tables and enums
   middleware.py      Security headers, CSRF origin check, rate limit, sign-in, read-only role
+  demo_proxy.py      Forwards a demo visitor's requests to the demo process (see below)
+  demo_seed.py       Builds the fictitious demo data through the application's own routes
   errors.py          Error pages for browser navigations (HTMX and the API keep JSON)
   timeutil.py        utcnow() (naive UTC, replaces the deprecated datetime.utcnow)
   routes/            HTTP handlers: parse input, call services, render templates
@@ -117,6 +119,13 @@ its own database session and a stop event; failures are logged and never crash t
 | Push digest | `services/push.py` | Daily after `NOTIFY_HOUR` |
 | Weekly e-mail summary | `services/digest.py` (same thread) | Mondays after `NOTIFY_HOUR` |
 | Monitoring | `services/monitoring.py` | Hourly checks, alerts on change |
+| Demo host | `services/demo_host.py` | Builds the demo data a minute after start-up (and each month), stops the demo process after `DEMO_IDLE_MIN` idle minutes |
+
+« Découvrir la démo » runs a second Uvicorn process (`DEMO_MODE=1`) on 127.0.0.1 with its own data
+directory (`DEMO_DIR`) and a whitelisted environment. A browser that entered the demo carries the
+`demo_visit` cookie; `DemoProxyMiddleware`, placed before the sign-in check, streams its requests
+to that process and sends back only cookies renamed with a `demo__` prefix, so the real session
+never reaches the demo and the demo's cookies never reach the real application.
 
 ## Data conventions
 

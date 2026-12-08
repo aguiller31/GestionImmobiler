@@ -17,7 +17,7 @@ from app.db import get_session
 from app.services import auth, sharing
 
 PUBLIC_PREFIXES = ("/login", "/static/", "/health", "/manifest.webmanifest", "/sw.js", "/offline",
-                   "/favicon.ico", "/locataire/", "/api/")
+                   "/favicon.ico", "/locataire/", "/api/", "/demo/essayer", "/demo/quitter")
 
 
 @contextmanager

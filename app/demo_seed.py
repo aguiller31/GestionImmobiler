@@ -4,7 +4,7 @@ Every change goes through the application itself (its routes, called in-process)
 exactly what a real user would produce. No test dependency is needed: the small ASGI client below
 replaces FastAPI's TestClient (httpx is not installed on the Raspberry Pi).
 
-    APP_DATA_DIR=demo-data/data python -m scripts.demo_seed
+    APP_DATA_DIR=demo-data/data python -m app.demo_seed
 
 The data directory must be empty (a sibling ``<name>-calls`` folder is used for the call
 journal). ``scripts/demo.py`` runs it for you, then starts the server in demo mode. Every name,

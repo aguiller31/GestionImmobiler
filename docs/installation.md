@@ -40,7 +40,27 @@ name, then shows the « Premiers pas » guide.
 
 ### Demo data
 
-To try the application without your own data, start it in demo mode:
+**From the sign-in page.** Once a password is set, the sign-in page offers « Découvrir la démo »
+(`DEMO_ENABLED=1`, the default): anyone who can reach the sign-in page can look around with
+fictitious data, without an account and without seeing yours. Nothing to start by hand:
+
+- a minute after start-up, the application builds the demo data in the background in `DEMO_DIR`
+  (by default `<data dir>/demo`, not included in backups), again each month so its dates stay
+  current;
+- the first visitor waits a few seconds while the demo server starts: a separate process on
+  127.0.0.1, with its own data and none of your settings or secrets (only a few variables such as
+  `PATH` and `LANG` are passed on). Its pages are served at the same address as the application,
+  so no other port needs opening;
+- « Quitter la démo » in the banner returns to the sign-in page; the demo's choices (its user,
+  its cookies) are kept apart and never mix with your session;
+- after `DEMO_IDLE_MIN` minutes (20) without a visit the process stops, and the next visit starts
+  again from the original data.
+
+On a Raspberry Pi the demo uses about 110 MB of memory while it runs (the application itself about
+the same), within the 300 MB of the systemd unit below. Set `DEMO_ENABLED=0` to remove the button
+and never build or start the demo.
+
+**On its own.** To try the application without your own data, start it in demo mode:
 
 ```bash
 python -m scripts.demo
@@ -64,7 +84,7 @@ data now, `--seed-only` to build it without starting the server. Everything live
 `demo-data/` (ignored by git), never in your own data folder: the launcher ignores `APP_DATA_DIR`,
 `APP_LIBRARY_DIR`, `APP_BACKUP_DIR` and the other variables that point elsewhere.
 
-The same data, without the demo mode, for screenshots: `APP_DATA_DIR=promo/.demo-data python -m scripts.demo_seed`.
+The same data, without the demo mode, for screenshots: `APP_DATA_DIR=promo/.demo-data python -m app.demo_seed`.
 
 ## Raspberry Pi (systemd)
 

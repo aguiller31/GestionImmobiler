@@ -7,7 +7,8 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app import errors
-from app.services import demo
+from app.services import demo, demo_host
+from app.demo_proxy import DemoProxyMiddleware
 from sqlmodel import Session
 
 from app.db import engine, initialize_database
@@ -77,9 +78,11 @@ async def lifespan(_app: FastAPI):
         start_rent_mail_scheduler(engine, settings)
         start_push_scheduler(engine, settings)
         start_update_watcher(engine, settings)
+        demo_host.start(settings)  # the demo of the sign-in page (DEMO_ENABLED)
     try:
         yield
     finally:
+        demo_host.stop()
         stop_monitoring()
         stop_update_watcher()
         stop_push_scheduler()
@@ -138,6 +141,7 @@ app.add_middleware(EmptyQueryMiddleware)
 app.add_middleware(CalendarChangesMiddleware)
 app.add_middleware(ReadOnlyMiddleware)
 app.add_middleware(SignInMiddleware)
+app.add_middleware(DemoProxyMiddleware)  # a demo visitor's requests go to the demo, before sign-in
 app.add_middleware(SecurityMiddleware)  # added last: runs first
 
 app.include_router(router)

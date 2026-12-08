@@ -1,7 +1,7 @@
 """Demo mode (``DEMO_MODE=1``): fictitious data, nothing leaves the server, one click to start over.
 
 The data folder is restored from a pristine copy, ``<data dir>.pristine`` next to it, made by
-``scripts/demo.py`` right after seeding. The restore happens when the server starts and when a
+``seed`` below (run by ``scripts/demo.py`` or by the main application, see demo_host.py). The restore happens when the server starts and when a
 visitor clicks « Réinitialiser la démo »: the database is copied with SQLite's backup API (safe
 while the server holds connections), files are copied over.
 """
@@ -9,9 +9,13 @@ while the server holds connections), files are copied over.
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 import sqlite3
+import subprocess
+import sys
 import threading
+from datetime import date
 from pathlib import Path
 
 from app.config import settings
@@ -24,6 +28,52 @@ NO_PASSWORD = "Mode démo : les mots de passe et clés d’accès ne peuvent pas
 NO_UPDATE = "Mode démo : la mise à jour depuis l’interface est désactivée."
 SEEDED_MARK = ".demo-seeded"
 _lock = threading.Lock()
+
+
+ROOT = Path(__file__).resolve().parents[2]  # the folder holding the ``app`` package
+# Only these variables of the parent process reach the demo: nothing that points at real data or
+# holds a secret (passphrases, mail passwords given by variable…).
+INHERITED = ("PATH", "HOME", "LANG", "LANGUAGE", "TZ", "VIRTUAL_ENV", "PYTHONPATH", "SYSTEMROOT", "TMPDIR", "TEMP", "TMP")
+DEMO_ENV = {
+    "DEMO_MODE": "1", "DEMO_ENABLED": "0", "ADMIN_USERNAME": "Claire", "APP_SELF_UPDATE": "0",
+    "APP_UPDATE_CHECK_SEC": "0", "LIBRARY_SCAN_ON_STARTUP": "0", "MAIL_SYNC_INTERVAL_MIN": "0",
+    "CALDAV_SYNC_INTERVAL_MIN": "0", "BACKUP_HOUR": "-1", "NOTIFY_HOUR": "-1", "APP_MAX_UPLOAD_SIZE_MB": "20",
+}
+
+
+def demo_env(data: Path) -> dict[str, str]:
+    """The environment of the demo's processes: its own data folder, demo settings, nothing else."""
+    env = {key: value for key, value in os.environ.items() if key in INHERITED or key.startswith("LC_")}
+    env.update(DEMO_ENV, APP_DATA_DIR=str(data), PYTHONUNBUFFERED="1")
+    return env
+
+
+def needs_seed(root: Path, today: date | None = None) -> bool:
+    """No pristine copy yet, or one made in an earlier month (its dates would look old)."""
+    pristine = root / "data.pristine"
+    mark = pristine / SEEDED_MARK
+    if not (pristine / "app.db").is_file() or not mark.is_file():
+        return True
+    return mark.read_text(encoding="utf-8").strip()[:7] != (today or date.today()).isoformat()[:7]
+
+
+def seed(root: Path, today: date | None = None, nice: bool = False) -> None:
+    """Build the demo data in ``root/data`` (through the application, in a separate process),
+    then keep a pristine copy in ``root/data.pristine``."""
+    today = today or date.today()
+    data, pristine = root / "data", root / "data.pristine"
+    for path in (data, pristine, root / "data-calls", root / "data.pristine.tmp"):
+        shutil.rmtree(path, ignore_errors=True)
+    root.mkdir(parents=True, exist_ok=True)
+    command = [sys.executable, "-m", "app.demo_seed"]
+    if nice and os.name == "posix":
+        command = ["nice", "-n", "15", *command]
+    subprocess.run(command, cwd=ROOT, env=demo_env(data), check=True, timeout=900,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    staging = root / "data.pristine.tmp"
+    shutil.copytree(data, staging, ignore=shutil.ignore_patterns("tmp"))
+    (staging / SEEDED_MARK).write_text(today.isoformat(), encoding="utf-8")
+    staging.rename(pristine)  # complete or absent, never half copied
 
 
 def active(config=None) -> bool:

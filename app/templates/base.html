@@ -35,7 +35,7 @@
       ]}, "eagerness": "moderate"}]}
     </script>
   </head>
-  <body data-user-id="{{ current_user.id if current_user else '' }}"{% if current_user %}{% set gmail = gmail_address(current_user) %}{% if gmail %} data-gmail="{{ gmail }}"{% endif %}{% endif %}>
+  <body data-user-id="{{ current_user.id if current_user and not demo_mode() else '' }}"{% if current_user %}{% set gmail = gmail_address(current_user) %}{% if gmail %} data-gmail="{{ gmail }}"{% endif %}{% endif %}>
     {% from "partials/icons.html" import icon %}
     <a class="skip-link" href="#main-content">Aller au contenu</a>
     {% set path = request.url.path %}
@@ -145,6 +145,7 @@
             <form method="post" action="/demo/reset" onsubmit="return confirm('Remettre toutes les données de la démo dans leur état d’origine ? Vos modifications seront perdues.')">
               <button type="submit" class="link-button">{{ icon("refresh") }} Réinitialiser</button>
             </form>
+            {% if request.headers.get("x-demo-embedded") %}<a href="/demo/quitter">Quitter la démo</a>{% endif %}
           </div>
         </div>
         {% include "partials/demo_tour.html" %}

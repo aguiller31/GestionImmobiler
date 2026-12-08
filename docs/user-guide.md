@@ -42,8 +42,9 @@ Reread a lease, a letter or a tax summary before using it.
 4. Optionally import your handwritten signature (« Ma signature ») so that it is printed on
    generated PDFs (PROP-012).
 
-To try the application with sample data, run `python -m scripts.demo` and follow the guided tour at
-`/demo` (see [installation.md](installation.md#demo-data)).
+To try the application with sample data, click « Découvrir la démo » on the sign-in page, or run
+`python -m scripts.demo`, and follow the guided tour at `/demo` (see
+[installation.md](installation.md#demo-data)).
 
 Without passwords, anyone on the network picks a user in the switcher at the bottom of the
 sidebar. Setting a password turns sign-in on for everybody (see [security.md](security.md)).
