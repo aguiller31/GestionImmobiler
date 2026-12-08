@@ -1144,6 +1144,8 @@ async def add_guarantee(property_id: int, tenant_id: int, request: Request, sess
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     log_activity(session, property_id, user.id, "guarantee",
                  f"{guarantees_svc.KINDS[row.kind]} ajoutée au bail de {tenant.name} : {row.name}", "tenant", tenant.id)
+    if row.kind == "person" and form.get("as_contact"):
+        guarantees_svc.make_contact(session, tenant, row.id, user.id)
     if request.headers.get("HX-Request"):
         return _render_tenant_list_update(request, property_, session, user.id)
     return RedirectResponse(f"/properties/{property_id}#tenant-{tenant.id}", status_code=303)
@@ -1166,6 +1168,53 @@ async def edit_guarantee(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     log_activity(session, property_id, user.id, "guarantee", f"Garantie modifiée sur le bail de {tenant.name} : {row.name}",
                  "tenant", tenant.id)
+    if request.headers.get("HX-Request"):
+        return _render_tenant_list_update(request, property_, session, user.id)
+    return RedirectResponse(f"/properties/{property_id}#tenant-{tenant.id}", status_code=303)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/guarantors-to-contacts")
+def guarantees_to_contacts(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    """Add every guarantor of the lease not yet in the contacts (merged with existing ones)."""
+    from app.models import LeaseGuarantee
+    from app.services import guarantees as guarantees_svc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    rows = session.exec(select(LeaseGuarantee).where(
+        LeaseGuarantee.tenant_id == tenant.id, LeaseGuarantee.kind == "person",
+        LeaseGuarantee.contact_id.is_(None))).all()
+    names = []
+    for row in rows:
+        contact, merged = guarantees_svc.make_contact(session, tenant, row.id, user.id)
+        names.append(f"{contact.display_name}{' (fusionné)' if merged else ''}")
+    if names:
+        log_activity(session, property_id, user.id, "guarantee",
+                     f"Garants de {tenant.name} ajoutés aux contacts : {', '.join(names)}", "tenant", tenant.id)
+    if request.headers.get("HX-Request"):
+        return _render_tenant_list_update(request, property_, session, user.id)
+    return RedirectResponse(f"/properties/{property_id}#tenant-{tenant.id}", status_code=303)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/guarantees/{guarantee_id}/contact")
+def guarantee_to_contact(
+    property_id: int, tenant_id: int, guarantee_id: int, request: Request, session: Session = Depends(get_session),
+):
+    from app.services import guarantees as guarantees_svc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    try:
+        contact, merged = guarantees_svc.make_contact(session, tenant, guarantee_id, user.id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    log_activity(session, property_id, user.id, "guarantee",
+                 f"Garant de {tenant.name} {'fusionné avec le contact' if merged else 'ajouté aux contacts'} : "
+                 f"{contact.display_name}", "tenant", tenant.id)
     if request.headers.get("HX-Request"):
         return _render_tenant_list_update(request, property_, session, user.id)
     return RedirectResponse(f"/properties/{property_id}#tenant-{tenant.id}", status_code=303)

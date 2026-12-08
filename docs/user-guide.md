@@ -438,6 +438,10 @@ The « Candidats » tab follows the people applying to rent the property.
   too (« Garant » role on the property, CON-009), and their name in the lease's « Garanties »
   opens it, with their e-mails and calls. When the lease ends (end date, or keys returned on the
   deposit page), they become « Ancien garant » by themselves.
+- **Guarantors of an existing lease**: in the lease's « Garanties », « Ajouter aux contacts » (or
+  « Ajouter les N garants aux contacts ») creates the contact, or completes the one you already have
+  with the same e-mail or name. A guarantor added by hand is added to your contacts too unless you
+  untick it (CON-010).
 
 ## Letters: visits, documents, acceptance, refusal, notice
 

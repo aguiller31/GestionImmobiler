@@ -60,6 +60,59 @@ def follow_lease(session: Session, tenant: Tenant, commit: bool = True) -> None:
         session.commit()
 
 
+def guarantor_contact(session: Session, user_id: int, name: str, *, email: str | None = None,
+                      phone: str | None = None, address: str | None = None,
+                      note: str | None = None) -> tuple["Contact", bool]:
+    """The user's contact for a guarantor: one with the same e-mail address, else with the same
+    name, completed with what it lacks (merged); otherwise a new one. Returns (contact, merged)."""
+    from sqlalchemy import func  # noqa: PLC0415
+
+    from app.models import Contact, ContactKind  # noqa: PLC0415
+    from app.services.candidate_contacts import _existing  # noqa: PLC0415
+    from app.services.contacts import _add_email_row, _add_phone_row, create_contact  # noqa: PLC0415
+
+    contact = _existing(session, user_id, email) or session.exec(
+        select(Contact).where(Contact.user_id == user_id,
+                              func.lower(Contact.display_name) == name.strip().lower()[:200])
+        .order_by(Contact.temporary, Contact.id)).first()
+    if contact is None:
+        return create_contact(session, ContactKind.PERSON, name[:200], user_id, email=email, phone=phone,
+                              address=address, notes=note), False
+    contact.temporary = False  # a candidate's contact elsewhere: now a lasting one
+    contact.email = contact.email or email
+    contact.phone = contact.phone or phone
+    contact.address = contact.address or address
+    if note and note not in (contact.notes or ""):
+        contact.notes = f"{contact.notes}\n{note}" if contact.notes else note
+    session.add(contact)
+    if email:
+        _add_email_row(session, contact.id, email)
+    if phone:
+        _add_phone_row(session, contact.id, phone)
+    session.commit()
+    return contact, True
+
+
+def make_contact(session: Session, tenant: Tenant, guarantee_id: int, user_id: int) -> tuple["Contact", bool]:
+    """Add a guarantor of the lease to the contacts (merged with an existing one), with the
+    « Garant » role on the property for the time of the lease. Returns (contact, merged)."""
+    from app.services.contacts import link_property  # noqa: PLC0415
+
+    row = session.get(LeaseGuarantee, guarantee_id)
+    if row is None or row.tenant_id != tenant.id:
+        raise LookupError("Garantie introuvable.")
+    if row.kind != "person":
+        raise ValueError("Seul un garant (caution solidaire) devient un contact.")
+    contact, merged = guarantor_contact(session, user_id, row.name, email=row.email, phone=row.phone,
+                                        address=row.address, note=f"Garant de {tenant.name}.")
+    link_property(session, contact.id, tenant.property_id, ContactRole.GUARANTOR, start_date=tenant.lease_start)
+    row.contact_id = contact.id
+    session.add(row)
+    session.commit()
+    follow_lease(session, tenant)
+    return contact, merged
+
+
 def _text(form, key: str, limit: int) -> str | None:
     value = str(form.get(key, "")).strip()[:limit]
     return value or None

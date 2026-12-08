@@ -25,6 +25,9 @@ new `letters` table is created at start-up too.
   is used instead.
 - When a candidate becomes the tenant, their guarantors become contacts too (« Garant » role),
   linked from the lease's guarantees. Their role turns into « Ancien garant » when the lease ends.
+- Guarantors of a lease made earlier can be added to the contacts from « Garanties » (one by one or
+  all at once), merged with an existing contact with the same e-mail or name; a guarantor added by
+  hand is added to the contacts too.
 - New letters in « Courriers »: « Proposer une visite » (date, slots, availability or
   confirmation, meeting place, access, what to prepare) and « Remercier pour les pièces » (read
   from the documents ticked: received, missing with a deadline, DossierFacile, guarantor or

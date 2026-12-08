@@ -111,6 +111,20 @@ make it current again.
 - `tests/test_candidate_contacts.py::test_retained_candidate_guarantors_become_contacts`
 - `tests/test_candidate_contacts.py::test_guarantor_role_ends_with_the_lease`
 
+### CON-010 Adding a lease's guarantors to the contacts
+
+**Statement.** A guarantor (caution solidaire) of a lease that is not a contact yet SHALL offer
+« Ajouter aux contacts », and a lease with several such guarantors SHALL offer to add them all at
+once. A guarantor added by hand SHALL be added to the contacts too, unless the user unticks it.
+The guarantor SHALL be merged with the user's contact that has the same e-mail address, else the
+same name (case ignored): its missing e-mail, phone and address SHALL be completed and a note
+naming the tenant added; otherwise a contact SHALL be created. Either way the contact SHALL get the
+« Garant » role on the property from the lease start and follow the lease as in CON-009. Visale and
+insurances SHALL NOT become contacts.
+
+**Verified by:**
+- `tests/test_guarantees.py::test_guarantors_of_a_lease_are_added_to_contacts_and_merged`
+
 ## Interactions
 
 ### COM-001 Gmail synchronisation
