@@ -174,6 +174,7 @@
     if (!input || !input.files.length) return;
     const form = input.form;
     const anchor = (input.dataset.chipsBefore && document.querySelector(input.dataset.chipsBefore)) || form;
+    const into = input.dataset.chipsInto && document.querySelector(input.dataset.chipsInto);
     for (const file of Array.from(input.files).slice(0, 6)) {
       const chip = document.createElement("span");
       chip.className = "inventory-photo-chip is-pending";
@@ -185,7 +186,8 @@
       image.src = URL.createObjectURL(file);
       image.addEventListener("load", () => URL.revokeObjectURL(image.src), { once: true });
       chip.append(image);
-      anchor.before(chip);
+      if (into) into.append(chip);
+      else anchor.before(chip);
     }
     form.requestSubmit();
     const dialog = input.closest("dialog");
@@ -214,9 +216,24 @@
     const row = button.closest("[data-item-url]");
     if (!row) return;
     event.preventDefault();
+    const holder = button.closest("[data-dialog-target]");
     htmx.ajax("GET", `${row.dataset.itemUrl}/${button.dataset.dialog}`, {
-      source: button, target: "#inventory-photo-dialog", swap: "innerHTML",
+      source: button, target: holder ? holder.dataset.dialogTarget : "#inventory-photo-dialog", swap: "innerHTML",
     });
+  });
+
+  // Report element panel: a tap on a photo shows it large above the list, without leaving.
+  document.addEventListener("click", (event) => {
+    const opener = event.target.closest && event.target.closest("[data-preview]");
+    const closer = event.target.closest && event.target.closest("[data-preview-close]");
+    const panel = (opener || closer) && (opener || closer).closest(".photo-dialog-body");
+    const box = panel && panel.querySelector("[data-preview-target]");
+    if (!box) return;
+    event.preventDefault();
+    if (closer) { box.hidden = true; return; }
+    box.querySelector("img").src = opener.dataset.preview;
+    box.hidden = false;
+    box.scrollIntoView({ block: "nearest", behavior: "smooth" });
   });
 
   // Gallery dialog: filter the photos by name or caption as you type.

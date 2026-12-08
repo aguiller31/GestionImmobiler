@@ -167,7 +167,7 @@ is legacy.
 ### INS-007 Chosen condition and printed reports
 
 **Statement.** The condition picked for an inspection line SHALL be visibly different from the
-others (filled, bold, ticked, `aria-pressed`). Printed inspection reports and inventories SHALL fit
+others (a checked radio button, filled and bold). Printed inspection reports and inventories SHALL fit
 an A4 page: fixed-layout tables whose text wraps, headers repeated on each page, full-size photos
 (at most 115 mm high) instead of thumbnails, however many pages it takes. The printed inventory
 SHALL be plain text with a title, the property, a table per room and signature blocks. A photo
@@ -179,6 +179,22 @@ captioned with all of them (items of another room named with their room).
 - `tests/test_inventory.py::test_printed_inventory_is_plain_text_with_large_photos_and_signatures`
 - `tests/test_photo_edits.py::test_printed_report_shows_a_shared_photo_once_with_all_its_items`
 - `tests/test_inventory.py::test_print_rules_apply_on_a4_and_the_chosen_condition_stands_out`
+
+### INS-008 A long report stays light; inventory photos are reused
+
+**Statement.** While a report is a draft, each element SHALL be a light card: its name and
+quantity, six condition buttons and « Vérifié » saved as soon as they change, its photos and a
+camera button, and « Détails ». « Détails » SHALL open a panel with the quantity and comment, the
+report's photos of the element (each removable, the photo staying in the gallery), a problem to
+record, and the photos of the inventory: those of the inventory item the element comes from,
+then those of the other items of its room, each once and shown with its inventory crop, to
+enlarge and to « Utiliser » without taking a new photo. Saving the panel SHALL redraw the card
+alone with the progress. The first two rooms SHALL be drawn with the page and the next ones
+loaded when they come into view. Adding a photo SHALL redraw that element's, room's or meter's
+photos only.
+
+**Verified by:**
+- `tests/test_inspections.py::test_long_report_is_light_loads_rooms_on_demand_and_reuses_inventory_photos`
 
 ### INS-006 Performance
 

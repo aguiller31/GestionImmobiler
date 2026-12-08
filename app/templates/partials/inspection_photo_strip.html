@@ -1,0 +1,6 @@
+{# The photos linked to one element, room or meter of a report: small thumbnails that open the
+   viewer. Sent alone after a photo is added, chosen or removed (HX-Retarget). Expects links,
+   strip_id, photos, property. #}
+<div id="{{ strip_id }}" class="inspection-thumbnails">
+{%- for link in links %}{% set photo = photos.get(link.photo_id) %}{% if photo %}{% set caption = link.caption or item_label or '' %}{% include "partials/inspection_photo.html" %}{% endif %}{% endfor -%}
+</div>

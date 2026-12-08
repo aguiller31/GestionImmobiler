@@ -433,7 +433,7 @@ def test_inspection_pages_keep_query_counts_constant_with_100_items(
         assert forbidden.status_code == 404
         assert "Objet 099" in fill.text
         assert "Objet 099" in comparison.text
-        assert fill_queries == 17  # + the Gmail address (mailto links)
+        assert fill_queries == 18  # + the Gmail address (mailto links), + the inventory photo counts
         assert compare_queries == 23  # + the Gmail address
         assert small_fill_queries < 20
         assert small_compare_queries < 30
@@ -598,4 +598,77 @@ def test_report_prints_wrapping_tables_and_full_size_photos(session, database_en
     assert 'class="inspection-report print-document"' in report
     assert '<table class="print-table"><colgroup>' in report
     # The condition picked for a line is marked for sighted and screen-reader users alike.
-    assert 'condition-button selected' in fill and 'aria-pressed="true"' in fill
+    assert 'name="condition" value="good" checked><span>' in fill  # a checked radio, styled filled and bold
+
+
+def test_long_report_is_light_loads_rooms_on_demand_and_reuses_inventory_photos(session):
+    from app.models import InventoryItemPhoto
+
+    user, property_ = create_inspection_property(session)
+    rooms = ["Entrée", "Séjour", "Cuisine", "Chambre"]
+    for room_index, room_name in enumerate(rooms):
+        for number in range(15):
+            add_inventory(session, property_, room_name, f"{room_name} {number}", 1, InventoryCondition.GOOD, number)
+    sofa = add_inventory(session, property_, "Séjour", "Canapé", 1, InventoryCondition.GOOD, 99)
+    armchair = add_inventory(session, property_, "Séjour", "Fauteuil", 1, InventoryCondition.GOOD, 100)
+    photos = []
+    for index in range(3):
+        photo = Photo(property_id=property_.id, room="Séjour", mime="image/jpeg", width=1, height=1,
+                      uploaded_by=user.id, sha256=f"{index}" * 64)
+        session.add(photo)
+        session.commit()
+        photos.append(photo)
+    session.add_all([
+        InventoryItemPhoto(item_id=sofa.id, photo_id=photos[0].id),
+        InventoryItemPhoto(item_id=sofa.id, photo_id=photos[1].id, edits='{"ratio":1,"crop":[0.1,0.1,0.5,0.5]}'),
+        InventoryItemPhoto(item_id=armchair.id, photo_id=photos[1].id),  # shared: offered once
+        InventoryItemPhoto(item_id=armchair.id, photo_id=photos[2].id),
+    ])
+    session.commit()
+    inspection = create_entry(session, property_.id, None, date.today(), user.id)
+    item = session.exec(select(InspectionItem).where(
+        InspectionItem.inspection_id == inspection.id, InspectionItem.inventory_item_id == sofa.id)).one()
+    base = f"/properties/{property_.id}/inspections/{inspection.id}"
+    app = FastAPI()
+    app.include_router(router)
+    app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+    app.dependency_overrides[get_session] = lambda: session
+    hx = {"HX-Request": "true"}
+    with TestClient(app) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        page = client.get(base).text
+        # The first two rooms are drawn, the later ones load when they come into view.
+        assert page.count('<article id="item-') == 32 and page.count('hx-trigger="revealed"') == 2
+        lazy_room = session.exec(select(InspectionRoom).where(
+            InspectionRoom.inspection_id == inspection.id, InspectionRoom.name == "Cuisine")).one()
+        loaded = client.get(f"{base}/rooms/{lazy_room.id}/items").text
+        assert loaded.lstrip().startswith(f'<div id="inspection-items-room-{lazy_room.id}"') and "Cuisine 14" in loaded
+        # A card: condition radios and « Vérifié » saved on change; the rest in the panel.
+        card = page[page.index(f'id="item-{item.id}"'):]
+        card = card[:card.index("</article>")]
+        assert card.count('type="radio"') == 6 and "<textarea" not in card and 'data-dialog="panel"' in card
+        assert 'title="Photos de l’inventaire à réutiliser"' in card
+        panel = client.get(f"{base}/items/{item.id}/panel").text
+        assert "Photos de l’inventaire" in panel and "Autres objets de la pièce « Séjour »" in panel
+        offered = [photo.id for photo in photos if f'name="photo_id" value="{photo.id}"' in panel]
+        assert offered == [photo.id for photo in photos]  # the shared photo once
+        assert 'class="photo-edited"' in panel  # shown with its inventory crop
+        # « Utiliser »: linked to the element without a new upload; the strip comes back alone.
+        used = client.post(f"{base}/items/{item.id}/photos/link", data={"photo_id": photos[2].id}, headers=hx)
+        assert used.status_code == 200 and used.headers["HX-Retarget"] == f"#item-photos-{item.id}"
+        assert f"/photos/{photos[2].id}/display" in used.text
+        assert client.post(f"{base}/items/{item.id}/photos/link", data={"photo_id": "x"}).status_code == 400
+        link = session.exec(select(InspectionPhoto).where(InspectionPhoto.item_id == item.id)).one()
+        assert f"{photos[2].id}" in client.get(f"{base}/items/{item.id}/panel").text.split("Photos de l’inventaire")[0]
+        # Saving the panel redraws the card with the progress bar out of band.
+        saved = client.post(f"{base}/items/{item.id}", data={"panel": "1", "quantity": "2", "comment": "Tache"}, headers=hx)
+        assert saved.headers["HX-Retarget"] == f"#item-{item.id}" and "Tache" in saved.text and "×2" in saved.text
+        assert 'id="inspection-progress"' in saved.text and 'hx-swap-oob="outerHTML"' in saved.text
+        checked = client.post(f"{base}/items/{item.id}", data={"condition": "worn", "checked": ["false", "on"]}, headers=hx)
+        assert "Avancement : 1/62" in checked.text
+        # Removing a photo from the report keeps it in the gallery.
+        removed = client.post(f"{base}/photos/{link.id}/delete", headers=hx)
+        assert removed.status_code == 200 and f"/photos/{photos[2].id}/" not in removed.text
+        assert session.get(Photo, photos[2].id) is not None
+    session.refresh(item)
+    assert (item.quantity, item.comment, item.condition, item.checked) == (2, "Tache", InventoryCondition.WORN, True)

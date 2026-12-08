@@ -33,8 +33,10 @@ from app.models import (
     InspectionKind,
     InspectionMeter,
     InspectionMeterKind,
+    InspectionPhoto,
     InspectionStatus,
     InspectionRoom,
+    Photo,
     Property,
     Tag,
     Tenant,
@@ -57,6 +59,8 @@ from app.services.inspections import (
     finalize,
     get_inspection_bundle,
     issue_deposit_summary,
+    inventory_photo_counts,
+    inventory_photos_for_item,
     link_photo,
     list_inspections,
     reopen,
@@ -64,6 +68,7 @@ from app.services.inspections import (
     update_issue,
     update_item,
     update_room,
+    unlink_photo,
 )
 from app.services.photos import upload_photo
 from app.services.properties import get_property_for_member
@@ -210,7 +215,7 @@ def _progress_values(session: Session, inspection_id: int) -> dict[str, int]:
     totals = session.exec(
         select(
             func.count(InspectionItem.id),
-            func.coalesce(func.sum(InspectionItem.checked), 0),
+            func.count(InspectionItem.id).filter(InspectionItem.checked.is_(True)),
         ).where(InspectionItem.inspection_id == inspection_id)
     ).one()
     return {"total": totals[0], "checked": totals[1]}
@@ -235,6 +240,58 @@ def _progress_response(
             "condition_icons": INVENTORY_CONDITION_ICONS,
         },
     )
+
+
+def _item_links(session: Session, inspection_id: int, item_id: int) -> list[InspectionPhoto]:
+    return list(session.exec(
+        select(InspectionPhoto)
+        .where(InspectionPhoto.inspection_id == inspection_id, InspectionPhoto.item_id == item_id)
+        .order_by(InspectionPhoto.id)
+    ).all())
+
+
+def _photos_of(session: Session, links: list[InspectionPhoto]) -> dict:
+    ids = {link.photo_id for link in links}
+    return {photo.id: photo for photo in session.exec(select(Photo).where(Photo.id.in_(ids))).all()} if ids else {}
+
+
+def _strip_response(request: Request, session: Session, property_: Property, inspection_id: int, *,
+                    item_id: int | None = None, room_id: int | None = None, meter: InspectionMeter | None = None):
+    """The photos of one element, room or meter, sent alone in place of the old ones (HTMX)."""
+    statement = select(InspectionPhoto).where(InspectionPhoto.inspection_id == inspection_id)
+    if meter is not None:
+        statement = statement.where(InspectionPhoto.caption == f"Compteur: {meter.label}")
+        strip_id = f"meter-photos-{meter.id}"
+    elif item_id is not None:
+        statement = statement.where(InspectionPhoto.item_id == item_id)
+        strip_id = f"item-photos-{item_id}"
+    else:
+        statement = statement.where(InspectionPhoto.room_id == room_id, InspectionPhoto.item_id.is_(None),
+                                    InspectionPhoto.issue_id.is_(None))
+        strip_id = f"room-photos-{room_id}"
+    links = list(session.exec(statement.order_by(InspectionPhoto.id)).all())
+    response = templates.TemplateResponse(request=request, name="partials/inspection_photo_strip.html", context={
+        "property": property_, "links": links, "photos": _photos_of(session, links), "strip_id": strip_id,
+    })
+    response.headers["HX-Retarget"] = f"#{strip_id}"
+    response.headers["HX-Reswap"] = "outerHTML"
+    return response
+
+
+def _item_card(request: Request, session: Session, property_: Property, inspection_id: int, item: InspectionItem):
+    """One element's card, with the progress bar out of band (after a change in its panel)."""
+    links = _item_links(session, inspection_id, item.id)
+    context = _context(request, session, property_)
+    context.update({
+        "inspection": session.get(Inspection, inspection_id), "item": item,
+        "photos_by_item": {item.id: links}, "photos": _photos_of(session, links),
+        "inventory_photo_counts": inventory_photo_counts(session, inspection_id),
+        "progress": _progress_values(session, inspection_id), "oob": True,
+    })
+    response = templates.TemplateResponse(request=request, name="partials/inspection_item_response.html", context=context)
+    response.headers["HX-Retarget"] = f"#item-{item.id}"
+    response.headers["HX-Reswap"] = "outerHTML"
+    return response
 
 
 def _money_to_cents(value: str) -> int:
@@ -366,11 +423,31 @@ def inspection_fill(
     inspection = _inspection(session, property_id, inspection_id)
     context = _context(request, session, property_)
     context.update(get_inspection_bundle(session, inspection.id))
+    context["inventory_photo_counts"] = inventory_photo_counts(session, inspection.id)
     context["deposit_summary"] = issue_deposit_summary(session, inspection.id)
     context["cost_cents_to_euros"] = cost_cents_to_euros
     return templates.TemplateResponse(
         request=request, name="inspection_fill.html", context=context
     )
+
+
+@router.get(
+    "/properties/{property_id}/inspections/{inspection_id}/rooms/{room_id}/items",
+    response_class=HTMLResponse,
+)
+def inspection_room_items(property_id: int, inspection_id: int, room_id: int, request: Request,
+                          session: Session = Depends(get_session)):
+    """The elements of one room, loaded when the room comes into view on the fill page."""
+    property_ = _property(request, session, property_id)
+    _inspection(session, property_id, inspection_id)
+    room = session.get(InspectionRoom, room_id)
+    if room is None or room.inspection_id != inspection_id:
+        raise HTTPException(status_code=404, detail="Pièce introuvable.")
+    context = _context(request, session, property_)
+    context.update(get_inspection_bundle(session, inspection_id))
+    context["inventory_photo_counts"] = inventory_photo_counts(session, inspection_id)
+    context["room"] = room
+    return templates.TemplateResponse(request=request, name="partials/inspection_room_items.html", context=context)
 
 
 @router.post(
@@ -454,10 +531,12 @@ async def save_item(
             values["checked"] = any(
                 value in {"on", "true", "1"} for value in form.getlist("checked")
             )
-        update_item(session, inspection_id, item_id, **values)
+        item = update_item(session, inspection_id, item_id, **values)
     except (ValueError, LookupError) as exc:
         raise _service_error(exc) from exc
-    return _progress_response(request, session, inspection_id, item_id)
+    if form.get("panel") and request.headers.get("HX-Request"):
+        return _item_card(request, session, _property(request, session, property_id), inspection_id, item)
+    return _progress_response(request, session, inspection_id)
 
 
 @router.post(
@@ -511,25 +590,9 @@ async def create_inspection_item(
     except (ValueError, LookupError) as exc:
         raise _service_error(exc) from exc
     if request.headers.get("HX-Request"):
-        property_ = session.get(Property, property_id)
-        return templates.TemplateResponse(
-            request=request,
-            name="partials/inspection_new_item.html",
-            context={
-                "property": property_,
-                "inspection": session.get(Inspection, inspection_id),
-                "room": session.get(InspectionRoom, room_id),
-                "item": item,
-                "conditions": list(InventoryCondition),
-                "condition_labels": INVENTORY_CONDITION_LABELS,
-                "condition_icons": INVENTORY_CONDITION_ICONS,
-                "category_labels": INVENTORY_CATEGORY_LABELS,
-                "photos": {},
-                "photos_by_item": {},
-                "progress": _progress_values(session, inspection_id),
-                "oob": True,
-            },
-        )
+        response = _item_card(request, session, _property(request, session, property_id), inspection_id, item)
+        del response.headers["HX-Retarget"], response.headers["HX-Reswap"]  # appended to the room's list
+        return response
     return RedirectResponse(
         f"/properties/{property_id}/inspections/{inspection_id}#item-{item.id}",
         status_code=303,
@@ -769,6 +832,70 @@ async def reopen_inspection(
 
 
 @router.get(
+    "/properties/{property_id}/inspections/{inspection_id}/items/{item_id}/panel",
+    response_class=HTMLResponse,
+)
+def inspection_item_panel(property_id: int, inspection_id: int, item_id: int, request: Request,
+                          session: Session = Depends(get_session)):
+    """Details of one element: quantity, comment, its photos, the inventory's photos, a problem."""
+    property_ = _property(request, session, property_id)
+    inspection = _inspection(session, property_id, inspection_id)
+    item = session.get(InspectionItem, item_id)
+    if item is None or item.inspection_id != inspection_id:
+        raise HTTPException(status_code=404, detail="Élément introuvable.")
+    links = _item_links(session, inspection_id, item_id)
+    context = _context(request, session, property_)
+    context.update({
+        "inspection": inspection, "item": item, "room": session.get(InspectionRoom, item.room_id),
+        "links": links, "linked_ids": {link.photo_id for link in links},
+        "inventory_photos": inventory_photos_for_item(session, item),
+    })
+    return templates.TemplateResponse(request=request, name="partials/inspection_item_panel.html", context=context)
+
+
+@router.post("/properties/{property_id}/inspections/{inspection_id}/items/{item_id}/photos/link")
+async def link_inventory_photo(property_id: int, inspection_id: int, item_id: int, request: Request,
+                               session: Session = Depends(get_session)):
+    """Reuse a photo of the property (one of the inventory) for an element, without a new shot."""
+    property_ = _property(request, session, property_id)
+    _inspection(session, property_id, inspection_id)
+    raw = str((await request.form()).get("photo_id", ""))
+    if not raw.isdigit():
+        raise HTTPException(status_code=400, detail="Choisissez une photo.")
+    item = session.get(InspectionItem, item_id)
+    if item is None or item.inspection_id != inspection_id:
+        raise HTTPException(status_code=404, detail="Élément introuvable.")
+    try:
+        link_photo(session, inspection_id, int(raw), room_id=item.room_id, item_id=item.id)
+    except (ValueError, LookupError) as exc:
+        raise _service_error(exc) from exc
+    if request.headers.get("HX-Request"):
+        return _strip_response(request, session, property_, inspection_id, item_id=item.id)
+    return RedirectResponse(f"/properties/{property_id}/inspections/{inspection_id}#item-{item.id}", status_code=303)
+
+
+@router.post("/properties/{property_id}/inspections/{inspection_id}/photos/{link_id}/delete")
+def unlink_inspection_photo(property_id: int, inspection_id: int, link_id: int, request: Request,
+                            session: Session = Depends(get_session)):
+    """Remove a photo from the report; the photo stays in the property's gallery."""
+    property_ = _property(request, session, property_id)
+    _inspection(session, property_id, inspection_id)
+    link = session.get(InspectionPhoto, link_id)
+    if link is None or link.inspection_id != inspection_id:
+        raise HTTPException(status_code=404, detail="Photo introuvable.")
+    item_id, room_id = link.item_id, link.room_id
+    try:
+        unlink_photo(session, inspection_id, link_id)
+    except (ValueError, LookupError) as exc:
+        raise _service_error(exc) from exc
+    if request.headers.get("HX-Request") and item_id is not None:
+        return _strip_response(request, session, property_, inspection_id, item_id=item_id)
+    if request.headers.get("HX-Request"):
+        return _strip_response(request, session, property_, inspection_id, room_id=room_id)
+    return RedirectResponse(f"/properties/{property_id}/inspections/{inspection_id}", status_code=303)
+
+
+@router.get(
     "/properties/{property_id}/inspections/{inspection_id}/compare",
     response_class=HTMLResponse,
 )
@@ -937,6 +1064,9 @@ async def add_inspection_photo(
         )
     except (ValueError, LookupError) as exc:
         raise _service_error(exc) from exc
+    if request.headers.get("HX-Request"):
+        return _strip_response(request, session, property_, inspection_id, item_id=item_id,
+                               room_id=room_id, meter=meter if meter_id is not None else None)
     return RedirectResponse(
         f"/properties/{property_id}/inspections/{inspection_id}", status_code=303
     )

@@ -5351,3 +5351,64 @@ svg.chart { display: block; width: 100%; height: auto; margin-top: 0.5rem; overf
   .inventory-quick-add button { display: none; }
   .item-panel-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---- Check-in/out report being filled: one light card per element ------------------------- */
+/* Condition in one tap, « Vérifié », photos and camera; quantity, comment, problems and the
+   inventory's photos are in the element's panel (partials/inspection_item_panel.html). */
+.inspection-room { content-visibility: auto; contain-intrinsic-size: auto 60rem; }
+.inspection-room .card-title-row h2 small { font-size: var(--text-sm); font-weight: 500; }
+.inspection-room-details { margin: 0 0 0.75rem; }
+.inspection-room-details > summary { font-size: var(--text-sm); font-weight: 600; color: var(--muted); cursor: pointer; }
+.inspection-room-details[open] > summary { margin-bottom: 0.5rem; }
+.inspection-items { display: grid; gap: 0.5rem; margin-block: 0.75rem; }
+.inspection-item {
+  display: grid; gap: 0.5rem; margin: 0; padding: 0.75rem; border: 1px solid var(--line);
+  border-radius: var(--r-md, 8px); background: var(--surface);
+}
+.inspection-item.is-checked { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); background: color-mix(in srgb, var(--ok-soft) 35%, var(--surface)); }
+.inspection-item form { margin: 0; }
+.inspection-item-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.inspection-item-head h3 { margin: 0; font-size: var(--text-md, 1rem); }
+.inspection-item-head h3 small { color: var(--muted); font-weight: 500; }
+.inspection-check {
+  display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; padding: 0 0.65rem; min-height: 2.5rem;
+  border: 1px solid var(--line); border-radius: 999px; font-size: var(--text-sm); font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.inspection-check input { margin: 0; }
+.inspection-check:has(input:checked) { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
+.inspection-conditions { display: grid; grid-template-columns: repeat(6, minmax(0, 6.5rem)); gap: 0.3rem; margin: 0.4rem 0 0; padding: 0; border: 0; }
+.inspection-conditions label { position: relative; display: block; width: 100%; margin: 0; }
+.inspection-conditions input { position: absolute; opacity: 0; pointer-events: none; }
+.inspection-conditions span {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.05rem; width: 100%; min-height: 2.75rem;
+  padding: 0.2rem 0.25rem; border: 1px solid var(--line); border-radius: var(--r-sm, 6px); background: var(--surface);
+  font-size: var(--text-xs); line-height: 1.15; text-align: center; cursor: pointer;
+}
+.inspection-conditions span b { font-size: 0.95rem; }
+.inspection-conditions input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
+.inspection-conditions input:checked + span { border-color: var(--primary); background: var(--primary); color: #fff; font-weight: 650; }
+.inspection-conditions .condition-poor input:checked + span,
+.inspection-conditions .condition-broken input:checked + span,
+.inspection-conditions .condition-missing input:checked + span { border-color: var(--danger); background: var(--danger); }
+.inspection-conditions .condition-worn input:checked + span { border-color: var(--warn); background: var(--warn); }
+.inspection-item-comment { margin: 0; color: var(--ink-2, inherit); font-size: var(--text-sm); white-space: pre-line; }
+.inspection-item-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem; }
+.inspection-item-tools .inspection-thumbnails { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.inspection-item-tools .inspection-camera-form { margin: 0; }
+.inspection-details { margin: 0 0 0 auto; display: inline-flex; align-items: center; gap: 0.35rem; }
+.inspection-details .badge { font-weight: 600; }
+.inspection-thumbnails .inspection-thumb { padding: 0; border: 0; background: none; }
+.inspection-thumbnails .inspection-thumb img,
+.inspection-item-tools .inspection-thumbnails img { width: 2.75rem; height: 2.75rem; object-fit: cover; border-radius: var(--r-sm, 6px); border: 1px solid var(--line); }
+.inspection-thumbnails .inventory-photo-chip img { width: 2.75rem; height: 2.75rem; }
+.inspection-panel h4 { margin: 0.75rem 0 0.4rem; font-size: var(--text-sm); color: var(--muted); }
+.inspection-panel .item-panel-photo.is-used .item-panel-photo-open { outline: 3px solid var(--ok); outline-offset: -3px; }
+.inspection-panel .item-panel-photo .badge { justify-content: center; }
+.inspection-panel .item-panel-photo-open img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.inspection-preview { display: grid; gap: 0.4rem; justify-items: center; margin: 0 0 0.75rem; }
+.inspection-preview[hidden] { display: none; }
+.inspection-preview img { max-width: 100%; max-height: 55dvh; object-fit: contain; border-radius: var(--r-md, 8px); background: var(--surface-sunken, #f3f4f6); }
+@media (max-width: 40rem) {
+  .inspection-conditions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .inspection-item { padding: 0.65rem; }
+}

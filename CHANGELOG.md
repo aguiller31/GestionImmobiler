@@ -20,6 +20,19 @@ new `letters` table is created at start-up too.
 - Saving an item redraws its line only, with the totals. The room's actions are under « Gérer la
   pièce ». The « Rechercher un justificatif » filter is gone: the panel lists the documents.
 
+### Check-in/out reports: light to fill, inventory photos reused
+- A long report no longer lags either (200 elements: 12 000 elements and 2.2 s on a slow phone,
+  now 2 600 and 0.6 s). Each element is a light card: name, six condition buttons, « Vérifié »,
+  photos, camera and « Détails ». The first two rooms come with the page, the others load as you
+  scroll.
+- « Détails » opens the element's panel: quantity, comment, its photos (« Retirer » keeps the
+  photo in the gallery), a problem to record, and the photos of the inventory — of the item,
+  then of the other items of the room. Tap one to see it large and « Utiliser » to add it to the
+  report instead of taking the same photo again.
+- Fixed: a photo added to an element, a room or a meter could insert a copy of the whole page
+  into the list of photos; now only that list is redrawn. The progress bar could read
+  « True/200 » instead of « 1/200 ».
+
 ### Inventory photos: zoom, crop and draw
 - A photo of an inventory item opens in an editor: zoom, crop, and draw freehand on it (colours,
   widths, undo) to show a scratch or a stain. It works from the gallery too, before linking the

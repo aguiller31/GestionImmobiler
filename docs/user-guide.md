@@ -557,9 +557,14 @@ doubt, ask an ADIL (free legal advice on housing).
 « États des lieux » on a property.
 
 1. **Entry**: « Faire un état des lieux d’entrée » snapshots the active inventory (INS-001).
-2. **Fill** on a phone: for each line choose the condition (the chosen one is filled, bold and
-   ticked; INS-007), tick « Vérifié », add a comment and photos; add meter readings, rooms and
-   items. Everything is saved as you go (INS-002).
+2. **Fill** on a phone: for each element tap its condition (the chosen one is filled and bold;
+   INS-007), tick « Vérifié », take a photo with the camera button. « Détails » opens the rest:
+   quantity, comment, the report's photos (« Retirer »), « Signaler un problème », and the
+   **photos of the inventory** — those of the item, then of the other items of the room. Tap one
+   to see it large; « Utiliser » adds it to the report, so there is no need to take the same
+   picture again (INS-008). A room's general condition, notes and photos are under « État
+   général, notes et photos de la pièce ». Add meter readings and missing elements. Everything is
+   saved as you go (INS-002); on a long report the rooms load as you scroll.
 3. **Finalize** once every line is checked; the report becomes read-only until reopened with a
    confirmation (INS-003).
 4. **Report**: « Rapport imprimable »; tick « Ajouter une annexe photo » then « Actualiser le
