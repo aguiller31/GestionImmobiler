@@ -5226,3 +5226,13 @@ svg.photo-edited { display: block; height: auto; max-width: 100%; }
 /* Property without photo: a drawing of its kind (services/illustrations.py) fills the media. */
 .property-card-placeholder { padding: 0; overflow: hidden; }
 .property-card-placeholder svg.property-art { display: block; width: 100%; height: 100%; }
+/* Agenda: late deadlines apart, above the coming ones */
+.agenda-group + .agenda-group { margin-top: 0.75rem; }
+.agenda-group-title {
+  display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.35rem;
+  font-size: var(--text-sm, 0.9rem); font-weight: 600; color: var(--muted);
+}
+.agenda-group-late .agenda-group-title { color: var(--danger, #b42318); }
+.agenda-group-late .agenda-list {
+  border-left: 3px solid var(--danger, #b42318); padding-left: 0.5rem;
+}

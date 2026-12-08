@@ -735,6 +735,12 @@ def all_documents_page(
     )
 
 
+def _dashboard_deadlines(items: list[dict], coming: int = 6) -> list[dict]:
+    """Every late deadline (at most ten), then the next ``coming`` ones."""
+    late = [item for item in items if item["overdue"]]
+    return late[:10] + [item for item in items if not item["overdue"]][:coming]
+
+
 @router.get("/", response_class=HTMLResponse)
 def dashboard(request: Request, session: Session = Depends(get_session)):
     user = _current_user(request, session)
@@ -772,7 +778,7 @@ def dashboard(request: Request, session: Session = Depends(get_session)):
         rent_alerts=rent_svc.overdue_rents(session, [item.id for item in property_cards]),
         today=date.today(),
         upcoming=(
-            agenda_svc.upcoming(session, property_cards, horizon_days=30)[:6]
+            _dashboard_deadlines(agenda_svc.upcoming(session, property_cards, horizon_days=30))
             if user is not None
             else []
         ),

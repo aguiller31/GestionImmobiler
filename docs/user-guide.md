@@ -642,7 +642,8 @@ documents, and the finances, tax page, CSV and FEC take a « Détenteur » filte
 Each property has an « À faire » list (optional due date; FIN-030). « Agenda » gathers every
 deadline: rents, revisions, tasks, lease ends, deposit returns, diagnostics, contract renewals,
 guarantees, maintenance, and the tenant's yearly home insurance certificate (FIN-031, TEN-032:
-« Reçue » on the agenda or on the tenant card records it and sets the next reminder a year later). « Ajouter à mon calendrier » downloads them as `.ics`.
+« Reçue » on the agenda or on the tenant card records it and sets the next reminder a year later). « Ajouter à mon calendrier » downloads them as `.ics`. Late deadlines are listed apart,
+above the coming ones, on the agenda and on the dashboard.
 
 **Nextcloud**: « Mes réglages → Agenda et tâches Nextcloud » sends deadlines to a Nextcloud
 calendar and keeps tasks in sync both ways (a task ticked on the phone is ticked here; INT-001 to

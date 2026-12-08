@@ -17,6 +17,10 @@ new `letters` table is created at start-up too.
 - In the printed inventory with photos, a photo shared by several items (same crop and drawing)
   is printed once, with the list of its items.
 
+### Agenda
+- Late deadlines are listed apart (« En retard », with their count) above the coming ones, on the
+  agenda and on the dashboard; the dashboard no longer hides coming deadlines behind late ones.
+
 ### Tenant's home insurance
 - Every year, the agenda and the tenant card remind you to ask the tenant for their home insurance
   certificate (a year after the last one, or on the lease anniversary). « Reçue » records it.

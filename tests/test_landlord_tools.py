@@ -476,7 +476,24 @@ def test_ics_export_is_valid_icalendar(session, client):
     page = client.get("/agenda")
     assert page.status_code == 200 and "Vérifier; la chaudière" in page.text
     dashboard = client.get("/")
-    assert "À venir" in dashboard.text and "Tout l’agenda" in dashboard.text
+    assert "Échéances" in dashboard.text and "Tout l’agenda" in dashboard.text
+
+
+def test_late_deadlines_are_listed_apart_and_all_kept_on_the_dashboard():
+    from app.routes.web import _dashboard_deadlines, templates
+
+    today = date(2026, 12, 8)
+    late = [{"date": date(2026, 11, day), "kind": "task", "title": f"Retard {day}", "detail": None, "property_id": 1,
+             "property_name": "Studio", "url": "/", "overdue": True, "uid": f"l{day}"} for day in range(1, 9)]
+    coming = [{**item, "date": date(2026, 12, 10 + index), "title": f"Bientôt {index}", "overdue": False}
+              for index, item in enumerate(late)]
+    kept = _dashboard_deadlines(late + coming)
+    assert [item["title"] for item in kept] == [f"Retard {day}" for day in range(1, 9)] + [f"Bientôt {i}" for i in range(6)]
+    html = templates.env.get_template("partials/agenda_list.html").render(items=kept, today=today)
+    assert html.index("En retard") < html.index("Retard 1") < html.index("À venir") < html.index("Bientôt 0")
+    assert ">8</span>" in html
+    only_coming = templates.env.get_template("partials/agenda_list.html").render(items=coming, today=today)
+    assert "En retard" not in only_coming and "À venir" not in only_coming
 
 
 # ---------------------------------------------------- charge regularisation
