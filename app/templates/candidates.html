@@ -86,7 +86,8 @@
             {% for row in rows %}
               {% set c = row.candidate %}
               <tr id="candidate-{{ c.id }}"{% if c.status in ('refused', 'withdrawn') %} class="muted"{% endif %}>
-                <td><strong>{% if c.contact_id %}<a href="/contacts/{{ c.contact_id }}#exchanges-title" title="Fiche contact et échanges (e-mails, appels)">{{ c.name }}</a>{% else %}{{ c.name }}{% endif %}</strong>
+                <td><strong><a href="#docs-{{ c.id }}" class="candidate-open" data-dialog-open="docs-{{ c.id }}" title="Ouvrir le dossier de {{ c.name }}">{{ c.name }}</a></strong>
+                  {% if c.contact_id %}<a href="/contacts/{{ c.contact_id }}#exchanges-title" class="icon-link" title="Fiche contact et échanges (e-mails, appels)" aria-label="Fiche contact de {{ c.name }}">{{ icon('users') }}</a>{% endif %}
                   {% if c.phone %}<br><small><a href="tel:{{ c.phone|replace(' ', '') }}">{{ c.phone }}</a></small>{% endif %}
                   {% if c.visit_at %}<br><small class="muted">Visite le {{ c.visit_at.strftime('%d/%m/%Y à %H:%M') }}</small>{% endif %}
                 </td>
@@ -106,14 +107,14 @@
                 <td>{% if row.guarantors %}{{ row.guarantors_income|euros }} €<br><small class="muted">{{ row.guarantors|length }} garant{{ 's' if row.guarantors|length > 1 }}</small>{% else %}—{% endif %}</td>
                 <td>{% if row.ratio_with is not none %}<span class="badge {{ 'rented' if row.ratio_with >= min_ratio else 'error' }}">× {{ '%.1f'|format(row.ratio_with)|replace('.', ',') }}</span>{% else %}—{% endif %}</td>
                 <td>{{ guarantees.get(c.guarantee or '', '—') }}</td>
-                <td><a href="#docs-{{ c.id }}" class="badge {{ 'success' if row.docs.complete else 'warning' }}" title="Pièces reçues">{{ row.docs.done }}/{{ row.docs.total }}</a></td>
+                <td><a href="#docs-{{ c.id }}" data-dialog-open="docs-{{ c.id }}" class="badge {{ 'success' if row.docs.complete else 'warning' }}" title="Pièces reçues">{{ row.docs.done }}/{{ row.docs.total }}</a></td>
                 <td>{% if c.dossier_url %}<a href="{{ c.dossier_url }}" target="_blank" rel="noopener noreferrer">Ouvrir</a>{% else %}—{% endif %}</td>
               </tr>
             {% endfor %}
           </tbody>
         </table>
       </div>
-      <p class="muted"><small>Taux : revenus ÷ loyer charges comprises. Un taux d’au moins 3 est l’exigence habituelle des assurances loyers impayés ; en dessous, ou sans revenus (étudiant), demandez un garant. Le taux avec garants additionne les revenus du candidat et de ses garants.</small></p>
+      <p class="muted"><small>Cliquez sur un nom pour ouvrir son dossier : pièces, garants, courriers, modification. Taux : revenus ÷ loyer charges comprises. Un taux d’au moins 3 est l’exigence habituelle des assurances loyers impayés ; en dessous, ou sans revenus (étudiant), demandez un garant. Le taux avec garants additionne les revenus du candidat et de ses garants.</small></p>
     {% else %}
       <p class="muted">Aucun candidat pour l’instant.</p>
     {% endif %}
@@ -175,8 +176,17 @@
 
   {% for row in rows %}
     {% set c = row.candidate %}
-    <details class="card" id="docs-{{ c.id }}">
-      <summary>Pièces de {{ c.name }} <span class="badge {{ 'success' if row.docs.complete else 'warning' }}">{{ row.docs.done }}/{{ row.docs.total }}</span></summary>
+    {# One panel per candidate, opened from its row (ui.js: [data-dialog-open]); without script the
+       panels show one after the other. #}
+    <dialog class="side-panel" id="docs-{{ c.id }}" aria-labelledby="docs-{{ c.id }}-title" closedby="any">
+      <header class="side-panel-head">
+        <div>
+          <h2 id="docs-{{ c.id }}-title">{{ c.name }}</h2>
+          <p class="muted"><small>{{ statuses[c.status] }}{% if c.income_cents %} · {{ c.income_cents|euros }} € par mois{% endif %}{% if row.ratio is not none %} · taux × {{ '%.1f'|format(row.ratio)|replace('.', ',') }}{% endif %}{% if c.phone %} · <a href="tel:{{ c.phone|replace(' ', '') }}">{{ c.phone }}</a>{% endif %}{% if c.email %} · <a href="mailto:{{ c.email }}">{{ c.email }}</a>{% endif %}</small></p>
+        </div>
+        <form method="dialog"><button type="submit" class="side-panel-close" aria-label="Fermer">✕</button></form>
+      </header>
+      <h3 class="side-panel-section">Pièces <span class="badge {{ 'success' if row.docs.complete else 'warning' }}">{{ row.docs.done }}/{{ row.docs.total }}</span></h3>
       <form method="post" action="/properties/{{ property.id }}/candidates/{{ c.id }}/documents">
         <div class="doc-lists">
           <div><h3>Candidat</h3>{% if c.occupation %}<p class="muted"><small>Pièces adaptées à la situation : {{ occupation_label(c) }}.</small></p>{% endif %}{{ doc_checks(row.tenant, row.checked, read_only) }}</div>
@@ -212,6 +222,7 @@
         {% endif %}
       </form>
       {% if not read_only %}
+        <h3 class="side-panel-section">Courriers</h3>
         <div class="form-actions letter-shortcuts">
           {% if c.status not in ('refused', 'withdrawn') %}
           <form method="post" action="/letters" class="inline-form">
@@ -250,7 +261,7 @@
           </form>
         </details>
       {% endif %}
-      <h3>Garants</h3>
+      <h3 class="side-panel-section">Garants</h3>
       {% if row.guarantors %}
         <ul class="item-list">{% for person in row.guarantors %}
           <li><span><strong>{{ person.name }}</strong>{% if person.relation %} · {{ person.relation }}{% endif %}
@@ -289,24 +300,24 @@
           </form>
         </details>
       {% endif %}
-    </details>
+      {% if not read_only %}
+        <h3 class="side-panel-section">Fiche du candidat</h3>
+        <details class="candidate-edit">
+          <summary>Modifier {{ c.name }}</summary>
+          <form method="post" action="/properties/{{ property.id }}/candidates/{{ c.id }}" class="form-grid">
+            {{ candidate_fields(c) }}
+            <div class="form-actions wide">
+              <button type="submit">Enregistrer</button>
+              <button type="submit" formaction="/properties/{{ property.id }}/candidates/{{ c.id }}/delete" class="secondary outline"
+                      formnovalidate onclick="return confirm('Supprimer ce candidat ?')">Supprimer</button>
+            </div>
+          </form>
+        </details>
+      {% endif %}
+    </dialog>
   {% endfor %}
 
   {% if not read_only %}
-    {% for row in rows %}
-      {% set c = row.candidate %}
-      <details class="card">
-        <summary>Modifier {{ c.name }}</summary>
-        <form method="post" action="/properties/{{ property.id }}/candidates/{{ c.id }}" class="form-grid">
-          {{ candidate_fields(c) }}
-          <div class="form-actions wide">
-            <button type="submit">Enregistrer</button>
-            <button type="submit" formaction="/properties/{{ property.id }}/candidates/{{ c.id }}/delete" class="secondary outline"
-                    formnovalidate onclick="return confirm('Supprimer ce candidat ?')">Supprimer</button>
-          </div>
-        </form>
-      </details>
-    {% endfor %}
     <section class="card">
       <h2>Ajouter un candidat</h2>
       <form method="post" action="/properties/{{ property.id }}/candidates" class="form-grid">

@@ -56,6 +56,12 @@ def test_pages(client_for, session, home):
     row = session.exec(select(Candidate)).one()
     page = client.get(base).text
     assert "Léa Petit" in page and "× 3,3" in page and "550,00" in page
+    # One panel per candidate, opened from its row: documents, guarantors, letters and edit form together.
+    assert f'data-dialog-open="docs-{row.id}"' in page
+    panel = page.split(f'<dialog class="side-panel" id="docs-{row.id}"')[1].split("</dialog>")[0]
+    for part in ("Pièces", "Courriers", "Garants", f"Modifier Léa Petit", f'action="{base}/{row.id}/documents"'):
+        assert part in panel
+    assert page.count("Modifier Léa Petit") == 1  # no more separate edit block below the table
     client.post(f"{base}/{row.id}", data={"status": "accepted"})
     session.refresh(row)
     assert row.status == "accepted"

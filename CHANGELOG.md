@@ -108,6 +108,12 @@ new `letters` table is created at start-up too.
 - « Informations pratiques »: the add form is folded once there is something to show (open after
   an addition, to add another one), like the keys and badges.
 
+### Candidates
+- One panel per candidate, opened by clicking their name (or their documents count) in the
+  comparison: documents to tick, letters, « Retenir et préparer le bail », guarantors and the edit
+  form, instead of two long lists of folded blocks under the table. The address keeps the open
+  panel, so it comes back after saving; a click outside or Échap closes it.
+
 ### Rent strip
 - A tenant's rents fit on one line: the last twelve months, oldest on the left, each marked by a
   sign and a colour (received, partly, late, due today, to come). A month opens its detail with

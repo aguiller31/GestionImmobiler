@@ -53,7 +53,8 @@ numbered names. The listing cards SHALL be loaded with a constant number of quer
 combinable situations and a link to their online file (HTTPS only). The application SHALL compute
 the ratio of income to rent, including the guarantors' incomes. The candidates pages SHALL list them
 by status. A candidate's guarantors MAY be added, edited (name, relation, income, phone, e-mail,
-keeping their checks) and removed.
+keeping their checks) and removed. Each candidate SHALL have one panel, opened from their row,
+holding their documents, letters, guarantors, retention and edit form.
 
 **Verified by:**
 - `tests/test_candidates.py::test_add_validates_and_computes_ratio`

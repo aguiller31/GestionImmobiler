@@ -419,7 +419,9 @@ refunded, and apply the suggested new provision.
 
 ## Candidates
 
-The « Candidats » tab follows the people applying to rent the property.
+The « Candidats » tab follows the people applying to rent the property. The table compares
+them; click a name to open that candidate's panel on the right: documents to tick, letters,
+« Retenir et créer le bail », guarantors and the edit form. A click outside or Échap closes it.
 
 - **Candidate**: name, contact details, visit, status, monthly income, occupation and every
   situation that applies (CDD, temp work, work-study, student, self-employed, job seeker,

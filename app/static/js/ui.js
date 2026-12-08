@@ -522,6 +522,33 @@
   });
 })();
 
+// Side panels (<dialog class="side-panel">): [data-dialog-open="id"] opens one as a modal drawer;
+// the address keeps it (#id) so a form sent from it comes back to it; a click outside closes it.
+(() => {
+  const open = (dialog, remember = true) => {
+    if (!dialog || dialog.open) return;
+    dialog.showModal();
+    if (remember) history.replaceState(null, "", `#${dialog.id}`);
+  };
+  document.addEventListener("click", (event) => {
+    const trigger = event.target.closest("[data-dialog-open]");
+    if (!trigger || event.ctrlKey || event.metaKey) return;
+    const dialog = document.getElementById(trigger.dataset.dialogOpen);
+    if (!(dialog instanceof HTMLDialogElement)) return;
+    event.preventDefault();
+    open(dialog);
+  });
+  document.querySelectorAll("dialog.side-panel").forEach((dialog) => {
+    // Light dismiss where closedby="any" is not supported yet.
+    dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+    dialog.addEventListener("close", () => {
+      if (location.hash === `#${dialog.id}`) history.replaceState(null, "", location.pathname + location.search);
+    });
+  });
+  const fromHash = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (fromHash instanceof HTMLDialogElement && fromHash.classList.contains("side-panel")) open(fromHash, false);
+})();
+
 // Document suggestions in an edit form: « Appliquer » fills the field (saved with « Enregistrer »).
 (() => {
   const fill = (button) => {
