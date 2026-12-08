@@ -116,7 +116,10 @@ without any image file and never contain text typed by a user.
 **Statement.** When a classic form or a link is refused (invalid or missing value, missing page,
 no access), the browser SHALL show a page in French with the reason, a « Retour » button that
 keeps what was typed and a link to the home page, never raw JSON. HTMX requests and the API SHALL
-keep their JSON answer with a French `detail`, shown by the interface in a message.
+keep their JSON answer with a French `detail`, shown by the interface in a message. A technical
+message raised by Python (an invalid number or date passed on as is) SHALL be replaced by a plain
+French sentence.
 
 **Verified by:**
 - `tests/test_ui_pages.py::test_classic_form_errors_show_a_readable_page_and_htmx_keeps_json`
+- `tests/test_ui_pages.py::test_python_error_messages_never_reach_the_user`

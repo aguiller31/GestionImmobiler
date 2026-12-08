@@ -136,3 +136,28 @@ def test_classic_form_errors_show_a_readable_page_and_htmx_keeps_json(session, c
     assert toast.status_code == 422 and toast.json() == {"detail": "Le formulaire est incomplet ou une valeur n’est pas valide."}
     assert client.get("/api/v1/nope", headers=page).headers["content-type"].startswith("application/json")
 
+
+def test_python_error_messages_never_reach_the_user(session, client_for):
+    from app.errors import INVALID_VALUE, message_for
+
+    # A ValueError raised by Python itself and passed on with str(exc) becomes plain French.
+    assert message_for(400, "invalid literal for int() with base 10: ''") == INVALID_VALUE
+    assert message_for(400, "day is out of range for month") == INVALID_VALUE
+    assert message_for(400, "Le loyer est obligatoire.") == "Le loyer est obligatoire."
+    assert message_for(404, "Not Found").startswith("Cette page n’existe pas")
+
+    owner = create_user(session, "Alice")
+    values = parse_property_form({"kind": "apartment", "name": "T2 Fictif", "address": "1 rue Fictive, Lyon"},
+                                 owner, session)
+    home = create_property(session, owner.id, values)
+    session.commit()
+    client = client_for(owner)
+    htmx = {"HX-Request": "true"}
+    legacy = client.post(f"/properties/{home.id}/inspections/legacy",
+                         data={"kind": "entry", "inspection_date": "2026-01-05", "document_id": ""}, headers=htmx)
+    assert legacy.status_code == 400 and legacy.json()["detail"] == "Choisissez le document PDF de l’état des lieux."
+    # Any other technical message left in a route is replaced in the JSON answer too.
+    folder = client.post(f"/properties/{home.id}/folders/create", data={"name": "Divers", "parent_id": "abc"},
+                         headers=htmx)
+    assert folder.status_code == 400 and "invalid literal" not in folder.text
+

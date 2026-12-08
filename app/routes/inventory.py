@@ -656,7 +656,9 @@ async def inventory_move_item(
     _user, property_ = _property(request, session, property_id)
     form = await request.form()
     try:
-        move_item(session, property_.id, item_id, int(form.get("room_id", "")))
+        if not str(form.get("room_id", "")).isdigit():
+            raise ValueError("Choisissez la pièce de destination.")
+        move_item(session, property_.id, item_id, int(str(form.get("room_id"))))
     except (ValueError, LookupError) as exc:
         raise _service_error(exc) from exc
     return _after_change(request, session, property_, "Objet déplacé.")

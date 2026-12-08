@@ -1968,7 +1968,9 @@ async def create_property_folder(
     _member_property(session, property_id, user.id)
     form = await request.form()
     try:
-        parent_id = int(str(form.get("parent_id", ""))) if form.get("parent_id") else None
+        if form.get("parent_id") and not str(form.get("parent_id")).isdigit():
+            raise ValueError("Dossier parent invalide.")
+        parent_id = int(str(form.get("parent_id"))) if form.get("parent_id") else None
         create_folder(
             session,
             property_id,

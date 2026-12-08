@@ -342,7 +342,10 @@ async def listing_mark_online(
     listing = _listing(session, property_id, listing_id)
     form = await request.form()
     try:
-        published_on = date.fromisoformat(str(form.get("published_on", "")))
+        try:
+            published_on = date.fromisoformat(str(form.get("published_on", "")))
+        except ValueError:
+            raise ValueError("Date de mise en ligne invalide.") from None
         mark_online(session, listing, published_on, str(form.get("external_url", "")).strip() or None)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

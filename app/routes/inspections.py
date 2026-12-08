@@ -392,7 +392,9 @@ async def new_legacy(
     form = await request.form()
     try:
         tenant_id = int(str(form.get("tenant_id"))) if form.get("tenant_id") else None
-        document_id = int(str(form.get("document_id", "")))
+        if not str(form.get("document_id", "")).isdigit():
+            raise ValueError("Choisissez le document PDF de l’état des lieux.")
+        document_id = int(str(form.get("document_id")))
         inspection = create_legacy(
             session,
             property_.id,
@@ -546,7 +548,10 @@ async def save_item(
             raw = str(form.get("condition", ""))
             values["condition"] = raw or None
         if "quantity" in form:
-            quantity = int(str(form.get("quantity", "")))
+            raw_quantity = str(form.get("quantity", "")).strip()
+            if not raw_quantity.isdigit():
+                raise ValueError("Quantité : saisissez un nombre entier (0 ou plus).")
+            quantity = int(raw_quantity)
             if form.get("delta") is not None:
                 current = session.get(InspectionItem, item_id)
                 if current is None or current.inspection_id != inspection_id:

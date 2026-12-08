@@ -5,6 +5,8 @@ interface shows them in a toast). A browser navigation, such as a plain ``<form 
 gets an HTML page with the message and a « Retour » button that keeps what was typed.
 """
 
+import re
+
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import (
     http_exception_handler,
@@ -45,10 +47,24 @@ def wants_page(request: Request) -> bool:
     return "text/html" in request.headers.get("accept", "")
 
 
+# Messages raised by Python itself (int(""), a 31st of February...) that a route passed on with
+# str(exc): technical English, replaced by a plain French sentence.
+TECHNICAL = re.compile(
+    r"invalid literal for|could not convert|Invalid isoformat|is out of range|must be in \d|"
+    r"does not match format|unconverted data remains|ConversionSyntax|InvalidOperation|"
+    r"values to unpack|object has no attribute|NoneType|unsupported operand|"
+    r"^(Not Found|Forbidden|Bad Request|Method Not Allowed|Unauthorized)$"
+)
+INVALID_VALUE = "Une valeur saisie n’est pas valide (nombre ou date). Vérifiez le formulaire."
+
+
 def message_for(status: int, detail) -> str:
     """A French sentence for the user: the route's own message, else a default per status."""
-    if isinstance(detail, str) and detail and detail not in ("Not Found", "Forbidden", "Bad Request", "Method Not Allowed"):
-        return detail
+    if isinstance(detail, str) and detail.strip():
+        if not TECHNICAL.search(detail):
+            return detail
+        if status == 400:
+            return INVALID_VALUE
     return DEFAULT_MESSAGES.get(status, "L’action n’a pas pu être effectuée.")
 
 
@@ -65,7 +81,12 @@ def _page(request: Request, status: int, message: str, headers=None):
 
 
 async def on_http_error(request: Request, exc: StarletteHTTPException):
-    if exc.status_code < 400 or not wants_page(request):
+    if exc.status_code < 400:
+        return await http_exception_handler(request, exc)
+    if not wants_page(request):
+        if isinstance(exc.detail, str) and TECHNICAL.search(exc.detail) and not request.url.path.startswith("/api/"):
+            return JSONResponse({"detail": message_for(exc.status_code, exc.detail)}, status_code=exc.status_code,
+                                headers=getattr(exc, "headers", None))
         return await http_exception_handler(request, exc)
     return _page(request, exc.status_code, message_for(exc.status_code, exc.detail), getattr(exc, "headers", None))
 
