@@ -60,6 +60,10 @@ def validate_new_password(password: str, confirm: str) -> None:
 
 
 def set_password(session: Session, user: User, password: str, confirm: str) -> None:
+    from app.services import demo
+
+    if demo.active():
+        raise ValueError(demo.NO_PASSWORD)
     validate_new_password(password, confirm)
     user.password_hash = hash_password(password)
     session.add(user)

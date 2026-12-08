@@ -84,6 +84,10 @@ def available(config, session, user, signed_in: bool, root: Path | None = None) 
     root = root or ROOT
     from app.services.users import admin_user
 
+    if getattr(config, "demo_mode", False):
+        from app.services.demo import NO_UPDATE
+
+        return NO_UPDATE
     if not config.self_update:
         return "La mise à jour depuis l’interface est désactivée : ajoutez APP_SELF_UPDATE=1 dans .env."
     if not config.admin_username:

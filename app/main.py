@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app import errors
+from app.services import demo
 from sqlmodel import Session
 
 from app.db import engine, initialize_database
@@ -18,6 +19,7 @@ from app.routes.inventory import router as inventory_router
 from app.routes.inspections import router as inspections_router
 from app.routes.inspection_signing import router as inspection_signing_router
 from app.routes.listings import router as listings_router
+from app.routes.demo import router as demo_router
 from app.services.tempfiles import use_temp_dir
 from app.services.text_index import start_text_indexer, stop_text_indexer
 from app.services.library import start_library_scanner, stop_library_scanner
@@ -59,19 +61,22 @@ APP_DIR = Path(__file__).parent
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     use_temp_dir(settings.tmp_path)
+    if demo.active():
+        demo.restore()  # every start of the demo begins with the pristine data
     initialize_database()
     with Session(engine) as session:
         link_all_leases(session)
     start_text_indexer(engine=engine, config=settings)
     start_library_scanner(engine, settings)
     start_call_watcher(engine, settings)
-    start_mail_scheduler(engine, settings)
-    start_calendar_sync(engine, settings)
-    start_backup_scheduler(settings)
-    start_rent_mail_scheduler(engine, settings)
-    start_push_scheduler(engine, settings)
     start_monitoring(engine, settings)
-    start_update_watcher(engine, settings)
+    if not demo.active():  # the demo sends nothing and talks to no other server
+        start_mail_scheduler(engine, settings)
+        start_calendar_sync(engine, settings)
+        start_backup_scheduler(settings)
+        start_rent_mail_scheduler(engine, settings)
+        start_push_scheduler(engine, settings)
+        start_update_watcher(engine, settings)
     try:
         yield
     finally:
@@ -163,4 +168,5 @@ app.include_router(claims_router)
 app.include_router(entities_router)
 app.include_router(portal_router)
 app.include_router(api_router)
+app.include_router(demo_router)
 app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")

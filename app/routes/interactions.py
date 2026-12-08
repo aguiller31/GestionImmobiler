@@ -25,7 +25,7 @@ from app.models import (
     PropertyMember,
 )
 from app.routes.contacts import _member_contact, _member_property, _require_user, templates
-from app.services import mailer, push
+from app.services import demo, mailer, push
 from app.services import call_import, interactions as svc, mail_imap
 from app.services import timeline as timeline_svc
 from app.services.contacts import (
@@ -1035,6 +1035,8 @@ async def notifications_unsubscribe(request: Request, session: Session = Depends
 @router.post("/settings/notifications/test")
 def notifications_test(request: Request, session: Session = Depends(get_session)):
     user = _require_user(request, session)
+    if demo.active():
+        return JSONResponse({"error": demo.OFFLINE}, status_code=409)
     count = push.notify_user(
         session, settings, user.id, "Notifications activées",
         "Vous recevrez ici les échéances du jour et les alertes du serveur.", "/settings/account#notifications",

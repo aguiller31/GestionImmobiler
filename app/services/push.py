@@ -112,7 +112,11 @@ def encrypt(payload: bytes, p256dh: str, auth: str, salt: bytes | None = None, s
 
 
 def send(config, subscription: PushSubscription, title: str, body: str, url: str = "/", opener=None) -> int:
-    """Send one notification; returns the push service's HTTP status."""
+    """Send one notification; returns the push service's HTTP status (0: not sent, demo mode)."""
+    from app.services import demo
+
+    if demo.active(config):
+        return 0
     payload = json.dumps({"title": title, "body": body, "url": url}, ensure_ascii=False).encode()
     data = encrypt(payload, subscription.p256dh, subscription.auth)
     key = vapid_key(config.data_dir)

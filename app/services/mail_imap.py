@@ -303,6 +303,10 @@ def find_special_folder(imap, flag: bytes) -> str | None:
 
 def open_mailbox(account: MailAccount, timeout: int, imap_factory=None):
     """Connect, log in and SELECT the folder read-only. Returns the IMAP object."""
+    from app.services import demo
+
+    if demo.active():
+        raise MailError(demo.OFFLINE)
     password = account_password(account)
     if not password:
         if account.password_env:

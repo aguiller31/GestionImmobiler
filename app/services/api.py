@@ -26,6 +26,7 @@ from urllib.parse import urlsplit
 from sqlmodel import Session, select
 
 from app.models import ApiToken, PropertyMember, User, Webhook
+from app.services import demo
 
 logger = logging.getLogger(__name__)
 MAX_TOKENS = 20
@@ -123,7 +124,7 @@ def deliver(targets: list[tuple[int, str, str]], event: str, payload: dict, engi
         headers = {"Content-Type": "application/json", "User-Agent": "gestion-immobiliere-webhook",
                    "X-Immobilier-Event": event, "X-Immobilier-Signature": sign(secret, body)}
         try:
-            status = _post(url, body, headers)
+            status = "Non envoyé (mode démo)" if demo.active() else _post(url, body, headers)
         except Exception as exc:  # noqa: BLE001 — a failing receiver must not break anything
             status = f"Échec : {type(exc).__name__}"[:100]
             logger.info("webhook %s failed: %s", hook_id, exc)

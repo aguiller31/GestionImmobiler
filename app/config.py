@@ -73,6 +73,7 @@ class Settings:
     admin_username: str = ""
     self_update: bool = False
     update_check_sec: int = 30
+    demo_mode: bool = False
 
     @property
     def database_path(self) -> Path:
@@ -272,6 +273,7 @@ def load_settings() -> Settings:
         admin_username=os.getenv("ADMIN_USERNAME", "").strip(),
         self_update=env_bool("APP_SELF_UPDATE", False),
         update_check_sec=update_check_sec,
+        demo_mode=env_bool("DEMO_MODE", False),
     )
 
 

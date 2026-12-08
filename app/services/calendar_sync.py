@@ -183,6 +183,10 @@ class Client:
 
     def request(self, method: str, url: str, body: str | bytes | None = None,
                 headers: dict | None = None, ok=(200, 201, 204, 207)):
+        from app.services import demo
+
+        if demo.active():
+            raise CalDavError(demo.OFFLINE)
         if isinstance(body, str):
             body = body.encode("utf-8")
         token = base64.b64encode(
