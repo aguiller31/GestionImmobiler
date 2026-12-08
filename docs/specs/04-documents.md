@@ -235,6 +235,7 @@ their text SHALL be removed when they become sensitive.
 
 **Verified by:**
 - `tests/test_pi_deployment.py::test_text_index_is_property_scoped_and_sensitive_content_is_removed`
+- `tests/test_folders.py::test_sensitive_toggle_route_marks_and_clears_the_flag`
 
 ### DOC-031 Indexer limits
 

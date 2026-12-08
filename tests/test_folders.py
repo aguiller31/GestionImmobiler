@@ -92,6 +92,27 @@ def test_folder_normalization_tree_counts_and_two_queries(session):
     assert len(statements) == 2
 
 
+def test_sensitive_toggle_route_marks_and_clears_the_flag(session, client_for):
+    from app.models import MemberRole, PropertyMember
+
+    property_ = make_property(session)
+    user = User(name="Alice")
+    session.add(user)
+    session.commit()
+    session.add(PropertyMember(user_id=user.id, property_id=property_.id, role=MemberRole.OWNER))
+    session.commit()
+    document = make_document(session, property_, user)
+    client = client_for(user)
+    url = f"/properties/{property_.id}/documents/{document.id}/sensitive"
+    assert client.post(url, data={"is_sensitive": "true"}, follow_redirects=False).status_code == 303
+    session.refresh(document)
+    assert document.is_sensitive is True
+    client.post(url, data={"is_sensitive": "false"}, follow_redirects=False)
+    session.refresh(document)
+    assert document.is_sensitive is False
+    assert client.post(url, data={"is_sensitive": "maybe"}).status_code == 400
+
+
 def test_move_applies_nearest_defaults_and_never_clears_sensitive(session):
     property_ = make_property(session)
     user = User(name="Alice")

@@ -2075,7 +2075,7 @@ async def move_document_route(
 
 
 @router.post("/properties/{property_id}/documents/{document_id}/sensitive")
-async def set_document_sensitive(
+async def document_sensitive_route(
     property_id: int, document_id: int, request: Request,
     session: Session = Depends(get_session),
 ):
