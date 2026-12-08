@@ -9,6 +9,15 @@ unless `APP_VERSION` is set in `.env`.
 Database migrations 33 to 42 run by themselves at start-up; take a backup before upgrading. The
 new `letters` table is created at start-up too.
 
+### Demo mode
+- `python -m scripts.demo` starts the application with five fictitious lets and a guided tour
+  (`/demo`, 26 steps, a bar on every page). Nothing leaves the demo (e-mail, Nextcloud,
+  notifications, webhooks and updates are refused with a message), and « Réinitialiser » or a
+  restart restores the original data. The demo data is built through the application without
+  test dependencies, so it also runs on the Raspberry Pi (UI-018 to UI-020).
+- The demo data adds a flat let by the night, a flat-share, a co-owner, letters, a finalized
+  check-in report, an online listing, done tasks and a report from the tenant space.
+
 ### Bug fixes
 - Finalizing a check-in/out report from the fill page no longer ends in an error.
 - « Marquer comme sensible » in a document's menu works again: the route shadowed the function

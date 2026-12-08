@@ -9,9 +9,11 @@
     <link rel="stylesheet" href="/static/css/app.css?v={{ asset_version }}">
     <link rel="stylesheet" href="/static/css/design.css?v={{ asset_version }}">
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+    {% if demo_mode() %}<script defer src="/static/js/demo.js?v={{ asset_version }}"></script>{% endif %}
   </head>
   <body class="portal">
     <main class="container portal-main">
+      {% if demo_mode() %}{% include "partials/demo_tour.html" %}{% endif %}
       <header class="page-heading">
         <div>
           <p class="eyebrow">{{ property.address }}</p>

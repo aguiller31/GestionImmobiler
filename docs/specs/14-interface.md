@@ -123,3 +123,43 @@ French sentence.
 **Verified by:**
 - `tests/test_ui_pages.py::test_classic_form_errors_show_a_readable_page_and_htmx_keeps_json`
 - `tests/test_ui_pages.py::test_python_error_messages_never_reach_the_user`
+
+### UI-018 Demo data built through the application
+
+**Statement.** `scripts/demo_seed.py` SHALL create the demo data (five fictitious properties,
+tenants, a flat-share, short stays, documents with indexed text, letters, a finalized inspection,
+a co-owner, a tenant space…) by calling the application's own routes in-process, without any
+test-only dependency (httpx is not installed on the Raspberry Pi). `python -m scripts.demo` SHALL
+keep it in `demo-data/`, never in the user's data folder, rebuild it when it was made in an
+earlier month, and start the server with `DEMO_MODE=1`.
+
+**Verified by:**
+- `tests/test_demo.py::test_seed_runs_without_httpx_and_every_tour_step_opens`
+
+### UI-019 Demo mode sends nothing
+
+**Statement.** With `DEMO_MODE=1`, the application SHALL NOT reach another server: sending or
+drafting e-mails, reading the mailbox, Nextcloud (CalDAV, CardDAV), push notifications, webhooks
+and the self-update SHALL be refused with a French message saying so (webhooks are recorded as
+« Non envoyé (mode démo) »), and no background job that talks to the network SHALL start. Passwords
+SHALL NOT be set, so no visitor can lock the others out.
+
+**Verified by:**
+- `tests/test_demo.py::test_demo_mode_sends_nothing_and_keeps_passwords`
+- `tests/test_demo.py::test_demo_banner_tour_page_and_sample_statement`
+
+### UI-020 Guided tour and reset
+
+**Statement.** In demo mode every page SHALL show a banner (fictitious data, nothing sent) with
+links to the guided tour and to « Réinitialiser ». `/demo` SHALL list the tour's chapters and
+steps, whose links are found from the demo's names; a step whose page no longer exists SHALL be
+left out. Once started, a bar on every page (tenant space included) SHALL give the step, its
+explanation and the previous / next steps. `/demo/releve-exemple.csv` SHALL give a bank statement
+matching the demo's rents. « Réinitialiser » and every start of the server SHALL restore the
+pristine copy (`<data dir>.pristine`). Outside demo mode these pages SHALL NOT exist.
+
+**Verified by:**
+- `tests/test_demo.py::test_demo_banner_tour_page_and_sample_statement`
+- `tests/test_demo.py::test_restore_puts_back_the_pristine_copy`
+- `tests/test_demo.py::test_demo_pages_do_not_exist_outside_demo_mode`
+- `tests/test_demo.py::test_seed_runs_without_httpx_and_every_tour_step_opens`

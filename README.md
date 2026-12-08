@@ -45,7 +45,8 @@ APP_DATA_DIR=./data MAIL_SYNC_INTERVAL_MIN=0 uvicorn app.main:app --host 127.0.0
 ```
 
 Open <http://127.0.0.1:8000>: the dashboard asks for your first name, then guides you. To look
-around with fictitious data first, see [demo data](docs/installation.md#demo-data).
+around with fictitious data first, run `python -m scripts.demo` and open
+<http://localhost:8000/demo> for a guided tour (see [demo mode](docs/installation.md#demo-data)).
 
 For production:
 

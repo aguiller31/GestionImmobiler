@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Visite guidée — Gestion immobilière{% endblock %}
+{% block content %}
+  {% from "partials/icons.html" import icon %}
+  <header class="page-heading">
+    <h1>Visite guidée</h1>
+    <p class="page-intro">Claire Fabre gère cinq locations à Toulouse : un studio meublé, un T3 en colocation, une maison
+      détenue par une SCI, un parking et un T2 loué à la nuit. Tout est fictif ; modifiez, ajoutez, supprimez librement.</p>
+  </header>
+
+  {% if reset %}<p class="notice success" role="status">Les données de la démo ont été remises dans leur état d’origine.</p>{% endif %}
+  {% if request.query_params.get("fin") %}<p class="notice success" role="status">Visite terminée. Il reste beaucoup à explorer : le menu mène à tout le reste.</p>{% endif %}
+
+  <div class="demo-layout">
+    <div class="demo-chapters">
+      <p class="demo-start">
+        <a role="button" href="{{ steps[0].href if steps else '/' }}" data-demo-start="0">Commencer la visite</a>
+        <span class="muted">{{ steps|length }} étapes, une dizaine de minutes. Une barre en haut de chaque page vous guide.</span>
+      </p>
+      {% for chapter in chapters %}
+        <section class="demo-chapter" aria-labelledby="chapter-{{ loop.index }}">
+          <h2 id="chapter-{{ loop.index }}">{{ chapter.title }}</h2>
+          <ol class="demo-steps">
+            {% for step in chapter.steps %}
+              <li value="{{ step.number }}">
+                <a href="{{ step.href }}" data-demo-start="{{ step.number - 1 }}">{{ step.title }}</a>
+                <p>{{ step.text }}</p>
+              </li>
+            {% endfor %}
+          </ol>
+        </section>
+      {% endfor %}
+    </div>
+
+    <div class="demo-aside">
+      <section class="card">
+        <h2>À essayer vous-même</h2>
+        <ul>
+          <li>Rapprocher un <a href="/demo/releve-exemple.csv" download>relevé bancaire d’exemple</a> dans
+            <a href="/finances/bank">Finances › Banque</a>.</li>
+          <li>Ajouter un bien, un locataire ou une dépense, puis voir les finances changer.</li>
+          <li>Générer une quittance, un bail ou une relance en PDF.</li>
+          <li>Passer à l’utilisateur Julien (bas du menu) pour voir les droits partagés.</li>
+        </ul>
+      </section>
+      <section class="card">
+        <h2>Ce que la démo ne fait pas</h2>
+        <p>Aucun e-mail n’est envoyé, aucune synchronisation (boîte e-mail, Nextcloud, notifications) n’a lieu, et les mots de
+          passe ne peuvent pas être définis. Sur votre propre installation, tout fonctionne normalement.</p>
+      </section>
+      <section class="card">
+        <h2>Repartir de zéro</h2>
+        <p>« Réinitialiser » remet toutes les données dans leur état d’origine. La démo est aussi remise à neuf à chaque
+          redémarrage{% if seeded_on %} ; les données ont été créées le {{ seeded_on[8:10] }}/{{ seeded_on[5:7] }}/{{ seeded_on[:4] }}{% endif %}.</p>
+        {% if can_reset %}
+          <form method="post" action="/demo/reset" onsubmit="return confirm('Remettre toutes les données de la démo dans leur état d’origine ? Vos modifications seront perdues.')">
+            <button type="submit" class="secondary outline">{{ icon("refresh") }} Réinitialiser la démo</button>
+          </form>
+        {% else %}
+          <p class="muted"><small>Aucune copie d’origine n’est disponible : lancez la démo avec <code>python -m scripts.demo</code>.</small></p>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+  <script type="application/json" id="demo-steps">{{ steps|tojson }}</script>
+{% endblock %}

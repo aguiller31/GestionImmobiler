@@ -21,6 +21,7 @@
     <script defer src="{{ url_for('static', path='vendor/htmx.min.js') }}"></script>
     <script defer src="{{ url_for('static', path='js/ui.js') }}?v={{ asset_version }}"></script>
     <script type="module" src="{{ url_for('static', path='js/pwa.js') }}?v={{ asset_version }}"></script>
+    {% if demo_mode() %}<script defer src="{{ url_for('static', path='js/demo.js') }}?v={{ asset_version }}"></script>{% endif %}
     <script>/* before the first paint: no flash of the full sidebar when it is collapsed */
       document.documentElement.classList.add("js");
       try { var theme = localStorage.getItem("theme") || "auto"; document.documentElement.dataset.theme = theme === "dark" || (theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light"; } catch (e) {}
@@ -136,6 +137,18 @@
     </header>
 
     <main id="main-content" class="app-main">
+      {% if demo_mode() %}
+        <div class="demo-strip" role="note" aria-label="Mode démo">
+          <p><strong>Démo</strong> <span>Données fictives. Rien n’est envoyé ni synchronisé.</span></p>
+          <div class="demo-strip-actions">
+            <a href="/demo"{% if path == "/demo" %} aria-current="page"{% endif %}>{{ icon("info") }} Visite guidée</a>
+            <form method="post" action="/demo/reset" onsubmit="return confirm('Remettre toutes les données de la démo dans leur état d’origine ? Vos modifications seront perdues.')">
+              <button type="submit" class="link-button">{{ icon("refresh") }} Réinitialiser</button>
+            </form>
+          </div>
+        </div>
+        {% include "partials/demo_tour.html" %}
+      {% endif %}
       {% if update_banner is defined and not path.startswith("/settings/updates") %}
         {% set fresh_updates = update_banner() %}
         {% if fresh_updates %}

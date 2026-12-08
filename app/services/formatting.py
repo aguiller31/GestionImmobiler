@@ -47,6 +47,9 @@ def register_filters(env: Environment) -> None:
     from app.config import settings
 
     env.globals["app_version"] = settings.version
+    from app.services import demo
+
+    env.globals["demo_mode"] = demo.active
     from app.services import contact_roles, identity  # local import: they import models
 
     env.globals["display_name"] = identity.display_name
