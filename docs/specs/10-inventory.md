@@ -31,7 +31,9 @@ duplicated. Its purchase document SHALL belong to the same property.
 
 **Statement.** An item MAY show photos, linked from the property's gallery. Deleting an item SHALL
 never delete a photo; deleting a photo SHALL only remove its inventory links. The gallery SHALL open
-from the item's row in a dialog listing the photos of the item's room first (room names compared
+from the item's row in a dialog listing first the photos whose caption or file name holds a word of
+the item's label or model (« fourchette.jpg » for « Fourchettes »; plurals, case, accents and noise
+words such as « IMG » ignored), then the photos of the item's room (room names compared
 without case or accents; gallery rooms matched with the usual names, « Séjour » for the living room,
 « Chambre 2 » for a bedroom), then the other rooms; several photos SHALL be ticked or unticked and saved
 at once.
@@ -42,6 +44,7 @@ at once.
 - `tests/test_inventory.py::test_deleting_photo_removes_only_its_inventory_links`
 - `tests/test_inventory.py::test_gallery_dialog_puts_the_item_room_first_and_saves_the_ticked_photos`
 - `tests/test_inventory.py::test_gallery_rooms_match_the_usual_inventory_room_names`
+- `tests/test_inventory.py::test_gallery_suggests_photos_whose_caption_or_file_name_names_the_item`
 
 ### INV-004 Totals, CSV and performance
 

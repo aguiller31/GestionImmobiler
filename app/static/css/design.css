@@ -436,7 +436,10 @@ body.offline-page, body.portal { display: block; } /* offline, login and tenant 
 .photo-dialog-body h3 { font-size: var(--text-sm, 0.9rem); margin: 0.75rem 0 0.4rem; }
 .photo-dialog-others > summary { font-weight: 600; margin-top: 0.75rem; cursor: pointer; }
 .photo-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 0.5rem; }
-.photo-tile { position: relative; display: block; margin: 0; cursor: pointer; border-radius: var(--r-md, 8px); }
+.photo-tile {
+  position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 0; width: auto;
+  margin: 0; cursor: pointer; border-radius: var(--r-md, 8px); min-width: 0;
+}
 .photo-tile input { position: absolute; opacity: 0; pointer-events: none; }
 .photo-tile img {
   display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-md, 8px);
@@ -451,6 +454,11 @@ body.offline-page, body.portal { display: block; } /* offline, login and tenant 
 }
 .photo-tile input:checked + img { border-color: var(--primary); transform: scale(0.94); }
 .photo-tile input:checked ~ .photo-tile-check { background: var(--primary); color: #fff; }
+.photo-tile-name {
+  display: block; width: 100%; margin-top: 0.2rem; font-size: var(--text-xs, 0.75rem); color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.photo-dialog-suggested h3 { color: var(--primary); }
 @media (prefers-reduced-motion: reduce) { .photo-tile img { transition: none; } }
 
 /* Insurances and subscriptions */

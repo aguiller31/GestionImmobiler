@@ -6,6 +6,7 @@
     <input type="checkbox" name="photo_ids" value="{{ photo.id }}" {% if photo.id in linked %}checked{% endif %}>
     <img loading="lazy" src="/properties/{{ property.id }}/photos/{{ photo.id }}/thumbnail" alt="{{ photo.caption or photo.original_name or 'Photo du bien' }}">
     <span class="photo-tile-check" aria-hidden="true">{{ icon('check') }}</span>
+    {% if photo.caption or photo.original_name %}<span class="photo-tile-name">{{ photo.caption or photo.original_name }}</span>{% endif %}
   </label>
 {%- endmacro %}
 <form class="photo-dialog-form" method="post"
@@ -20,16 +21,22 @@
   </header>
   <div class="photo-dialog-body">
     <p class="muted"><small>Touchez les photos à lier ; touchez à nouveau pour délier.</small></p>
+    {% if suggested %}
+      <section class="photo-dialog-suggested">
+        <h3>Suggérées <small class="muted">— légende ou nom de fichier proche de « {{ item.label }} »</small></h3>
+        <div class="photo-tiles">{% for photo in suggested %}{{ tile(photo) }}{% endfor %}</div>
+      </section>
+    {% endif %}
     {% if same_room %}
       <section>
-        <h3>{{ room.name }} <small class="muted">— pièce de l’objet</small></h3>
+        <h3>{{ room.name }} <small class="muted">— {{ 'autres photos de la ' if suggested else '' }}pièce de l’objet</small></h3>
         <div class="photo-tiles">{% for photo in same_room %}{{ tile(photo) }}{% endfor %}</div>
       </section>
-    {% elif room %}
+    {% elif room and not suggested %}
       <p class="muted"><small>Aucune photo prise dans la pièce « {{ room.name }} ».</small></p>
     {% endif %}
     {% if other_rooms %}
-      <details class="photo-dialog-others" {% if not same_room %}open{% endif %}>
+      <details class="photo-dialog-others" {% if not same_room and not suggested %}open{% endif %}>
         <summary>Autres pièces ({{ other_count }})</summary>
         {% for room_name, photos in other_rooms %}
           <section>
@@ -39,7 +46,7 @@
         {% endfor %}
       </details>
     {% endif %}
-    {% if not same_room and not other_rooms %}
+    {% if not suggested and not same_room and not other_rooms %}
       <p class="muted">La galerie du bien est vide. Utilisez le bouton « Photo » de l’objet pour en prendre une.</p>
     {% endif %}
   </div>

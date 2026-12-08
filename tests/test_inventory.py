@@ -33,6 +33,7 @@ from app.services.inventory import (
     move_item,
     photo_choices,
     photo_in_room,
+    photo_score,
     set_item_photos,
 )
 from app.services.properties import create_property, parse_property_form
@@ -450,3 +451,43 @@ def test_gallery_rooms_match_the_usual_inventory_room_names():
     assert photo_in_room("Entrée", "entree") and photo_in_room("outdoor", "Balcon")
     assert not photo_in_room("bedroom", "Cuisine") and not photo_in_room("other", "Autre pièce")
     assert not photo_in_room("kitchen", "Chambre") and not photo_in_room("", "Cuisine")
+
+
+def test_gallery_suggests_photos_whose_caption_or_file_name_names_the_item(session):
+    user = create_user(session, "Alice")
+    property_ = create_test_property(session, user, "Appartement")
+    kitchen = create_room(session, property_.id, "Cuisine")
+    item = create_item(session, property_.id, kitchen.id, "Fourchettes inox")
+    named = create_photo(session, property_.id, user.id, "a")
+    named.caption, named.original_name, named.room = "", "IMG_2041_fourchette.jpg", "other"
+    captioned = create_photo(session, property_.id, user.id, "b")
+    captioned.caption, captioned.room = "Couverts : fourchettes et couteaux", "kitchen"
+    unrelated = create_photo(session, property_.id, user.id, "c")
+    unrelated.caption, unrelated.original_name, unrelated.room = "Hotte", "DSC_0001.jpg", "kitchen"
+    session.add_all([named, captioned, unrelated])
+    session.commit()
+
+    choices = photo_choices(session, property_.id, item.id)
+    # Matching photos come first, those of the item's room before the others; no duplicate below.
+    assert [photo.id for photo in choices["suggested"]] == [captioned.id, named.id]
+    assert [photo.id for photo in choices["same_room"]] == [unrelated.id]
+    assert choices["other_rooms"] == [] and choices["other_count"] == 0
+
+    words = {"refrigerateur"}
+    fridge = Photo(property_id=property_.id, room="other", caption="", original_name="refrigerateur_cuisine.jpg",
+                   sha256="d" * 64, mime="image/jpeg", width=1, height=1, uploaded_by=user.id)
+    assert photo_score(words, fridge) == 1
+    noise = Photo(property_id=property_.id, room="other", caption="Photo du salon", original_name="IMG_1234.jpg",
+                  sha256="e" * 64, mime="image/jpeg", width=1, height=1, uploaded_by=user.id)
+    assert photo_score({"table"}, noise) == 0
+
+    app = FastAPI()
+    app.include_router(inventory_router)
+    app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+    app.dependency_overrides[get_session] = lambda: session
+    with TestClient(app) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        picker = client.get(f"/properties/{property_.id}/inventory/items/{item.id}/photo-picker").text
+    assert "Suggérées" in picker and "IMG_2041_fourchette.jpg" in picker
+    assert picker.index(f'value="{captioned.id}"') < picker.index(f'value="{unrelated.id}"')
+    assert picker.count(f'value="{captioned.id}"') == 1

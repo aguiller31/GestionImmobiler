@@ -260,10 +260,15 @@ def main() -> None:
         for spec in PROPERTIES:
             pid = props[spec["property"]["name"]]
             files = [("files", ("facade.jpg", jpeg(facade(*spec["cover"])), "image/jpeg"))]
+            check(client.post(f"/properties/{pid}/photos/upload", data={"room": "outdoor"}, files=files), "photos")
             if pid == studio:
-                files += [("files", (f"piece-{i}.jpg", jpeg(room(*colors)), "image/jpeg")) for i, colors in enumerate(
-                    [("#efe6dc", "#b98f6a", "#2b4c8c"), ("#e3ebf3", "#9c7b5c", "#a64f39"), ("#f2ece4", "#c9a47e", "#466e5a")])]
-            check(client.post(f"/properties/{pid}/photos/upload", data={"room": "other"}, files=files), "photos")
+                # Named like phone photos renamed by hand, so the inventory suggests them.
+                files = [("files", (name, jpeg(room(*colors)), "image/jpeg")) for name, colors in [
+                    ("canape-bleu-sejour.jpg", ("#efe6dc", "#b98f6a", "#2b4c8c")),
+                    ("sejour-vue-fenetre.jpg", ("#e3ebf3", "#9c7b5c", "#a64f39")),
+                    ("table-et-chaises.jpg", ("#f2ece4", "#c9a47e", "#466e5a"))]]
+                check(client.post(f"/properties/{pid}/photos/upload", data={"room": "living_room"}, files=files),
+                      "photos")
 
         # Documents: upload real PDFs, then file them with the import (folder, category, date, amount).
         files = [("files", (name, text_pdf(title, lines), "application/pdf"))
