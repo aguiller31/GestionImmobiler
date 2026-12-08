@@ -52,6 +52,26 @@
         {% endif %}
       </section>
 
+      {% if inspection_reports %}
+        <section class="card" id="etats-des-lieux">
+          <h2>Mes états des lieux</h2>
+          {% for entry in inspection_reports %}
+            {% set inspection = entry.inspection %}
+            <article class="portal-inspection">
+              <p><strong>{{ 'Entrée' if inspection.kind.value == 'entry' else 'Sortie' }} du {{ inspection.inspection_date.strftime('%d/%m/%Y') }}</strong> · signé le {{ entry.signed_on.strftime('%d/%m/%Y') }}
+                — <a href="/locataire/{{ token }}/etats-des-lieux/{{ inspection.id }}.pdf">Télécharger (PDF)</a></p>
+              {% for remark in entry.remarks %}<blockquote><p class="preserve-lines">{{ remark.text }}</p><footer>Ajouté le {{ remark.created_at.strftime('%d/%m/%Y') }}{% if remark.heating %} · chauffage{% endif %}</footer></blockquote>{% endfor %}
+              {% set window = entry.window %}
+              {% if window and (window.general or window.heating) %}
+                <details{% if not entry.remarks %} open{% endif %}><summary>Compléter cet état des lieux</summary>
+                  {% set remark_action = "/locataire/" ~ token ~ "/etats-des-lieux/" ~ inspection.id ~ "/remarques" %}{% include "partials/inspection_remark_form.html" %}
+                </details>
+              {% endif %}
+            </article>
+          {% endfor %}
+        </section>
+      {% endif %}
+
       <section class="card">
         <h2>Signaler un problème</h2>
         <form method="post" action="/locataire/{{ token }}/signalement">

@@ -29,17 +29,22 @@ def _portal(request, session, token, message=None, error=None, status_code=200):
     tenant, property_ = _tenant(session, token)
     status = rent_svc.rent_status_for_tenants(session, [tenant]).get(tenant.id, {})
     months = [entry for entry in status.get("months", []) if entry.get("received_cents")][-24:][::-1]
+    from app.services.inspection_signing import portal_reports
     return templates.TemplateResponse(
         request=request, name="portal.html", status_code=status_code,
         context={"tenant": tenant, "property": property_, "landlord": portal_svc.landlord(session, property_.id),
-                 "status": status, "months": months, "token": token, "message": message, "error": error},
+                 "status": status, "months": months, "token": token, "message": message, "error": error,
+                 "inspection_reports": portal_reports(session, tenant)},
         headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"},
     )
 
 
 @router.get("/locataire/{token}", response_class=HTMLResponse)
 def portal_page(token: str, request: Request, session: Session = Depends(get_session)):
-    return _portal(request, session, token, message="Merci, votre message a été transmis." if request.query_params.get("sent") else None)
+    query = request.query_params
+    message = {"edl": "Merci, votre demande a été ajoutée à l’état des lieux et transmise au bailleur."}.get(
+        query.get("sent", ""), "Merci, votre message a été transmis." if query.get("sent") else None)
+    return _portal(request, session, token, message=message, error=query.get("edl_error"))
 
 
 @router.get("/locataire/{token}/quittances/{month}.pdf")

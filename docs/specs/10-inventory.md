@@ -210,6 +210,35 @@ queries SHALL read the inventory whatever its size.
 **Verified by:**
 - `tests/test_inspections.py::test_blank_paper_form_lists_inventory_rooms_items_quantities_and_condition_boxes`
 
+### INS-010 Signing on screen and the signed copy
+
+**Statement.** Once finalized, a report SHALL be signable on the landlord's device: the landlord
+(drawn signature or the one saved in « Mon compte ») and each tenant draw their signature, named.
+Each signature SHALL keep the date and the SHA-256 of the report's content; a report changed since
+SHALL show it, and reopening a report SHALL delete its signatures and signing links. A draft SHALL
+not be signable. When the landlord and a tenant have signed, the report SHALL be printed as a PDF
+(header, meters, rooms and elements, the tenant's remarks, signatures, content fingerprint, the
+right to complete it), filed in « Locataires et baux » and attached to the report, downloadable,
+and sendable to the tenant by e-mail from the landlord's mailbox.
+
+**Verified by:**
+- `tests/test_inspection_signing.py::test_on_site_signatures_lock_the_content_file_the_pdf_and_reopening_clears_them`
+
+### INS-011 Signing from home and the tenant's remarks
+
+**Statement.** The landlord SHALL be able to create a personal signing link for a tenant, valid
+14 days, shown once and optionally sent by e-mail; only its SHA-256 SHALL be stored. Without an
+account, the link SHALL show the report with its photos (only the report's own photos), then a
+signature to draw with « J'ai lu l'état des lieux et je l'approuve » required; it SHALL sign once,
+recording the method and the IP address, and notify the landlord. After signing, the link and
+the tenant's portal SHALL offer the signed PDF and, for an entry report, a request to complete
+it within 10 days of the signature, or until the end of the first month of the heating period
+for the heating (article 3-2 of the loi du 6 juillet 1989); each request SHALL be added to the
+report and its PDF and create a task. An expired link SHALL no longer open.
+
+**Verified by:**
+- `tests/test_inspection_signing.py::test_remote_link_shows_the_report_signs_once_and_tenant_remarks_follow_the_legal_delays`
+
 ### INS-006 Performance
 
 **Statement.** Inspection pages SHALL use a constant number of queries (checked with 100 items).

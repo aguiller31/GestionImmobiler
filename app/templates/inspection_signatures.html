@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/signature_pad.html" import signature_pad %}
+{# Electronic signature of a check-in/out report (routes/inspection_signing.py): sign on this
+   device, or send the tenant a link; then the signed copy and the tenant's remarks. #}
+{% block title %}Signatures — {{ kind_labels[inspection.kind] }} — {{ property.name }}{% endblock %}
+{% block content %}
+{% set base = "/properties/" ~ property.id ~ "/inspections/" ~ inspection.id %}
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="/properties/{{ property.id }}/inspections">États des lieux</a> <span aria-hidden="true">›</span>
+    <a href="{{ base }}">{{ kind_labels[inspection.kind] }} du {{ inspection.inspection_date.strftime('%d/%m/%Y') }}</a> <span aria-hidden="true">›</span>
+    <span aria-current="page">Signatures</span>
+  </nav>
+  <div class="page-heading">
+    <div>
+      <h1>Signer l’état des lieux</h1>
+      <p class="muted">{{ property.name }}{% if tenant %} · {{ tenant.name }}{% endif %}</p>
+    </div>
+    {% if signed %}<span class="badge success">{{ icon('check') }} Signé</span>{% endif %}
+  </div>
+  {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+  {% if done == 'signed' %}<p class="notice success" role="status">{{ icon('check') }} Signature enregistrée.{% if signed %} L’état des lieux signé est rangé dans les documents du bien (« Locataires et baux »).{% endif %}</p>{% endif %}
+  {% if done == 'sent' %}<p class="notice success" role="status">{{ icon('check') }} Copie signée envoyée au locataire.</p>{% endif %}
+
+  {% if inspection.status.value != 'finalized' %}
+    <section class="card">
+      <p class="notice warning">{{ icon('alert') }} Finalisez d’abord l’état des lieux : une fois signé, il ne peut plus être modifié sans effacer les signatures.</p>
+      <a role="button" href="{{ base }}#finish">Revenir à l’état des lieux</a>
+    </section>
+  {% else %}
+    {% if signatures %}
+      <section class="card" aria-labelledby="sig-done">
+        <h2 id="sig-done">Signatures</h2>
+        {% if not valid %}<p class="notice error">{{ icon('alert') }} L’état des lieux a changé depuis une signature : faites signer à nouveau.</p>{% endif %}
+        <ul class="signature-list">
+          {% for row in signatures %}
+            <li>
+              <strong>{{ roles[row.role] }}</strong>
+              <span>{{ row.name }}</span>
+              <img src="data:image/jpeg;base64,{{ b64(row.jpeg) }}" alt="Signature de {{ row.name }}" width="{{ row.width }}" height="{{ row.height }}">
+              <small class="muted">Le {{ row.signed_at.strftime('%d/%m/%Y à %H:%M') }} UTC · {{ 'à distance' if row.method == 'remote' else 'sur place' }}</small>
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+
+    <section class="card" aria-labelledby="sig-here">
+      <h2 id="sig-here">1. Signer sur place</h2>
+      <p class="muted">Sur ce téléphone ou cette tablette, chacun relit le <a href="{{ base }}/report" target="_blank" rel="noopener">rapport</a> puis signe avec le doigt. Une signature retient le contenu exact de l’état des lieux à ce moment.</p>
+      <div class="signature-grid">
+        <div>
+          <h3>Bailleur</h3>
+          {{ signature_pad(base ~ '/signatures', 'landlord', 'Nom du bailleur ou du mandataire', landlord_name, saved=has_saved, submit='Signer pour le bailleur') }}
+        </div>
+        <div>
+          <h3>Locataire</h3>
+          {{ signature_pad(base ~ '/signatures', 'tenant', 'Nom du locataire', tenant.name if tenant else '', submit='Signer pour le locataire') }}
+          <p class="muted"><small>Plusieurs locataires ? Chacun signe à son tour avec son nom.</small></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="sig-remote">
+      <h2 id="sig-remote">Ou faire signer le locataire à distance</h2>
+      <p class="muted">Le locataire reçoit un lien personnel, valable 14 jours : il relit l’état des lieux avec les photos et signe depuis son téléphone. Le lien ne sert qu’une fois.</p>
+      {% if new_link %}
+        <div class="notice success" role="status">
+          <p>{{ icon('check') }} {% if link_sent %}Lien envoyé par e-mail.{% else %}Lien créé : copiez-le et envoyez-le au locataire (SMS, messagerie…). Il ne sera plus affiché.{% endif %}</p>
+          {% if send_error %}<p class="error">L’e-mail n’est pas parti : {{ send_error }}</p>{% endif %}
+          <p><input readonly value="{{ new_link }}" onclick="this.select()" aria-label="Lien de signature"> <button type="button" class="secondary compact" onclick="navigator.clipboard.writeText('{{ new_link }}').then(() => this.textContent = 'Copié')">Copier</button></p>
+        </div>
+      {% endif %}
+      {% if link_error %}<p class="notice error" role="alert">{{ link_error }}</p>{% endif %}
+      <form method="post" action="{{ base }}/signatures/link" class="form-grid">
+        <label>Nom du locataire <input name="name" value="{{ tenant.name if tenant else '' }}" maxlength="200" required></label>
+        <label>E-mail <input type="email" name="email" value="{{ tenant.email if tenant and tenant.email else '' }}" maxlength="254"></label>
+        <label class="inline-label wide"><input type="checkbox" name="send" value="1" checked> Envoyer le lien par e-mail depuis ma messagerie</label>
+        <div class="form-actions wide"><button type="submit" class="secondary">Créer le lien de signature</button></div>
+      </form>
+      {% if links %}
+        <ul class="muted">
+          {% for link in links %}<li>{{ link.name }}{% if link.email %} ({{ link.email }}){% endif %} — créé le {{ link.created_at.strftime('%d/%m/%Y') }} · {% if link.used_at %}signé le {{ link.used_at.strftime('%d/%m/%Y') }}{% elif link.expires_at < now %}expiré{% else %}en attente jusqu’au {{ link.expires_at.strftime('%d/%m/%Y') }}{% endif %}</li>{% endfor %}
+        </ul>
+      {% endif %}
+    </section>
+
+    <section class="card" aria-labelledby="sig-copy">
+      <h2 id="sig-copy">2. Copie signée au locataire</h2>
+      {% if signed %}
+        <p>L’état des lieux signé est rangé dans les documents du bien et visible dans l’espace locataire, où le locataire peut le télécharger.</p>
+        <div class="form-actions">
+          <a role="button" class="secondary" href="{{ base }}/signed.pdf" download>{{ icon('download') }} Télécharger le PDF signé</a>
+        </div>
+        <form method="post" action="{{ base }}/signatures/send-copy" class="form-grid">
+          <label class="wide">E-mail du locataire <input type="email" name="email" value="{{ tenant.email if tenant and tenant.email else '' }}" required maxlength="254"></label>
+          <div class="form-actions wide"><button type="submit">{{ icon('mail') }} Envoyer la copie par e-mail</button></div>
+        </form>
+      {% else %}
+        <p class="muted">Disponible quand le bailleur et au moins un locataire ont signé.</p>
+      {% endif %}
+    </section>
+
+    {% if inspection.kind.value == 'entry' %}
+    <section class="card" aria-labelledby="sig-remarks">
+      <h2 id="sig-remarks">3. Compléments du locataire</h2>
+      {% if window %}
+        <p>Le locataire peut demander à compléter l’état des lieux jusqu’au <strong>{{ window.until.strftime('%d/%m/%Y') }}</strong>, et pour le chauffage jusqu’au <strong>{{ window.heating_until.strftime('%d/%m/%Y') }}</strong>, depuis son espace locataire ou son lien de signature. Chaque demande est ajoutée au PDF et crée une tâche.</p>
+      {% else %}
+        <p class="muted">Après la signature, le locataire dispose de 10 jours pour demander à compléter l’état des lieux (le premier mois de chauffe pour le chauffage).</p>
+      {% endif %}
+      {% for remark in remarks %}
+        <blockquote><p class="preserve-lines">{{ remark.text }}</p><footer>{{ remark.author }}, le {{ remark.created_at.strftime('%d/%m/%Y') }}{% if remark.heating %} · chauffage{% endif %}</footer></blockquote>
+      {% endfor %}
+    </section>
+    {% endif %}
+  {% endif %}
+  <script defer src="{{ url_for('static', path='js/signature_pad.js') }}?v={{ asset_version }}"></script>
+{% endblock %}

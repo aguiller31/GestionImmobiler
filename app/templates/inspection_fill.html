@@ -13,6 +13,7 @@
       <a role="button" class="secondary" href="/properties/{{ property.id }}/inspections/{{ inspection.id }}/issues">Problèmes ({{ issues|length }})</a>
       {% if inspection.kind.value == 'exit' and inspection.linked_entry_id %}<a role="button" class="secondary" href="/properties/{{ property.id }}/inspections/{{ inspection.id }}/compare">Comparer à l’entrée</a>{% endif %}
       <a role="button" class="secondary" href="/properties/{{ property.id }}/inspections/{{ inspection.id }}/report">Rapport imprimable</a>
+      {% if inspection.status.value == 'finalized' %}<a role="button" href="/properties/{{ property.id }}/inspections/{{ inspection.id }}/signatures">{{ icon('edit') }} Signer</a>{% endif %}
     </nav>
   </div>
 
@@ -129,7 +130,7 @@
   {% endfor %}
   </div>
 
-  <section class="card inspection-finish">
+  <section class="card inspection-finish" id="finish">
     <h2>Clôture et documents</h2>
     <p><a href="/properties/{{ property.id }}/inspections/{{ inspection.id }}/issues">Consulter les problèmes et retenues proposées</a></p>
     <p><a href="/properties/{{ property.id }}/inspections/{{ inspection.id }}/report">Ouvrir le rapport imprimable</a></p>
@@ -138,8 +139,10 @@
         <label class="inline-label"><input type="checkbox" name="ignore_unchecked"> Finaliser malgré les éléments non vérifiés</label>
         <button type="submit">Finaliser et verrouiller</button>
       </form>
+      <p class="muted"><small>Une fois finalisé, l’état des lieux se signe à l’écran sur place, ou à distance par un lien envoyé au locataire.</small></p>
     {% else %}
-      <form method="post" action="/properties/{{ property.id }}/inspections/{{ inspection.id }}/reopen" onsubmit="return confirm('Réouvrir cet état des lieux finalisé ?');">
+      <p><a role="button" href="/properties/{{ property.id }}/inspections/{{ inspection.id }}/signatures">{{ icon('edit') }} Signer électroniquement (sur place ou à distance)</a></p>
+      <form method="post" action="/properties/{{ property.id }}/inspections/{{ inspection.id }}/reopen" onsubmit="return confirm('Réouvrir cet état des lieux finalisé ? Ses signatures électroniques seront effacées.');">
         <input type="hidden" name="confirmed" value="yes"><button class="secondary" type="submit">Réouvrir pour modification</button>
       </form>
       <form method="post" action="/properties/{{ property.id }}/inspections/{{ inspection.id }}/apply-inventory"

@@ -589,7 +589,18 @@ doubt, ask an ADIL (free legal advice on housing).
    (INS-004).
 7. **Signed copy**: upload the signed scan; it is filed with the property's documents in
    « Locataires et baux » (INS-005).
-8. **On paper**: « Imprimer un état des lieux à remplir à la main » prints the inventory's rooms,
+8. **Sign electronically** (« Signer », once finalized; INS-010, INS-011):
+   - *On site*: on the phone or tablet, the landlord (or « Utiliser ma signature enregistrée »)
+     and each tenant sign with a finger. Each signature records the report's exact content.
+   - *From home*: « Créer le lien de signature » gives the tenant a personal link, valid 14 days,
+     sent by e-mail or to copy. They read the report with its photos, tick « J'ai lu l'état des
+     lieux et je l'approuve » and sign; you are notified.
+   - Once both have signed, the signed PDF is filed in « Locataires et baux », used by the
+     « Dossier du bail », and can be sent by e-mail; the tenant also finds it in their portal.
+   - For an entry report, the tenant can ask to complete it for 10 days (the first month of the
+     heating period for the heating) from the portal or the link; each request is added to the
+     PDF and becomes a task. Reopening a signed report deletes its signatures.
+9. **On paper**: « Imprimer un état des lieux à remplir à la main » prints the inventory's rooms,
    items and quantities with a box per condition to tick, observations, free lines and notes per
    room, meters, keys and signatures. Choose the kind and the tenant or leave them to write by
    hand; untick the standard surfaces (floor, walls…) if you do not want them (INS-009).

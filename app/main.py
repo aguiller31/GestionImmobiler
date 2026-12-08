@@ -15,6 +15,7 @@ from app.routes.contacts import router as contacts_router
 from app.routes.imports import router as imports_router
 from app.routes.inventory import router as inventory_router
 from app.routes.inspections import router as inspections_router
+from app.routes.inspection_signing import router as inspection_signing_router
 from app.routes.listings import router as listings_router
 from app.services.tempfiles import use_temp_dir
 from app.services.text_index import start_text_indexer, stop_text_indexer
@@ -135,6 +136,7 @@ app.include_router(contacts_router)
 app.include_router(imports_router)
 app.include_router(inventory_router)
 app.include_router(inspections_router)
+app.include_router(inspection_signing_router)
 app.include_router(listings_router)
 app.include_router(interactions_router)
 app.include_router(landlord_router)

@@ -852,6 +852,10 @@ async def reopen_inspection(
     form = await request.form()
     try:
         reopen(session, inspection_id, confirmed=form.get("confirmed") == "yes")
+        # The report will change: its signatures no longer stand (services/inspection_signing.py).
+        from app.services.inspection_signing import clear as clear_signatures
+
+        clear_signatures(session, inspection_id)
     except (ValueError, LookupError) as exc:
         raise _service_error(exc) from exc
     return RedirectResponse(

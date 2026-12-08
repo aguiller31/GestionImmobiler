@@ -2086,3 +2086,53 @@ class Letter(SQLModel, table=True):
     sent_on: date | None = Field(default=None)
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
+
+
+class InspectionSignature(SQLModel, table=True):
+    """A signature of a check-in/out report, drawn on screen on the day (« on_site ») or from the
+    signing link sent to the tenant (« remote »). ``report_hash`` is the SHA-256 of the report's
+    content when it was signed (services/inspection_signing.py), so that a later change shows."""
+
+    __tablename__ = "inspection_signatures"
+
+    id: int | None = Field(default=None, primary_key=True)
+    inspection_id: int = Field(sa_column=_fk("inspections.id", "CASCADE", nullable=False))
+    role: str = Field(max_length=10)  # landlord, tenant
+    name: str = Field(max_length=200)
+    jpeg: bytes = Field(sa_column=Column(LargeBinary, nullable=False))
+    width: int
+    height: int
+    method: str = Field(default="on_site", max_length=10)  # on_site, remote
+    report_hash: str = Field(max_length=64)
+    ip: str | None = Field(default=None, max_length=45)
+    signed_at: datetime = Field(default_factory=utcnow)
+
+
+class InspectionSigningLink(SQLModel, table=True):
+    """A link sent to the tenant to read and sign a report from home. Only the token's SHA-256 is
+    kept; the link works once, until it expires."""
+
+    __tablename__ = "inspection_signing_links"
+
+    id: int | None = Field(default=None, primary_key=True)
+    inspection_id: int = Field(sa_column=_fk("inspections.id", "CASCADE", nullable=False))
+    token_hash: str = Field(max_length=64, index=True)
+    name: str = Field(max_length=200)
+    email: str | None = Field(default=None, max_length=254)
+    created_at: datetime = Field(default_factory=utcnow)
+    expires_at: datetime
+    used_at: datetime | None = Field(default=None)
+
+
+class InspectionRemark(SQLModel, table=True):
+    """What the tenant asks to add to a signed entry report: within 10 days, or during the first
+    month of the heating period for the heating (article 3-2 of the loi du 6 juillet 1989)."""
+
+    __tablename__ = "inspection_remarks"
+
+    id: int | None = Field(default=None, primary_key=True)
+    inspection_id: int = Field(sa_column=_fk("inspections.id", "CASCADE", nullable=False))
+    author: str = Field(max_length=200)
+    text: str = Field(max_length=3000)
+    heating: bool = Field(default=False)
+    created_at: datetime = Field(default_factory=utcnow)

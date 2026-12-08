@@ -9,6 +9,17 @@ unless `APP_VERSION` is set in `.env`.
 Database migrations 33 to 40 run by themselves at start-up; take a backup before upgrading. The
 new `letters` table is created at start-up too.
 
+### Electronic check-in/out report
+- « Signer » on a finalized report: the landlord and the tenants sign on the screen with a finger;
+  each signature keeps the report's content fingerprint, and reopening the report deletes them.
+- Or send the tenant a personal link (14 days, used once): they read the report with its photos
+  and sign from home; the landlord is notified.
+- The signed PDF is filed in the documents, sent by e-mail on request and shown in the tenant's
+  portal. For an entry report the tenant can ask to complete it within 10 days (first month of the
+  heating period for the heating); each request is added to the PDF and becomes a task
+  (INS-010, INS-011). New tables `inspection_signatures`, `inspection_signing_links` and
+  `inspection_remarks` are created at start-up.
+
 ### Lease file with its annexes
 - « Bail et avenants » › « Dossier du bail »: the lease to sign and the files of the ticked
   annexes (diagnostics, notice, entry report, inventory, guarantor's deed…) in one PDF with a
