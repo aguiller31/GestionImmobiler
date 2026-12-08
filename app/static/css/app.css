@@ -2640,50 +2640,6 @@ nav.timeline-filters button {
   margin-bottom: 0.35rem;
 }
 
-.rent-months {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-bottom: 0.5rem;
-}
-
-.rent-months form {
-  margin: 0;
-}
-
-main button.rent-month {
-  min-width: 5.5rem;
-  margin: 0;
-  padding: 0.25rem 0.5rem;
-  font-size: 0.85rem;
-  border-width: 1px;
-}
-
-button.rent-month.paid {
-  background: var(--pico-ins-color);
-  border-color: var(--pico-ins-color);
-  color: #fff;
-}
-
-button.rent-month.overdue {
-  background: transparent;
-  border-color: var(--pico-del-color);
-  color: var(--pico-del-color);
-  font-weight: 600;
-}
-
-button.rent-month.pending {
-  background: transparent;
-  border-color: var(--pico-muted-border-color);
-  color: var(--ink, #1b2433); /* --pico-color is the buttons' white text here */
-}
-
-button.rent-month.pending.due-today {
-  border-color: #b7791f;
-  color: #6b4300;
-  font-weight: 600;
-}
-
 /* ------------------------------------------------------------------
    Ergonomics pass: header navigation, "Plus" menu, mobile menu toggle
    ------------------------------------------------------------------ */
@@ -4483,8 +4439,6 @@ details.tasks-done {
 }
 
 /* Partial rent payments */
-main button.rent-month.partial { background: #fff4d6; border-color: #b7791f; color: #6b4300; font-weight: 600; }
-.rent-month .rent-month-rest { margin-left: .4rem; font-size: .75rem; font-weight: 400; }
 details.rent-partial { margin: .5rem 0 0; }
 details.rent-partial > summary { font-size: .9rem; }
 .rent-partial-form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-end; margin: .5rem 0 .25rem; }

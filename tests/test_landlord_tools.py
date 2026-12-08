@@ -180,6 +180,28 @@ def test_partial_payment_routes_and_receipt(session, client):
     assert client.post(f"{base}/rent-received", data={"month": "2026-02", "amount": "10"}).status_code == 404
 
 
+def test_rent_strip_shows_the_last_twelve_months_on_one_line_with_detail_on_click(session, client):
+    alice = create_user(session, "Alice")
+    home = _property(session, alice, "Appart")
+    tenant = _tenant(session, home.id, lease_start=date(2024, 1, 1), rent_tracking_since=date(2024, 1, 1))
+    today = date.today()
+    last = date(today.year, today.month, 1)
+    previous = (last - timedelta(days=1)).replace(day=1)
+    rent.set_payment(session, tenant, previous.strftime("%Y-%m"), True, alice.id)
+    rent.set_received(session, tenant, last.strftime("%Y-%m"), 10000, alice.id)
+    client.cookies.set("current_user_id", str(alice.id))
+    page = client.get(f"/properties/{home.id}").text
+    strip = page.split('<ol class="rent-strip"')[1].split("</ol>")[0]
+    assert strip.count('class="rent-cell ') == 12  # one line: the last twelve months
+    cells = strip.split('class="rent-cell ')[1:]
+    assert cells[-1].startswith("partial") and cells[-2].startswith("paid")  # oldest on the left
+    month = last.strftime("%Y-%m")
+    assert f'popovertarget="rent-{tenant.id}-{month}"' in strip
+    detail = strip.split(f'<div popover id="rent-{tenant.id}-{month}"')[1].split("</li>")[0]
+    assert "Le reste est reçu" in detail and f"/rent/{month}/amount" in detail and "Reçu</a>" in detail
+    assert "Mois plus anciens" in page  # 2024 and before, folded
+
+
 def test_finances_count_partial_payments(session):
     user = create_user(session, "Alice")
     home = _property(session, user, "Appart")

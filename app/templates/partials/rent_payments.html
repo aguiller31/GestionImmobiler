@@ -13,52 +13,64 @@
       </ul>
     </div>
   {% endif %}
-  {% macro month_button(entry) %}
-    <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/rent/{{ entry.month }}"
-          hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/rent/{{ entry.month }}"
-          hx-target="#tenant-list" hx-swap="innerHTML">
-      <input type="hidden" name="is_paid" value="{{ '0' if entry.is_paid else '1' }}">
-      <button type="submit" role="switch" aria-checked="{{ 'true' if entry.is_paid else ('mixed' if entry.partial else 'false') }}"
-              class="rent-month {{ 'paid' if entry.is_paid else ('partial' if entry.partial else ('overdue' if entry.overdue else ('pending due-today' if entry.due_today else 'pending'))) }}"
-              title="{{ entry.label|capitalize }} — {% if entry.is_paid %}reçu{% if entry.paid_at %} (le {{ entry.paid_at.strftime('%d/%m/%Y') }}){% endif %}, cliquer pour annuler{% elif entry.partial %}{{ entry.received_cents|euros }} € reçus sur {{ entry.due_cents|euros }} €, reste {{ entry.remaining_cents|euros }} €{% if entry.overdue %} (en retard){% endif %} — cliquer si le reste est reçu{% elif entry.overdue %}en retard depuis le {{ entry.due_date.strftime('%d/%m/%Y') }}, cliquer si reçu{% else %}attendu le {{ entry.due_date.strftime('%d/%m/%Y') }}, cliquer si reçu{% endif %}{% if entry.last %} — fin du bail le {{ entry.last.end.strftime('%d/%m/%Y') }} : {{ entry.last.days }} jours sur {{ entry.last.days_in_month }}, au prorata{% endif %}{% if entry.first %} — paiement à la signature : {{ entry.due_cents|euros }} €{% if entry.deposit_cents %} dont dépôt de garantie {{ entry.deposit_cents|euros }} €{% endif %}{% endif %}">
-        <span aria-hidden="true">{{ '☑' if entry.is_paid else ('½' if entry.partial else '☐') }}</span>&nbsp;{{ entry.short_label }}{% if entry.partial %}<small class="rent-month-rest">reste {{ entry.remaining_cents|euros }} €</small>{% endif %}
+  {# A compact strip, oldest month on the left; a month opens its detail (popover) with the actions. #}
+  {% set base = "/properties/" ~ property.id ~ "/tenants/" ~ tenant.id %}
+  {% macro cell(entry, first_of_strip) %}
+    {% set state = 'paid' if entry.is_paid else ('partial' if entry.partial else ('overdue' if entry.overdue else ('due-today' if entry.due_today else 'pending'))) %}
+    {% set state_label = {'paid': 'reçu', 'partial': 'reçu en partie', 'overdue': 'en retard', 'due-today': 'attendu aujourd’hui', 'pending': 'à venir'}[state] %}
+    <li>
+      <button type="button" class="rent-cell {{ state }}" popovertarget="rent-{{ tenant.id }}-{{ entry.month }}"
+              aria-label="{{ entry.label|capitalize }} : {{ state_label }}" title="{{ entry.label|capitalize }} : {{ state_label }}">
+        <span class="rent-cell-mark" aria-hidden="true">{{ {'paid': '✓', 'partial': '½', 'overdue': '!', 'due-today': '•', 'pending': ''}[state] }}</span>
+        <span class="rent-cell-month" data-initial="{{ entry.short_label[:1]|upper }}">{{ entry.short_label.split(' ')[0] }}</span>
+        {% if first_of_strip or entry.month.endswith('-01') %}<span class="rent-cell-year">{{ entry.month[:4] }}</span>{% endif %}
       </button>
-    </form>
+      <div popover id="rent-{{ tenant.id }}-{{ entry.month }}" class="rent-pop" aria-label="{{ entry.label|capitalize }}">
+        <div class="rent-pop-head">
+          <strong>{{ entry.label|capitalize }}</strong>
+          <span class="rent-state {{ state }}">{{ state_label|capitalize }}</span>
+          <button type="button" class="rent-pop-close" popovertarget="rent-{{ tenant.id }}-{{ entry.month }}" popovertargetaction="hide" aria-label="Fermer">✕</button>
+        </div>
+        <dl class="rent-pop-figures">
+          <div><dt>Dû</dt><dd>{{ entry.due_cents|euros }} €</dd></div>
+          <div><dt>Reçu</dt><dd>{{ entry.received_cents|euros }} €</dd></div>
+          {% if entry.remaining_cents %}<div><dt>Reste</dt><dd>{{ entry.remaining_cents|euros }} €</dd></div>{% endif %}
+          <div><dt>{{ 'Payé le' if entry.is_paid and entry.paid_at else 'Échéance' }}</dt><dd>{{ (entry.paid_at if entry.is_paid and entry.paid_at else entry.due_date).strftime('%d/%m/%Y') }}</dd></div>
+        </dl>
+        {% if entry.first %}<p class="muted"><small>Paiement à la signature{% if entry.deposit_cents %}, dont dépôt de garantie {{ entry.deposit_cents|euros }} €{% endif %}.</small></p>{% endif %}
+        {% if entry.last %}<p class="muted"><small>Fin du bail le {{ entry.last.end.strftime('%d/%m/%Y') }} : {{ entry.last.days }} jours sur {{ entry.last.days_in_month }}, au prorata.</small></p>{% endif %}
+        <div class="rent-pop-actions">
+          <form method="post" action="{{ base }}/rent/{{ entry.month }}" hx-post="{{ base }}/rent/{{ entry.month }}" hx-target="#tenant-list" hx-swap="innerHTML">
+            <input type="hidden" name="is_paid" value="{{ '0' if entry.is_paid else '1' }}">
+            <button type="submit" class="compact{{ ' secondary outline' if entry.is_paid }}">{% if entry.is_paid %}Annuler la réception{% elif entry.partial %}Le reste est reçu{% else %}Marquer reçu{% endif %}</button>
+          </form>
+          {% if entry.received_cents %}<a role="button" class="compact secondary outline" href="{{ base }}/receipts/{{ entry.month }}" target="_blank" rel="noopener">{{ 'Quittance' if entry.is_paid else 'Reçu' }}</a>{% endif %}
+        </div>
+        {% if not entry.is_paid %}
+          <form method="post" class="rent-pop-amount" action="{{ base }}/rent/{{ entry.month }}/amount" hx-post="{{ base }}/rent/{{ entry.month }}/amount" hx-target="#tenant-list" hx-swap="innerHTML">
+            <label>Montant reçu (paiement partiel)
+              <span class="input-with-button"><input name="amount" inputmode="decimal" required placeholder="Ex. : 250" aria-describedby="rent-{{ tenant.id }}-{{ entry.month }}-help">
+              <button type="submit" class="compact secondary">Ajouter</button></span>
+            </label>
+            <input type="hidden" name="mode" value="add">
+            <small class="muted" id="rent-{{ tenant.id }}-{{ entry.month }}-help">S’ajoute à ce qui a déjà été reçu ; le mois passe à « reçu » quand le total est atteint.</small>
+          </form>
+        {% endif %}
+      </div>
+    </li>
   {% endmacro %}
   {% if status.months %}
-    <div class="rent-months">
-      {% for entry in status.months[:status.grid_size] %}{{ month_button(entry) }}{% endfor %}
-    </div>
+    {% set recent = status.months[:status.grid_size]|reverse|list %}
+    <ol class="rent-strip" aria-label="Loyers des {{ recent|length }} derniers mois">
+      {% for entry in recent %}{{ cell(entry, loop.first) }}{% endfor %}
+    </ol>
     {% if status.months|length > status.grid_size %}
-      <details>
-        <summary>Mois plus anciens ({{ status.months|length - status.grid_size }})</summary>
-        <div class="rent-months">
-          {% for entry in status.months[status.grid_size:] %}{{ month_button(entry) }}{% endfor %}
-        </div>
-      </details>
-    {% endif %}
-    {% set open_months = status.months|rejectattr('is_paid')|list %}
-    {% if open_months %}
-      <details class="rent-partial">
-        <summary>J’ai reçu un montant (paiement partiel ou en plusieurs fois)</summary>
-        <form method="post" class="rent-partial-form"
-              hx-target="#tenant-list" hx-swap="innerHTML"
-              action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/rent-received"
-              hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/rent-received">
-          <label>Mois
-            <select name="month">
-              {% for entry in open_months %}
-                <option value="{{ entry.month }}">{{ entry.label|capitalize }} — {% if entry.partial %}reste {{ entry.remaining_cents|euros }} €{% else %}{{ entry.due_cents|euros }} € dus{% endif %}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label>Montant reçu (€)
-            <input name="amount" inputmode="decimal" required placeholder="Ex. : 250">
-          </label>
-          <input type="hidden" name="mode" value="add">
-          <button type="submit" class="compact">Enregistrer</button>
-        </form>
-        <p class="muted"><small>Le montant s’ajoute à ce qui a déjà été reçu pour ce mois. Quand le total atteint le loyer et les charges, le mois passe à « payé ».</small></p>
+      {% set older = status.months[status.grid_size:]|reverse|list %}
+      <details class="rent-older">
+        <summary>Mois plus anciens ({{ older|length }})</summary>
+        <ol class="rent-strip wrap">
+          {% for entry in older %}{{ cell(entry, loop.first) }}{% endfor %}
+        </ol>
       </details>
     {% endif %}
   {% else %}

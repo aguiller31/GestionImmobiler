@@ -2308,3 +2308,60 @@ body { transition: grid-template-columns 160ms ease; }
   }
 }
 @media (max-width: 63.99rem) { .sidebar-toggle { display: none; } }
+
+/* --- Rent strip: one line of months, the detail of a month in a popover -------------------- */
+.rent-payments { container-type: inline-size; }
+.rent-strip {
+  display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px;
+  margin: 0 0 0.5rem; padding: 0; list-style: none;
+}
+.rent-strip.wrap { grid-template-columns: repeat(auto-fill, minmax(2.6rem, 1fr)); }
+.rent-strip > li { margin: 0; padding: 0; list-style: none; min-width: 0; }
+.rent-strip .rent-cell {
+  position: relative; display: grid; justify-items: center; align-content: center; gap: 1px;
+  width: 100%; min-height: 2.75rem; margin: 0; padding: 0.2rem 0;
+  border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface);
+  color: var(--ink-2); font-size: var(--text-xs); line-height: 1.1; cursor: pointer;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+.rent-strip .rent-cell:hover { box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 30%, transparent); }
+.rent-strip .rent-cell:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.rent-cell-mark { min-height: 1em; font-weight: 700; font-size: 0.8rem; }
+.rent-cell-month { font-weight: 560; white-space: nowrap; }
+.rent-cell-year { position: absolute; top: -0.55rem; left: 0.15rem; padding: 0 0.15rem; background: var(--surface-2, var(--bg)); color: var(--muted); font-size: 0.6rem; border-radius: 3px; }
+.rent-cell.paid { background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok, #1f7a4d) 45%, transparent); color: var(--ok, #1f7a4d); }
+.rent-cell.partial { background: #fff4d6; border-color: #e2b864; color: #6b4300; }
+.rent-cell.overdue { background: color-mix(in srgb, var(--danger, #b42318) 9%, var(--surface)); border-color: var(--danger, #b42318); color: var(--danger, #b42318); }
+.rent-cell.due-today { border-color: #b7791f; color: #6b4300; }
+.rent-cell.pending { border-style: dashed; color: var(--muted); }
+.rent-strip:has(.rent-cell-year) { margin-top: 0.7rem; }
+@container (max-width: 26rem) {
+  .rent-cell-month { font-size: 0; }
+  .rent-cell-month::before { content: attr(data-initial); font-size: var(--text-xs); }
+}
+.rent-older > summary { font-size: var(--text-sm); }
+
+.rent-pop {
+  width: min(22rem, calc(100vw - 2rem)); margin: auto; padding: 1rem;
+  border: 1px solid var(--line); border-radius: var(--r-md, 12px); background: var(--surface);
+  color: var(--ink); box-shadow: 0 18px 50px rgb(16 24 40 / 0.22);
+}
+.rent-pop::backdrop { background: rgb(16 24 40 / 0.18); }
+.rent-pop-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }
+.rent-pop-head strong { font-size: var(--text-lg); }
+.rent-pop-close { margin-left: auto; padding: 0.2rem 0.45rem; border: 0; background: none; color: var(--muted); font-size: 1rem; cursor: pointer; }
+.rent-state { padding: 0.05rem 0.45rem; border-radius: 999px; font-size: var(--text-xs); font-weight: 600; background: var(--surface-sunken); }
+.rent-state.paid { background: var(--ok-soft); color: var(--ok, #1f7a4d); }
+.rent-state.partial, .rent-state.due-today { background: #fff4d6; color: #6b4300; }
+.rent-state.overdue { background: color-mix(in srgb, var(--danger, #b42318) 12%, var(--surface)); color: var(--danger, #b42318); }
+.rent-pop-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem 1rem; margin: 0 0 0.75rem; }
+.rent-pop-figures div { margin: 0; }
+.rent-pop-figures dt { color: var(--muted); font-size: var(--text-xs); }
+.rent-pop-figures dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rent-pop-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.75rem; }
+.rent-pop-actions form, .rent-pop-amount { margin: 0; }
+.rent-pop-amount label { font-size: var(--text-sm); }
+.input-with-button { display: flex; gap: 0.35rem; margin-top: 0.25rem; }
+.input-with-button input { flex: 1; min-width: 0; margin: 0; }
+.input-with-button button { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .rent-strip .rent-cell { transition: none; } }

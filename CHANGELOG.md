@@ -108,6 +108,12 @@ new `letters` table is created at start-up too.
 - « Informations pratiques »: the add form is folded once there is something to show (open after
   an addition, to add another one), like the keys and badges.
 
+### Rent strip
+- A tenant's rents fit on one line: the last twelve months, oldest on the left, each marked by a
+  sign and a colour (received, partly, late, due today, to come). A month opens its detail with
+  « Marquer reçu » or « Annuler la réception », a partial amount and its receipt (RENT-015). The
+  separate « J’ai reçu un montant » form is replaced by the amount in each month's detail.
+
 ### Agenda
 - Late deadlines are listed apart (« En retard », with their count) above the coming ones, on the
   agenda and on the dashboard; the dashboard no longer hides coming deadlines behind late ones.

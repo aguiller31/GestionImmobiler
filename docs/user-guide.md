@@ -366,7 +366,10 @@ reminder (TEN-007).
 
 ### Tracking payments
 
-Each tracked month is a toggle on the tenant card; click it when the rent arrives. A month is
+The tenant card shows the last twelve months on one line, oldest on the left: ✓ received, ½ partly
+received, ! late, • due today, dashed to come; older months are folded below. Click a month for its
+detail (due, received, date) and its actions: « Marquer reçu » (or « Annuler la réception »), a
+partial amount, its receipt (RENT-015). A month is
 overdue when it is unpaid and its due date has passed (the due day itself is not late; RENT-002).
 The dashboard lists overdue months with « Marquer payé »; the property page shows a banner and a
 « Loyer en retard » badge (RENT-005).
@@ -379,7 +382,7 @@ The dashboard lists overdue months with « Marquer payé »; the property page s
   charges received).
 - **Last month**: when the lease ends before the end of a month, that month asks only the rent and
   charges of the days until the end of the lease (RENT-014).
-- **Partial payments**: « J’ai reçu un montant » adds an amount; the month shows what remains and
+- **Partial payments**: « Montant reçu » in a month's detail adds an amount; the month shows what remains and
   turns paid when the total is reached (RENT-008).
 - **Amounts of the time**: a paid month keeps the rent and charges in force when it was paid; a
   later revision does not change it (RENT-007).

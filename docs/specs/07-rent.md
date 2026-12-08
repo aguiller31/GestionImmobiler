@@ -73,6 +73,16 @@ when their sum reaches the amount due. Finances SHALL count the amounts actually
 - `tests/test_landlord_tools.py::test_partial_payment_routes_and_receipt`
 - `tests/test_landlord_tools.py::test_finances_count_partial_payments`
 
+### RENT-015 Rent strip
+
+**Statement.** A tenant's rents SHALL show as one line of the last twelve months, oldest on the left,
+each month marked received, partly received, late, due today or to come (by a sign as well as a
+colour). A month SHALL open its detail (amounts due and received, date) with its actions: mark it
+received or cancel, record a partial amount, open its receipt. Older months SHALL be folded.
+
+**Verified by:**
+- `tests/test_landlord_tools.py::test_rent_strip_shows_the_last_twelve_months_on_one_line_with_detail_on_click`
+
 ### RENT-009 First month paid at signing
 
 **Statement.** When rent is followed from the start of the lease, its first month SHALL be due on
