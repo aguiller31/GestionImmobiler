@@ -105,6 +105,18 @@ unless the filters on screen hide it. Uploaded photos SHALL be processed off the
 - `tests/test_inventory_import.py::test_every_inventory_action_stays_on_the_page`
 - `tests/test_inventory_import.py::test_photo_actions_redraw_only_the_item_row`
 
+### INV-014 A long inventory stays light
+
+**Statement.** Each item SHALL be shown as a read-only row (label, brand and notes, quantity,
+category, condition, purchase document, up to three photos, the camera and gallery buttons),
+holding no field to edit and one form only. A tap on the item SHALL open a panel with its fields,
+its photos (enlarge, crop, unlink, take, choose in the gallery) and the rarer actions (move,
+reorder, duplicate, delete). Saving the panel SHALL redraw the item's row alone, with the totals.
+On a phone each row SHALL be a card line with no horizontal scroll.
+
+**Verified by:**
+- `tests/test_inventory_import.py::test_long_inventory_rows_are_light_and_the_item_is_edited_in_a_panel`
+
 ## Inspections
 
 ### INS-001 Entry and exit

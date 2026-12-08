@@ -2023,7 +2023,7 @@ li.step-done strong { color: var(--muted); text-decoration: line-through; text-d
 .inventory-room .inventory-table-scroll { margin-inline: 0; border-radius: var(--r-md); }
 .inventory-room > .inventory-table-scroll { width: auto; margin: 0 1rem 1rem; }
 
-.inventory-table { min-width: 64rem; }
+.inventory-table { min-width: 0; width: 100%; }
 .inventory-table th, .inventory-table td { padding: 0.45rem 0.5rem; vertical-align: middle; }
 
 .inventory-table input:not([type="checkbox"], [type="radio"]),

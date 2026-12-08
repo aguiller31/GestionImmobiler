@@ -192,11 +192,31 @@
     if (dialog) dialog.close();
   });
   document.addEventListener("htmx:afterRequest", (event) => {
-    if (event.detail.successful) return;
+    if (event.detail.successful) {
+      // Item panel: « Enregistrer », move, duplicate, delete close it once done.
+      const form = event.detail.elt.closest && event.detail.elt.closest("[data-close-dialog]");
+      const dialog = form && form.closest("dialog");
+      if (dialog && dialog.open) dialog.close();
+      return;
+    }
     const elt = event.detail.elt;
     const row = elt.closest && elt.closest("tr");
     if (row) row.querySelectorAll(".is-pending").forEach((chip) => chip.remove());
     if (elt.id) document.querySelectorAll(`.is-pending[data-pending-for="${CSS.escape(elt.id)}"]`).forEach((chip) => chip.remove());
+  });
+
+  // Inventory rows: a button with data-dialog opens, in the dialog, the path it names under the
+  // row's data-item-url (the item's panel, a photo's editor, the gallery). One listener for the
+  // whole page instead of HTMX attributes on every button of every row.
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest && event.target.closest("[data-dialog]");
+    if (!button || !window.htmx) return;
+    const row = button.closest("[data-item-url]");
+    if (!row) return;
+    event.preventDefault();
+    htmx.ajax("GET", `${row.dataset.itemUrl}/${button.dataset.dialog}`, {
+      source: button, target: "#inventory-photo-dialog", swap: "innerHTML",
+    });
   });
 
   // Gallery dialog: filter the photos by name or caption as you type.

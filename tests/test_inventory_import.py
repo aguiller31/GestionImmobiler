@@ -244,7 +244,7 @@ def test_inventory_actions_answer_htmx_with_the_block_filters_and_a_message(sess
     assert response.text.lstrip().startswith('<div id="inventory-content"')
     assert json.loads(response.headers["HX-Trigger"]) == {"app-toast": "Objet dupliqué."}
     # The search on screen is kept: the fridge stays hidden, both sofas are shown.
-    labels = re.findall(r'id="item-label-\d+"[^>]* value="([^"]*)"', html.unescape(response.text))
+    labels = re.findall(r'<span class="inventory-label">([^<]*)', html.unescape(response.text))
     assert labels == ["Canapé", "Canapé (copie)"]
     quantity = client.post(f"/properties/{home.id}/inventory/items/{fridge.id}/quantity", data={"delta": "1"},
                            headers={"HX-Request": "true"})
@@ -316,6 +316,35 @@ def test_every_inventory_action_stays_on_the_page(session, database_engine, setu
     forms = re.findall(r"<form[^>]*>", block)
     posts = [form for form in forms if 'method="post"' in form]
     assert posts and all("hx-post=" in form and "action=" in form for form in posts)
-    assert "onsubmit=" not in block and block.count("hx-confirm=") == 4
-    for anchor in (f'id="inventory-row-{sofa.id}"', f'id="item-{sofa.id}-more"', f'id="item-{sofa.id}-photos"'):
-        assert anchor in block
+    assert "onsubmit=" not in block and block.count("hx-confirm=") == 2  # one per room
+    assert f'id="inventory-row-{sofa.id}"' in block
+
+
+def test_long_inventory_rows_are_light_and_the_item_is_edited_in_a_panel(session, database_engine, setup):
+    user, home, fridge, sofa, photo = setup
+    for number in range(60):
+        inventory_svc.create_item(session, home.id, fridge.room_id, f"Objet {number}")
+    client = _client(database_engine, user, inventory_routes.router)
+    page = client.get(f"/properties/{home.id}/inventory").text
+    rows = re.findall(r'<tr id="inventory-row-\d+".*?</tr>', page, re.S)
+    assert len(rows) == 62
+    # A row holds no field to edit: one form (the camera), buttons that open the dialog.
+    biggest = max(rows, key=len)
+    assert len(biggest) < 1800, len(biggest)
+    assert all(row.count("<form") == 1 and "<select" not in row and "<textarea" not in row for row in rows)
+    assert f'data-item-url="/properties/{home.id}/inventory/items/{sofa.id}"' in page and 'data-dialog="panel"' in page
+    # The panel holds everything else: fields, photos, move, duplicate, delete.
+    panel = client.get(f"/properties/{home.id}/inventory/items/{sofa.id}/panel").text
+    for needle in ('name="label" value="Canapé"', 'name="condition" value="good"', "Facture frigo.pdf",
+                   f"/photos/{photo.id}/delete", "/move", "/duplicate", "hx-confirm=", "Prendre une photo",
+                   "Choisir dans la galerie", "data-close-dialog"):
+        assert needle in panel, needle
+    assert client.get(f"/properties/{home.id}/inventory/items/99999/panel").status_code == 404
+    # « Enregistrer » redraws the row alone, with the totals out of band.
+    hx = {"HX-Request": "true", "HX-Current-URL": f"http://x/properties/{home.id}/inventory"}
+    response = client.post(f"/properties/{home.id}/inventory/items/{sofa.id}/edit", headers=hx, data={
+        "label": "Canapé d’angle", "quantity": "2", "category": "furniture", "condition": "worn", "is_active": "on"})
+    assert response.status_code == 200 and response.headers["HX-Retarget"] == f"#inventory-row-{sofa.id}"
+    assert response.text.lstrip().startswith(f'<tr id="inventory-row-{sofa.id}"') and "Canapé d’angle" in response.text
+    assert 'id="inventory-summary"' in response.text and 'hx-swap-oob="outerHTML"' in response.text
+    assert "63 unités" in response.text

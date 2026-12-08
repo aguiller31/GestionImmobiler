@@ -425,7 +425,7 @@ def test_gallery_dialog_puts_the_item_room_first_and_saves_the_ticked_photos(ses
     with TestClient(app) as client:
         client.cookies.set("current_user_id", str(user.id))
         page = client.get(f"/properties/{property_.id}/inventory").text
-        assert 'id="inventory-photo-dialog"' in page and 'class="inventory-gallery-button no-print"' in page
+        assert 'id="inventory-photo-dialog"' in page and 'class="inventory-gallery-button" data-dialog="photo-picker"' in page
         picker = client.get(f"/properties/{property_.id}/inventory/items/{item.id}/photo-picker").text
         assert picker.index(f'value="{oven.id}"') < picker.index(f'value="{living.id}"')
         assert "pièce de l’objet" in picker and "Séjour <small" in picker and "<details" not in picker

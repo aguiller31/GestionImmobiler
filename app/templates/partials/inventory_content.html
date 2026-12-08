@@ -2,11 +2,7 @@
 {% from "partials/photo_view.html" import photo_view %}
 <div id="inventory-content" hx-target="#inventory-content" hx-swap="outerHTML" data-keep-place>
   {% if rooms %}
-  <p class="inventory-summary" aria-live="polite">
-    {{ totals.item_count }} objets · {{ totals.total_quantity }} unités ·
-    Valeur d’achat indicative :
-    {{ totals.total_purchase_value_cents|euros }} €
-  </p>
+  {% include "partials/inventory_summary.html" %}
   <form class="inventory-filters no-print" method="get" action="/properties/{{ property.id }}/inventory" hx-get="/properties/{{ property.id }}/inventory" hx-select="#inventory-content" hx-push-url="true">
     <label>État
       <select name="condition">
@@ -25,10 +21,7 @@
       </select>
     </label>
     <label>Recherche
-      <input type="search" name="query" value="{{ query }}" maxlength="100">
-    </label>
-    <label>Rechercher un justificatif
-      <input type="search" name="documents_query" value="{{ documents_query }}" maxlength="100" placeholder="Nom du document">
+      <input type="search" name="query" value="{{ query }}" maxlength="100" placeholder="Nom, marque, notes">
     </label>
     <button class="secondary" type="submit">Filtrer</button>
     <a role="button" class="secondary outline" href="/properties/{{ property.id }}/inventory">Effacer</a>
@@ -48,40 +41,38 @@
   {% for room in rooms %}
     <details id="inventory-room-{{ room.id }}" class="inventory-room" open>
       <summary>{{ room.name }} <small>({{ items_by_room[room.id]|length }} objets affichés)</small></summary>
-      <div class="inventory-room-actions no-print">
-        <form method="post" action="/properties/{{ property.id }}/inventory/rooms/{{ room.id }}/rename" hx-post="/properties/{{ property.id }}/inventory/rooms/{{ room.id }}/rename">
-          <label>Renommer <input name="name" value="{{ room.name }}" maxlength="50" required></label>
-          <button class="secondary compact" type="submit">Enregistrer</button>
-        </form>
-        <form method="post" action="/properties/{{ property.id }}/inventory/rooms/{{ room.id }}/reorder/up" hx-post="/properties/{{ property.id }}/inventory/rooms/{{ room.id }}/reorder/up"><button class="secondary compact" type="submit" aria-label="Monter la pièce {{ room.name }}">↑ Monter</button></form>
-        <form method="post" action="/properties/{{ property.id }}/inventory/rooms/{{ room.id }}/reorder/down" hx-post="/properties/{{ property.id }}/inventory/rooms/{{ room.id }}/reorder/down"><button class="secondary compact" type="submit" aria-label="Descendre la pièce {{ room.name }}">↓ Descendre</button></form>
-        <form method="post" action="/properties/{{ property.id }}/inventory/rooms/{{ room.id }}/delete" hx-post="/properties/{{ property.id }}/inventory/rooms/{{ room.id }}/delete" hx-confirm="Supprimer cette pièce et tous ses objets ?"><button class="secondary outline compact" type="submit">Supprimer la pièce</button></form>
-      </div>
+      <details class="inventory-room-menu no-print">
+        <summary>{{ icon('settings') }} Gérer la pièce</summary>
+        <div class="inventory-room-actions">
+          <form method="post" action="/properties/{{ property.id }}/inventory/rooms/{{ room.id }}/rename" hx-post="/properties/{{ property.id }}/inventory/rooms/{{ room.id }}/rename">
+            <label>Renommer <input name="name" value="{{ room.name }}" maxlength="50" required></label>
+            <button class="secondary compact" type="submit">Enregistrer</button>
+          </form>
+          <form method="post" action="/properties/{{ property.id }}/inventory/rooms/{{ room.id }}/reorder/up" hx-post="/properties/{{ property.id }}/inventory/rooms/{{ room.id }}/reorder/up"><button class="secondary compact" type="submit" aria-label="Monter la pièce {{ room.name }}">↑ Monter</button></form>
+          <form method="post" action="/properties/{{ property.id }}/inventory/rooms/{{ room.id }}/reorder/down" hx-post="/properties/{{ property.id }}/inventory/rooms/{{ room.id }}/reorder/down"><button class="secondary compact" type="submit" aria-label="Descendre la pièce {{ room.name }}">↓ Descendre</button></form>
+          <form method="post" action="/properties/{{ property.id }}/inventory/rooms/{{ room.id }}/delete" hx-post="/properties/{{ property.id }}/inventory/rooms/{{ room.id }}/delete" hx-confirm="Supprimer cette pièce et tous ses objets ?"><button class="secondary outline compact" type="submit">Supprimer la pièce</button></form>
+        </div>
+      </details>
       <div class="inventory-table-scroll">
         <table class="inventory-table">
           <thead><tr>
-            <th scope="col">Objet</th><th scope="col">Qté</th><th scope="col">Catégorie</th>
-            <th scope="col">État</th><th scope="col">Marque / modèle</th>
-            <th scope="col">Notes</th><th scope="col">Justificatif d’achat</th><th scope="col" class="no-print">Actions</th>
+            <th scope="col"><span class="sr-only">Sélection</span></th><th scope="col">Objet</th><th scope="col">Qté</th><th scope="col">Catégorie</th>
+            <th scope="col">État</th><th scope="col">Justificatif</th><th scope="col" class="no-print">Photos</th>
           </tr></thead>
           <tbody>
             {% for item in items_by_room[room.id] %}
               {% include "partials/inventory_item_row.html" %}
             {% else %}
-              <tr><td colspan="8" class="muted">Aucun objet ne correspond aux filtres.</td></tr>
+              <tr><td colspan="7" class="muted">Aucun objet ne correspond aux filtres.</td></tr>
             {% endfor %}
-            <tr class="no-print">
-              <td colspan="8">
-                <form class="inventory-quick-add" method="post" action="/properties/{{ property.id }}/inventory/rooms/{{ room.id }}/items" hx-post="/properties/{{ property.id }}/inventory/rooms/{{ room.id }}/items">
-                  <label for="quick-add-{{ room.id }}">Ajouter rapidement un objet dans {{ room.name }}</label>
-                  <input id="quick-add-{{ room.id }}" name="label" maxlength="200" placeholder="Libellé, puis Entrée" required>
-                  <button class="secondary" type="submit">Ajouter</button>
-                </form>
-              </td>
-            </tr>
           </tbody>
         </table>
       </div>
+      <form class="inventory-quick-add no-print" method="post" action="/properties/{{ property.id }}/inventory/rooms/{{ room.id }}/items" hx-post="/properties/{{ property.id }}/inventory/rooms/{{ room.id }}/items">
+        <label for="quick-add-{{ room.id }}">{{ icon('plus') }} <span class="sr-only">Ajouter rapidement un objet dans {{ room.name }}</span></label>
+        <input id="quick-add-{{ room.id }}" name="label" maxlength="200" placeholder="Ajouter un objet dans {{ room.name }}, puis Entrée" required>
+        <button class="secondary compact" type="submit">Ajouter</button>
+      </form>
       {% if include_photos %}
         <div class="inventory-print-photos">
           {% for shot in report_photos.get(room.id, []) %}

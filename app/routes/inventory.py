@@ -230,11 +230,12 @@ def _after_change(request: Request, session: Session, property_, message: str = 
 
 
 def _after_item_change(request: Request, session: Session, property_, item_id: int, message: str = ""):
-    """Answer a photo action on one item by redrawing that item's row only.
+    """Answer a change of one item (its fields, its photos) by redrawing that item's row only.
 
-    Redrawing the whole inventory (every row, every thumbnail) after each photo made the page
+    Redrawing the whole inventory (every row, every thumbnail) after each change made the page
     stall on a long inventory, above all on a phone. The row is sent alone and swapped in place
-    (HX-Retarget); without HTMX, or when the row is hidden by the filters, the whole block is.
+    (HX-Retarget), with the totals out of band; without HTMX, or when the row is hidden by the
+    filters, the whole block is.
     """
     if not request.headers.get("HX-Request"):
         return _after_change(request, session, property_, message)
@@ -243,7 +244,7 @@ def _after_item_change(request: Request, session: Session, property_, item_id: i
     item = next((row for rows in context["items_by_room"].values() for row in rows if row.id == item_id), None)
     if item is None:
         return _after_change(request, session, property_, message)
-    response = templates.TemplateResponse(request=request, name="partials/inventory_item_row.html",
+    response = templates.TemplateResponse(request=request, name="partials/inventory_row_response.html",
                                           context={**context, "item": item})
     response.headers["HX-Retarget"] = f"#inventory-row-{item_id}"
     response.headers["HX-Reswap"] = "outerHTML"
@@ -574,7 +575,23 @@ async def inventory_edit_item(
         )
     except (ValueError, LookupError) as exc:
         raise _service_error(exc) from exc
-    return _after_change(request, session, property_, "Modifications enregistrées.")
+    return _after_item_change(request, session, property_, item_id, "Modifications enregistrées.")
+
+
+@router.get("/properties/{property_id}/inventory/items/{item_id}/panel", response_class=HTMLResponse)
+def inventory_item_panel(property_id: int, item_id: int, request: Request, session: Session = Depends(get_session)):
+    """Everything about one item in a dialog: fields, photos, move, duplicate, delete."""
+    _user, property_ = _property(request, session, property_id)
+    context = _inventory_context(request, session, property_)
+    item = session.exec(
+        select(InventoryItem).where(InventoryItem.id == item_id, InventoryItem.property_id == property_.id)
+    ).first()
+    if item is None:
+        raise HTTPException(status_code=404, detail="Objet introuvable")
+    return templates.TemplateResponse(request=request, name="partials/inventory_item_panel.html", context={
+        **context, "item": item, "room": session.get(InventoryRoom, item.room_id),
+        "photo_ids": context["photos_by_item"].get(item.id, []),
+    })
 
 
 @router.post("/properties/{property_id}/inventory/items/{item_id}/quantity")

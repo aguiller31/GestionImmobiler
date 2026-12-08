@@ -9,6 +9,17 @@ unless `APP_VERSION` is set in `.env`.
 Database migrations 33 to 40 run by themselves at start-up; take a backup before upgrading. The
 new `letters` table is created at start-up too.
 
+### A long inventory no longer lags
+- With hundreds of items and photos the inventory page was very slow, above all on a phone (on a
+  test home of 200 items and 250 photos: 1.8 MB of page, 26 000 elements, 6.5 s to open on a slow
+  phone). Each item is now a single read-only line — name, quantity, category, condition, photos,
+  camera and gallery buttons — and a tap on its name opens a panel with everything else. The same
+  page is now 0.46 MB, 7 000 elements and opens in 1.1 s. Rooms off screen are not laid out.
+- On a phone each item is a card line, with no sideways scrolling. The condition is a coloured tag
+  and is chosen in the panel with large buttons.
+- Saving an item redraws its line only, with the totals. The room's actions are under « Gérer la
+  pièce ». The « Rechercher un justificatif » filter is gone: the panel lists the documents.
+
 ### Inventory photos: zoom, crop and draw
 - A photo of an inventory item opens in an editor: zoom, crop, and draw freehand on it (colours,
   widths, undo) to show a scratch or a stain. It works from the gallery too, before linking the

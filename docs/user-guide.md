@@ -521,14 +521,17 @@ doubt, ask an ADIL (free legal advice on housing).
 
 - **Rooms**: add one from a template (« Ajouter la pièce et ses objets ») or empty; rename,
   reorder, delete once empty (INV-001).
-- **Items**: label, quantity (− / +), category, condition, brand and model, notes, purchase
-  document (an invoice of the property), purchase date and price. « Plus » moves, duplicates,
-  reorders or deletes an item (INV-002). Every action stays on the page (INV-012).
+- **Items**: each item is one line: its name (with brand and notes), quantity, category,
+  condition, purchase document and photos. Tap the name to open its panel: label, condition,
+  quantity, category, brand and model, notes, purchase document (an invoice of the property),
+  purchase date and price, its photos; « Déplacer, dupliquer, supprimer » holds the rarer actions
+  (INV-002, INV-014). « Enregistrer » updates that line only. Every action stays on the page
+  (INV-012). The room's own actions (rename, reorder, delete) are under « Gérer la pièce ».
 - **Bulk condition**: tick items and set their condition at once.
 - **Photos** (INV-003):
-  - « Photo » takes a picture with the phone or picks files; they are added to the property's
-    gallery and linked to the item.
-  - « Galerie » opens the gallery in a window. « Suggérées » comes first: photos whose caption or
+  - The camera button of a line takes a picture with the phone or picks files; they are added to
+    the property's gallery and linked to the item.
+  - The folder button (« Galerie ») opens the gallery in a window. « Suggérées » comes first: photos whose caption or
     file name holds a word of the item (« fourchette.jpg » for « Fourchettes »). Then the photos of
     the item's room (a photo filed under « Salon » is offered for an item of the « Séjour »), then
     the other rooms, all shown at once in small tiles (three per row on a phone, where the

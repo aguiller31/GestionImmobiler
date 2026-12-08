@@ -1,0 +1,94 @@
+{# Everything about one inventory item, in the dialog: its fields, its photos, and the rarer actions
+   (move, duplicate, delete). Opened by a tap on the item's row (partials/inventory_item_row.html).
+   « Enregistrer » redraws the row alone; the other actions redraw the inventory. The forms close
+   the dialog once they succeed (data-close-dialog, static/js/photo_edit.js). #}
+{% from "partials/icons.html" import icon %}
+{% from "partials/photo_view.html" import photo_view %}
+{% set base = "/properties/" ~ property.id ~ "/inventory/items/" ~ item.id %}
+<div class="photo-dialog-form item-panel">
+  <header class="photo-dialog-header">
+    <div>
+      <h2 id="photo-dialog-title">{{ item.label }}</h2>
+      <small class="muted">{{ room.name }}</small>
+    </div>
+    <button type="button" class="secondary outline compact" onclick="this.closest('dialog').close()" aria-label="Fermer">✕</button>
+  </header>
+  <div class="photo-dialog-body">
+    <form id="item-panel-{{ item.id }}" class="item-panel-fields" method="post" action="{{ base }}/edit" hx-post="{{ base }}/edit"
+          hx-target="#inventory-content" hx-swap="outerHTML" data-close-dialog>
+      <label class="wide">Objet <input name="label" value="{{ item.label }}" maxlength="200" required></label>
+      <fieldset class="wide choice-chips">
+        <legend>État</legend>
+        {% for condition in conditions %}
+          <label class="condition-{{ condition.value }}"><input type="radio" name="condition" value="{{ condition.value }}" {% if item.condition == condition %}checked{% endif %}>
+            <span><span aria-hidden="true">{{ condition_icons[condition] }}</span> {{ condition_labels[condition] }}</span></label>
+        {% endfor %}
+      </fieldset>
+      <label>Quantité <input type="number" name="quantity" min="0" max="1000000" inputmode="numeric" value="{{ item.quantity }}"></label>
+      <label>Catégorie
+        <select name="category">{% for category in categories %}<option value="{{ category.value }}" {% if item.category == category %}selected{% endif %}>{{ category_labels[category] }}</option>{% endfor %}</select>
+      </label>
+      <label class="wide">Marque / modèle <input name="brand_model" value="{{ item.brand_model or '' }}" maxlength="200"></label>
+      <label class="wide">Notes <textarea name="notes" rows="2" maxlength="5000">{{ item.notes or '' }}</textarea></label>
+      <details class="wide item-panel-purchase"{% if item.purchase_document_id or item.purchase_date or item.purchase_price_cents is not none %} open{% endif %}>
+        <summary>Achat et justificatif</summary>
+        <div class="item-panel-grid">
+          <label class="wide">Facture ou justificatif
+            <select name="purchase_document_id">
+              <option value="">Aucun justificatif</option>
+              {% for document in documents %}<option value="{{ document.id }}" {% if item.purchase_document_id == document.id %}selected{% endif %}>{{ document.display_name }}</option>{% endfor %}
+            </select>
+          </label>
+          <label>Date d’achat <input name="purchase_date" type="date" value="{{ item.purchase_date.isoformat() if item.purchase_date else '' }}"></label>
+          <label>Prix unitaire (centimes) <input name="purchase_price_cents" type="number" min="0" step="1" inputmode="numeric" value="{{ item.purchase_price_cents if item.purchase_price_cents is not none else '' }}"></label>
+        </div>
+      </details>
+      <label class="wide inline-label"><input type="checkbox" name="is_active" {% if item.is_active %}checked{% endif %}> Objet toujours présent dans le logement</label>
+    </form>
+
+    <section class="item-panel-photos" aria-labelledby="item-panel-photos-{{ item.id }}">
+      <h3 id="item-panel-photos-{{ item.id }}">Photos ({{ photo_ids|length }})</h3>
+      <div class="item-panel-photo-list">
+        {% for photo_id in photo_ids %}
+          <figure class="item-panel-photo">
+            <button type="button" class="item-panel-photo-open" title="Agrandir, recadrer ou annoter"
+                    hx-get="{{ base }}/photos/{{ photo_id }}/editor" hx-target="#inventory-photo-dialog" hx-swap="innerHTML">{{ photo_view(property.id, photo_id, photo_views.get(item.id ~ '-' ~ photo_id), 'Photo de ' ~ item.label, cover=true) }}</button>
+            <form method="post" action="{{ base }}/photos/{{ photo_id }}/delete" hx-post="{{ base }}/photos/{{ photo_id }}/delete"
+                  hx-target="#inventory-content" hx-swap="outerHTML"
+                  hx-on::after-request="if (event.detail.successful) this.closest('figure').remove()">
+              <button class="secondary outline compact" type="submit" aria-label="Délier cette photo de {{ item.label }}">Délier</button>
+            </form>
+          </figure>
+        {% endfor %}
+      </div>
+      <div class="item-panel-photo-actions">
+        <label class="photo-picker-new" title="Prendre une photo ou en importer depuis l’appareil">{{ icon('image') }} Prendre une photo
+          <input class="sr-only" type="file" name="files" accept="image/*" capture="environment" multiple form="item-panel-upload-{{ item.id }}"
+                 data-instant-photos data-chips-before="#inventory-row-{{ item.id }} .inventory-camera">
+        </label>
+        <button type="button" class="secondary compact" hx-get="{{ base }}/photo-picker" hx-target="#inventory-photo-dialog" hx-swap="innerHTML">{{ icon('folder') }} Choisir dans la galerie</button>
+      </div>
+    </section>
+
+    <details class="item-panel-more">
+      <summary>Déplacer, dupliquer, supprimer</summary>
+      <div class="item-panel-actions">
+        <form method="post" action="{{ base }}/move" hx-post="{{ base }}/move" hx-target="#inventory-content" hx-swap="outerHTML" data-close-dialog class="item-panel-move">
+          <label>Déplacer vers <select name="room_id">{% for target_room in rooms %}<option value="{{ target_room.id }}" {% if item.room_id == target_room.id %}selected{% endif %}>{{ target_room.name }}</option>{% endfor %}</select></label>
+          <button class="secondary compact" type="submit">Déplacer</button>
+        </form>
+        <form method="post" action="{{ base }}/reorder/up" hx-post="{{ base }}/reorder/up" hx-target="#inventory-content" hx-swap="outerHTML"><button class="secondary compact" type="submit">↑ Monter dans la liste</button></form>
+        <form method="post" action="{{ base }}/reorder/down" hx-post="{{ base }}/reorder/down" hx-target="#inventory-content" hx-swap="outerHTML"><button class="secondary compact" type="submit">↓ Descendre</button></form>
+        <form method="post" action="{{ base }}/duplicate" hx-post="{{ base }}/duplicate" hx-target="#inventory-content" hx-swap="outerHTML" data-close-dialog><button class="secondary compact" type="submit">Dupliquer</button></form>
+        <form method="post" action="{{ base }}/delete" hx-post="{{ base }}/delete" hx-target="#inventory-content" hx-swap="outerHTML" data-close-dialog
+              hx-confirm="Supprimer « {{ item.label }} » de l’inventaire ?"><button class="secondary outline compact danger" type="submit">{{ icon('trash') }} Supprimer l’objet</button></form>
+      </div>
+    </details>
+  </div>
+  <footer class="photo-dialog-footer">
+    <button type="button" class="secondary outline" onclick="this.closest('dialog').close()">Annuler</button>
+    <button type="submit" form="item-panel-{{ item.id }}">Enregistrer</button>
+  </footer>
+</div>
+<form id="item-panel-upload-{{ item.id }}" hidden method="post" enctype="multipart/form-data"
+      action="{{ base }}/photos" hx-post="{{ base }}/photos" hx-target="#inventory-row-{{ item.id }}" hx-swap="outerHTML"></form>
