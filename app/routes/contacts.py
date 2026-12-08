@@ -135,6 +135,9 @@ def contacts_page(
     session: Session = Depends(get_session),
 ):
     user = _require_user(request, session)
+    from app.services.candidate_contacts import purge_orphans  # noqa: PLC0415
+
+    purge_orphans(session, user.id)
     if len(query) > 200:
         raise HTTPException(status_code=400, detail="La recherche est trop longue.")
     if property_id is not None:
@@ -584,6 +587,17 @@ async def toggle_former_role(
     if not association.former and association.end_date and association.end_date < date.today():
         association.end_date = None  # current again: a past end date would keep it former
     session.add(association)
+    session.commit()
+    return RedirectResponse(f"/contacts/{contact_id}", status_code=303)
+
+
+@router.post("/contacts/{contact_id}/keep")
+def keep_contact(contact_id: int, request: Request, session: Session = Depends(get_session)):
+    """A candidate's temporary contact becomes an ordinary one (kept after the candidate)."""
+    user = _require_user(request, session)
+    contact = _member_contact(session, contact_id, user.id)
+    contact.temporary = False
+    session.add(contact)
     session.commit()
     return RedirectResponse(f"/contacts/{contact_id}", status_code=303)
 

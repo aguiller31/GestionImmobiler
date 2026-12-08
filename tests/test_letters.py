@@ -257,3 +257,73 @@ def test_lease_templates_keep_clauses_not_the_tenant(client_for, session, owner,
     assert options["clauses"] == "Animaux acceptés." and options["heating"] == "électrique"
     assert options["nationality"] == "portugaise" and options["duration"] == "1y"
     assert "Meublé 1 an" in client.get("/letters").text
+
+
+ID_KEY = "t:Pièce d’identité en cours de validité (recto verso)"
+
+
+def test_visit_invitation_proposes_slots_and_sets_the_visit_once_sent(session, owner, home):
+    lea = candidates.add(session, home.id, {"name": "Léa Petit", "email": "lea@example.org"}, owner.id)
+    letter = _letter(session, owner, "visit", f"c{lea.id}", visit_mode="propose", visit_date="2026-03-10",
+                     visit_time="18h30", meeting_detail="Code 1234B, 2e étage", prepare=["send", "confirm"])
+    body = _text(session, owner, letter)[0].body
+    assert "Je vous propose de le visiter le mardi 10 mars 2026 à 18h30." in body
+    assert "Rendez-vous devant la porte du logement, 12 rue du Capitole" in body and "Code 1234B, 2e étage." in body
+    assert "envoyez-moi votre dossier avant la visite" in body and "Merci de me confirmer votre venue." in body
+    assert "vous pouvez me joindre au 06 00 00 00 00" in body
+    letter.options = json.dumps({**svc.stored(letter), "visit_mode": "slots", "slots": "mardi 10 à 18 h\n- jeudi 12 à 12 h"})
+    body = _text(session, owner, letter)[0].body
+    assert "à l’un de ces créneaux :\n- mardi 10 à 18 h\n- jeudi 12 à 12 h" in body
+    letter.options = json.dumps({**svc.stored(letter), "visit_mode": "propose"})
+    svc.mark_sent(session, owner, letter)
+    assert lea.visit_at == datetime(2026, 3, 10, 18, 30) and lea.status == "visit"
+
+
+def test_thanks_for_documents_lists_what_is_missing(session, owner, home):
+    lea = candidates.add(session, home.id, {"name": "Léa Petit", "email": "lea@example.org", "occupation": "cdi"},
+                         owner.id)
+    from app.services import candidate_docs
+
+    tenant, guarantor = candidate_docs.lists(owner)
+    candidates.set_documents(session, lea, [ID_KEY], tenant, guarantor)
+    letter = _letter(session, owner, "received", f"c{lea.id}", list_received=True, dossierfacile=True,
+                     next="compare", answer_by="date", answer_date="2026-03-20")
+    output, ctx = _text(session, owner, letter)
+    body = output.body
+    assert output.subject == "Votre dossier : pièces manquantes — Studio Capitole"
+    assert "J’ai bien reçu une partie des pièces :\n- Pièce d’identité en cours de validité (recto verso)" in body
+    assert "il me manque encore :" in body and "Pouvez-vous me les envoyer d’ici une semaine ?" in body
+    assert "DossierFacile" in body and "je reviens vers vous d’ici le 20 mars 2026" in body
+    assert "je les supprimerai si elle n’est pas retenue" in body
+    # Everything received: the file is complete.
+    letter.options = json.dumps({**svc.stored(letter), "state": "complete"})
+    output, _ = _text(session, owner, letter)
+    assert "votre dossier est complet" in output.body and output.subject.startswith("Dossier complet")
+    assert "il me manque" not in output.body and "DossierFacile" not in output.body
+
+
+def test_free_message_to_any_contact_with_placeholders_and_logged_in_exchanges(session, owner, home, client_for):
+    from app.models import Interaction
+    from app.services.contacts import create_contact
+
+    plumber = create_contact(session, "person", "Marc Durand", owner.id, first_name="Marc", email="marc@example.org")
+    template = Letter(owner_id=owner.id, kind="free", title="Merci", is_template=True,
+                      options=json.dumps({"subject_text": "Merci [prénom]", "message": "Merci pour votre passage.\n\nÀ bientôt."}))
+    session.add(template)
+    session.commit()
+    client = client_for(owner)
+    page = client.get(f"/contacts/{plumber.id}/letters").text
+    assert "Message libre" in page and f"free|k{plumber.id}|{template.id}" in page
+    response = client.post(f"/contacts/{plumber.id}/letters", data={"choice": f"free|k{plumber.id}|{template.id}"},
+                           follow_redirects=False)
+    letter = session.get(Letter, int(response.headers["location"].rsplit("/", 1)[1]))
+    output, _ = _text(session, owner, letter)
+    assert output.subject == "Merci Marc" and output.body.startswith("Bonjour Marc,\n\nMerci pour votre passage.\n\nÀ bientôt.")
+    assert client.post(f"/contacts/{plumber.id}/letters", data={"choice": "free|k999|"}).status_code == 400
+    svc.mark_sent(session, owner, letter)
+    logged = session.exec(select(Interaction).where(Interaction.contact_id == plumber.id)).one()
+    assert (logged.kind, logged.direction, logged.subject) == ("email", "outgoing", "Merci Marc")
+    # A candidate's contact is offered the candidate letters.
+    lea = candidates.add(session, home.id, {"name": "Léa Petit", "email": "lea@example.org"}, owner.id)
+    offered = [item["value"] for item in svc.for_contact(session, owner.id, lea.contact_id)["choices"]]
+    assert f"visit|c{lea.id}|" in offered and f"received|c{lea.id}|" in offered and f"refuse|c{lea.id}|" in offered

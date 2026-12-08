@@ -6,8 +6,21 @@ unless `APP_VERSION` is set in `.env`.
 
 ## Unreleased
 
-Database migration 33 runs by itself at start-up; take a backup before upgrading. The new
-`letters` table is created at start-up too.
+Database migrations 33 and 34 run by themselves at start-up; take a backup before upgrading. The
+new `letters` table is created at start-up too.
+
+### Candidates' contacts and more letters
+- Each rental candidate gets a temporary contact (« Candidat » role), so their Gmail e-mails, calls
+  and notes appear in « Échanges ». It is deleted with the candidate (three months after a
+  refusal) unless they become the tenant or you keep it; an existing contact with the same e-mail
+  is used instead.
+- New letters in « Courriers »: « Proposer une visite » (date, slots, availability or
+  confirmation, meeting place, access, what to prepare) and « Remercier pour les pièces » (read
+  from the documents ticked: received, missing with a deadline, DossierFacile, guarantor or
+  Visale, next step and answer date), plus « Message libre » to anyone, with placeholders, to
+  keep as templates.
+- « Écrire à partir d’un modèle » on a contact's page, with the letters that fit them; a letter
+  marked as sent is added to their exchanges.
 
 ### Updating from the interface
 - « Outils → Mise à jour », for the administrator only and off unless `APP_SELF_UPDATE=1`: pick a

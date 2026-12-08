@@ -41,7 +41,10 @@ def purge_closed(session: Session, property_id: int, now: datetime | None = None
     rows = session.exec(select(Candidate).where(
         Candidate.property_id == property_id, Candidate.status.in_(CLOSED), Candidate.updated_at < limit,
     )).all()
+    from app.services import candidate_contacts  # noqa: PLC0415
+
     for row in rows:
+        candidate_contacts.release(session, row)
         session.delete(row)
     if rows:
         session.commit()
@@ -216,9 +219,13 @@ def apply_form(candidate: Candidate, form) -> Candidate:
     return candidate
 
 
-def add(session: Session, property_id: int, form) -> Candidate:
+def add(session: Session, property_id: int, form, user_id: int | None = None) -> Candidate:
+    from app.services import candidate_contacts  # noqa: PLC0415
+
     candidate = apply_form(Candidate(property_id=property_id, name="", status="new"), form)
     session.add(candidate)
+    session.flush()
+    candidate_contacts.sync(session, candidate, user_id, commit=False)
     session.commit()
     session.refresh(candidate)
     return candidate
@@ -231,9 +238,12 @@ def get(session: Session, property_id: int, candidate_id: int) -> Candidate:
     return candidate
 
 
-def update(session: Session, candidate: Candidate, form) -> Candidate:
+def update(session: Session, candidate: Candidate, form, user_id: int | None = None) -> Candidate:
+    from app.services import candidate_contacts  # noqa: PLC0415
+
     apply_form(candidate, form)
     session.add(candidate)
+    candidate_contacts.sync(session, candidate, user_id, commit=False)
     session.commit()
     return candidate
 
@@ -249,6 +259,9 @@ def set_status(session: Session, candidate: Candidate, status: str) -> Candidate
 
 
 def delete(session: Session, candidate: Candidate) -> None:
+    from app.services import candidate_contacts  # noqa: PLC0415
+
+    candidate_contacts.release(session, candidate)
     session.delete(candidate)
     session.commit()
 
@@ -296,8 +309,10 @@ def retain(session: Session, property_: Property, candidate: Candidate, form, us
     due_text = str(form.get("rent_due_day", "")).strip()
     if due_text and (not due_text.isdigit() or not 1 <= int(due_text) <= 28):
         raise ValueError("Le jour d’échéance doit être compris entre 1 et 28.")
-    contact = create_contact(session, ContactKind.PERSON, candidate.name, user_id,
-                             email=candidate.email, phone=candidate.phone)
+    from app.services import candidate_contacts  # noqa: PLC0415
+
+    contact = candidate_contacts.keep(session, candidate, user_id) or create_contact(
+        session, ContactKind.PERSON, candidate.name, user_id, email=candidate.email, phone=candidate.phone)
     tenant = save_tenant(session, property_.id, {
         "name": candidate.name, "email": candidate.email, "phone": candidate.phone, "contact_id": contact.id,
         "rent_cents": rent, "charges_cents": charges, "deposit_cents": deposit, "lease_start": start,

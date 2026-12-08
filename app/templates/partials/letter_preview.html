@@ -48,7 +48,7 @@
       <p>Envoyé le {{ letter.sent_on.strftime('%d/%m/%Y') }}.</p>
       <form method="post" action="/letters/{{ letter.id }}/reopen"><button type="submit" class="secondary outline compact">Repasser en brouillon</button></form>
     {% else %}
-      <p class="muted"><small>Une fois envoyé, marquez-le : {% if letter.kind == 'refuse' %}le candidat passe en « Non retenu » et sera effacé sous trois mois{% elif letter.kind == 'notice' %}l’état des lieux de sortie est ajouté aux tâches du bien{% else %}il rejoint les courriers envoyés{% endif %}.</small></p>
+      <p class="muted"><small>Une fois envoyé, marquez-le : {% if letter.kind == 'refuse' %}le candidat passe en « Non retenu » et sera effacé sous trois mois{% elif letter.kind == 'notice' %}l’état des lieux de sortie est ajouté aux tâches du bien{% elif letter.kind == 'visit' %}la visite est notée sur la fiche du candidat{% else %}il rejoint les courriers envoyés{% endif %}{% if contact_id %}, et les échanges de {{ ctx.recipient_name }}{% endif %}.</small></p>
       <form method="post" action="/letters/{{ letter.id }}/sent"><button type="submit" class="compact"{% if not ctx.recipient_name %} disabled{% endif %}>{{ icon('check') }} Marquer comme envoyé</button></form>
     {% endif %}
   </section>

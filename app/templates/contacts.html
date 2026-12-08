@@ -66,6 +66,7 @@
         <div class="card-title-row">
           <h2><a href="/contacts/{{ contact.id }}">{{ contact.display_name }}</a></h2>
           <span class="badge">{{ "Personne" if contact.kind.value == "person" else "Organisation" }}</span>
+          {% if contact.temporary %}<span class="badge warning" title="Créé pour un candidat : supprimé avec lui, gardé s’il devient locataire">Temporaire</span>{% endif %}
         </div>
         <p>
           {% if contact.email %}<a href="mailto:{{ contact.email }}">{{ contact.email }}</a>{% endif %}

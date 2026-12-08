@@ -26,6 +26,7 @@ ROLE_LABELS = {
     ContactRole.PARKING_MANAGER: "Gestionnaire de parking",
     ContactRole.UTILITY: "Fournisseur d’énergie",
     ContactRole.FAMILY: "Famille",
+    ContactRole.CANDIDATE: "Candidat",
     ContactRole.OTHER: "Autre",
 }
 
@@ -45,6 +46,7 @@ FORMER_LABELS = {
     ContactRole.PARKING_MANAGER: "Ancien gestionnaire de parking",
     ContactRole.UTILITY: "Ancien fournisseur d’énergie",
     ContactRole.FAMILY: "Famille (ancien lien)",
+    ContactRole.CANDIDATE: "Ancien candidat",
     ContactRole.OTHER: "Autre (ancien)",
 }
 

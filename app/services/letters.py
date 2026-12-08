@@ -1,10 +1,14 @@
 """« Courriers »: messages to candidates and tenants written from ticked options.
 
-Three kinds of letters are generated here:
+The kinds of letters generated here:
 
+- ``visit``: a visit proposed, asked or confirmed to a candidate;
+- ``received``: thanks for the documents of a candidate's file, with what is still missing;
 - ``accept``: the candidate is chosen; next steps (signing, what to bring, payment);
 - ``refuse``: the candidate is not chosen, with a neutral reason only (no discriminatory
   ground can be given, article 1 of the loi du 6 juillet 1989);
+- ``free``: a message written freely (to a candidate, a tenant or any contact), mostly kept as
+  a template with placeholders;
 - ``notice``: the landlord ends the lease (« congé »): reprise, vente or motif légitime et
   sérieux for a home (articles 15 and 25-8 of the loi du 6 juillet 1989), the end of a parking or
   cellar contract (Code civil), or a reminder of the end of a bail mobilité or a 9-month student
@@ -26,21 +30,28 @@ from datetime import date, datetime, timedelta
 
 from sqlmodel import Session, select
 
-from app.models import Candidate, Letter, Property, PropertyKind, PropertyMember, Tenant, User
+from app.models import Candidate, Contact, Letter, Property, PropertyKind, PropertyMember, Tenant, User
 from app.services.charges import parse_amount
 from app.services.formatting import euros
 from app.timeutil import utcnow
 
 KINDS = {
+    "visit": "Proposer une visite",
+    "received": "Remercier pour les pièces",
     "accept": "Accepter un dossier",
     "refuse": "Refuser un dossier",
     "notice": "Donner congé",
+    "free": "Message libre",
 }
 KIND_HINTS = {
+    "visit": "Proposer une date ou des créneaux, demander ses disponibilités ou confirmer la visite.",
+    "received": "Accuser réception du dossier : complet, ou ce qu’il manque encore, et la suite.",
     "accept": "Le candidat est retenu : la suite (signature, pièces à prévoir, paiement).",
     "refuse": "Un refus courtois, avec un motif neutre ou sans motif.",
     "notice": "Reprise, vente ou motif légitime ; fin d’un contrat de parking ; rappel de fin de bail.",
+    "free": "Votre propre texte, à un candidat, un locataire ou n’importe quel contact ; idéal comme modèle.",
 }
+CANDIDATE_KINDS = ("visit", "received", "accept", "refuse")
 STATUSES = {"draft": "Brouillon", "sent": "Envoyé"}
 TONES = (("warm", "Chaleureux"), ("sober", "Sobre"))
 CLOSINGS = (("auto", "Selon le ton"), ("Bien à vous", "Bien à vous"), ("Bien cordialement", "Bien cordialement"),
@@ -49,7 +60,8 @@ CLOSINGS = (("auto", "Selon le ton"), ("Bien à vous", "Bien à vous"), ("Bien c
 PLACEHOLDERS = {"[prénom]": "first_name", "[nom]": "full_name", "[bien]": "property_name", "[adresse]": "address"}
 # Options that belong to one recipient: not kept in a template.
 PERSONAL_KEYS = {"start_date", "signing_date", "end_date", "beneficiary_name", "beneficiary_address", "price",
-                 "acquired_on", "facts", "motive_detail", "conditions_detail"}
+                 "acquired_on", "facts", "motive_detail", "conditions_detail", "visit_date", "visit_time", "slots",
+                 "available", "answer_date"}
 WEEKDAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
 MONTHS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
           "novembre", "décembre")
@@ -90,7 +102,9 @@ class Context:
     property_: Property | None = None
     tenant: Tenant | None = None
     candidate: Candidate | None = None
+    contact: Contact | None = None  # a recipient who is neither a candidate nor a tenant
     guarantors: list = field(default_factory=list)
+    docs: dict = field(default_factory=dict)  # the candidate's file: progress, received labels
     cotenants: list[str] = field(default_factory=list)
     lease: dict = field(default_factory=dict)  # lease form options of the tenant
     terms: dict = field(default_factory=dict)  # rent, charges, deposit, start offered to a candidate
@@ -106,17 +120,27 @@ class Context:
 
     @property
     def recipient_name(self) -> str:
+        if self.contact is not None and self.candidate is None and self.tenant is None:
+            return (self.contact.display_name or "").strip()
         person = self.candidate or self.tenant
         return (person.name or "").strip() if person else ""
 
     @property
     def first_name(self) -> str:
+        if self.contact is not None and self.candidate is None and self.tenant is None and self.contact.first_name:
+            return self.contact.first_name.strip()
         return self.recipient_name.split(" ")[0] if self.recipient_name else ""
 
     @property
     def email(self) -> str | None:
+        if self.contact is not None and self.candidate is None and self.tenant is None:
+            return self.contact.email
         person = self.candidate or self.tenant
         return person.email if person else None
+
+    @property
+    def has_recipient(self) -> bool:
+        return self.candidate is not None or self.tenant is not None or self.contact is not None
 
 
 def context(session: Session, landlord: User, letter: Letter, today: date | None = None) -> Context:
@@ -128,8 +152,11 @@ def context(session: Session, landlord: User, letter: Letter, today: date | None
     ctx.property_ = session.get(Property, letter.property_id) if letter.property_id else None
     ctx.tenant = session.get(Tenant, letter.tenant_id) if letter.tenant_id else None
     ctx.candidate = session.get(Candidate, letter.candidate_id) if letter.candidate_id else None
+    ctx.contact = session.get(Contact, letter.contact_id) if letter.contact_id else None
     if ctx.candidate is not None:
         ctx.guarantors = candidates_svc.guarantors_of(session, ctx.candidate.id)
+        if letter.kind == "received" and ctx.property_ is not None:
+            ctx.docs = candidate_file(session, landlord, ctx.property_, ctx.candidate, ctx.guarantors)
         if ctx.candidate.tenant_id and ctx.tenant is None:
             ctx.tenant = session.get(Tenant, ctx.candidate.tenant_id)
     if ctx.property_ is not None:
@@ -143,6 +170,30 @@ def context(session: Session, landlord: User, letter: Letter, today: date | None
         if not ctx.standalone:
             ctx.lease = lease_doc.load_options(ctx.property_, ctx.tenant)
     return ctx
+
+
+def candidate_file(session: Session, landlord: User, property_: Property, candidate: Candidate, guarantors: list) -> dict:
+    """Where the candidate's file stands, against the documents list of the property's owner:
+    done/total, the documents received and those still missing (guarantors included)."""
+    from app.services import candidate_docs  # noqa: PLC0415
+    from app.services.candidates import checked  # noqa: PLC0415
+
+    tenant_list, guarantor_list = candidate_docs.lists(candidate_docs.owner_of(session, property_.id, landlord))
+    mine = candidate_docs.for_candidate(list(tenant_list), candidate)
+    done = checked(candidate)
+    result = candidate_docs.progress(candidate, done, mine, list(guarantor_list), guarantors)
+    received: list[str] = []
+    blocks = [("", mine)] + [(f"{heading} : ", sections) for heading, sections, _ in
+                             candidate_docs.guarantor_blocks(candidate, list(guarantor_list), guarantors)]
+    for prefix, sections in blocks:
+        for section in sections:
+            for item in section.items:
+                if item.key in done and not item.parts:
+                    received.append(f"{prefix}{item.label}")
+                received += [f"{prefix}{part.label}" for part in item.parts if part.key in done]
+    result["received"] = received
+    result["suggest_guarantee"] = candidate_docs.suggest_guarantee(candidate, guarantors)
+    return result
 
 
 def regime(ctx: Context) -> str:
@@ -307,6 +358,96 @@ def _refuse_opts(ctx: Context) -> list[Opt]:
     ]
 
 
+WITHIN = (("", "pas de délai"), ("48 heures", "48 heures"), ("3 jours", "3 jours"), ("une semaine", "une semaine"))
+
+
+def _visit_opts(ctx: Context) -> list[Opt]:
+    candidate = ctx.candidate
+    planned = candidate.visit_at if candidate else None
+    upcoming = planned is not None and planned >= datetime.now()
+    standalone = ctx.standalone
+    meeting = (("door", "à l’entrée du parking"), ("street", "devant l’immeuble"), ("other", "autre lieu (précisez)")) \
+        if standalone else (("door", "devant la porte du logement"), ("street", "devant l’immeuble"),
+                            ("other", "autre lieu (précisez)"))
+    return [
+        *_closing_opts(),
+        Opt("visit_mode", "La visite", "choice", (
+            ("propose", "je propose une date"), ("slots", "je propose plusieurs créneaux"),
+            ("ask", "je demande ses disponibilités"), ("confirm", "je confirme la date convenue"),
+        ), "confirm" if upcoming else "propose", group="La visite"),
+        Opt("visit_date", "Date", "date", default=planned.date() if planned else None,
+            show="visit_mode=propose,confirm", group="La visite"),
+        Opt("visit_time", "Heure", "text", default=f"{planned:%H}h{planned:%M}".replace("h00", " h") if planned else "18 h",
+            show="visit_mode=propose,confirm", limit=20, group="La visite"),
+        Opt("slots", "Créneaux proposés", "longtext", show="visit_mode=slots", limit=600, group="La visite",
+            hint="Un par ligne, par exemple « mardi 14 à 18 h »."),
+        Opt("meeting", "Rendez-vous", "choice", meeting, "door", group="La visite"),
+        Opt("meeting_detail", "Précisions (code, étage, lieu…)", "text", limit=200, group="La visite"),
+        Opt("duration", "Durée", "choice", (("", "ne pas préciser"), ("15 minutes", "15 minutes"),
+                                            ("20 minutes", "20 minutes"), ("30 minutes", "30 minutes")),
+            "15 minutes" if standalone else "20 minutes", group="La visite"),
+        Opt("show_terms", "Rappeler loyer, charges et disponibilité", "flag", default=True, group="Le bien"),
+        Opt("available", "Disponible à partir du", "date", default=ctx.terms.get("lease_start") or None, group="Le bien"),
+        Opt("prepare", "Demander", "multi", (
+            ("send", "d’envoyer son dossier avant la visite"), ("bring", "d’apporter son dossier à la visite"),
+            ("dossierfacile", "de passer par DossierFacile"), ("confirm", "de confirmer sa venue"),
+            ("cancel", "de prévenir en cas d’empêchement"),
+        ), ["confirm", "cancel"], group="Avant la visite"),
+        Opt("phone", "Donner mon numéro pour le jour de la visite", "flag", default=True, group="Avant la visite"),
+        Opt("personal", "Un mot personnel (facultatif)", "longtext", limit=600, group="Avant la visite"),
+    ]
+
+
+def _received_opts(ctx: Context) -> list[Opt]:
+    docs = ctx.docs
+    if docs.get("complete"):
+        auto = "dossier complet"
+    elif docs.get("done"):
+        auto = f"{docs['done']} pièce{'s' if docs['done'] > 1 else ''} sur {docs['total']}"
+    else:
+        auto = "aucune pièce cochée"
+    return [
+        *_closing_opts(),
+        Opt("state", "Le dossier", "choice", (
+            ("auto", f"selon les pièces cochées ({auto})"), ("complete", "complet"), ("partial", "incomplet"),
+            ("first", "reçu, je le vérifie"),
+        ), "auto", group="Les pièces", hint="Cochez les pièces reçues dans l’onglet « Candidats » du bien."),
+        Opt("list_received", "Lister les pièces reçues", "flag", default=False, show="state=auto,partial", group="Les pièces"),
+        Opt("list_missing", "Lister les pièces qui manquent", "flag", default=True, show="state=auto,partial", group="Les pièces"),
+        Opt("missing_within", "Pièces attendues sous", "choice", WITHIN, "une semaine", show="state=auto,partial",
+            group="Les pièces"),
+        Opt("format", "Rappeler : copies lisibles, en PDF, si possible en un seul envoi", "flag", default=False,
+            show="state=auto,partial,first", group="Les pièces"),
+        Opt("dossierfacile", "Suggérer DossierFacile (service gratuit de l’État)", "flag", default=False, group="Les pièces"),
+        Opt("guarantee_tip", "Signaler qu’un garant ou Visale renforcerait le dossier", "flag",
+            default=bool(docs.get("suggest_guarantee")), group="Les pièces"),
+        Opt("next", "Ensuite", "choice", (
+            ("study", "j’étudie le dossier"), ("compare", "j’attends encore d’autres dossiers"),
+            ("visit", "on fixe une visite"), ("none", "ne rien dire"),
+        ), "study", group="La suite"),
+        Opt("answer_by", "Réponse", "choice", (
+            ("", "sans délai précis"), ("48 heures", "sous 48 heures"), ("la fin de la semaine", "d’ici la fin de la semaine"),
+            ("une semaine", "sous une semaine"), ("date", "à une date précise"),
+        ), "la fin de la semaine", show="next=study,compare", group="La suite"),
+        Opt("answer_date", "Date de réponse", "date", show="answer_by=date", group="La suite"),
+        Opt("privacy", "Rassurer sur ses documents (servent à l’étude, supprimés si le dossier n’est pas retenu)",
+            "flag", default=True, group="Le message"),
+        Opt("call", "Inviter à m’appeler pour toute question", "flag", default=False, group="Le message"),
+        Opt("personal", "Un mot personnel (facultatif)", "longtext", limit=600, group="Le message"),
+    ]
+
+
+def _free_opts(ctx: Context) -> list[Opt]:
+    return [
+        *_closing_opts(),
+        Opt("subject_text", "Objet", "text", limit=200, group="Le message"),
+        Opt("message", "Message", "longtext", limit=8000, group="Le message",
+            hint="Laissez une ligne vide entre deux paragraphes. [prénom], [nom], [bien] et [adresse] sont remplacés "
+                 "pour chaque destinataire : pratique pour un modèle."),
+        Opt("call", "Inviter à m’appeler pour toute question", "flag", default=False, group="Le message"),
+    ]
+
+
 BENEFICIARIES = (
     ("self", "moi-même"), ("spouse", "mon conjoint"), ("pacs", "mon partenaire de PACS"),
     ("partner", "mon concubin (depuis au moins un an)"), ("parent", "mon père ou ma mère"),
@@ -407,7 +548,8 @@ def _notice_opts(ctx: Context) -> list[Opt]:
 
 
 def opts(kind: str, ctx: Context) -> list[Opt]:
-    return {"accept": _accept_opts, "refuse": _refuse_opts, "notice": _notice_opts}[kind](ctx)
+    return {"accept": _accept_opts, "refuse": _refuse_opts, "notice": _notice_opts, "visit": _visit_opts,
+            "received": _received_opts, "free": _free_opts}[kind](ctx)
 
 
 def groups(kind: str, ctx: Context) -> list[tuple[str, list[Opt]]]:
@@ -667,6 +809,153 @@ def _refuse(ctx: Context, v: dict) -> Output:
     return Output(f"Votre candidature — {name}", _compose(ctx, v, paragraphs))
 
 
+def _within(value: str) -> str:
+    return f"d’ici {value}" if value else ""
+
+
+def _visit(ctx: Context, v: dict) -> Output:
+    warm = v["tone"] == "warm"
+    place = _place(ctx)
+    mode = v["visit_mode"]
+    paragraphs = [f"Merci pour votre intérêt pour {place}." if mode != "confirm" else
+                  f"Merci pour votre intérêt pour {place}, et pour votre réactivité." if warm else
+                  f"Merci pour votre intérêt pour {place}."]
+    when = ""
+    if v["visit_date"]:
+        when = long_date(v["visit_date"], weekday=True) + (f" à {v['visit_time']}" if v["visit_time"] else "")
+    if mode == "propose" and when:
+        paragraphs.append(f"Je vous propose de le visiter le {when}. Cela vous convient-il ?")
+    elif mode == "confirm" and when:
+        paragraphs.append(f"Je vous confirme la visite le {when}.")
+    elif mode == "slots" and v["slots"].strip():
+        slots = [line.strip(" -•\t") for line in v["slots"].splitlines() if line.strip(" -•\t")]
+        paragraphs.append("Je vous propose de le visiter à l’un de ces créneaux :\n" + "\n".join(f"- {slot}" for slot in slots)
+                          + "\nDites-moi celui qui vous convient le mieux.")
+    else:
+        paragraphs.append("Quand seriez-vous disponible pour une visite ? Indiquez-moi quelques créneaux, "
+                          "je m’adapterai autant que possible.")
+    where = {"door": "à l’entrée du parking" if ctx.standalone else "devant la porte du logement",
+             "street": "devant l’immeuble", "other": ""}[v["meeting"]]
+    address = _address(ctx)
+    meet = []
+    if where or address:
+        meet.append(f"Rendez-vous {where}".strip() + (f", {address}" if address else "") + ".")
+    if v["meeting_detail"]:
+        meet.append(v["meeting_detail"].rstrip(".") + ".")
+    if v["duration"]:
+        meet.append(f"La visite dure environ {v['duration']}.")
+    if meet and mode != "ask":
+        paragraphs.append(" ".join(meet))
+    terms = ctx.terms
+    if v["show_terms"] and terms.get("rent_cents"):
+        rent, charges = terms.get("rent_cents") or 0, terms.get("charges_cents") or 0
+        text = f"Pour rappel, le loyer est de {euros(rent)} € hors charges" + (
+            f", plus {euros(charges)} € de charges, soit {euros(rent + charges)} € par mois." if charges else " par mois.")
+        if v["available"]:
+            text += f" {_what(ctx)[0].upper()}{_what(ctx)[1:]} est disponible à partir du {long_date(v['available'])}."
+        paragraphs.append(text)
+    asks = []
+    if "send" in v["prepare"]:
+        asks.append("Si vous le pouvez, envoyez-moi votre dossier avant la visite : je pourrai vous répondre plus vite.")
+    if "bring" in v["prepare"]:
+        asks.append("Vous pouvez aussi apporter votre dossier le jour de la visite.")
+    if "dossierfacile" in v["prepare"]:
+        asks.append("Le plus simple est de le constituer sur DossierFacile (dossierfacile.logement.gouv.fr), le service "
+                    "gratuit de l’État, et de m’en envoyer le lien.")
+    if "confirm" in v["prepare"] and mode in ("propose", "confirm"):
+        asks.append("Merci de me confirmer votre venue.")
+    if "cancel" in v["prepare"]:
+        asks.append("En cas d’empêchement, prévenez-moi simplement : nous trouverons un autre moment.")
+    if asks:
+        paragraphs.append(" ".join(asks))
+    if v["phone"] and ctx.landlord.phone:
+        paragraphs.append(f"Le jour de la visite, vous pouvez me joindre au {ctx.landlord.phone}.")
+    if v["personal"]:
+        paragraphs.append(v["personal"])
+    if warm:
+        paragraphs.append("À bientôt !")
+    name = ctx.property_.name if ctx.property_ else ""
+    subject = ("Confirmation de visite" if mode == "confirm" else "Visite") + (f" — {name}" if name else "")
+    return Output(subject, _compose(ctx, v, paragraphs))
+
+
+def _received(ctx: Context, v: dict) -> Output:
+    warm = v["tone"] == "warm"
+    docs = ctx.docs
+    place = _place(ctx)
+    state = v["state"]
+    if state == "auto":
+        state = "complete" if docs.get("complete") else "partial" if docs.get("done") else "first"
+    paragraphs = [f"Merci beaucoup pour l’envoi de votre dossier pour {place}." if warm else
+                  f"Je vous remercie pour l’envoi de votre dossier pour {place}."]
+    guarantors = len(ctx.guarantors)
+    of_guarantor = "" if not guarantors else ", y compris celles de votre garant" if guarantors == 1 else ", y compris celles de vos garants"
+    missing = docs.get("missing") or []
+    if state == "complete":
+        paragraphs.append(f"J’ai bien reçu toutes les pièces{of_guarantor} : votre dossier est complet.")
+    elif state == "first":
+        paragraphs.append("Je le regarde dans les prochains jours et je reviens vers vous s’il manque quelque chose.")
+    else:
+        text = "J’ai bien reçu une partie des pièces"
+        received = docs.get("received") or []
+        if v["list_received"] and received:
+            text += " :\n" + "\n".join(f"- {label}" for label in received)
+        else:
+            text += "."
+        paragraphs.append(text)
+        if v["list_missing"] and missing:
+            ask = "Pour compléter votre dossier, il me manque encore :\n" + "\n".join(f"- {label}" for label in missing)
+            if v["missing_within"]:
+                ask += f"\nPouvez-vous me les envoyer {_within(v['missing_within'])} ?"
+            paragraphs.append(ask)
+        elif v["missing_within"]:
+            paragraphs.append(f"Pouvez-vous me transmettre les pièces qui manquent {_within(v['missing_within'])} ?")
+    if v["format"] and state != "complete":
+        paragraphs.append("Merci de m’envoyer des copies bien lisibles, en PDF, et si possible en un seul envoi.")
+    if v["dossierfacile"] and state != "complete":
+        paragraphs.append("Si c’est plus simple pour vous, vous pouvez aussi constituer votre dossier sur DossierFacile "
+                          "(dossierfacile.logement.gouv.fr), le service gratuit de l’État : il vérifie les pièces et vous "
+                          "donne un lien unique à m’envoyer.")
+    if v["guarantee_tip"]:
+        from app.services.candidate_docs import GUARANTEE_NOTE  # noqa: PLC0415
+
+        paragraphs.append(GUARANTEE_NOTE)
+    answer = {"": "dès que possible", "date": f"d’ici le {long_date(v['answer_date'])}" if v["answer_date"] else "dès que possible"}.get(
+        v["answer_by"], _within(v["answer_by"]))
+    if v["next"] == "study":
+        paragraphs.append({"complete": f"Je l’étudie avec attention et je vous donne une réponse {answer}.",
+                           "first": f"Je vous donne ma réponse {answer}."}.get(
+                               state, f"Dès qu’il sera complet, je l’étudie et je vous réponds {answer}."))
+    elif v["next"] == "compare":
+        paragraphs.append(f"J’attends encore quelques dossiers ; je reviens vers vous {answer}, quelle que soit ma décision.")
+    elif v["next"] == "visit":
+        visit = ctx.candidate.visit_at if ctx.candidate else None
+        if visit is not None and visit >= datetime.now():
+            paragraphs.append(f"Prochaine étape : la visite, le {long_date(visit.date(), weekday=True)} à {visit:%H}h{visit:%M}.")
+        else:
+            paragraphs.append("Prochaine étape : la visite. Quelles sont vos disponibilités ?")
+    if v["privacy"]:
+        paragraphs.append("Vos documents ne servent qu’à l’étude de votre candidature ; je les supprimerai si elle n’est pas retenue.")
+    if v["call"]:
+        paragraphs.append("N’hésitez pas à m’appeler si vous avez la moindre question." if warm
+                          else "Je reste à votre disposition pour toute question.")
+    if v["personal"]:
+        paragraphs.append(v["personal"])
+    name = ctx.property_.name if ctx.property_ else ""
+    subject = {"complete": "Dossier complet", "partial": "Votre dossier : pièces manquantes"}.get(state, "Votre dossier bien reçu")
+    return Output(subject + (f" — {name}" if name else ""), _compose(ctx, v, paragraphs))
+
+
+def _free(ctx: Context, v: dict) -> Output:
+    paragraphs = [part.strip() for part in fill(v["message"], ctx, v).replace("\r\n", "\n").split("\n\n") if part.strip()]
+    if v["call"]:
+        paragraphs.append("N’hésitez pas à m’appeler si vous avez la moindre question." if v["tone"] == "warm"
+                          else "Je reste à votre disposition pour toute question.")
+    name = ctx.property_.name if ctx.property_ else ""
+    subject = fill(v["subject_text"], ctx, v) or ("Message" + (f" — {name}" if name else ""))
+    return Output(subject, _compose(ctx, v, paragraphs))
+
+
 def _relation_phrase(v: dict) -> str:
     who = v["beneficiary"]
     name = v["beneficiary_name"]
@@ -838,7 +1127,8 @@ def _compose(ctx: Context, v: dict, paragraphs: list[str]) -> str:
 
 def generate(letter: Letter, ctx: Context, values_: dict | None = None) -> Output:
     v = values_ if values_ is not None else values(letter, ctx)
-    output = {"accept": _accept, "refuse": _refuse, "notice": _notice}[letter.kind](ctx, v)
+    output = {"accept": _accept, "refuse": _refuse, "notice": _notice, "visit": _visit, "received": _received,
+              "free": _free}[letter.kind](ctx, v)
     if letter.subject:
         output.subject = fill(letter.subject, ctx, v)
     if letter.body:
@@ -882,11 +1172,16 @@ def checks(letter: Letter, ctx: Context, v: dict) -> list[tuple[str, str]]:
     result: list[tuple[str, str]] = []
     if letter.is_template:
         return result
-    if ctx.candidate is None and ctx.tenant is None:
+    if not ctx.has_recipient:
         result.append(("warning", "Choisissez le destinataire."))
         return result
     if not ctx.email:
         result.append(("warning", f"{ctx.recipient_name} n’a pas d’adresse e-mail : copiez le texte ou imprimez-le."))
+    if letter.kind == "received" and ctx.docs and not ctx.docs.get("done") and v.get("state") == "auto":
+        result.append(("info", "Aucune pièce n’est cochée pour ce candidat : cochez celles reçues dans l’onglet « Candidats » "
+                               "du bien pour qu’elles apparaissent ici."))
+    if letter.kind == "free" and not v.get("message"):
+        result.append(("info", "Écrivez votre message à gauche : il s’affiche ici, avec la formule de politesse et votre signature."))
     if letter.kind == "refuse":
         result.append(("info", "Un refus ne doit jamais reposer sur un motif discriminatoire : origine, sexe, situation de "
                                "famille, grossesse, apparence, nom, lieu de résidence, état de santé, handicap, âge, "
@@ -1036,31 +1331,35 @@ def recipients(session: Session, user_id: int, kind: str) -> list[dict]:
     """Who a letter of this kind can be sent to, among the user's properties: candidates still
     open (or chosen, for an acceptance), or the tenants whose lease has not ended."""
     ids = user_property_ids(session, user_id)
-    if not ids:
+    if not ids and kind != "free":
         return []
     names = dict(session.exec(select(Property.id, Property.name).where(Property.id.in_(ids))).all())
     result = []
-    if kind in ("accept", "refuse"):
+    if kind in CANDIDATE_KINDS or kind == "free":
         rows = session.exec(select(Candidate).where(Candidate.property_id.in_(ids)).order_by(Candidate.property_id, Candidate.name)).all()
         for row in rows:
-            if row.status in ("refused", "withdrawn") and kind == "accept":
+            if row.status in ("refused", "withdrawn") and kind != "refuse":
                 continue
-            result.append({"value": f"c{row.id}", "label": f"{row.name} — {names.get(row.property_id, '')}",
-                           "property_id": row.property_id})
-    elif kind == "notice":
+            result.append({"value": f"c{row.id}", "label": f"{row.name} — {names.get(row.property_id, '')}"
+                           + (" (candidat)" if kind == "free" else ""), "property_id": row.property_id})
+    if kind in ("notice", "free"):
         today = date.today()
         rows = session.exec(select(Tenant).where(Tenant.property_id.in_(ids)).order_by(Tenant.property_id, Tenant.name)).all()
         for row in rows:
             if row.lease_end and row.lease_end < today:
                 continue
-            result.append({"value": f"t{row.id}", "label": f"{row.name} — {names.get(row.property_id, '')}",
-                           "property_id": row.property_id})
+            result.append({"value": f"t{row.id}", "label": f"{row.name} — {names.get(row.property_id, '')}"
+                           + (" (locataire)" if kind == "free" else ""), "property_id": row.property_id})
+    if kind == "free":
+        rows = session.exec(select(Contact).where(Contact.user_id == user_id).order_by(Contact.display_name)).all()
+        result += [{"value": f"k{row.id}", "label": row.display_name, "property_id": None} for row in rows]
     return result
 
 
 def set_recipient(session: Session, letter: Letter, user_id: int, value: str) -> None:
-    """« c12 »: candidate 12, « t5 »: tenant 5, « »: nobody; only within the user's properties."""
-    letter.candidate_id = letter.tenant_id = None
+    """« c12 »: candidate 12, « t5 »: tenant 5, « k3 »: contact 3 (free message), « »: nobody;
+    only within the user's properties and contacts."""
+    letter.candidate_id = letter.tenant_id = letter.contact_id = None
     if not value:
         return
     allowed = {item["value"]: item for item in recipients(session, user_id, letter.kind)}
@@ -1068,18 +1367,39 @@ def set_recipient(session: Session, letter: Letter, user_id: int, value: str) ->
         raise ValueError("Destinataire introuvable.")
     item = allowed[value]
     letter.property_id = item["property_id"]
+    number = int(value[1:])
     if value.startswith("c"):
-        letter.candidate_id = int(value[1:])
+        letter.candidate_id = number
+    elif value.startswith("t"):
+        letter.tenant_id = number
     else:
-        letter.tenant_id = int(value[1:])
+        letter.contact_id = number
 
 
 def recipient_value(letter: Letter) -> str:
-    return f"c{letter.candidate_id}" if letter.candidate_id else f"t{letter.tenant_id}" if letter.tenant_id else ""
+    if letter.candidate_id:
+        return f"c{letter.candidate_id}"
+    if letter.tenant_id:
+        return f"t{letter.tenant_id}"
+    return f"k{letter.contact_id}" if letter.contact_id else ""
+
+
+def recipient_contact_id(session: Session, letter: Letter) -> int | None:
+    """The contact whose « Échanges » the letter belongs to."""
+    if letter.contact_id:
+        return letter.contact_id
+    if letter.candidate_id:
+        candidate = session.get(Candidate, letter.candidate_id)
+        return candidate.contact_id if candidate else None
+    if letter.tenant_id:
+        tenant = session.get(Tenant, letter.tenant_id)
+        return tenant.contact_id if tenant else None
+    return None
 
 
 def default_title(kind: str, ctx: Context | None = None) -> str:
-    base = {"accept": "Acceptation", "refuse": "Refus", "notice": "Congé", "lease": "Modèle de bail"}[kind]
+    base = {"accept": "Acceptation", "refuse": "Refus", "notice": "Congé", "lease": "Modèle de bail", "visit": "Visite",
+            "received": "Pièces reçues", "free": "Message"}[kind]
     return f"{base} — {ctx.recipient_name}" if ctx and ctx.recipient_name else base
 
 
@@ -1151,6 +1471,7 @@ def reset_manual(session: Session, letter: Letter) -> Letter:
 def duplicate(session: Session, letter: Letter) -> Letter:
     copy = Letter(owner_id=letter.owner_id, kind=letter.kind, title=f"{letter.title} (copie)"[:150],
                   property_id=letter.property_id, tenant_id=letter.tenant_id, candidate_id=letter.candidate_id,
+                  contact_id=letter.contact_id,
                   options=letter.options, subject=letter.subject, body=letter.body, is_template=letter.is_template)
     session.add(copy)
     session.commit()
@@ -1188,8 +1509,41 @@ def mark_sent(session: Session, user: User, letter: Letter, on: date | None = No
         if end:
             session.add(Task(property_id=ctx.property_.id, title=f"État des lieux de sortie et remise des clés — {ctx.tenant.name}",
                              due_date=end, created_by=user.id))
+    if letter.kind == "visit" and ctx.candidate is not None:
+        v = values(letter, ctx)
+        if v["visit_mode"] in ("propose", "confirm") and v["visit_date"]:
+            ctx.candidate.visit_at = datetime.combine(v["visit_date"], _clock(v["visit_time"]))
+            if ctx.candidate.status == "new":
+                ctx.candidate.status = "visit"
+            ctx.candidate.updated_at = _now()
+            session.add(ctx.candidate)
+    _log_exchange(session, user, letter, ctx)
     session.commit()
     return letter
+
+
+def _clock(text: str):
+    """« 18 h », « 18h30 », « 18:30 » → a time (18:00 when unreadable)."""
+    from datetime import time  # noqa: PLC0415
+
+    match = re.search(r"(\d{1,2})\s*(?:h|:)\s*(\d{2})?", text or "")
+    if not match or int(match.group(1)) > 23:
+        return time(18, 0)
+    minutes = int(match.group(2) or 0)
+    return time(int(match.group(1)), minutes if minutes < 60 else 0)
+
+
+def _log_exchange(session: Session, user: User, letter: Letter, ctx: Context) -> None:
+    """A letter marked as sent appears in the recipient's « Échanges » (outgoing e-mail)."""
+    from app.models import Interaction  # noqa: PLC0415
+
+    contact_id = recipient_contact_id(session, letter)
+    if contact_id is None:
+        return
+    output = generate(letter, ctx)
+    session.add(Interaction(contact_id=contact_id, property_id=letter.property_id, kind="email", direction="outgoing",
+                            occurred_at=_now(), subject=output.subject[:500], summary=output.body[:10000],
+                            source="manual", created_by=user.id))
 
 
 def reopen(session: Session, letter: Letter) -> Letter:
@@ -1206,16 +1560,17 @@ def delete(session: Session, letter: Letter) -> None:
 
 def listing(session: Session, user_id: int, property_id: int | None = None) -> dict[str, list[dict]]:
     """Drafts, sent letters and templates of the user (one query, names joined)."""
-    statement = (select(Letter, Property.name, Candidate.name, Tenant.name)
+    statement = (select(Letter, Property.name, Candidate.name, Tenant.name, Contact.display_name)
                  .join(Property, Property.id == Letter.property_id, isouter=True)
                  .join(Candidate, Candidate.id == Letter.candidate_id, isouter=True)
                  .join(Tenant, Tenant.id == Letter.tenant_id, isouter=True)
+                 .join(Contact, Contact.id == Letter.contact_id, isouter=True)
                  .where(Letter.owner_id == user_id).order_by(Letter.updated_at.desc()))
     if property_id is not None:
         statement = statement.where((Letter.property_id == property_id) | (Letter.is_template == True))  # noqa: E712
     result: dict[str, list[dict]] = {"draft": [], "sent": [], "template": [], "lease": []}
-    for letter, property_name, candidate_name, tenant_name in session.exec(statement).all():
-        row = {"letter": letter, "property": property_name, "recipient": candidate_name or tenant_name,
+    for letter, property_name, candidate_name, tenant_name, contact_name in session.exec(statement).all():
+        row = {"letter": letter, "property": property_name, "recipient": candidate_name or tenant_name or contact_name,
                "kind_label": KINDS.get(letter.kind, "Bail")}
         if letter.kind == "lease":
             result["lease"].append(row)
@@ -1273,3 +1628,60 @@ def lease_rows(session: Session, user_id: int) -> list[dict]:
     today = date.today()
     return [{"tenant": tenant, "property": property_, "current": not tenant.lease_end or tenant.lease_end >= today,
              "prepared": bool(tenant.lease_options)} for tenant, property_ in rows]
+
+
+# ---------------------------------------------------------------------------------------------
+# From a contact's « Échanges »
+
+
+def for_contact(session: Session, user_id: int, contact_id: int) -> dict:
+    """What can be written to a contact from their page: the kinds that fit who they are (a
+    candidate, a tenant, anyone), each with the user's templates; and the drafts already begun."""
+    ids = user_property_ids(session, user_id)
+    names = dict(session.exec(select(Property.id, Property.name).where(Property.id.in_(ids))).all()) if ids else {}
+    candidates = session.exec(select(Candidate).where(Candidate.contact_id == contact_id,
+                                                      Candidate.property_id.in_(ids))).all() if ids else []
+    today = date.today()
+    tenants = [row for row in session.exec(select(Tenant).where(Tenant.contact_id == contact_id,
+                                                                Tenant.property_id.in_(ids))).all()
+               if not row.lease_end or row.lease_end >= today] if ids else []
+    templates: dict[str, list[Letter]] = {}
+    for row in session.exec(select(Letter).where(Letter.owner_id == user_id, Letter.is_template == True,  # noqa: E712
+                                                 Letter.kind != "lease").order_by(Letter.title)).all():
+        templates.setdefault(row.kind, []).append(row)
+    choices: list[dict] = []
+
+    def add(kind: str, recipient: str, where: str) -> None:
+        suffix = f" — {where}" if where else ""
+        choices.append({"value": f"{kind}|{recipient}|", "label": KINDS[kind] + suffix})
+        for template in templates.get(kind, []):
+            choices.append({"value": f"{kind}|{recipient}|{template.id}", "label": f"Modèle « {template.title} »{suffix}"})
+
+    for candidate in candidates:
+        for kind in CANDIDATE_KINDS:
+            if kind == "accept" and candidate.status in ("refused", "withdrawn"):
+                continue
+            add(kind, f"c{candidate.id}", names.get(candidate.property_id, ""))
+    for tenant in tenants:
+        add("notice", f"t{tenant.id}", names.get(tenant.property_id, ""))
+    add("free", f"c{candidates[0].id}" if candidates else f"t{tenants[0].id}" if tenants else f"k{contact_id}", "")
+    filters = [Letter.contact_id == contact_id]
+    if candidates:
+        filters.append(Letter.candidate_id.in_([row.id for row in candidates]))
+    if tenants:
+        filters.append(Letter.tenant_id.in_([row.id for row in tenants]))
+    from sqlalchemy import or_  # noqa: PLC0415
+
+    drafts = list(session.exec(select(Letter).where(Letter.owner_id == user_id, Letter.is_template == False,  # noqa: E712
+                                                    Letter.status == "draft", or_(*filters))
+                               .order_by(Letter.updated_at.desc())).all())
+    return {"choices": choices, "drafts": drafts}
+
+
+def create_from_choice(session: Session, user: User, choice: str) -> Letter:
+    """« kind|recipient|template » as offered by ``for_contact``."""
+    parts = (choice or "").split("|")
+    if len(parts) != 3:
+        raise ValueError("Choisissez un message.")
+    kind, recipient, template = parts
+    return create(session, user, kind, recipient, int(template) if template.isdigit() else None)

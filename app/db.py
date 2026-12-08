@@ -426,6 +426,14 @@ def _migration_lease_from_candidate(connection) -> None:
     _add_column(connection, "candidates", "tenant_id", "INTEGER REFERENCES tenants(id) ON DELETE SET NULL")
 
 
+def _migration_candidate_contacts(connection) -> None:
+    # Each candidate gets a contact (temporary until they become a tenant), and letters can be
+    # written to any contact.
+    _add_column(connection, "contacts", "temporary", "BOOLEAN NOT NULL DEFAULT 0")
+    _add_column(connection, "candidates", "contact_id", "INTEGER REFERENCES contacts(id) ON DELETE SET NULL")
+    _add_column(connection, "letters", "contact_id", "INTEGER REFERENCES contacts(id) ON DELETE CASCADE")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -460,6 +468,7 @@ MIGRATIONS = [
     (31, _migration_expense_contract),
     (32, _migration_loan_details),
     (33, _migration_lease_from_candidate),
+    (34, _migration_candidate_contacts),
 ]
 
 

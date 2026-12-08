@@ -77,6 +77,25 @@ locataire ».
 - `tests/test_contact_delete.py::test_former_tenant_is_deleted_and_the_lease_is_kept`
 - `tests/test_contact_delete.py::test_role_without_ended_lease_blocks_and_other_users_cannot_delete`
 
+### CON-008 A temporary contact for each candidate
+
+**Statement.** Adding a rental candidate SHALL give them a contact of the user who adds them, with
+their e-mail and phone and the « Candidat » role on the property, so that Gmail synchronisation,
+calls and notes reach « Échanges »; editing the candidate SHALL update it. When the user already
+has a contact with that e-mail address, that contact SHALL be used and never deleted with the
+candidate. A contact created for a candidate SHALL be marked temporary and deleted, with its
+exchanges, when the candidate is deleted (by hand or three months after a refusal), unless the
+candidate became the tenant: it is then kept as the tenant's contact. The user MAY keep a
+temporary contact. Candidates recorded earlier SHALL get their contact when the candidates page is
+opened by a user who may edit, and temporary contacts left without a candidate (property deleted)
+SHALL be removed.
+
+**Verified by:**
+- `tests/test_candidate_contacts.py::test_candidate_contact_follows_the_candidate_and_goes_with_them`
+- `tests/test_candidate_contacts.py::test_existing_contact_is_reused_and_kept`
+- `tests/test_candidate_contacts.py::test_retained_candidate_keeps_their_contact_as_tenant`
+- `tests/test_candidate_contacts.py::test_older_candidates_get_a_contact_and_orphans_are_removed`
+
 ## Interactions
 
 ### COM-001 Gmail synchronisation

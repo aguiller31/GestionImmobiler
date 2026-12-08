@@ -86,7 +86,7 @@
             {% for row in rows %}
               {% set c = row.candidate %}
               <tr id="candidate-{{ c.id }}"{% if c.status in ('refused', 'withdrawn') %} class="muted"{% endif %}>
-                <td><strong>{{ c.name }}</strong>
+                <td><strong>{% if c.contact_id %}<a href="/contacts/{{ c.contact_id }}#exchanges-title" title="Fiche contact et échanges (e-mails, appels)">{{ c.name }}</a>{% else %}{{ c.name }}{% endif %}</strong>
                   {% if c.phone %}<br><small><a href="tel:{{ c.phone|replace(' ', '') }}">{{ c.phone }}</a></small>{% endif %}
                   {% if c.visit_at %}<br><small class="muted">Visite le {{ c.visit_at.strftime('%d/%m/%Y à %H:%M') }}</small>{% endif %}
                 </td>
@@ -220,9 +220,18 @@
           </form>
           {% endif %}
           <form method="post" action="/letters" class="inline-form">
+            <input type="hidden" name="kind" value="visit"><input type="hidden" name="recipient" value="c{{ c.id }}">
+            <button type="submit" class="secondary outline compact">{{ icon('calendar') }} Proposer une visite</button>
+          </form>
+          <form method="post" action="/letters" class="inline-form">
+            <input type="hidden" name="kind" value="received"><input type="hidden" name="recipient" value="c{{ c.id }}">
+            <button type="submit" class="secondary outline compact">{{ icon('check') }} Remercier pour les pièces</button>
+          </form>
+          <form method="post" action="/letters" class="inline-form">
             <input type="hidden" name="kind" value="refuse"><input type="hidden" name="recipient" value="c{{ c.id }}">
             <button type="submit" class="secondary outline compact">{{ icon('mail') }} Écrire un refus</button>
           </form>
+          {% if c.contact_id %}<a role="button" class="secondary outline compact" href="/contacts/{{ c.contact_id }}#exchanges-title">{{ icon('chat') }} Échanges</a>{% endif %}
         </div>
       {% endif %}
       {% if c.tenant_id %}

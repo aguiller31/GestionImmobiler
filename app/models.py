@@ -4,6 +4,7 @@ from app.timeutil import utcnow
 from enum import Enum
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Column,
     DateTime,
@@ -128,6 +129,7 @@ class ContactRole(str, Enum):
     PARKING_MANAGER = "parking_manager"
     UTILITY = "utility"
     FAMILY = "family"
+    CANDIDATE = "candidate"
     OTHER = "other"
 
 
@@ -212,6 +214,9 @@ class Contact(SQLModel, table=True):
         default_factory=utcnow,
         sa_column=Column(DateTime, nullable=False),
     )
+    # Created for a rental candidate (services/candidate_contacts.py): deleted with the candidate
+    # unless they become a tenant.
+    temporary: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default=text("0")))
 
 
 class ContactAlias(SQLModel, table=True):
@@ -1835,6 +1840,8 @@ class Candidate(SQLModel, table=True):
     notes: str | None = Field(default=None, max_length=2000)
     # The lease created when the candidate was retained.
     tenant_id: int | None = Field(default=None, sa_column=_fk("tenants.id", "SET NULL", nullable=True, index=False))
+    # Their contact, for the e-mails and calls of « Échanges » (services/candidate_contacts.py).
+    contact_id: int | None = Field(default=None, sa_column=_fk("contacts.id", "SET NULL", nullable=True, index=False))
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 
@@ -2043,12 +2050,14 @@ class Letter(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     owner_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
-    kind: str = Field(max_length=12)  # accept, refuse, notice, lease
+    kind: str = Field(max_length=12)  # accept, refuse, received, visit, free, notice, lease
     title: str = Field(max_length=150)
     property_id: int | None = Field(default=None, sa_column=_fk("properties.id", "CASCADE", nullable=True))
     tenant_id: int | None = Field(default=None, sa_column=_fk("tenants.id", "CASCADE", nullable=True))
     # Deleted with the candidate (three months after a refusal, as the CNIL recommends).
     candidate_id: int | None = Field(default=None, sa_column=_fk("candidates.id", "CASCADE", nullable=True))
+    # Any other contact (message written from their « Échanges »).
+    contact_id: int | None = Field(default=None, sa_column=_fk("contacts.id", "CASCADE", nullable=True))
     options: str = Field(default="{}", sa_column=Column(Text, nullable=False, server_default="{}"))
     subject: str | None = Field(default=None, max_length=200)
     body: str | None = Field(default=None, sa_column=Column(Text, nullable=True))

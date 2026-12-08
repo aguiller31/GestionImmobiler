@@ -2223,6 +2223,18 @@ li.step-done strong { color: var(--muted); text-decoration: line-through; text-d
 .update-apply label { display: flex; gap: .5rem; align-items: baseline; margin: 0; }
 .update-log { max-height: 20rem; overflow: auto; font-size: .82rem; white-space: pre-wrap; padding: .75rem; }
 @media (max-width: 40rem) { .update-facts > div { grid-template-columns: 1fr; gap: 0; } }
+
+/* Writing to a contact from a template (contact page, « Échanges ») */
+.contact-letters { margin: 0 0 1rem; padding: .75rem 1rem; border: 1px solid var(--line, #e3e6ec); border-radius: .5rem; }
+.contact-letter-form { margin: 0; }
+.contact-letter-form label { margin-bottom: .25rem; font-weight: 600; }
+.contact-letter-row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.contact-letter-row select { flex: 1 1 16rem; margin: 0; }
+.contact-letter-row button { margin: 0; }
+.contact-letter-drafts { margin: .5rem 0 0; }
+.contact-temporary { display: flex; gap: .75rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.contact-temporary p { margin: 0; }
+.contact-temporary form { margin: 0; }
 } /* @layer app */
 
 /* Collapsible sidebar (desktop): icons only, labels in tooltips. */

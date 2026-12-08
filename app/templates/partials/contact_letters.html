@@ -1,0 +1,17 @@
+{% from "partials/icons.html" import icon %}
+<div class="contact-letters">
+  <form method="post" action="/contacts/{{ contact.id }}/letters" class="contact-letter-form">
+    <label for="contact-letter-choice">Écrire à partir d’un modèle</label>
+    <div class="contact-letter-row">
+      <select id="contact-letter-choice" name="choice" required>
+        {% for item in choices %}<option value="{{ item.value }}">{{ item.label }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="secondary">{{ icon('mail') }} Écrire</button>
+    </div>
+    <small class="muted">Le texte se règle en cochant des options ; une fois envoyé, marquez-le : il s’ajoute aux échanges ci-dessous.</small>
+  </form>
+  {% if drafts %}
+    <p class="contact-letter-drafts"><small>Brouillons en cours :
+      {% for draft in drafts %}<a href="/letters/{{ draft.id }}">{{ draft.title }}</a>{{ ', ' if not loop.last }}{% endfor %}</small></p>
+  {% endif %}
+</div>

@@ -25,7 +25,7 @@
       <label class="letter-flag"><input type="checkbox" name="{{ opt.key }}" value="1" {% if value %}checked{% endif %}> {{ opt.label }}</label>
     {% elif opt.type == 'longtext' %}
       <label for="{{ id }}">{{ opt.label }}</label>
-      <textarea id="{{ id }}" name="{{ opt.key }}" rows="2" maxlength="{{ opt.limit }}">{{ value }}</textarea>
+      <textarea id="{{ id }}" name="{{ opt.key }}" rows="{{ 12 if opt.limit > 1000 else 4 if opt.limit > 600 else 2 }}" maxlength="{{ opt.limit }}">{{ value }}</textarea>
     {% elif opt.type == 'date' %}
       <label for="{{ id }}">{{ opt.label }}</label>
       <input id="{{ id }}" type="date" name="{{ opt.key }}" value="{{ value.isoformat() if value else '' }}">
@@ -83,12 +83,13 @@
       </div>
       {% if not letter.is_template %}
       <div class="letter-field">
-        <label for="letter-recipient">{{ 'Locataire' if letter.kind == 'notice' else 'Candidat' }}</label>
+        <label for="letter-recipient">{{ 'Locataire' if letter.kind == 'notice' else 'Destinataire' if letter.kind == 'free' else 'Candidat' }}</label>
         <select id="letter-recipient" name="recipient">
           <option value="">Choisir…</option>
           {% for item in recipients %}<option value="{{ item.value }}"{% if item.value == recipient %} selected{% endif %}>{{ item.label }}</option>{% endfor %}
         </select>
-        {% if not recipients %}<small class="muted">{{ 'Aucun bail en cours.' if letter.kind == 'notice' else 'Aucun candidat : ajoutez-en depuis l’onglet « Candidats » d’un bien.' }}</small>{% endif %}
+        {% if not recipients %}<small class="muted">{{ 'Aucun bail en cours.' if letter.kind == 'notice' else 'Aucun contact.' if letter.kind == 'free' else 'Aucun candidat : ajoutez-en depuis l’onglet « Candidats » d’un bien.' }}</small>{% endif %}
+        {% if contact_id %}<small><a href="/contacts/{{ contact_id }}#exchanges-title">{{ icon('chat') }} Voir les échanges avec {{ ctx.recipient_name }}</a></small>{% endif %}
       </div>
       {% endif %}
       {% for title, items in groups %}

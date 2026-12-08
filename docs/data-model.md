@@ -85,7 +85,7 @@ are made by ordered migrations in `app/db.py`.
 
 | Table | Purpose |
 | --- | --- |
-| `Contact` | Person or company, private to its owner. |
+| `Contact` | Person or company, private to its owner; `temporary` when created for a rental candidate (deleted with them unless they become the tenant). |
 | `ContactAlias`, `ContactEmail`, `ContactPhone` | Alternative names, several e-mails and phones with a main one. |
 | `ContactProperty` | Role of a contact on a property (tenant, syndic, plumber...), possibly former. |
 | `DocumentContact` | Contact ↔ document with a role. |
@@ -100,8 +100,8 @@ are made by ordered migrations in `app/db.py`.
 | `InventoryRoom`, `InventoryItem`, `InventoryItemPhoto` | Furnished inventory by room, with photos. |
 | `Inspection`, `InspectionRoom`, `InspectionItem`, `InspectionMeter`, `InspectionIssue`, `InspectionPhoto` | Entry and exit inspections. |
 | `Listing`, `ListingPhoto`, `ListingPublication` | Rental listings and their publications. |
-| `Candidate`, `CandidateGuarantor` | Candidates, their guarantors and the documents checked. |
-| `Letter` | « Courriers »: acceptances, refusals and notices (options as JSON, text retouched by hand, draft or sent), their templates and the lease templates; deleted with their candidate, tenant or property. |
+| `Candidate`, `CandidateGuarantor` | Candidates (with their contact), their guarantors and the documents checked. |
+| `Letter` | « Courriers »: visits, documents received, acceptances, refusals, notices and free messages (to a candidate, a tenant or any contact) (options as JSON, text retouched by hand, draft or sent), their templates and the lease templates; deleted with their candidate, tenant or property. |
 
 ## Migrations
 
@@ -146,6 +146,7 @@ are made by ordered migrations in `app/db.py`.
 | 31 | `expense_contract` | Expense ↔ contract payment |
 | 32 | `loan_details` | Insurance rate and basis, fees, release date |
 | 33 | `lease_from_candidate` | Saved lease form (`Tenant.lease_options`), lease of a retained candidate (`Candidate.tenant_id`) |
+| 34 | `candidate_contacts` | Temporary contacts (`Contact.temporary`), candidate's contact (`Candidate.contact_id`), letters to any contact (`Letter.contact_id`) |
 
 ### Writing a migration
 

@@ -29,6 +29,10 @@ def _monthly_cost(session: Session, property_id: int) -> int:
 
 
 def _page(request, session, user, property_, error=None, status_code=200, draft=None):
+    from app.services import candidate_contacts, sharing  # noqa: PLC0415
+
+    if sharing.can_edit(sharing.member_role(session, property_.id, user.id)):
+        candidate_contacts.sync_missing(session, property_.id, user.id)
     cost = _monthly_cost(session, property_.id)
     owner = candidate_docs.owner_of(session, property_.id, user)
     tenant, guarantor = candidate_docs.lists(owner)
@@ -67,7 +71,7 @@ async def add_candidate(property_id: int, request: Request, session: Session = D
     user = _require_user(request, session)
     property_ = _editable_property(session, property_id, user.id)
     try:
-        candidate = candidates_svc.add(session, property_id, await request.form())
+        candidate = candidates_svc.add(session, property_id, await request.form(), user.id)
     except ValueError as exc:
         return _page(request, session, user, property_, error=str(exc), status_code=400)
     log_activity(session, property_id, user.id, "candidate", f"Candidat ajouté : {candidate.name}")
@@ -184,7 +188,7 @@ async def edit_candidate(property_id: int, candidate_id: int, request: Request, 
         if set(form.keys()) == {"status"}:
             candidates_svc.set_status(session, candidate, str(form.get("status")))
         else:
-            candidates_svc.update(session, candidate, form)
+            candidates_svc.update(session, candidate, form, user.id)
     except ValueError as exc:
         session.rollback()
         return _page(request, session, user, property_, error=str(exc), status_code=400)

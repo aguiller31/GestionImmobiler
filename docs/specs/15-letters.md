@@ -68,6 +68,42 @@ keys, badges and remotes, without reference to the loi de 1989.
 **Verified by:**
 - `tests/test_letters.py::test_furnished_parking_and_mobility_leases_end_their_own_way`
 
+### LTR-005 Visit proposal
+
+**Statement.** A visit message SHALL propose a date (with its weekday) and time, several slots, ask
+for availability, or confirm the date agreed, with the meeting place adapted to the property
+(door of the home, entrance of a parking, street, other), access details, its length, the rent,
+charges and availability, and what is asked beforehand (send or bring the file, DossierFacile,
+confirm, warn if prevented) and the landlord's phone for the day. Marking it sent SHALL record the
+visit on the candidate (« Visite prévue »).
+
+**Verified by:**
+- `tests/test_letters.py::test_visit_invitation_proposes_slots_and_sets_the_visit_once_sent`
+
+### LTR-006 Thanks for the documents
+
+**Statement.** A message thanking a candidate for their documents SHALL read where the file stands
+from the documents ticked (guarantors included), or as chosen (complete, incomplete, received to be
+checked); it MAY list the documents received and SHALL list those missing with a deadline, MAY
+remind of legible PDF copies, suggest DossierFacile, a guarantor or Visale; it SHALL say what comes
+next (study, other files awaited, visit) with an answer date, and MAY reassure that the documents
+only serve the study and are deleted if the file is not chosen.
+
+**Verified by:**
+- `tests/test_letters.py::test_thanks_for_documents_lists_what_is_missing`
+
+### LTR-007 Free messages and writing from a contact
+
+**Statement.** A free message (subject and text with [prénom], [nom], [bien], [adresse]) SHALL be
+writable to a candidate, a tenant or any contact of the user, and kept as a template. A contact's
+page SHALL offer the messages that fit them (candidate letters for a candidate's contact, the
+notice for a current tenant, a free message for anyone), each also from the user's templates, and
+list the drafts begun; only these choices SHALL be accepted. A letter marked as sent SHALL be added
+to the recipient's « Échanges » as an outgoing e-mail.
+
+**Verified by:**
+- `tests/test_letters.py::test_free_message_to_any_contact_with_placeholders_and_logged_in_exchanges`
+
 ## Drafts and templates
 
 ### LTR-010 Drafts, retouched text, duplicates and templates

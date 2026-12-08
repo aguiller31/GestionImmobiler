@@ -65,6 +65,7 @@ def _editor(request, session, user, letter, error=None, status_code=200, templat
         placeholders=letters_svc.PLACEHOLDERS, property=ctx.property_, error=error,
         saved_time=datetime.now().strftime("%H:%M") if saved else request.query_params.get("saved"),
         mailed=request.query_params.get("mailed"),
+        contact_id=letters_svc.recipient_contact_id(session, letter) if not letter.is_template else None,
     )
     response.status_code = status_code
     return response
@@ -202,6 +203,38 @@ def letter_mail_draft(letter_id: int, request: Request, session: Session = Depen
     except ValueError as exc:
         return RedirectResponse(f"/letters/{letter_id}?error={quote(str(exc))}", status_code=303)
     return RedirectResponse(f"/letters/{letter_id}?mailed={quote(url or 'drafts')}", status_code=303)
+
+
+# From a contact's « Échanges ».
+
+
+@router.get("/contacts/{contact_id}/letters", response_class=HTMLResponse)
+def contact_letters(contact_id: int, request: Request, session: Session = Depends(get_session)):
+    from app.routes.contacts import _member_contact
+
+    user = _require_user(request, session)
+    contact = _member_contact(session, contact_id, user.id)
+    return _render(request, "partials/contact_letters.html", session, contact=contact,
+                   **letters_svc.for_contact(session, user.id, contact_id))
+
+
+@router.post("/contacts/{contact_id}/letters")
+async def contact_letter_new(contact_id: int, request: Request, session: Session = Depends(get_session)):
+    from app.routes.contacts import _member_contact
+
+    user = _require_user(request, session)
+    _member_contact(session, contact_id, user.id)
+    choice = str((await request.form()).get("choice", ""))
+    allowed = {item["value"] for item in letters_svc.for_contact(session, user.id, contact_id)["choices"]}
+    if choice not in allowed:
+        raise HTTPException(status_code=400, detail="Choisissez un message.")
+    kind, recipient, _ = choice.split("|")
+    target = next((item["property_id"] for item in letters_svc.recipients(session, user.id, kind)
+                   if item["value"] == recipient), None)
+    if target is not None:
+        _editable_property(session, target, user.id)
+    letter = letters_svc.create_from_choice(session, user, choice)
+    return RedirectResponse(f"/letters/{letter.id}", status_code=303)
 
 
 # Lease templates, from the lease page.

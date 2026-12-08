@@ -17,7 +17,7 @@ Reread a lease, a letter or a tax summary before using it.
 - [Generating the lease](#generating-the-lease)
 - [Rent](#rent)
 - [Candidates](#candidates)
-- [Letters: acceptance, refusal, notice](#letters-acceptance-refusal-notice)
+- [Letters: visits, documents, acceptance, refusal, notice](#letters-visits-documents-acceptance-refusal-notice)
 - [Inventory](#inventory)
 - [Check-in and check-out reports](#check-in-and-check-out-reports)
 - [Listings and short stays](#listings-and-short-stays)
@@ -422,15 +422,32 @@ The « Candidats » tab follows the people applying to rent the property.
 - **« Retenir et créer le bail »**: confirm the start date, rent, charges, deposit and due day;
   the application creates the lease, the tenant contact, the guarantees and the moving-in tasks,
   then opens the lease page (LET-015).
-- **« Annoncer qu’il est retenu » / « Écrire un refus »** under each candidate open the
-  corresponding letter in « Courriers ».
+- **« Proposer une visite » / « Remercier pour les pièces » / « Annoncer qu’il est retenu » /
+  « Écrire un refus »** under each candidate open the corresponding letter in « Courriers ».
+- **Their contact**: each candidate gets a temporary contact (CON-008), so their e-mails (Gmail
+  synchronisation), calls and notes appear in « Échanges »; click the candidate's name. It is
+  deleted with the candidate, three months after a refusal, unless they become your tenant or you
+  press « Garder ce contact ». A contact you already had with the same e-mail is used instead.
 
-## Letters: acceptance, refusal, notice
+## Letters: visits, documents, acceptance, refusal, notice
 
 « Courriers » (main menu, or « Plus › Courriers » on a property for its letters only) writes the
 messages you would otherwise write by hand. Pick the kind and the recipient, then tick options:
 the text on the right is rewritten at each change and every change is saved as a draft.
 
+- **« Proposer une visite »** (LTR-005): a date and time, several slots, a request for
+  availability or the confirmation of the date agreed; where to meet (door, parking entrance,
+  street), access code and floor, how long; rent and availability; what you ask beforehand (send
+  or bring the file, DossierFacile, confirm, warn if prevented) and your phone for the day.
+  Marked as sent, the visit is recorded on the candidate.
+- **« Remercier pour les pièces »** (LTR-006): reads the documents ticked for the candidate and
+  their guarantors (or choose: complete, incomplete, received to be checked); lists what was
+  received and what is missing with a deadline; legible PDF copies, DossierFacile, guarantor or
+  Visale tip; what comes next (study, other files awaited, visit) and when you will answer; a
+  word on their documents being used only for the study.
+- **« Message libre »** (LTR-007): your own subject and text, to a candidate, a tenant or any
+  contact, with [prénom], [nom], [bien] and [adresse]; saved as a template, it becomes a reusable
+  message.
 - **« Accepter un dossier »** (LTR-001): warm or sober tone and closing; reminder of rent,
   charges and deposit; a proposed signing date (« mardi 10 mars 2026 à 18 h, au logement ») or a
   request for availability; the draft lease to come; deposit and first rent by transfer before
@@ -467,6 +484,10 @@ the text on the right is rewritten at each change and every change is saved as a
   a letter; « Enregistrer comme modèle » keeps its options and text for next time, without the
   names, dates and amounts — [prénom], [nom], [bien] and [adresse] are filled for each recipient.
   New letters can start from a template.
+- **From a contact** (LTR-007): « Échanges » on a contact's page offers « Écrire à partir d’un
+  modèle »: the letters that fit them (visit, documents, acceptance, refusal for a candidate;
+  notice for a tenant; a free message for anyone), and your templates for each. A letter marked
+  as sent is added to their exchanges as an outgoing e-mail.
 - **Leases**: « Courriers » lists the leases of your properties with a link to each lease page.
   There, « Modèles de bail » saves the ticked clauses and options as a template and applies one to
   another lease; the tenant's identity and the home's description are kept (LTR-012).

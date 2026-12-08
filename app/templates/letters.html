@@ -39,7 +39,7 @@
     <div>
       {% if filter_property %}<p class="eyebrow">{{ filter_property.name }}</p>{% endif %}
       <h1>Courriers</h1>
-      <p class="page-intro">Accepter ou refuser un dossier, donner congé, préparer un bail : cochez les options, le texte s’écrit tout seul et reste modifiable. Les brouillons s’enregistrent automatiquement.</p>
+      <p class="page-intro">Proposer une visite, remercier pour les pièces, accepter ou refuser un dossier, donner congé, écrire librement, préparer un bail : cochez les options, le texte s’écrit tout seul et reste modifiable. Les brouillons s’enregistrent automatiquement.</p>
     </div>
     {% if filter_property %}<a role="button" class="secondary outline" href="/letters">Tous les biens</a>{% endif %}
   </div>
@@ -54,7 +54,7 @@
           <h3>{{ label }}</h3>
           <p class="muted">{{ kind_hints[kind] }}</p>
           {% set people = recipients[kind]|selectattr('property_id', 'equalto', filter_property.id)|list if filter_property else recipients[kind] %}
-          <label>{{ 'Candidat' if kind != 'notice' else 'Locataire' }}
+          <label>{{ 'Locataire' if kind == 'notice' else 'Destinataire' if kind == 'free' else 'Candidat' }}
             <select name="recipient">
               <option value="">{{ 'Choisir plus tard' if people else 'Aucun pour l’instant' }}</option>
               {% for item in people %}<option value="{{ item.value }}">{{ item.label }}</option>{% endfor %}

@@ -17,6 +17,12 @@
     </div>
   </div>
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+  {% if contact.temporary %}
+    <div class="notice info contact-temporary">
+      <p>{{ icon('info') }} Contact temporaire, créé pour un candidat : ses e-mails et appels apparaissent dans « Échanges ». Il sera supprimé avec le candidat (trois mois après un refus), sauf s’il devient locataire.</p>
+      <form method="post" action="/contacts/{{ contact.id }}/keep" class="inline-form"><button type="submit" class="compact secondary outline">Garder ce contact</button></form>
+    </div>
+  {% endif %}
   {% if contact.notes %}<p class="preserve-lines contact-notes">{{ contact.notes }}</p>{% endif %}
 
   <details class="identity-edit"{% if error %} open{% endif %}>
@@ -45,6 +51,7 @@
 
   <section aria-labelledby="exchanges-title">
     <h2 id="exchanges-title">Échanges</h2>
+    <div hx-get="/contacts/{{ contact.id }}/letters" hx-trigger="load" hx-swap="outerHTML"></div>
     <div hx-get="/contacts/{{ contact.id }}/interactions/panel" hx-trigger="load" hx-swap="innerHTML">Chargement…</div>
   </section>
 
