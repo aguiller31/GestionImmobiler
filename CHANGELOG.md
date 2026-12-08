@@ -16,6 +16,8 @@ new `letters` table is created at start-up too.
 - A property's JSON export no longer fails when a candidate or a guarantor is among its contacts.
 - A refused form or a missing page now shows a page in French with the reason and a « Retour »
   button that keeps what was typed, instead of raw JSON (UI-017).
+- The unused `/docs` and `/redoc` pages, which loaded Swagger from a CDN, are turned off; nothing
+  is loaded from another site any more (PLAT-040).
 
 ### Electronic check-in/out report
 - « Signer » on a finalized report: the landlord and the tenants sign on the screen with a finger;

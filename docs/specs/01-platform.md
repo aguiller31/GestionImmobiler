@@ -197,10 +197,13 @@ checkout, or while an update is applied.
 ### PLAT-040 Security headers
 
 **Statement.** Every response SHALL carry `X-Content-Type-Options: nosniff`,
-`X-Frame-Options: SAMEORIGIN` and `Referrer-Policy: same-origin`.
+`X-Frame-Options: SAMEORIGIN` and `Referrer-Policy: same-origin`. No page SHALL load a script or a
+style sheet from another site; FastAPI's generated `/docs` and `/redoc` pages, which would, are
+turned off.
 
 **Verified by:**
 - `tests/test_security_middleware.py::test_security_headers_are_added`
+- `tests/test_security_middleware.py::test_no_page_loads_scripts_or_styles_from_another_site`
 
 ### PLAT-041 Cross-site requests refused
 

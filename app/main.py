@@ -90,7 +90,9 @@ async def lifespan(_app: FastAPI):
         exit_if_restarting()  # after an update from the interface: systemd starts the new code
 
 
-app = FastAPI(title="Gestion immobilière", lifespan=lifespan)
+# No generated /docs or /redoc pages: they load Swagger from a CDN (nothing may come from another
+# site, and the Pi may be offline); the API is described in docs/api.md and /openapi.json.
+app = FastAPI(title="Gestion immobilière", lifespan=lifespan, docs_url=None, redoc_url=None)
 
 # Changes that can modify what the Nextcloud calendars show.
 _CALENDAR_CHANGES = re.compile(
