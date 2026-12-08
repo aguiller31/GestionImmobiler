@@ -28,13 +28,15 @@ category, exported to account 606100 and counted as an unclassified expense for 
 ### FIN-003 Yearly summary
 
 **Statement.** The finances page SHALL show, per property and in total, the rent received, the
-expenses by category and the net result of a year, in a constant number of queries (three), and
-SHALL export it as CSV. Each total SHALL show its change from the previous year (in percent, or in
+expenses by category and the net result of a year, in a constant number of queries (five), and
+SHALL export it as CSV. It SHALL show the collection rate: what was received for the months already
+due that year (rent and charges, not the deposit) over what was due for them. Each total SHALL show its change from the previous year (in percent, or in
 euros when the previous year is empty or the change is beyond ±300 %), and a bar chart SHALL show
 income and expenses month by month, with a tooltip on each bar and a table of the amounts.
 
 **Verified by:**
-- `tests/test_landlord_tools.py::test_yearly_summary_in_three_queries`
+- `tests/test_landlord_tools.py::test_yearly_summary_in_five_queries`
+- `tests/test_landlord_tools.py::test_collection_rate_counts_only_months_already_due`
 - `tests/test_landlord_tools.py::test_finances_compare_with_last_year_and_chart_the_months`
 
 ### FIN-004 Invoices to expenses

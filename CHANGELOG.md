@@ -98,6 +98,8 @@ new `letters` table is created at start-up too.
 ### Finances
 - Each total shows its change from the previous year (« ▲ +12 % par rapport à 2025 »), and a bar
   chart shows income and expenses month by month, with the amounts in a table below.
+- « Taux d’encaissement »: what was received for the months already due that year over what was
+  due, with the amount still awaited (shown in red below 95 %).
 
 ### Agenda
 - Late deadlines are listed apart (« En retard », with their count) above the coming ones, on the

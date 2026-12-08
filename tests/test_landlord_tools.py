@@ -332,7 +332,7 @@ def test_expense_form_validation(session):
             finances.parse_expense_form({**base, **broken}, session, home.id)
 
 
-def test_yearly_summary_in_three_queries(session, database_engine):
+def test_yearly_summary_in_five_queries(session, database_engine):
     user = create_user(session, "Alice")
     home = _property(session, user, "Appart", purchase_price="200000")
     garage = _property(session, user, "Parking")
@@ -353,7 +353,7 @@ def test_yearly_summary_in_three_queries(session, database_engine):
         session.refresh(item)
 
     summary, queries = _count_queries(database_engine, lambda: finances.yearly_summary(session, properties, 2026))
-    assert queries == 3  # payments, expenses, short stays
+    assert queries == 5  # payments, expenses, short stays; tenants and their months for the collection rate
     rows = {row["property"].name: row for row in summary["rows"]}
     assert rows["Appart"]["rent"] == 100000 and rows["Appart"]["charges"] == 10000
     assert rows["Appart"]["expenses"] == 120000 and rows["Appart"]["recoverable"] == 30000
@@ -367,6 +367,23 @@ def test_yearly_summary_in_three_queries(session, database_engine):
     # Month by month, for the chart: rents by the month they pay, expenses by their date.
     assert summary["months"][0]["income"] == 55000 and summary["months"][4]["expenses"] == 90000
     assert summary["months"][11] == {"income": 0, "expenses": 0}
+
+
+def test_collection_rate_counts_only_months_already_due(session, client):
+    user = create_user(session, "Alice")
+    home = _property(session, user, "Appart")
+    # 550 € a month due on the 5th; January paid, February half paid, March not paid.
+    tenant = _tenant(session, home.id, lease_start=date(2025, 1, 1), rent_tracking_since=date(2026, 1, 1))
+    rent.set_payment(session, tenant, "2026-01", True, user.id, today=date(2026, 3, 10))
+    rent.set_received(session, tenant, "2026-02", 27500, user.id, today=date(2026, 3, 10))
+    paid = finances.collection(session, [home.id], 2026, today=date(2026, 3, 10))
+    assert paid == {"due": 165000, "received": 82500, "rate": 50.0}
+    # On 3 March, March is not due yet: only January and February count.
+    assert finances.collection(session, [home.id], 2026, today=date(2026, 3, 3))["due"] == 110000
+    assert finances.collection(session, [home.id], 2024, today=date(2026, 3, 10))["rate"] is None
+    assert finances.collection(session, [], 2026)["rate"] is None
+    client.cookies.set("current_user_id", str(user.id))
+    assert "Taux d’encaissement" in client.get("/finances?year=2026").text
 
 
 def test_finances_compare_with_last_year_and_chart_the_months(session, client):

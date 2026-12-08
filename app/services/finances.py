@@ -416,10 +416,39 @@ def yearly_summary(session: Session, properties: list[Property], year: int) -> d
         "year": year,
         "rows": list(rows.values()),
         "totals": totals,
+        "collection": collection(session, property_ids, year),
         "months": months,
         "expenses": expenses,
         "category_labels": CATEGORY_LABELS,
     }
+
+
+def collection(session: Session, property_ids: list[int], year: int, today: date | None = None) -> dict:
+    """Collection rate of a year: what was received for the months already due (rent and
+    charges, not the deposit) over what was due for them. Two queries.
+
+    ``{"due", "received", "rate"}`` — cents, and percent (one decimal) or None when nothing was due.
+    """
+    from app.services import rent as rent_svc
+
+    today = today or date.today()
+    due = received = 0
+    if property_ids:
+        tenants = session.exec(select(Tenant).where(Tenant.property_id.in_(property_ids),
+                                                    Tenant.rent_due_day.is_not(None))).all()
+        payments = rent_svc._payments_by_tenant(session, [tenant.id for tenant in tenants])
+        for tenant in tenants:
+            rows = payments.get(tenant.id, {})
+            for month in rent_svc.tracked_months(tenant, today):
+                if month.year != year or rent_svc.month_due_date(tenant, month) >= today:
+                    continue  # another year, or not due yet
+                key = rent_svc.month_key(month)
+                row = rows.get(key)
+                due += sum(rent_svc.due_amounts(row, tenant, key))
+                if row is not None:
+                    received += sum(paid_amounts(row, tenant))
+    rate = round(min(received, due) * 100 / due, 1) if due else None
+    return {"due": due, "received": received, "rate": rate}
 
 
 def compare(current: dict, previous: dict) -> dict:

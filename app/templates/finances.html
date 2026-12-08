@@ -81,6 +81,11 @@
     {% if totals.stays %}<article><span>Locations courtes</span><strong>{{ totals.stays|euros }} €</strong><small>net des commissions</small>{{ versus('stays') }}</article>{% endif %}
     <article><span>Dépenses</span><strong>{{ totals.expenses|euros }} €</strong><small>&nbsp;</small>{{ versus('expenses') }}</article>
     <article class="{{ 'positive' if totals.result >= 0 else 'negative' }}"><span>Résultat</span><strong>{{ totals.result|euros }} €</strong><small>encaissements − dépenses</small>{{ versus('result') }}</article>
+    {% set paid_in = summary.collection %}
+    {% if paid_in.rate is not none %}
+      <article class="{{ 'negative' if paid_in.rate < 95 else '' }}"><span>Taux d’encaissement</span><strong>{{ paid_in.rate|number_fr }} %</strong>
+        <small>{{ paid_in.received|euros }} € reçus sur {{ paid_in.due|euros }} € dus{% if paid_in.due > paid_in.received %} · <a href="/agenda">{{ (paid_in.due - paid_in.received)|euros }} € en attente</a>{% endif %}</small></article>
+    {% endif %}
     {% if property %}
       <article><span>Rendement brut</span><strong>{% if row.gross_yield is not none %}{{ row.gross_yield|decimal_fr }} %{% else %}—{% endif %}</strong>
         <small>{% if row.gross_yield is not none %}loyers de l’année / prix d’achat{% else %}<a href="/properties/{{ property.id }}/edit">indiquez le prix d’achat</a>{% endif %}</small></article>
