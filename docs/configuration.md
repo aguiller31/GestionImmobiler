@@ -83,7 +83,7 @@ signature, notifications) are not environment variables: each user sets them in 
 
 | Variable | Default | Range | Purpose |
 | --- | --- | --- | --- |
-| `NOTIFY_HOUR` | `8` | −1–23 (−1 = off) | Hour of the daily push digest. |
+| `NOTIFY_HOUR` | `8` | −1–23 (−1 = off) | Hour of the daily push digest, and of the Monday e-mail summary (INT-013). |
 | `PUSH_CONTACT` | `mailto:noreply@example.com` | `mailto:` or `https://` | Contact sent to push services (Apple requires a real one). |
 | `PRIVACY_RETENTION_YEARS` | `5` | 1–30 | Years after the end of a lease before a former tenant is listed for anonymization. |
 | `ADMIN_USERNAME` | empty | User name | Only this user (case and accents ignored) manages users. Empty, or no such user yet: everyone may. |

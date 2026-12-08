@@ -114,6 +114,7 @@ its own database session and a stop event; failures are logged and never crash t
 | Backups | `services/backups.py` | Nightly at `BACKUP_HOUR` |
 | Rent e-mails | `services/rent_mail.py` | Daily: automatic notices and receipts |
 | Push digest | `services/push.py` | Daily after `NOTIFY_HOUR` |
+| Weekly e-mail summary | `services/digest.py` (same thread) | Mondays after `NOTIFY_HOUR` |
 | Monitoring | `services/monitoring.py` | Hourly checks, alerts on change |
 
 ## Data conventions

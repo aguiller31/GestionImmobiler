@@ -244,6 +244,13 @@ def start_push_scheduler(engine, config) -> None:
                     send_digests(session, config)
             except Exception:
                 logger.exception("push digest failed")
+            try:
+                from app.services import digest as weekly_digest
+
+                with Session(engine) as session:
+                    weekly_digest.send_weekly(session, config)
+            except Exception:
+                logger.exception("weekly summary failed")
 
     _thread = threading.Thread(target=loop, name="push-digest", daemon=True)
     _thread.start()

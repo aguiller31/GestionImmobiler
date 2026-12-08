@@ -867,6 +867,28 @@ async def save_profile(request: Request, session: Session = Depends(get_session)
     return RedirectResponse(_safe_next(form.get("next"), "/settings/account?profile=1#profile-title"), status_code=303)
 
 
+@router.post("/settings/account/digest")
+async def save_digest(request: Request, session: Session = Depends(get_session)):
+    """Weekly e-mail summary: on or off, or « M'envoyer le récapitulatif maintenant »."""
+    from app.services import digest
+
+    user = _require_user(request, session)
+    form = await request.form()
+    if form.get("action") == "send":
+        try:
+            sent = digest.send(session, user, date.today())
+        except Exception as exc:  # noqa: BLE001 — shown to the user (mailbox refused, no account…)
+            return RedirectResponse(f"/settings/account?digest=error&reason={quote(str(exc)[:200])}#notifications",
+                                    status_code=303)
+        return RedirectResponse(f"/settings/account?digest={'sent' if sent else 'empty'}#notifications", status_code=303)
+    user.weekly_digest = str(form.get("weekly_digest", "")) in {"1", "on", "true"}
+    if user.weekly_digest and not user.email:
+        return RedirectResponse("/settings/account?digest=noemail#notifications", status_code=303)
+    session.add(user)
+    session.commit()
+    return RedirectResponse("/settings/account?digest=saved#notifications", status_code=303)
+
+
 @router.post("/settings/account/signature")
 async def save_signature(request: Request, session: Session = Depends(get_session)):
     """Scanned signature printed on receipts, notices, leases and letters."""

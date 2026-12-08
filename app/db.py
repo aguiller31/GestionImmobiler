@@ -457,6 +457,11 @@ def _migration_letter_other_recipient(connection) -> None:
     _add_column(connection, "letters", "other_email", "VARCHAR(254)")
 
 
+def _migration_weekly_digest(connection) -> None:
+    # Weekly e-mail summary, chosen by each user.
+    _add_column(connection, "users", "weekly_digest", "BOOLEAN NOT NULL DEFAULT 0")
+
+
 def _migration_tenant_insurance(connection) -> None:
     # Yearly reminder of the tenant's home insurance certificate.
     _add_column(connection, "tenants", "insurance_checked_on", "DATE")
@@ -518,6 +523,7 @@ MIGRATIONS = [
     (38, _migration_tenant_insurance),
     (39, _migration_carddav),
     (40, _migration_letter_other_recipient),
+    (41, _migration_weekly_digest),
 ]
 
 

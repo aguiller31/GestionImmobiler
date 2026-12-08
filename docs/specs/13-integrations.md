@@ -104,6 +104,18 @@ SHALL NOT be sent when there is nothing to say. The settings page SHALL offer to
 - `tests/test_push.py::test_digest_is_empty_without_deadlines`
 - `tests/test_push.py::test_settings_page_offers_notifications`
 
+### INT-013 Weekly summary by e-mail
+
+**Statement.** A user who asks for it SHALL receive on Monday, once, after `NOTIFY_HOUR`, an e-mail
+sent from their own mail account to their profile address listing the unpaid rents, the late
+deadlines and those of the coming seven days; nothing SHALL be sent when there is nothing to say.
+The setting SHALL require a profile address and SHALL offer to send the summary at once.
+
+**Verified by:**
+- `tests/test_digest.py::test_weekly_summary_lists_unpaid_rents_late_and_coming_deadlines`
+- `tests/test_digest.py::test_weekly_summary_goes_on_monday_once_to_users_who_asked`
+- `tests/test_digest.py::test_weekly_summary_setting_and_send_now`
+
 ## API and webhooks
 
 ### INT-020 Read-only API

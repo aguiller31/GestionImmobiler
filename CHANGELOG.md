@@ -6,7 +6,7 @@ unless `APP_VERSION` is set in `.env`.
 
 ## Unreleased
 
-Database migrations 33 to 40 run by themselves at start-up; take a backup before upgrading. The
+Database migrations 33 to 41 run by themselves at start-up; take a backup before upgrading. The
 new `letters` table is created at start-up too.
 
 ### Electronic check-in/out report
@@ -106,6 +106,10 @@ new `letters` table is created at start-up too.
   agenda and on the dashboard; the dashboard no longer hides coming deadlines behind late ones.
 - A task is marked « Fait » or « Reporter » (tomorrow, in a week, in a month) from the list
   itself, without opening the property.
+- Weekly summary by e-mail, to tick in « Mes réglages › Notifications »: every Monday morning the
+  unpaid rents, the late deadlines and those of the week, sent from your own mail account to your
+  profile address; nothing on a quiet week; « M’envoyer le récapitulatif maintenant » to try it
+  (INT-013, migration 41).
 
 ### Tenant's home insurance
 - Every year, the agenda and the tenant card remind you to ask the tenant for their home insurance

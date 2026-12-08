@@ -18,6 +18,22 @@
     {% if push_devices %}
       <p class="muted"><small>Appareils : {% for device in push_devices %}{{ device.device or 'appareil' }}{% if not loop.last %}, {% endif %}{% endfor %}.</small></p>
     {% endif %}
+    {% set digest_state = request.query_params.get('digest') %}
+    {% if digest_state == 'saved' %}<p class="notice success" role="status">{% if current_user.weekly_digest %}Récapitulatif activé : il partira lundi matin.{% else %}Récapitulatif désactivé.{% endif %}</p>
+    {% elif digest_state == 'sent' %}<p class="notice success" role="status">Récapitulatif envoyé à {{ current_user.email }}.</p>
+    {% elif digest_state == 'empty' %}<p class="notice" role="status">Rien à signaler cette semaine : aucun e-mail envoyé.</p>
+    {% elif digest_state == 'noemail' %}<p class="notice error" role="alert">Indiquez d’abord votre adresse e-mail dans « Mon profil » ci-dessous.</p>
+    {% elif digest_state == 'error' %}<p class="notice error" role="alert">Envoi impossible : {{ request.query_params.get('reason', '') }}</p>{% endif %}
+    <form method="post" action="/settings/account/digest" class="digest-form">
+      <input type="hidden" name="weekly_digest" value="0">
+      <label class="inline-label"><input type="checkbox" name="weekly_digest" value="1" {% if current_user.weekly_digest %}checked{% endif %} onchange="this.form.requestSubmit()">
+        Recevoir chaque lundi par e-mail un récapitulatif : loyers non reçus, échéances en retard et celles de la semaine</label>
+      <p class="muted"><small>{% if not accounts %}Il part de votre compte e-mail (à ajouter plus bas) {% else %}Il part de votre compte e-mail {% endif %}vers {{ current_user.email or 'l’adresse de votre profil' }}. Rien n’est envoyé une semaine sans rien à signaler.</small></p>
+      <div class="row-actions">
+        <noscript><button type="submit" class="compact secondary">Enregistrer</button></noscript>
+        <button type="submit" name="action" value="send" class="compact secondary outline" {% if not accounts or not current_user.email %}disabled{% endif %}>M’envoyer le récapitulatif maintenant</button>
+      </div>
+    </form>
   </section>
   <script type="module" src="{{ url_for('static', path='js/notifications.js') }}?v={{ asset_version }}"></script>
 
