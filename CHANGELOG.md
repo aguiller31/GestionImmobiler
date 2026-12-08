@@ -9,6 +9,13 @@ unless `APP_VERSION` is set in `.env`.
 Database migrations 33 to 40 run by themselves at start-up; take a backup before upgrading. The
 new `letters` table is created at start-up too.
 
+### Lease file with its annexes
+- « Bail et avenants » › « Dossier du bail »: the lease to sign and the files of the ticked
+  annexes (diagnostics, notice, entry report, inventory, guarantor's deed…) in one PDF with a
+  contents page and bookmarks. The files are found by themselves (diagnostic link, signed entry
+  report, document name) and can be changed; scans in JPEG or PNG become pages. Download it, save
+  it in the documents or attach it to an e-mail draft to the tenant (TEN-027).
+
 ### Paper check-in/out report
 - « États des lieux » › « Imprimer un état des lieux à remplir à la main »: a sheet with the
   inventory's rooms, items and quantities, a box to tick per condition, an observations column,

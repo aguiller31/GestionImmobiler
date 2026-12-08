@@ -19,7 +19,7 @@
   </header>
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
   {% if retained %}<p class="notice success" role="status">{{ icon('check') }} Bail créé pour {{ tenant.name }}, avec ses garants et les tâches de l’entrée dans les lieux. Complétez le formulaire, envoyez le projet puis générez le bail à signer.</p>{% endif %}
-  {% if mailed %}<p class="notice success" role="status">{{ icon('check') }} Brouillon enregistré avec le projet de bail en pièce jointe{% if not tenant.email %} (sans destinataire : ajoutez l’adresse du locataire){% endif %}.
+  {% if mailed %}<p class="notice success" role="status">{{ icon('check') }} Brouillon enregistré avec {{ 'le dossier du bail' if bundle_mailed else 'le projet de bail' }} en pièce jointe{% if not tenant.email %} (sans destinataire : ajoutez l’adresse du locataire){% endif %}.
     {% if mailed.startswith('https://mail.google.com/') %}<a href="{{ mailed }}" target="_blank" rel="noopener">Ouvrir le brouillon dans Gmail</a>{% else %}Ouvrez le dossier « Brouillons » de votre messagerie pour le relire et l’envoyer.{% endif %}</p>{% endif %}
 
   {% if not standalone %}
@@ -273,6 +273,36 @@
     </form>
     {% endif %}
   </section>
+
+  {% if bundle %}
+  <section class="card" id="dossier" aria-labelledby="dossier-title">
+    <h2 id="dossier-title">Dossier du bail</h2>
+    <p class="muted">Le bail à signer et les fichiers des annexes cochées ci-dessus, réunis dans un seul PDF avec un sommaire : à imprimer, à enregistrer ou à envoyer au locataire. Chaque fichier est retrouvé tout seul (document lié au diagnostic, scan signé de l’état des lieux, nom du document) ; changez-le si besoin parmi les PDF et images du bien.</p>
+    {% if bundle_kept %}<p class="notice success" role="status">Choix enregistrés.</p>{% endif %}
+    <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/bundle" class="lease-bundle">
+      <ul class="lease-bundle-list">
+        {% for piece in bundle %}
+          <li class="{% if piece.missing %}is-missing{% endif %}">
+            <label for="bundle-{{ piece.key }}">{{ piece.label }}</label>
+            <select id="bundle-{{ piece.key }}" name="doc_{{ piece.key }}">
+              {% if piece.key == 'lease' %}<option value="generated" {% if piece.generated %}selected{% endif %}>Bail à signer, généré depuis ce formulaire</option>
+              {% elif piece.key == 'inventory' %}<option value="generated" {% if piece.generated %}selected{% endif %}>Inventaire imprimé depuis l’inventaire du bien</option>{% endif %}
+              <option value="" {% if piece.missing %}selected{% endif %}>{% if piece.key == 'lease' %}Sans le bail{% else %}Remis à part (cité au sommaire){% endif %}</option>
+              {% for document in bundle_documents %}<option value="{{ document.id }}" {% if piece.document and piece.document.id == document.id %}selected{% endif %}>{{ document.display_name }}</option>{% endfor %}
+            </select>
+            <small class="muted">{% if piece.missing %}{{ icon('alert') }} Aucun fichier trouvé : ajoutez-le aux documents du bien ou choisissez-le.{% elif piece.guess == 'diagnostic' %}Document lié au diagnostic.{% elif piece.guess == 'inspection' %}Scan signé de l’état des lieux d’entrée.{% elif piece.guess == 'name' %}Trouvé d’après son nom, à vérifier.{% elif piece.guess == 'saved' %}Votre choix.{% endif %}</small>
+          </li>
+        {% endfor %}
+      </ul>
+      <div class="form-actions">
+        <button type="submit" name="action" value="download">{{ icon('download') }} Télécharger le dossier (PDF)</button>
+        <button type="submit" name="action" value="save" class="secondary">Enregistrer dans les documents</button>
+        <button type="submit" name="action" value="mail" class="secondary outline">Préparer l’e-mail au locataire</button>
+        <button type="submit" name="action" value="keep" class="secondary outline">Garder ces choix</button>
+      </div>
+    </form>
+  </section>
+  {% endif %}
 
   {% if not standalone %}
   <section class="card" id="entree">

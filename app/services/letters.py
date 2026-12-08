@@ -69,7 +69,7 @@ MONTHS = ("janvier", "f√©vrier", "mars", "avril", "mai", "juin", "juillet", "ao√
 # Lease template: lease form options that describe a tenant or one lease, not kept.
 LEASE_TEMPLATE_SKIP = {"tenant_birth", "nationality", "occupation", "tenant_current_address", "marital", "fiscal_id",
                        "previous_rent", "previous_rent_date", "last_revision", "signed_at", "irl_quarter", "irl_value",
-                       "mobility_reason", "mobility_months", "surety_blank", "surface", "lot", "tantiemes",
+                       "mobility_reason", "mobility_months", "surety_blank", "bundle", "surface", "lot", "tantiemes",
                        "tantiemes_total", "rooms", "description", "dpe_class", "energy_estimate", "energy_year"}
 
 

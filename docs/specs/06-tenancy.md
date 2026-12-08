@@ -284,6 +284,22 @@ ticked.
 - `tests/test_lease_clauses.py::test_draft_ends_with_the_signing_page_highlighted`
 - `tests/test_lease_clauses.py::test_inventory_can_stand_in_the_annex_only`
 
+### TEN-027 Lease file with its annexes
+
+**Statement.** « Dossier du bail » SHALL join in one PDF a contents page, the lease to sign and,
+in the lease's order, the file of each annex ticked on the lease form. Each file SHALL be found
+without typing: the document linked to the latest diagnostic of that kind, the signed scan of the
+tenant's entry report, else the newest document whose name holds the annex's usual words; the
+inventory of a furnished home SHALL be printed from the inventory when no document is found.
+Each choice SHALL be changeable among the property's PDF, JPEG and PNG documents, or left out,
+and kept for next time. A left-out annex SHALL be named on the contents page as handed over
+apart. Images SHALL become a page each; the PDF SHALL carry one bookmark per piece. A file that
+cannot be read SHALL stop the generation with its name. The file SHALL be downloaded, saved in
+« Locataires et baux », or attached to an e-mail draft to the tenant.
+
+**Verified by:**
+- `tests/test_lease_bundle.py::test_bundle_finds_each_annex_file_and_joins_them_after_the_lease`
+
 ### TEN-026 When the household waste tax is claimed
 
 **Statement.** The household waste tax (TEOM), a recoverable charge for which no date is set by

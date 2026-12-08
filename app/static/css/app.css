@@ -5458,3 +5458,15 @@ svg.chart { display: block; width: 100%; height: auto; margin-top: 0.5rem; overf
   .inspection-item { padding: 0.65rem; }
 }
 
+
+/* « Dossier du bail » on the lease page: one line per piece, its file to the right. */
+.lease-bundle-list { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: 0.5rem; }
+.lease-bundle-list li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 0.15rem 1rem; align-items: center; padding: 0.4rem 0; border-bottom: 1px solid var(--pico-muted-border-color, #e5e7eb); }
+.lease-bundle-list label { margin: 0; font-weight: 500; }
+.lease-bundle-list select { margin: 0; }
+.lease-bundle-list small { grid-column: 2; display: block; margin-top: 0.2rem; }
+.lease-bundle-list li.is-missing small { color: var(--warning-text, #92400e); }
+@media (max-width: 40rem) {
+  .lease-bundle-list li { grid-template-columns: 1fr; }
+  .lease-bundle-list small { grid-column: 1; }
+}

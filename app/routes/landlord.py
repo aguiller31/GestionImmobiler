@@ -920,7 +920,7 @@ def _lease_pdf_response(request, session, property_, user, pdf: bytes, filename:
 
 @router.get("/properties/{property_id}/tenants/{tenant_id}/lease", response_class=HTMLResponse)
 def lease_page(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
-    from app.services import lease_doc, lease_entry, surety_docs
+    from app.services import lease_bundle, lease_doc, lease_entry, surety_docs
     from app.services import letters as letters_svc
 
     user = _require_user(request, session)
@@ -948,6 +948,9 @@ def lease_page(property_id: int, tenant_id: int, request: Request, session: Sess
         retained=query.get("retained") == "1", mailed=query.get("mailed"), tasks_created=query.get("tasks"),
         lease_templates=[] if standalone else letters_svc.templates_for(session, user.id, "lease"),
         template_done=query.get("template"),
+        bundle=[] if standalone else lease_bundle.plan(session, property_, tenant),
+        bundle_documents=[] if standalone else lease_bundle.usable_documents(session, property_id),
+        bundle_kept=query.get("bundle") == "kept", bundle_mailed=query.get("bundle") == "mailed",
     )
 
 
@@ -1043,6 +1046,58 @@ async def lease_generate(property_id: int, tenant_id: int, request: Request, ses
     log_activity(session, property_id, user.id, "document", f"Projet de bail préparé en brouillon pour {tenant.name}",
                  "tenant", tenant.id)
     return RedirectResponse(f"{back}?mailed={quote(url or 'drafts')}", status_code=303)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/lease/bundle")
+async def lease_bundle_generate(property_id: int, tenant_id: int, request: Request,
+                                session: Session = Depends(get_session)):
+    """« Dossier du bail »: the lease to sign and the files of its ticked annexes in one PDF,
+    downloaded, saved in the documents (« save ») or attached to an e-mail draft (« mail »)."""
+    import re
+
+    from app.services import lease_bundle, lease_doc, mailer
+    from app.services.cotenants import names as cotenant_names
+    from app.services.guarantees import guarantor_names
+    from app.services.identity import display_name
+    from app.services.text import normalize
+
+    user, property_, tenant, options = _housing_lease(session, request, property_id, tenant_id)
+    form = await request.form()
+    back = f"/properties/{property_id}/tenants/{tenant_id}/lease"
+    if not tenant.lease_start:
+        return RedirectResponse(f"{back}?error={quote('Indiquez la date de début du bail.')}#dossier", status_code=303)
+    documents = lease_bundle.usable_documents(session, property_id)
+    try:
+        pieces = lease_bundle.remember_choices(tenant, form, lease_bundle.plan(session, property_, tenant, options),
+                                               documents)
+    except ValueError as exc:
+        return RedirectResponse(f"{back}?error={quote(str(exc))}#dossier", status_code=303)
+    session.add(tenant)
+    session.commit()
+    if form.get("action") == "keep":
+        return RedirectResponse(f"{back}?bundle=kept#dossier", status_code=303)
+    lease = lease_doc.lease_pdf(user, property_, tenant, options, guarantor_names(session, tenant),
+                                cotenant_names(session, tenant), final=True)
+    pdf, problems = lease_bundle.build(session, property_, pieces, lease, settings.library_path)
+    if problems:
+        return RedirectResponse(f"{back}?error={quote(' '.join(problems))}#dossier", status_code=303)
+    filename = f"dossier-bail-{tenant.lease_start.isoformat()}-{tenant.name}.pdf"
+    if form.get("action") != "mail":
+        return _lease_pdf_response(request, session, property_, user, pdf, filename, form)
+    clean = re.sub(r"[^a-z0-9.]+", "-", normalize(filename)).strip("-")
+    joined = [piece.label for piece in pieces if not piece.missing and piece.key != "lease"]
+    body = ("Bonjour,\n\nVous trouverez ci-joint le dossier du bail : le bail"
+            + (" et ses annexes (" + " ; ".join(joined) + ")" if joined else "")
+            + ", réunis dans un seul PDF avec un sommaire en première page.\n\nBien cordialement,\n"
+            + display_name(user, property_))
+    try:
+        url = mailer.save_draft_as_user(session, user, [tenant.email] if tenant.email else [],
+                                        f"Dossier du bail — {property_.address or property_.name}", body, [(clean, pdf)])
+    except ValueError as exc:
+        return RedirectResponse(f"{back}?error={quote(str(exc))}#dossier", status_code=303)
+    log_activity(session, property_id, user.id, "document", f"Dossier du bail préparé en brouillon pour {tenant.name}",
+                 "tenant", tenant.id)
+    return RedirectResponse(f"{back}?mailed={quote(url or 'drafts')}&bundle=mailed#dossier", status_code=303)
 
 
 def _signing_forms(session, user, property_, tenant, options, cotenants, clean) -> list[tuple[str, bytes]]:

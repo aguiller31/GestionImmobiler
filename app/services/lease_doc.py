@@ -226,6 +226,9 @@ def defaults(property_: Property, tenant: Tenant) -> dict:
         "picks": {"payment_method": ["virement"], "visit_hours": ["17 h et 19 h"], "teom_date": ["1er novembre"]}, "annexes": [*DEFAULT_ANNEXES, *(("inventory",) if furnished else ())],
         # Guarantor (normalized name) → parts of their forms left blank (services/surety_docs.py).
         "surety_blank": {},
+        # « Dossier du bail »: annex → document id, "generated" or "" where it differs from the
+        # file found by itself (services/lease_bundle.py).
+        "bundle": {},
     })
     return options
 

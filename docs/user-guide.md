@@ -284,6 +284,18 @@ so the draft and the lease to sign always say the same thing (TEN-005).
 - **Parking or cellar rented alone**: a Code civil contract instead (free duration, notice,
   optional indexation on ILC, IRL or ICC, space number, vehicle, access devices, use; TEN-004).
 
+### Lease file (« Dossier du bail »)
+
+The annexes ticked on the form are listed in the lease; « Dossier du bail », below the form, joins
+their files after the lease in one PDF with a contents page (TEN-027). Each file is found by
+itself: the document linked to the diagnostic (« Diagnostics » on the property), the signed scan
+of the entry report, or a document whose name says what it is (« Notice d'information »,
+« Règlement de copropriété », « Acte de cautionnement »…). The furnished inventory is printed from
+the inventory if no document is chosen. Change any choice in its list, or leave the annex out: it
+is then named on the contents page as handed over apart. « Garder ces choix » keeps them. Then
+download the file, save it in the documents, or prepare the e-mail to the tenant with it attached.
+The tenant's own papers (identity, payslips) are not annexes of the lease and are never joined.
+
 ### Filling the form quickly
 
 Next to the free fields (nationality, family situation, construction period, heating, hot water,
