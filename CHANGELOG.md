@@ -9,6 +9,8 @@ unless `APP_VERSION` is set in `.env`.
 Database migration 33 runs by itself at start-up; take a backup before upgrading.
 
 ### Inspections and inventory
+- Linking gallery photos to an inventory item: a « Galerie » button on the row opens a dialog with
+  the photos of the item's room first; tick or untick several and save once.
 - The condition chosen for an inspection line is filled, bold and ticked; the others are light.
 - Printed inspection reports and inventories fit A4: wrapping tables, repeated headers, full-size
   photos; the printed inventory is a plain document with signature blocks.

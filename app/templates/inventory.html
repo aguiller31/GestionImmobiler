@@ -57,6 +57,8 @@
     </form>
   </div>
   {% include "partials/inventory_content.html" %}
+  <dialog id="inventory-photo-dialog" class="photo-dialog no-print" aria-labelledby="photo-dialog-title"
+          hx-on::after-swap="if (!this.open) this.showModal()"></dialog>
   {% if rooms %}
   {# What is printed: plain text that wraps, large photos; the editable table above is not printed. #}
   <article class="print-only inventory-print print-document">

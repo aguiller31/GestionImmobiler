@@ -506,6 +506,113 @@ def attach_photo(
     return link
 
 
+PHOTO_CHOICES_LIMIT = 300
+# Gallery rooms (app.services.photos.ROOMS) and the inventory room names they cover.
+GALLERY_ROOM_NAMES = {
+    "kitchen": ("cuisine", "kitchenette", "coin cuisine"),
+    "living_room": ("salon", "sejour", "piece a vivre", "piece principale", "salle a manger"),
+    "bedroom": ("chambre",),
+    "bathroom": ("salle de bain", "salle d eau", "sdb", "toilettes", "wc"),
+    "outdoor": ("exterieur", "balcon", "terrasse", "jardin", "loggia", "cour"),
+}
+
+
+def photo_in_room(photo_room: str, room_name: str) -> bool:
+    """Whether a gallery photo was taken in an inventory room.
+
+    A photo added from the inventory carries the room's name; one added to the
+    gallery carries a gallery room (kitchen, bedroom…), matched with the usual
+    names (« Séjour » for the living room, « Chambre 2 » for a bedroom…).
+    """
+    room = normalize(room_name).replace("'", " ")
+    if not room or not photo_room:
+        return False
+    if normalize(photo_room) == room:
+        return True
+    return any(
+        room == name or room.startswith(name + " ")
+        for name in GALLERY_ROOM_NAMES.get(photo_room, ())
+    )
+
+
+def photo_choices(session: Session, property_id: int, item_id: int) -> dict:
+    """The gallery photos offered for an item, those of its room first.
+
+    Returns the item, its room, the ids already linked, the photos taken in the
+    item's room and the other photos grouped by room (most recent first). Four
+    queries whatever the size of the gallery.
+    """
+    item = session.exec(
+        select(InventoryItem).where(
+            InventoryItem.id == item_id, InventoryItem.property_id == property_id
+        )
+    ).first()
+    if item is None:
+        raise LookupError("Objet introuvable")
+    room = session.get(InventoryRoom, item.room_id)
+    linked = list(
+        session.exec(
+            select(InventoryItemPhoto.photo_id).where(InventoryItemPhoto.item_id == item_id)
+        ).all()
+    )
+    photos = session.exec(
+        select(Photo)
+        .where(Photo.property_id == property_id, Photo.trashed_at.is_(None))
+        .order_by(Photo.id.desc())
+        .limit(PHOTO_CHOICES_LIMIT)
+    ).all()
+    from app.services.photos import ROOMS
+
+    room_name = room.name if room is not None else ""
+    same_room = []
+    others: dict[str, list[Photo]] = {}
+    for photo in photos:
+        if photo_in_room(photo.room, room_name):
+            same_room.append(photo)
+        else:
+            others.setdefault(ROOMS.get(photo.room, photo.room or "Sans pièce"), []).append(photo)
+    return {
+        "item": item,
+        "room": room,
+        "linked": set(linked),
+        "same_room": same_room,
+        "other_rooms": sorted(others.items(), key=lambda pair: normalize(pair[0])),
+        "other_count": len(photos) - len(same_room),
+    }
+
+
+def set_item_photos(
+    session: Session, property_id: int, item_id: int, photo_ids: list[int]
+) -> tuple[int, int]:
+    """Make the item's photos exactly the ones chosen; returns (added, removed)."""
+    item = session.exec(
+        select(InventoryItem).where(
+            InventoryItem.id == item_id, InventoryItem.property_id == property_id
+        )
+    ).first()
+    if item is None:
+        raise LookupError("Objet introuvable")
+    wanted = set(photo_ids)
+    valid = set(
+        session.exec(
+            select(Photo.id).where(Photo.property_id == property_id, Photo.id.in_(wanted))
+        ).all()
+    ) if wanted else set()
+    if wanted - valid:
+        raise LookupError("Photo introuvable")
+    links = session.exec(
+        select(InventoryItemPhoto).where(InventoryItemPhoto.item_id == item_id)
+    ).all()
+    current = {link.photo_id for link in links}
+    for link in links:
+        if link.photo_id not in wanted:
+            session.delete(link)
+    for photo_id in sorted(wanted - current):
+        session.add(InventoryItemPhoto(item_id=item_id, photo_id=photo_id))
+    session.commit()
+    return len(wanted - current), len(current - wanted)
+
+
 def detach_photo(session: Session, property_id: int, item_id: int, photo_id: int) -> None:
     link = session.exec(
         select(InventoryItemPhoto)

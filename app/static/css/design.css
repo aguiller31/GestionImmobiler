@@ -406,10 +406,52 @@ body.offline-page, body.portal { display: block; } /* offline, login and tenant 
 .inventory-camera-button:hover { color: var(--primary); border-color: var(--primary); }
 .inventory-camera-button:focus-within { outline: 2px solid var(--primary); outline-offset: 1px; }
 .inventory-camera-button span:empty { display: none; }
-.photo-pick { all: unset; cursor: pointer; display: block; border-radius: var(--r-sm); }
-.photo-pick img { display: block; width: 4rem; height: 4rem; object-fit: cover; border-radius: var(--r-sm); border: 1px solid var(--line); }
-.photo-pick:hover img, .photo-pick:focus-visible img { outline: 2px solid var(--primary); outline-offset: 1px; }
-.inventory-photo-picker form { margin: 0; }
+.inventory-gallery-button {
+  all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 0.25rem; min-height: 2.25rem;
+  padding: 0 0.5rem; border: 1px dashed var(--line-strong, var(--line)); border-radius: var(--r-sm);
+  color: var(--muted); font-size: var(--text-xs); cursor: pointer;
+}
+.inventory-gallery-button:hover { color: var(--primary); border-color: var(--primary); }
+.inventory-gallery-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+/* Gallery dialog: tick several photos, the item's room first */
+.photo-dialog {
+  position: fixed; inset: 0; margin: auto; min-width: 0; min-height: 0; height: fit-content;
+  width: min(56rem, calc(100vw - 1.5rem)); max-height: calc(100dvh - 1.5rem); padding: 0; display: block;
+  border: 1px solid var(--line); border-radius: var(--r-lg, 12px); background: var(--surface, #fff);
+  box-shadow: 0 20px 50px rgb(16 24 40 / 0.25);
+}
+.photo-dialog:not([open]) { display: none; }
+.photo-dialog::backdrop { background: rgb(16 24 40 / 0.45); }
+.photo-dialog-form { display: flex; flex-direction: column; max-height: calc(100dvh - 1.5rem); margin: 0; }
+.photo-dialog-header, .photo-dialog-footer {
+  display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; background: var(--surface, #fff);
+}
+.photo-dialog-header { justify-content: space-between; border-bottom: 1px solid var(--line); }
+.photo-dialog-header h2 { margin: 0; font-size: var(--text-lg, 1.1rem); }
+.photo-dialog-footer { justify-content: flex-end; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.photo-dialog-footer > span { margin-right: auto; }
+.photo-dialog-footer button { margin: 0; width: auto; }
+.photo-dialog-body { overflow-y: auto; padding: 0.75rem 1rem 1rem; }
+.photo-dialog-body h3 { font-size: var(--text-sm, 0.9rem); margin: 0.75rem 0 0.4rem; }
+.photo-dialog-others > summary { font-weight: 600; margin-top: 0.75rem; cursor: pointer; }
+.photo-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 0.5rem; }
+.photo-tile { position: relative; display: block; margin: 0; cursor: pointer; border-radius: var(--r-md, 8px); }
+.photo-tile input { position: absolute; opacity: 0; pointer-events: none; }
+.photo-tile img {
+  display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-md, 8px);
+  border: 2px solid transparent; transition: transform 120ms ease, border-color 120ms ease;
+}
+.photo-tile:hover img { border-color: var(--line-strong, var(--line)); }
+.photo-tile input:focus-visible + img { outline: 3px solid var(--primary); outline-offset: 2px; }
+.photo-tile-check {
+  position: absolute; top: 0.35rem; right: 0.35rem; display: grid; place-items: center;
+  width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 2px solid #fff;
+  background: rgb(16 24 40 / 0.35); color: transparent; box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+}
+.photo-tile input:checked + img { border-color: var(--primary); transform: scale(0.94); }
+.photo-tile input:checked ~ .photo-tile-check { background: var(--primary); color: #fff; }
+@media (prefers-reduced-motion: reduce) { .photo-tile img { transition: none; } }
 
 /* Insurances and subscriptions */
 .contract-list { display: grid; gap: 0.75rem; }

@@ -36,9 +36,11 @@ from app.services.inventory import (
     link_purchase_document,
     load_templates,
     move_item,
+    photo_choices,
     rename_room,
     reorder_room,
     reorder_item,
+    set_item_photos,
     unlink_purchase_document,
     update_item,
 )
@@ -699,26 +701,34 @@ async def inventory_upload_photos(
     return _after_change(request, session, property_, "Photo(s) ajoutée(s).")
 
 
-PICKER_LIMIT = 60
-
-
 @router.get("/properties/{property_id}/inventory/items/{item_id}/photo-picker", response_class=HTMLResponse)
 def inventory_photo_picker(property_id: int, item_id: int, request: Request, session: Session = Depends(get_session)):
-    """The property's latest photos not yet linked to this item, to link one in a click."""
-    from app.models import InventoryItemPhoto, Photo
-
+    """The gallery in a dialog: photos of the item's room first, tick several, save once."""
     _user, property_ = _property(request, session, property_id)
-    item = session.exec(select(InventoryItem).where(
-        InventoryItem.id == item_id, InventoryItem.property_id == property_.id)).first()
-    if item is None:
-        raise HTTPException(status_code=404, detail="Objet introuvable")
-    linked = select(InventoryItemPhoto.photo_id).where(InventoryItemPhoto.item_id == item_id)
-    photos = session.exec(
-        select(Photo).where(Photo.property_id == property_.id, Photo.trashed_at.is_(None), Photo.id.not_in(linked))
-        .order_by(Photo.id.desc()).limit(PICKER_LIMIT)
-    ).all()
+    try:
+        choices = photo_choices(session, property_.id, item_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     return templates.TemplateResponse(request=request, name="partials/inventory_photo_picker.html",
-                                      context={"property": property_, "item": item, "photos": photos})
+                                      context={"property": property_, **choices})
+
+
+@router.post("/properties/{property_id}/inventory/items/{item_id}/photos/set")
+async def inventory_set_photos(property_id: int, item_id: int, request: Request, session: Session = Depends(get_session)):
+    _user, property_ = _property(request, session, property_id)
+    raw = (await request.form()).getlist("photo_ids")
+    if any(not str(value).isdigit() for value in raw):
+        raise HTTPException(status_code=400, detail="Choisissez des photos de la galerie.")
+    try:
+        added, removed = set_item_photos(session, property_.id, item_id, [int(value) for value in raw])
+    except LookupError as exc:
+        raise _service_error(exc) from exc
+    parts = []
+    if added:
+        parts.append(f"{added} photo{'s' if added > 1 else ''} liée{'s' if added > 1 else ''}")
+    if removed:
+        parts.append(f"{removed} déliée{'s' if removed > 1 else ''}")
+    return _after_change(request, session, property_, (", ".join(parts) or "Aucun changement") + ".")
 
 
 @router.post("/properties/{property_id}/inventory/items/{item_id}/photos/link")
