@@ -451,6 +451,7 @@ def test_upcoming_gathers_every_deadline_in_six_queries(session, database_engine
     assert found == [
         ("task", "Relancer le syndic", date(2026, 12, 1), True),
         ("event", "AG copro", date(2026, 12, 20), False),
+        ("insurance", "Attestation d’assurance habitation de Actuel", date(2026, 12, 20), False),
         ("revision", "Révision annuelle du loyer de Actuel", date(2026, 12, 20), False),
         ("deposit", "Restituer le dépôt de garantie de Sortant", date(2027, 1, 20), False),
         ("lease_end", "Fin du bail de Partant", date(2027, 1, 31), False),

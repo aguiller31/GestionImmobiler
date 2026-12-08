@@ -49,6 +49,7 @@ from app.services import doc_suggest
 from app.services import contact_roles
 from app.services import access_items as access_items_svc
 from app.services import illustrations as illustrations_svc
+from app.services import tenant_insurance as tenant_insurance_svc
 from app.services import cotenants as cotenants_svc
 from app.services import guarantees as guarantees_svc
 from app.services import rent_mail, sharing
@@ -174,6 +175,7 @@ templates.env.globals["is_tenant_current"] = is_tenant_current
 templates.env.globals["cotenant_share"] = cotenants_svc.share_amount
 templates.env.globals["cotenant_solidarity"] = cotenants_svc.solidarity_ends
 templates.env.globals["property_art"] = illustrations_svc.property_art
+templates.env.globals["insurance_due_date"] = tenant_insurance_svc.due_date
 
 
 # Changes whenever a stylesheet or script changes, so that browsers (and the

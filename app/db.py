@@ -434,6 +434,11 @@ def _migration_candidate_contacts(connection) -> None:
     _add_column(connection, "letters", "contact_id", "INTEGER REFERENCES contacts(id) ON DELETE CASCADE")
 
 
+def _migration_tenant_insurance(connection) -> None:
+    # Yearly reminder of the tenant's home insurance certificate.
+    _add_column(connection, "tenants", "insurance_checked_on", "DATE")
+
+
 def _migration_inventory_photo_edits(connection) -> None:
     # Crop and drawing of an inventory photo, stored as numbers rather than a new image.
     _add_column(connection, "inventory_item_photos", "edits", "TEXT")
@@ -487,6 +492,7 @@ MIGRATIONS = [
     (35, _migration_guarantor_contacts),
     (36, _migration_first_payment_deposit),
     (37, _migration_inventory_photo_edits),
+    (38, _migration_tenant_insurance),
 ]
 
 

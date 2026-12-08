@@ -318,6 +318,18 @@ in the agenda.
 **Verified by:**
 - `tests/test_deposit.py::test_page_save_pdf_and_agenda`
 
+### TEN-032 Tenant's home insurance certificate
+
+**Statement.** For a current lease of a dwelling (not a parking space nor a cellar), the agenda and
+the tenant card SHALL ask for the tenant's home insurance certificate a year after the last one
+received, or on the next lease anniversary when none was recorded; it SHALL be late once that day
+has passed. « Reçue » SHALL record today's date (a date in the future is refused) and move the
+reminder a year later.
+
+**Verified by:**
+- `tests/test_tenant_insurance.py::test_insurance_certificate_is_asked_every_year`
+- `tests/test_tenant_insurance.py::test_insurance_reminder_in_agenda_and_received_from_the_card`
+
 ## Personal data
 
 ### TEN-040 Retention

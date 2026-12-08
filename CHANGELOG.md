@@ -6,7 +6,7 @@ unless `APP_VERSION` is set in `.env`.
 
 ## Unreleased
 
-Database migrations 33 to 37 run by themselves at start-up; take a backup before upgrading. The
+Database migrations 33 to 38 run by themselves at start-up; take a backup before upgrading. The
 new `letters` table is created at start-up too.
 
 ### Inventory photos: zoom, crop and draw
@@ -15,6 +15,11 @@ new `letters` table is created at start-up too.
   photo. Only a few numbers are stored: the original file stays as it is and no copy is made.
 - In the printed inventory with photos, a photo shared by several items (same crop and drawing)
   is printed once, with the list of its items.
+
+### Tenant's home insurance
+- Every year, the agenda and the tenant card remind you to ask the tenant for their home insurance
+  certificate (a year after the last one, or on the lease anniversary). « Reçue » records it.
+  Not for parking spaces and cellars.
 
 ### Drawings for properties without photo
 - On the dashboard, a property without photo shows a small drawing of its kind instead of an

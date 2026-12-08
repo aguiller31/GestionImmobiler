@@ -302,6 +302,33 @@ def revision_letter_draft(property_id: int, tenant_id: int, revision_id: int, re
     return HTMLResponse(f'<span class="revision-draft" role="status">Brouillon enregistré avec la lettre en pièce jointe{to}.{link}</span>')
 
 
+@router.post("/properties/{property_id}/tenants/{tenant_id}/insurance")
+async def tenant_insurance_received(
+    property_id: int, tenant_id: int, request: Request,
+    session: Session = Depends(get_session),
+):
+    """The tenant's home insurance certificate was received (today, or the date given)."""
+    from app.services import tenant_insurance  # noqa: PLC0415
+
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    form = await request.form()
+    try:
+        raw = str(form.get("received_on", "")).strip()
+        tenant_insurance.record(session, tenant, date.fromisoformat(raw) if raw else date.today())
+    except ValueError as exc:
+        detail = str(exc) if "attestation" in str(exc) else "Date de réception invalide."
+        raise HTTPException(status_code=400, detail=detail) from exc
+    message = f"Attestation d’assurance de {tenant.name} reçue le {tenant.insurance_checked_on.strftime('%d/%m/%Y')}"
+    log_activity(session, property_id, user.id, "tenant_insurance", message, "tenant", tenant.id)
+    if request.headers.get("HX-Request"):
+        return _render_tenant_list_update(request, property_, session, user.id)
+    return RedirectResponse(
+        _safe_next(form.get("next"), f"/properties/{property_id}#tenant-{tenant.id}"), status_code=303
+    )
+
+
 @router.post("/properties/{property_id}/tenants/{tenant_id}/revision/skip")
 async def skip_revision(
     property_id: int, tenant_id: int, request: Request,

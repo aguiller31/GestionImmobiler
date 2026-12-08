@@ -17,6 +17,7 @@ from sqlmodel import Session, select
 
 from app.models import Event, Property, Task, Tenant
 from app.services.revisions import next_revision_date
+from app.services import tenant_insurance
 
 HORIZON_DAYS = 60
 LEASE_END_HORIZON_DAYS = 90
@@ -117,6 +118,7 @@ def upcoming(
     today = today or date.today()
     limit = today + timedelta(days=horizon_days)
     names = {item.id: item.name for item in properties}
+    kinds = {item.id: item.kind for item in properties}
     property_ids = list(names)
     if not property_ids:
         return []
@@ -175,6 +177,15 @@ def upcoming(
                     "est conforme, 2 mois sinon.")
         if tenant.lease_start > today:
             continue
+        insurance_due = tenant_insurance.due_date(tenant, kinds[tenant.property_id], today)
+        if insurance_due is not None and insurance_due <= limit:
+            add(insurance_due, "insurance", f"Attestation d’assurance habitation de {tenant.name}",
+                tenant.property_id, url, f"insurance-{tenant.id}-{insurance_due.isoformat()}",
+                "À demander chaque année au locataire (obligation d’assurer le logement)."
+                + (f" Dernière reçue le {tenant.insurance_checked_on.strftime('%d/%m/%Y')}."
+                   if tenant.insurance_checked_on else ""),
+                overdue=insurance_due < today)
+            items[-1]["received_url"] = f"/properties/{tenant.property_id}/tenants/{tenant.id}/insurance"
         revision = next_revision_date(tenant, today)
         if revision is not None and revision <= limit:
             add(revision, "revision", f"Révision annuelle du loyer de {tenant.name}",
@@ -236,6 +247,7 @@ KIND_LABELS = {
     "guarantee": "Garantie",
     "diagnostic": "Diagnostic",
     "contract": "Contrat",
+    "insurance": "Assurance du locataire",
 }
 
 

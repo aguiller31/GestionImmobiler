@@ -998,6 +998,8 @@ class Tenant(SQLModel, table=True):
     last_rent_revision: date | None = Field(default=None)
     # Anniversary on which the landlord chose not to revise the rent.
     revision_skipped_on: date | None = Field(default=None)
+    # Day the tenant's home insurance certificate was last received (asked again a year later).
+    insurance_checked_on: date | None = Field(default=None)
     # Send by e-mail, automatically, the payment notice before each due date and the receipt
     # once the month is paid.
     auto_notice: bool = Field(default=False)

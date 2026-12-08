@@ -62,7 +62,7 @@ are made by ordered migrations in `app/db.py`.
 
 | Table | Purpose |
 | --- | --- |
-| `Tenant` | A lease: tenant name and contact, rent, charges, deposit, dates, due day, tracking start, revision settings, automatic e-mails, portal token hash, deposit return. |
+| `Tenant` | A lease: tenant name and contact, rent, charges, deposit, dates, due day, tracking start, revision settings, date of the last home insurance certificate (`insurance_checked_on`, migration 38), automatic e-mails, portal token hash, deposit return. |
 | `CoTenant` | Co-tenants with share and leave date. |
 | `LeaseGuarantee` | Guarantees (person, Visale, GLI) with limit and end date; a guarantor's contact. |
 | `RentPayment` | One row per month: paid flag, amount received, snapshot of rent and charges paid. |

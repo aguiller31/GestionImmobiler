@@ -1,6 +1,6 @@
 {# Upcoming deadlines. Needs `items`, `today`; optional `compact`. #}
-{% set kind_icons = {'event': 'calendar', 'task': 'check', 'lease_end': 'key', 'deposit': 'euro', 'revision': 'euro'} %}
-{% set kind_labels = {'event': 'Événement', 'task': 'Tâche', 'lease_end': 'Fin de bail', 'deposit': 'Dépôt de garantie', 'revision': 'Révision du loyer'} %}
+{% set kind_icons = {'event': 'calendar', 'task': 'check', 'lease_end': 'key', 'deposit': 'euro', 'revision': 'euro', 'insurance': 'file'} %}
+{% set kind_labels = {'event': 'Événement', 'task': 'Tâche', 'lease_end': 'Fin de bail', 'deposit': 'Dépôt de garantie', 'revision': 'Révision du loyer', 'insurance': 'Assurance du locataire'} %}
 {% if items %}
   <ul class="agenda-list">
     {% for item in items %}
@@ -15,6 +15,12 @@
           <small class="muted">{{ kind_labels.get(item.kind, '') }} · {{ item.property_name }}{% if item.overdue %} · <span class="late">à faire</span>{% endif %}</small>
           {% if item.detail and not compact %}<small class="agenda-detail">{{ item.detail }}</small>{% endif %}
         </div>
+        {% if item.received_url %}
+          <form method="post" action="{{ item.received_url }}" class="agenda-skip">
+            <input type="hidden" name="next" value="{{ request.url.path if request is defined else '/agenda' }}">
+            <button type="submit" class="compact secondary outline" title="L’attestation a été reçue aujourd’hui : rappel dans un an">Reçue</button>
+          </form>
+        {% endif %}
         {% if item.skip_url %}
           <form method="post" action="{{ item.skip_url }}" class="agenda-skip"
                 onsubmit="return confirm('Ne pas réviser le loyer à cette date ? La prochaine révision sera proposée l’an prochain.')">
