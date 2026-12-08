@@ -16,6 +16,10 @@ new `letters` table is created at start-up too.
   At 100 % the whole photo fits the window (tall photos included), and it zooms out to 50 %.
 - In the printed inventory with photos, a photo shared by several items (same crop and drawing)
   is printed once, with the list of its items.
+- The « Galerie » window of an inventory item works on a phone. It used to open half off screen,
+  because hidden file fields widened the page. It now opens from the bottom of the screen, with
+  three photos per row. Every room is shown at once, with a filter by name, and « Nouvelle photo »
+  takes or imports a photo straight from the window.
 - Photo actions in the inventory no longer stall the page. Adding, linking, unlinking, cropping or
   drawing redraws only that item's row, not the whole inventory. A photo taken with the camera
   button shows at once, greyed with a spinner, while it is sent. The server processes it in the

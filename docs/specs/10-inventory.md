@@ -35,8 +35,8 @@ from the item's row in a dialog listing first the photos whose caption or file n
 the item's label or model (« fourchette.jpg » for « Fourchettes »; plurals, case, accents and noise
 words such as « IMG » ignored), then the photos of the item's room (room names compared
 without case or accents; gallery rooms matched with the usual names, « Séjour » for the living room,
-« Chambre 2 » for a bedroom), then the other rooms; several photos SHALL be ticked or unticked and saved
-at once.
+« Chambre 2 » for a bedroom), then the other rooms, all shown at once; several photos SHALL be ticked or unticked and saved
+at once. The dialog SHALL also take or import a new photo for the item, sent to the item's row.
 
 **Verified by:**
 - `tests/test_inventory.py::test_item_row_shows_photos_and_links_one_from_the_gallery`

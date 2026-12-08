@@ -528,9 +528,11 @@ doubt, ask an ADIL (free legal advice on housing).
   - « Galerie » opens the gallery in a window. « Suggérées » comes first: photos whose caption or
     file name holds a word of the item (« fourchette.jpg » for « Fourchettes »). Then the photos of
     the item's room (a photo filed under « Salon » is offered for an item of the « Séjour »), then
-    the other rooms. Tap the
-    photos to tick or untick them, then « Enregistrer »: several photos are linked or unlinked at
-    once.
+    the other rooms, all shown at once in small tiles (three per row on a phone, where the
+    window opens from the bottom of the screen). Type in the filter to narrow them by name or
+    caption. Tap the photos to tick or untick them, then « Enregistrer »: several photos are
+    linked or unlinked at once. « Nouvelle photo » takes or imports a photo from the window: it
+    is added to the item at once, and the window closes.
   - **Zoom, crop, draw** (INV-013): tap a photo of the item (or the pencil on a photo of the
     gallery, before linking it). « Agrandir » zooms in (at 100 % the whole photo fits the
     window; − goes down to 50 %), « Recadrer » keeps the part you drag,

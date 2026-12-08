@@ -166,30 +166,57 @@
     window.addEventListener("resize", () => form.isConnected && applyZoom());
   }
 
-  // Camera button of an inventory row: the photos taken show at once, greyed with a spinner,
-  // while they are sent; the server then sends back the row alone (routes/inventory.py).
+  // Camera button of an inventory row (or « Nouvelle photo » in the gallery dialog): the photos
+  // taken show at once in the row, greyed with a spinner, while they are sent; the server then
+  // sends back the row alone (routes/inventory.py). From the dialog, the dialog closes at once.
   document.addEventListener("change", (event) => {
     const input = event.target.closest && event.target.closest("input[data-instant-photos]");
     if (!input || !input.files.length) return;
     const form = input.form;
+    const anchor = (input.dataset.chipsBefore && document.querySelector(input.dataset.chipsBefore)) || form;
     for (const file of Array.from(input.files).slice(0, 6)) {
       const chip = document.createElement("span");
       chip.className = "inventory-photo-chip is-pending";
       chip.title = "Envoi en cours…";
+      chip.dataset.pendingFor = form.id || "";
       const image = new Image();
       image.alt = "";
       image.decoding = "async";
       image.src = URL.createObjectURL(file);
       image.addEventListener("load", () => URL.revokeObjectURL(image.src), { once: true });
       chip.append(image);
-      form.before(chip);
+      anchor.before(chip);
     }
     form.requestSubmit();
+    const dialog = input.closest("dialog");
+    if (dialog) dialog.close();
   });
   document.addEventListener("htmx:afterRequest", (event) => {
     if (event.detail.successful) return;
-    const row = event.detail.elt.closest && event.detail.elt.closest("tr");
+    const elt = event.detail.elt;
+    const row = elt.closest && elt.closest("tr");
     if (row) row.querySelectorAll(".is-pending").forEach((chip) => chip.remove());
+    if (elt.id) document.querySelectorAll(`.is-pending[data-pending-for="${CSS.escape(elt.id)}"]`).forEach((chip) => chip.remove());
+  });
+
+  // Gallery dialog: filter the photos by name or caption as you type.
+  document.addEventListener("input", (event) => {
+    const field = event.target.closest && event.target.closest("[data-photo-search]");
+    if (!field) return;
+    const picker = field.closest("[data-photo-picker]");
+    const words = field.value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/\s+/).filter(Boolean);
+    let shown = 0;
+    picker.querySelectorAll("[data-photo-name]").forEach((tile) => {
+      const name = tile.dataset.photoName.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const match = words.every((word) => name.includes(word));
+      tile.hidden = !match;
+      if (match) shown += 1;
+    });
+    picker.querySelectorAll(".photo-dialog-body > section").forEach((section) => {
+      section.hidden = !section.querySelector("[data-photo-name]:not([hidden])");
+    });
+    const none = picker.querySelector(".photo-picker-none");
+    if (none) none.hidden = shown > 0;
   });
 
   const scan = (root) => root.querySelectorAll?.("[data-photo-editor]").forEach(init);
