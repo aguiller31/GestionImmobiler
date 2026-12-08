@@ -5068,3 +5068,88 @@ p.doc-missing { margin-block: 0.75rem 0.25rem; }
 #lease-form .draft-status { font-size: 0.85rem; }
 #lease-form .lease-field { display: flex; flex-direction: column; gap: 0.15rem; }
 #lease-form .lease-field > label { margin-bottom: 0; }
+
+/* Inspection: the condition chosen for an element stands out (filled, bold, ticked). */
+.condition-segments .condition-button {
+  border: 1px solid var(--line, #d0d5dd);
+  background: var(--surface, #fff);
+  color: var(--ink-2, #344054);
+  box-shadow: none;
+  outline: none;
+}
+.condition-segments .condition-button:hover { border-color: var(--pico-primary, #2f5bd3); }
+.condition-segments .condition-button.selected,
+.condition-segments .condition-button[aria-pressed="true"] {
+  position: relative;
+  border: 2px solid var(--pico-primary, #2f5bd3);
+  background: var(--pico-primary, #2f5bd3);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pico-primary, #2f5bd3) 25%, transparent);
+}
+.condition-segments .condition-button.selected::after {
+  content: "✓";
+  position: absolute;
+  top: -0.55rem;
+  right: -0.45rem;
+  display: grid;
+  place-items: center;
+  width: 1.2rem;
+  height: 1.2rem;
+  border-radius: 50%;
+  background: #12b76a;
+  color: #fff;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+/* Printed inspection reports and inventories: A4, columns that wrap, photos large enough to see
+   the details; as many pages as it takes. */
+@media print {
+  @page { size: A4; margin: 12mm; }
+  .skip-link, .no-print, .report-toolbar, .breadcrumb, .page-heading, .property-bar, nav { display: none !important; }
+  .print-document { font-size: 10pt; color: #000; }
+  .print-document h1 { font-size: 16pt; margin: 0 0 4pt; }
+  .print-document h2 { font-size: 12.5pt; margin: 10pt 0 4pt; break-after: avoid; }
+  .print-document h3 { font-size: 11pt; break-after: avoid; }
+  .print-document section { break-inside: auto; }
+  .print-document table, .print-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 9.5pt;
+  }
+  .print-document thead { display: table-header-group; }
+  .print-document tr { break-inside: avoid; }
+  .print-document th, .print-document td {
+    padding: 3pt 4pt;
+    border: 0.6pt solid #777;
+    vertical-align: top;
+    overflow-wrap: break-word;
+    hyphens: auto;
+    white-space: normal;
+    text-align: left;
+  }
+  .print-document figure.print-photo {
+    display: block;
+    width: 100%;
+    margin: 8pt 0;
+    break-inside: avoid;
+    text-align: center;
+  }
+  .print-document figure.print-photo img {
+    display: block;
+    width: auto;
+    max-width: 100%;
+    max-height: 115mm;
+    margin: 0 auto;
+    object-fit: contain;
+  }
+  .print-document figcaption { font-size: 9pt; margin-top: 2pt; }
+  .print-document .signature-blocks { display: grid; grid-template-columns: 1fr 1fr; gap: 12pt; break-inside: avoid; }
+  .print-document .signature-blocks section > div { height: 30mm; border-bottom: 0.6pt solid #222; }
+  /* The editable inventory is replaced by its print version. */
+  #inventory-content, .inventory-print-option, .inventory-import { display: none !important; }
+}
+.inventory-print .print-photo img { max-width: 100%; }

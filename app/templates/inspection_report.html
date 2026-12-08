@@ -6,7 +6,7 @@
     <button type="button" onclick="window.print()">Imprimer</button>
     <form method="get"><label class="inline-label"><input type="checkbox" name="include_photos" value="true" {% if include_photos %}checked{% endif %}> Ajouter une annexe photo</label><button class="secondary" type="submit">Actualiser le rapport</button></form>
   </div>
-  <article class="inspection-report">
+  <article class="inspection-report print-document">
     <header class="report-header">
       <p class="eyebrow">{{ kind_labels[inspection.kind] }}</p>
       <h1>État des lieux {{ 'd’entrée' if inspection.kind.value == 'entry' else 'de sortie' }}</h1>
@@ -28,8 +28,8 @@
       <section class="report-room"><h2>{{ room.name }}</h2>
         {% if room.general_condition %}<p>État général : {{ condition_labels[room.general_condition] }}</p>{% endif %}
         {% if room.notes %}<p class="preserve-lines">{{ room.notes }}</p>{% endif %}
-        <table><thead><tr><th>Élément</th><th>Catégorie</th><th>Quantité</th><th>État</th><th>Vérifié</th><th>Commentaire</th></tr></thead><tbody>
-          {% for item in items_by_room.get(room.id, []) %}<tr><td>{{ item.label }}</td><td>{{ category_labels[item.category] }}</td><td>{{ item.quantity }}</td><td>{{ condition_labels[item.condition] if item.condition else '—' }}</td><td>{{ 'Oui' if item.checked else 'Non' }}</td><td>{{ item.comment or '' }}</td></tr>{% else %}<tr><td colspan="6">Aucun élément.</td></tr>{% endfor %}
+        <table class="print-table"><colgroup><col style="width:22%"><col style="width:18%"><col style="width:7%"><col style="width:13%"><col style="width:9%"><col style="width:31%"></colgroup><thead><tr><th>Élément</th><th>Catégorie</th><th>Qté</th><th>État</th><th>Vérifié</th><th>Commentaire</th></tr></thead><tbody>
+          {% for item in items_by_room.get(room.id, []) %}<tr><td>{{ item.label }}</td><td>{{ category_labels[item.category] }}</td><td>{{ item.quantity }}</td><td>{{ condition_labels[item.condition] if item.condition else '—' }}</td><td>{{ 'Oui' if item.checked else 'Non' }}</td><td class="preserve-lines">{{ item.comment or '' }}</td></tr>{% else %}<tr><td colspan="6">Aucun élément.</td></tr>{% endfor %}
         </tbody></table>
       </section>
     {% endfor %}
@@ -42,10 +42,10 @@
     {% if include_photos %}<section class="report-photo-appendix"><h2>Annexe photos</h2>
       {% for room in rooms %}
         {% set room_links = photos_by_room.get(room.id, []) %}
-        {% if room_links %}<h3>{{ room.name }}</h3>{% for link in room_links %}{% set photo = photos.get(link.photo_id) %}{% if photo %}<figure><img src="/properties/{{ property.id }}/photos/{{ photo.id }}/display" alt="{{ link.caption or room.name }}"><figcaption>{{ link.caption or room.name }}</figcaption></figure>{% endif %}{% endfor %}{% endif %}
-        {% for item in items_by_room.get(room.id, []) %}{% set item_links = photos_by_item.get(item.id, []) %}{% if item_links %}<h3>{{ item.label }}</h3>{% for link in item_links %}{% set photo = photos.get(link.photo_id) %}{% if photo %}<figure><img src="/properties/{{ property.id }}/photos/{{ photo.id }}/display" alt="{{ link.caption or item.label }}"><figcaption>{{ link.caption or item.label }}</figcaption></figure>{% endif %}{% endfor %}{% endif %}{% endfor %}
+        {% if room_links %}<h3>{{ room.name }}</h3>{% for link in room_links %}{% set photo = photos.get(link.photo_id) %}{% if photo %}<figure class="print-photo"><img src="/properties/{{ property.id }}/photos/{{ photo.id }}/display" alt="{{ link.caption or room.name }}"><figcaption>{{ link.caption or room.name }}</figcaption></figure>{% endif %}{% endfor %}{% endif %}
+        {% for item in items_by_room.get(room.id, []) %}{% set item_links = photos_by_item.get(item.id, []) %}{% if item_links %}<h3>{{ item.label }}</h3>{% for link in item_links %}{% set photo = photos.get(link.photo_id) %}{% if photo %}<figure class="print-photo"><img src="/properties/{{ property.id }}/photos/{{ photo.id }}/display" alt="{{ link.caption or item.label }}"><figcaption>{{ link.caption or item.label }}</figcaption></figure>{% endif %}{% endfor %}{% endif %}{% endfor %}
       {% endfor %}
-      {% for meter in meters %}{% for link in photos_by_meter.get(meter.id, []) %}{% set photo = photos.get(link.photo_id) %}{% if photo %}<figure><img src="/properties/{{ property.id }}/photos/{{ photo.id }}/display" alt="Photo du compteur {{ meter.label }}"><figcaption>Compteur : {{ meter.label }}</figcaption></figure>{% endif %}{% endfor %}{% endfor %}
+      {% for meter in meters %}{% for link in photos_by_meter.get(meter.id, []) %}{% set photo = photos.get(link.photo_id) %}{% if photo %}<figure class="print-photo"><img src="/properties/{{ property.id }}/photos/{{ photo.id }}/display" alt="Photo du compteur {{ meter.label }}"><figcaption>Compteur : {{ meter.label }}</figcaption></figure>{% endif %}{% endfor %}{% endfor %}
     </section>{% endif %}
     <footer class="signature-blocks"><section><h2>Propriétaire</h2><p>Fait à _____________________, le ____ / ____ / ______</p><p>Signature précédée de la mention « lu et approuvé »</p><div></div></section><section><h2>Locataire</h2><p>Fait à _____________________, le ____ / ____ / ______</p><p>Signature précédée de la mention « lu et approuvé »</p><div></div></section></footer>
   </article>

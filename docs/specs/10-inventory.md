@@ -126,6 +126,19 @@ is legacy.
 - `tests/test_inspections.py::test_tenant_issue_costs_are_integer_cents_and_pdf_archive_is_legacy`
 - `tests/test_inspections.py::test_signed_scan_uses_document_storage_and_attaches_category_folder_and_tag`
 
+### INS-007 Chosen condition and printed reports
+
+**Statement.** The condition picked for an inspection line SHALL be visibly different from the
+others (filled, bold, ticked, `aria-pressed`). Printed inspection reports and inventories SHALL fit
+an A4 page: fixed-layout tables whose text wraps, headers repeated on each page, full-size photos
+(at most 115 mm high) instead of thumbnails, however many pages it takes. The printed inventory
+SHALL be plain text with a title, the property, a table per room and signature blocks.
+
+**Verified by:**
+- `tests/test_inspections.py::test_report_prints_wrapping_tables_and_full_size_photos`
+- `tests/test_inventory.py::test_printed_inventory_is_plain_text_with_large_photos_and_signatures`
+- `tests/test_inventory.py::test_print_rules_apply_on_a4_and_the_chosen_condition_stands_out`
+
 ### INS-006 Performance
 
 **Statement.** Inspection pages SHALL use a constant number of queries (checked with 100 items).

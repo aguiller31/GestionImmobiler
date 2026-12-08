@@ -360,3 +360,36 @@ def test_item_row_shows_photos_and_links_one_from_the_gallery(session):
                            data={"photo_id": "x"}).status_code == 400
     linked = session.exec(select(InventoryItemPhoto.photo_id).where(InventoryItemPhoto.item_id == item.id)).all()
     assert sorted(linked) == sorted([first.id, second.id])
+
+
+def test_printed_inventory_is_plain_text_with_large_photos_and_signatures(session):
+    user = create_user(session, "Alice")
+    property_ = create_test_property(session, user, "Appartement")
+    room = create_room(session, property_.id, "Séjour")
+    item = create_item(session, property_.id, room.id, "Canapé d’angle")
+    photo = create_photo(session, property_.id, user.id, "a")
+    attach_photo(session, property_.id, item.id, photo.id)
+    app = FastAPI()
+    app.include_router(inventory_router)
+    app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+    app.dependency_overrides[get_session] = lambda: session
+    with TestClient(app) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        page = client.get(f"/properties/{property_.id}/inventory?include_photos=true").text
+        without = client.get(f"/properties/{property_.id}/inventory").text
+    printed = page.split('class="print-only inventory-print print-document"', 1)[1]
+    assert "Inventaire et état détaillé du mobilier" in printed
+    assert '<table class="print-table">' in printed and "<td>Canapé d’angle</td>" in printed
+    assert f"/photos/{photo.id}/display" in printed  # full-size image, not the thumbnail
+    assert "Le bailleur" in printed and "Le locataire" in printed and "lu et approuvé" in printed
+    assert f"/photos/{photo.id}/display\" alt" not in without.split("print-document", 1)[1]
+
+
+def test_print_rules_apply_on_a4_and_the_chosen_condition_stands_out():
+    css = (APP_DIR / "static" / "css" / "app.css").read_text(encoding="utf-8")
+    block = css[css.rindex("@media print {"):]
+    # Top-level block (not nested in a phone-width media query): tables wrap, photos are large.
+    assert css[: css.rindex("@media print {")].count("{") == css[: css.rindex("@media print {")].count("}")
+    assert "@page { size: A4" in block and "table-layout: fixed" in block
+    assert "max-height: 115mm" in block and "#inventory-content" in block
+    assert ".condition-segments .condition-button.selected" in css and 'content: "✓"' in css
