@@ -5236,3 +5236,24 @@ svg.photo-edited { display: block; height: auto; max-width: 100%; }
 .agenda-group-late .agenda-list {
   border-left: 3px solid var(--danger, #b42318); padding-left: 0.5rem;
 }
+/* Finances: change from last year and the monthly chart (palette checked for colour blindness) */
+.finance-cards { --series-income: #2b6fd6; --series-expenses: #e08a1e; }
+.finance-change { display: block; margin-top: 0.15rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.finance-chart { --series-income: #2b6fd6; --series-expenses: #e08a1e; margin-top: 1rem; }
+.finance-chart .card-title-row { align-items: center; }
+.finance-chart h2 { margin: 0; font-size: var(--text-lg, 1.1rem); }
+.chart-legend { display: flex; gap: 1rem; margin: 0; padding: 0; list-style: none; font-size: var(--text-sm, 0.9rem); color: var(--muted); }
+.chart-legend li { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; }
+.chart-key { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 3px; }
+.chart-key.chart-income, .chart-bar.chart-income { background: var(--series-income); fill: var(--series-income); }
+.chart-key.chart-expenses, .chart-bar.chart-expenses { background: var(--series-expenses); fill: var(--series-expenses); }
+svg.chart { display: block; width: 100%; height: auto; margin-top: 0.5rem; overflow: visible; }
+.chart-grid { stroke: var(--line, #e4e7ec); stroke-width: 1; }
+.chart-baseline { stroke: var(--muted, #667085); }
+.chart-axis { font-size: 11px; fill: var(--muted, #667085); font-variant-numeric: tabular-nums; }
+.chart-bar { outline: none; }
+.chart-bar:hover, .chart-bar:focus-visible { opacity: 0.8; stroke: var(--ink, #101828); stroke-width: 1; }
+.chart-table summary { margin-top: 0.5rem; font-size: var(--text-sm, 0.9rem); cursor: pointer; }
+.chart-table table { margin-top: 0.5rem; }
+.chart-scroll { overflow-x: auto; }
+.chart-scroll svg.chart { min-width: 560px; }

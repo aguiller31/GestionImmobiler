@@ -1,0 +1,43 @@
+{# Income and expenses month by month (finances.month_chart), with last year's change.
+   Needs `chart` (or None), `summary`. Bars carry a tooltip; the table below gives every value. #}
+{% if chart %}
+<section class="finance-chart panel-section" aria-labelledby="finance-chart-title">
+  <div class="card-title-row">
+    <h2 id="finance-chart-title">Mois par mois</h2>
+    <ul class="chart-legend" aria-hidden="true">
+      <li><span class="chart-key chart-income"></span>Encaissements</li>
+      <li><span class="chart-key chart-expenses"></span>Dépenses</li>
+    </ul>
+  </div>
+  <div class="chart-scroll">
+  <svg class="chart" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img"
+       aria-label="Encaissements et dépenses de chaque mois de {{ summary.year }} ; le détail est dans le tableau qui suit.">
+    {% for line in chart.grid %}
+      <line x1="{{ chart.left }}" x2="{{ chart.width }}" y1="{{ line.y }}" y2="{{ line.y }}" class="chart-grid{% if loop.first %} chart-baseline{% endif %}"></line>
+      <text x="{{ chart.left - 8 }}" y="{{ line.y + 4 }}" text-anchor="end" class="chart-axis">{{ line.label }}</text>
+    {% endfor %}
+    {% for bar in chart.bars if bar.h > 0 %}
+      {% set r = [4, bar.h, bar.w / 2]|min %}
+      <path class="chart-bar chart-{{ bar.kind }}" tabindex="0"
+            d="M{{ bar.x }} {{ chart.baseline }}V{{ bar.y + r }}q0 -{{ r }} {{ r }} -{{ r }}h{{ bar.w - 2 * r }}q{{ r }} 0 {{ r }} {{ r }}V{{ chart.baseline }}Z">
+        <title>{{ chart.months[bar.month]|capitalize }} — {{ 'Encaissements' if bar.kind == 'income' else 'Dépenses' }} : {{ bar.value|euros }} €</title>
+      </path>
+    {% endfor %}
+    {% for label in chart.labels %}
+      <text x="{{ label.x }}" y="{{ chart.height - 6 }}" text-anchor="middle" class="chart-axis">{{ label.text }}</text>
+    {% endfor %}
+  </svg>
+  </div>
+  <details class="chart-table">
+    <summary>Voir les montants</summary>
+    <table>
+      <thead><tr><th scope="col">Mois</th><th scope="col" class="amount">Encaissements</th><th scope="col" class="amount">Dépenses</th></tr></thead>
+      <tbody>
+        {% for month in summary.months %}
+          <tr><th scope="row">{{ chart.months[loop.index0]|capitalize }}</th><td class="amount">{{ month.income|euros }} €</td><td class="amount">{{ month.expenses|euros }} €</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </details>
+</section>
+{% endif %}

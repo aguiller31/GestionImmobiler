@@ -356,6 +356,8 @@ def yearly_summary(session: Session, properties: list[Property], year: int) -> d
         for item in properties
     }
     expenses: list[Expense] = []
+    # Month by month (rents by the month they pay, expenses by their date), for the chart.
+    months = [{"income": 0, "expenses": 0} for _ in range(12)]
     if property_ids:
         paid = session.exec(
             select(RentPayment, Tenant)
@@ -372,6 +374,7 @@ def yearly_summary(session: Session, properties: list[Property], year: int) -> d
             row = rows[tenant.property_id]
             row["rent"] += rent
             row["charges"] += charges
+            months[int(payment.month[5:7]) - 1]["income"] += rent + charges
             if payment.is_paid:
                 row["months_paid"] += 1
         expenses = list(
@@ -388,6 +391,7 @@ def yearly_summary(session: Session, properties: list[Property], year: int) -> d
         for expense in expenses:
             row = rows[expense.property_id]
             row["expenses"] += expense.amount_cents
+            months[expense.spent_on.month - 1]["expenses"] += expense.amount_cents
             if expense.recoverable:
                 row["recoverable"] += expense.amount_cents
             row["by_category"][expense.category] = (
@@ -412,9 +416,64 @@ def yearly_summary(session: Session, properties: list[Property], year: int) -> d
         "year": year,
         "rows": list(rows.values()),
         "totals": totals,
+        "months": months,
         "expenses": expenses,
         "category_labels": CATEGORY_LABELS,
     }
+
+
+def compare(current: dict, previous: dict) -> dict:
+    """Change of each total from the previous year: {key: {"previous", "delta", "percent"}}
+    (percent None when the previous year is zero)."""
+    result = {}
+    for key in ("rent", "charges", "stays", "income", "expenses", "result"):
+        before, now = previous["totals"][key], current["totals"][key]
+        result[key] = {"previous": before, "delta": now - before,
+                       # Beyond ±300 % a percentage says little (a nearly empty year): the amount instead.
+                       "percent": round((now - before) * 100 / abs(before))
+                       if before and abs(now - before) <= 3 * abs(before) else None}
+    return result
+
+
+MONTH_INITIALS = ("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")
+
+
+def _nice_step(top: int) -> int:
+    """A round gridline step (in cents) giving three to five lines up to ``top``."""
+    raw = max(top / 4, 1)
+    magnitude = 10 ** (len(str(int(raw))) - 1)
+    for factor in (1, 2, 2.5, 5, 10):
+        if factor * magnitude >= raw:
+            return int(factor * magnitude)
+    return int(10 * magnitude)
+
+
+def month_chart(months: list[dict], width: int = 720, height: int = 220) -> dict | None:
+    """Geometry of the monthly bar chart (income and expenses side by side), or None when the
+    year is empty. Bars are anchored on the baseline; values in cents for the tooltips."""
+    top = max([max(month["income"], month["expenses"]) for month in months] + [0])
+    if top <= 0:
+        return None
+    left, bottom, top_pad = 56, 24, 8
+    plot_h = height - bottom - top_pad
+    step = _nice_step(top)
+    ceiling = step * -(-top // step)
+    slot = (width - left) / 12
+    bar = min(14.0, (slot - 10) / 2)
+    bars, labels = [], []
+    for index, month in enumerate(months):
+        centre = left + slot * index + slot / 2
+        labels.append({"x": round(centre, 1), "text": MONTH_INITIALS[index]})
+        for offset, kind in ((-bar - 1, "income"), (1, "expenses")):
+            value = month[kind]
+            h = round(value * plot_h / ceiling, 1)
+            bars.append({"kind": kind, "month": index, "value": value, "x": round(centre + offset, 1),
+                         "y": round(top_pad + plot_h - h, 1), "w": round(bar, 1), "h": h})
+    grid = [{"y": round(top_pad + plot_h - value * plot_h / ceiling, 1), "value": value,
+             "label": f"{value // 100:,}".replace(",", "\u202f") + "\u00a0€"}
+            for value in range(0, ceiling + 1, step)]
+    return {"width": width, "height": height, "left": left, "baseline": top_pad + plot_h,
+            "bars": bars, "labels": labels, "grid": grid, "months": MONTH_INITIALS}
 
 
 def _text(value: str) -> str:

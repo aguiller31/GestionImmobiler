@@ -23,6 +23,14 @@
   <label class="inline-label wide"><input type="checkbox" name="recoverable" value="1" {% if expense and expense.recoverable %}checked{% endif %}> Charge récupérable sur le locataire (entretien courant, eau, ordures ménagères…)</label>
 {% endmacro %}
 {% block content %}
+{% macro versus(key) -%}
+  {%- if change is defined and change[key].previous -%}
+    {%- set c = change[key] -%}
+    <small class="finance-change" title="{{ year - 1 }} : {{ c.previous|euros }} €">{{ '▲' if c.delta > 0 else ('▼' if c.delta < 0 else '=') }} {% if c.percent is not none %}{{ '+' if c.percent > 0 else '' }}{{ c.percent }} %{% else %}{{ '+' if c.delta > 0 else '' }}{{ c.delta|euros }} €{% endif %} par rapport à {{ year - 1 }}</small>
+  {%- elif change is defined and change[key].delta -%}
+    <small class="finance-change">rien en {{ year - 1 }}</small>
+  {%- endif -%}
+{%- endmacro %}
   {% set totals = summary.totals %}
   {% set labels = summary.category_labels %}
   {% if property %}
@@ -68,11 +76,11 @@
   </p>
 
   <div class="finance-cards">
-    <article><span>Loyers encaissés</span><strong>{{ totals.rent|euros }} €</strong><small>hors charges</small></article>
-    <article><span>Charges encaissées</span><strong>{{ totals.charges|euros }} €</strong><small>provisions versées par les locataires</small></article>
-    {% if totals.stays %}<article><span>Locations courtes</span><strong>{{ totals.stays|euros }} €</strong><small>net des commissions</small></article>{% endif %}
-    <article><span>Dépenses</span><strong>{{ totals.expenses|euros }} €</strong><small>&nbsp;</small></article>
-    <article class="{{ 'positive' if totals.result >= 0 else 'negative' }}"><span>Résultat</span><strong>{{ totals.result|euros }} €</strong><small>encaissements − dépenses</small></article>
+    <article><span>Loyers encaissés</span><strong>{{ totals.rent|euros }} €</strong><small>hors charges</small>{{ versus('rent') }}</article>
+    <article><span>Charges encaissées</span><strong>{{ totals.charges|euros }} €</strong><small>provisions versées par les locataires</small>{{ versus('charges') }}</article>
+    {% if totals.stays %}<article><span>Locations courtes</span><strong>{{ totals.stays|euros }} €</strong><small>net des commissions</small>{{ versus('stays') }}</article>{% endif %}
+    <article><span>Dépenses</span><strong>{{ totals.expenses|euros }} €</strong><small>&nbsp;</small>{{ versus('expenses') }}</article>
+    <article class="{{ 'positive' if totals.result >= 0 else 'negative' }}"><span>Résultat</span><strong>{{ totals.result|euros }} €</strong><small>encaissements − dépenses</small>{{ versus('result') }}</article>
     {% if property %}
       <article><span>Rendement brut</span><strong>{% if row.gross_yield is not none %}{{ row.gross_yield|decimal_fr }} %{% else %}—{% endif %}</strong>
         <small>{% if row.gross_yield is not none %}loyers de l’année / prix d’achat{% else %}<a href="/properties/{{ property.id }}/edit">indiquez le prix d’achat</a>{% endif %}</small></article>
@@ -84,6 +92,7 @@
       {% endif %}
     {% endif %}
   </div>
+  {% with chart=month_chart(summary.months) %}{% include "partials/finance_chart.html" %}{% endwith %}
 
   {% if property and cash and cash.loans %}
     {% set read_only = my_role is defined and my_role and my_role.value == 'viewer' %}

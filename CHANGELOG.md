@@ -17,6 +17,10 @@ new `letters` table is created at start-up too.
 - In the printed inventory with photos, a photo shared by several items (same crop and drawing)
   is printed once, with the list of its items.
 
+### Finances
+- Each total shows its change from the previous year (« ▲ +12 % par rapport à 2025 »), and a bar
+  chart shows income and expenses month by month, with the amounts in a table below.
+
 ### Agenda
 - Late deadlines are listed apart (« En retard », with their count) above the coming ones, on the
   agenda and on the dashboard; the dashboard no longer hides coming deadlines behind late ones.

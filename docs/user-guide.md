@@ -595,7 +595,9 @@ again (FIN-004, UPK-032).
 ### Yearly summary
 
 « Finances »: per property and in total, the rent and charges received, the expenses by
-category, the result and the gross yield, exported as CSV (FIN-003). A property's page adds the
+category, the result and the gross yield, exported as CSV (FIN-003). Each total shows its change
+from the previous year, and « Mois par mois » charts income and expenses month by month (hover a
+bar for its amount, « Voir les montants » for the table). A property's page adds the
 net yield and the cash flow of the year, also per month (FIN-005).
 
 ### Tax return

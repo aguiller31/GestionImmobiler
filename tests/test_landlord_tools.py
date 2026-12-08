@@ -364,6 +364,36 @@ def test_yearly_summary_in_three_queries(session, database_engine):
     csv_text = finances.summary_csv(summary)
     assert "Appart;1000,00;100,00;1200,00;-100,00;0,5" in csv_text
     assert "'=HYPERLINK" in csv_text  # formula neutralised
+    # Month by month, for the chart: rents by the month they pay, expenses by their date.
+    assert summary["months"][0]["income"] == 55000 and summary["months"][4]["expenses"] == 90000
+    assert summary["months"][11] == {"income": 0, "expenses": 0}
+
+
+def test_finances_compare_with_last_year_and_chart_the_months(session, client):
+    user = create_user(session, "Alice")
+    home = _property(session, user, "Appart")
+    session.add_all([
+        Expense(property_id=home.id, spent_on=date(2025, 3, 1), category=ExpenseCategory.WORKS,
+                label="Peinture", amount_cents=100000),
+        Expense(property_id=home.id, spent_on=date(2026, 3, 1), category=ExpenseCategory.WORKS,
+                label="Robinet", amount_cents=80000),
+        Expense(property_id=home.id, spent_on=date(2026, 7, 1), category=ExpenseCategory.WORKS,
+                label="Volet", amount_cents=40000),
+    ])
+    session.commit()
+    now = finances.yearly_summary(session, [home], 2026)
+    change = finances.compare(now, finances.yearly_summary(session, [home], 2025))
+    assert change["expenses"] == {"previous": 100000, "delta": 20000, "percent": 20}
+    assert change["rent"]["percent"] is None and change["rent"]["delta"] == 0
+    chart = finances.month_chart(now["months"])
+    march = next(bar for bar in chart["bars"] if bar["month"] == 2 and bar["kind"] == "expenses")
+    july = next(bar for bar in chart["bars"] if bar["month"] == 6 and bar["kind"] == "expenses")
+    assert march["h"] == 2 * july["h"] and march["y"] + march["h"] == chart["baseline"]
+    assert [line["label"] for line in chart["grid"]][-1] == "800\u00a0€"
+    assert finances.month_chart([{"income": 0, "expenses": 0}] * 12) is None
+    client.cookies.set("current_user_id", str(user.id))
+    page = client.get("/finances?year=2026").text
+    assert "Mois par mois" in page and "+20 % par rapport à 2025" in page and "Voir les montants" in page
 
 
 def test_finance_pages_and_expense_routes(session, client):

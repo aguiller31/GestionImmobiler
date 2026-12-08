@@ -395,9 +395,10 @@ def finances_page(request: Request, year: str | None = None, entity: str | None 
     selected = _year(year)
     ctx = _entity_ctx(session, user.id, entity)
     summary = _summary_for(session, user.id, selected, entity=ctx["entity"])
+    previous = _summary_for(session, user.id, selected - 1, entity=ctx["entity"])
     return _render(
         request, "finances.html", session,
-        summary=summary, year=selected, years=range(date.today().year, date.today().year - 8, -1),
+        summary=summary, change=finances_svc.compare(summary, previous), year=selected, years=range(date.today().year, date.today().year - 8, -1),
         property=None, **ctx,
     )
 
@@ -454,6 +455,7 @@ def property_finances_page(
     property_ = _member_property(session, property_id, user.id)
     selected = _year(year)
     summary = finances_svc.yearly_summary(session, [property_], selected)
+    change = finances_svc.compare(summary, finances_svc.yearly_summary(session, [property_], selected - 1))
     from app.services import cashflow as cashflow_svc
 
     cash = cashflow_svc.compute(session, property_, summary["rows"][0], summary["expenses"], selected)
@@ -465,7 +467,7 @@ def property_finances_page(
     ).all()
     return _render(
         request, "finances.html", session,
-        summary=summary, year=selected, years=range(date.today().year, date.today().year - 8, -1),
+        summary=summary, change=change, year=selected, years=range(date.today().year, date.today().year - 8, -1),
         property=property_, documents=documents, categories=finances_svc.CATEGORY_LABELS, cash=cash,
         today=date.today(), error=request.query_params.get("error"),
         regularisation=charges_svc.property_statements(session, property_, selected),
