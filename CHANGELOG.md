@@ -90,6 +90,11 @@ new `letters` table is created at start-up too.
   a cellar. A notice to leave now says « je le regrette sincèrement » instead of « Je sais que ce
   n’est jamais une nouvelle agréable ».
 
+### Quick search
+- Ctrl+K (⌘ K) or « / » opens a quick search from any page: pages and actions, properties,
+  contacts and documents as you type, accents ignored; arrows and Entrée to open, Échap to close.
+  The sidebar search box and the phone's search button open it too.
+
 ### Dark theme
 - A dark theme with its own colours, following the system by default. The « Thème » button at the
   bottom of the tools (sidebar, or « Plus » on phones) switches between automatique, sombre and

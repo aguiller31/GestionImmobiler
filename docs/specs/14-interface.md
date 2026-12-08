@@ -74,9 +74,14 @@ own colour steps (surfaces, text, accent, status colours), not an inversion.
 ### UI-013 Global search
 
 **Statement.** The search box SHALL search documents, contacts and properties and show the results.
+A quick search SHALL open from any page with Ctrl+K (⌘ K) or « / », or from the search box: as
+the user types it SHALL list matching pages, properties, the user's own contacts and documents,
+ignoring case and accents; arrows choose a result, Enter opens it, and the full text search stays
+one choice away.
 
 **Verified by:**
 - `tests/e2e/test_pages.py::test_search`
+- `tests/test_ui_pages.py::test_quick_search_finds_pages_properties_and_own_contacts`
 
 ### UI-014 End-to-end flow: entity
 

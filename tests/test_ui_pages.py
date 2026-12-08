@@ -1,5 +1,6 @@
-from pathlib import Path
 """Every reworked page renders for a beginner (empty data) and with data."""
+
+from pathlib import Path
 
 from datetime import date
 
@@ -82,3 +83,29 @@ def test_every_page_offers_the_theme_button_and_dark_tokens(client):
     dark = css.split(':root[data-theme="dark"]')[1].split("}")[0]
     for token in ("--bg", "--surface", "--ink", "--primary", "--on-accent", "color-scheme: dark"):
         assert token in dark
+
+
+def test_quick_search_finds_pages_properties_and_own_contacts(session, client):
+    from app.services.contacts import create_contact
+
+    alice = create_user(session, "Alice")
+    bob = create_user(session, "Bob")
+    values = parse_property_form({"kind": "apartment", "name": "Studio Écusson", "address": "3 rue Fictive, Lyon"},
+                                 alice, session)
+    home = create_property(session, alice.id, values)
+    create_contact(session, "organization", "Plomberie Ecusson", alice.id, phone="0600000000")
+    create_contact(session, "organization", "Ecusson privé de Bob", bob.id)
+    session.commit()
+    client.cookies.set("current_user_id", str(alice.id))
+
+    # Accent- and case-insensitive; another user's contacts never show.
+    html = client.get("/search/quick", params={"query": "ecusson"}).text
+    assert f'href="/properties/{home.id}"' in html and "Studio Écusson" in html
+    assert "Plomberie Ecusson" in html and "Bob" not in html
+    assert "Chercher « ecusson » dans le texte des documents" in html
+    assert "Finances" in client.get("/search/quick", params={"query": "bilan"}).text
+    assert "Aucun résultat" in client.get("/search/quick", params={"query": "zzzz"}).text
+    assert client.get("/search/quick", params={"query": ""}).text.strip() == ""
+    # The palette is on every page, opened with Ctrl+K or « / ».
+    page = client.get("/").text
+    assert 'id="palette"' in page and 'hx-get="/search/quick"' in page and 'aria-keyshortcuts="Control+K"' in page

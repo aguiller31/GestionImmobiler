@@ -54,7 +54,9 @@ sidebar. Setting a password turns sign-in on for everybody (see [security.md](se
   to the logo collapses it to icons; the choice is remembered on the device.
 - **Phone**: a top bar and a bottom tab bar (Mes biens, Documents, Agenda, Finances, Plus);
   « Plus » opens the other pages.
-- **Search** (top of the sidebar): documents, contacts and properties (UI-013).
+- **Quick search**: Ctrl+K (⌘ K on a Mac) or « / » from any page, or a click in the search box:
+  pages, properties, contacts and documents appear as you type; ↑ ↓ to choose, Entrée to open,
+  Échap to close. The last line searches the text of the documents (UI-013).
 - **Property pages** have one tab bar: Aperçu, À faire, Échanges, Documents, Photos, Finances,
   Contrats, Inventaire, États des lieux, Candidats, and under « Autres » Factures, Prêts et
   annonces, Historique, Fiche d’urgence, Partage. Aperçu, À faire, Échanges, Prêts et annonces and

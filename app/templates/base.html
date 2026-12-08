@@ -94,7 +94,8 @@
       <form action="/search" method="get" role="search" class="app-search">
         <label for="global-search{{ suffix }}" class="sr-only">Rechercher dans les documents</label>
         {{ icon("search") }}
-        <input id="global-search{{ suffix }}" type="search" name="query" maxlength="200" placeholder="Rechercher…">
+        <input id="global-search{{ suffix }}" type="search" name="query" maxlength="200" placeholder="Rechercher…" data-palette-open aria-keyshortcuts="Control+K">
+        <kbd class="app-search-kbd" aria-hidden="true">Ctrl K</kbd>
       </form>
     {%- endmacro %}
 
@@ -173,6 +174,19 @@
       </nav>
       {{ user_form("-sheet") }}
     </div>
+
+    {% if current_user %}
+    <dialog id="palette" class="palette" closedby="any" aria-label="Recherche rapide">
+      <search><form method="get" action="/search" class="palette-search">
+        {{ icon("search") }}
+        <input type="search" name="query" maxlength="200" autocomplete="off" placeholder="Bien, contact, document, page…"
+               aria-label="Rechercher" aria-controls="palette-results" aria-autocomplete="list"
+               hx-get="/search/quick" hx-trigger="input changed delay:150ms, search" hx-target="#palette-results" hx-sync="this:replace">
+      </form></search>
+      <div id="palette-results" class="palette-results" role="listbox" aria-label="Résultats"></div>
+      <p class="palette-help"><kbd>↑</kbd><kbd>↓</kbd> choisir · <kbd>Entrée</kbd> ouvrir · <kbd>Échap</kbd> fermer · <kbd data-kbd-mod>Ctrl K</kbd> ou <kbd>/</kbd> depuis n’importe quelle page</p>
+    </dialog>
+    {% endif %}
 
     <div class="pwa-toast" data-pwa-toast role="status" aria-live="polite" hidden>
       <span data-pwa-toast-text></span>

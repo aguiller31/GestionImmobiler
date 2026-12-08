@@ -1,0 +1,16 @@
+{% set titles = {"pages": "Pages", "properties": "Biens", "contacts": "Contacts", "documents": "Documents"} %}
+{% set any = namespace(found=false) %}
+{% for key, hits in groups.items() if hits %}{% set any.found = true %}
+  <p class="palette-group" id="palette-group-{{ key }}">{{ titles[key] }}</p>
+  <ul aria-labelledby="palette-group-{{ key }}">
+    {% for hit in hits %}
+      <li><a href="{{ hit.href }}" class="palette-hit" role="option" tabindex="-1"><span>{{ hit.label }}</span>{% if hit.detail %}<small>{{ hit.detail }}</small>{% endif %}</a></li>
+    {% endfor %}
+  </ul>
+{% endfor %}
+{% if query and not any.found %}
+  <p class="palette-empty">Aucun résultat pour « {{ query }} ».</p>
+{% endif %}
+{% if query %}
+  <a href="/search?query={{ query|urlencode }}" class="palette-hit palette-all" role="option" tabindex="-1"><span>Chercher « {{ query }} » dans le texte des documents</span></a>
+{% endif %}

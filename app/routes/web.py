@@ -1045,6 +1045,22 @@ def global_search(
     )
 
 
+@router.get("/search/quick", response_class=HTMLResponse)
+def quick_search(request: Request, query: str = "", session: Session = Depends(get_session)):
+    """Results of the Ctrl+K palette (an HTML fragment)."""
+    from app.services import quick_search as quick  # noqa: PLC0415
+
+    user = _current_user(request, session)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Connexion requise.")
+    query = query[:200]
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/palette_results.html",
+        context={"query": query, "groups": quick.search(session, user, query)},
+    )
+
+
 def _require_admin(request: Request, session: Session) -> None:
     """User management is for the administrator (ADMIN_USERNAME), see users.is_admin."""
     if not users_service.is_admin(session, _current_user(request, session), settings.admin_username):

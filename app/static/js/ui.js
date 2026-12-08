@@ -108,6 +108,77 @@
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", apply); else apply();
   })();
 
+  // Quick search (Ctrl+K, or « / » outside a field): pages, properties, contacts, documents.
+  // Arrows move through the results, Enter opens the chosen one; without a choice the form
+  // falls back to the full search page.
+  (function () {
+    var palette = document.getElementById("palette");
+    if (!palette || typeof palette.showModal !== "function") return;
+    var input = palette.querySelector("input[name=query]");
+    var results = palette.querySelector("#palette-results");
+    function hits() { return Array.prototype.slice.call(results.querySelectorAll(".palette-hit")); }
+    if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) {
+      document.querySelectorAll(".app-search-kbd, [data-kbd-mod]").forEach(function (el) { el.textContent = "⌘ K"; });
+    }
+    function choose(index) {
+      var list = hits();
+      list.forEach(function (hit, i) { hit.setAttribute("aria-selected", i === index ? "true" : "false"); });
+      if (list[index]) list[index].scrollIntoView({ block: "nearest" });
+      palette.dataset.active = String(index);
+    }
+    function open(text) {
+      if (palette.open) { input.focus(); return; }
+      document.querySelectorAll("[popover]:popover-open").forEach(function (el) { el.hidePopover(); });
+      palette.showModal();
+      input.value = text || "";
+      input.focus();
+      if (input.value && window.htmx) htmx.trigger(input, "search");
+    }
+    document.addEventListener("keydown", function (event) {
+      var key = event.key;
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && (key === "k" || key === "K")) {
+        event.preventDefault();
+        open("");
+        return;
+      }
+      if (key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        var target = event.target;
+        if (target.closest("input, textarea, select, [contenteditable=''], [contenteditable=true]")) return;
+        event.preventDefault();
+        open("");
+      }
+    });
+    document.addEventListener("focusin", function (event) {
+      var field = event.target.closest && event.target.closest("[data-palette-open]");
+      if (!field) return;
+      var text = field.value;
+      field.blur();
+      open(text);
+    });
+    input.addEventListener("keydown", function (event) {
+      var list = hits();
+      var current = Number(palette.dataset.active || -1);
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        if (!list.length) return;
+        var step = event.key === "ArrowDown" ? 1 : -1;
+        choose((current + step + list.length) % list.length);
+      } else if (event.key === "Enter" && list[current]) {
+        event.preventDefault();
+        window.location.assign(list[current].href);
+        palette.close();
+      }
+    });
+    results.addEventListener("htmx:afterSwap", function () { choose(hits().length ? 0 : -1); });
+    results.addEventListener("mousemove", function (event) {
+      var hit = event.target.closest(".palette-hit");
+      if (hit) choose(hits().indexOf(hit));
+    });
+    results.addEventListener("click", function (event) { if (event.target.closest(".palette-hit")) palette.close(); });
+    palette.addEventListener("click", function (event) { if (event.target === palette) palette.close(); });
+    palette.addEventListener("close", function () { input.value = ""; results.innerHTML = ""; palette.dataset.active = "-1"; });
+  })();
+
   // Sticky elements (section bar) sit just below the sticky header.
   const setOffset = () => {
     const sticky = header && getComputedStyle(header).position === "sticky";

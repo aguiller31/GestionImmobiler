@@ -114,11 +114,22 @@ def test_pages_phone_fit_the_screen(phone):
 
 
 def test_search(page):
-    page.goto("/")
-    box = page.get_by_role("searchbox").first
-    box.fill("bail")
-    box.press("Enter")
-    page.wait_for_load_state("networkidle")
+    # Ctrl+K opens the quick search; the first result is chosen, Enter opens it.
+    page.goto("/agenda")
+    page.keyboard.press("Control+k")
+    palette = page.locator("#palette")
+    assert palette.is_visible()
+    page.keyboard.type("bail")
+    page.locator(".palette-hit[aria-selected=true]").first.wait_for()
+    target = page.locator(".palette-hit[aria-selected=true]").first.get_attribute("href")
+    page.keyboard.press("Enter")
+    page.wait_for_url("**" + target.split("#")[0])
+    # « / » opens it too; Escape closes it. The full search page stays reachable.
+    page.keyboard.press("/")
+    assert palette.is_visible()
+    page.keyboard.press("Escape")
+    assert not palette.is_visible()
+    page.goto("/search?query=bail")
     assert "bail" in page.content().lower()
 
 
