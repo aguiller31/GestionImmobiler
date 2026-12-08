@@ -66,7 +66,9 @@ sidebar. Setting a password turns sign-in on for everybody (see [security.md](se
   sidebar, instructions for iPhone). Installed, it works offline for the pages already viewed,
   receives files shared from other apps, and shows the number of overdue items on its icon
   (INT-030 to INT-033). See [installation.md](installation.md#https).
-- **Themes**: light or dark, following the system (UI-012).
+- **Themes**: light or dark, following the system by default; the « Thème » button under the
+  tools (or in « Plus » on a phone) switches between automatique, sombre and clair, remembered on
+  the device (UI-012).
 
 ## Properties
 

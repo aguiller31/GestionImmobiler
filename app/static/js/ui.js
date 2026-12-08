@@ -82,6 +82,32 @@
     });
   }
 
+  // Theme: auto (follows the system) → sombre → clair. The head script applies it before paint.
+  (function () {
+    var root = document.documentElement;
+    var labels = { auto: "Thème : automatique", dark: "Thème : sombre", light: "Thème : clair" };
+    var media = window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null;
+    function stored() { try { return localStorage.getItem("theme") || "auto"; } catch (e) { return "auto"; } }
+    function apply() {
+      var choice = stored();
+      if (!labels[choice]) choice = "auto";
+      var dark = choice === "dark" || (choice === "auto" && media && media.matches);
+      root.dataset.theme = dark ? "dark" : "light";
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute("content", dark ? "#0f131b" : "#f3f4f7");
+      document.querySelectorAll("[data-theme-label]").forEach(function (el) { el.textContent = labels[choice]; });
+    }
+    document.addEventListener("click", function (event) {
+      if (!event.target.closest("[data-theme-toggle]")) return;
+      var next = { auto: "dark", dark: "light", light: "auto" }[stored()] || "dark";
+      try { localStorage.setItem("theme", next); } catch (e) {}
+      apply();
+    });
+    if (media && media.addEventListener) media.addEventListener("change", apply);
+    window.addEventListener("storage", function (event) { if (event.key === "theme") apply(); });
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", apply); else apply();
+  })();
+
   // Sticky elements (section bar) sit just below the sticky header.
   const setOffset = () => {
     const sticky = header && getComputedStyle(header).position === "sticky";

@@ -1,3 +1,4 @@
+from pathlib import Path
 """Every reworked page renders for a beginner (empty data) and with data."""
 
 from datetime import date
@@ -72,3 +73,12 @@ def test_reworked_pages_render_with_guidance(session, client):
     # No more emoji icons in the main screens.
     for url in ("/", f"/properties/{home_id}", f"/properties/{home_id}/documents"):
         assert "⚠️" not in client.get(url).text and "🔒" not in client.get(url).text
+
+
+def test_every_page_offers_the_theme_button_and_dark_tokens(client):
+    page = client.get("/").text
+    assert "data-theme-toggle" in page and 'localStorage.getItem("theme")' in page
+    css = (Path(__file__).resolve().parents[1] / "app/static/css/design.css").read_text(encoding="utf-8")
+    dark = css.split(':root[data-theme="dark"]')[1].split("}")[0]
+    for token in ("--bg", "--surface", "--ink", "--primary", "--on-accent", "color-scheme: dark"):
+        assert token in dark

@@ -147,6 +147,15 @@ def test_dashboard_renders_in_both_themes(browser, base_url, scheme):
     page = context.new_page()
     page.goto("/")
     assert page.locator("h1").first.is_visible()
+    assert page.evaluate("document.documentElement.dataset.theme") == scheme
+    background = page.evaluate("getComputedStyle(document.body).backgroundColor")
+    red = int(re.search(r"\d+", background).group(0))
+    assert (red < 60) if scheme == "dark" else (red > 200)
+    # The « Thème » button overrides the system choice and is remembered.
+    page.locator(".app-sidebar [data-theme-toggle]").click()
+    assert page.evaluate("document.documentElement.dataset.theme") == "dark"
+    page.reload()
+    assert page.evaluate("document.documentElement.dataset.theme") == "dark"
     context.close()
 
 

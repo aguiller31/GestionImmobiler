@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>{% block title %}Gestion immobilière{% endblock %}</title>
     <meta name="description" content="Biens, locataires, loyers, documents, agenda et finances de vos locations.">
-    <meta name="color-scheme" content="light">
+    <meta name="color-scheme" content="light dark">
     <meta name="theme-color" content="#f3f4f7">
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="application-name" content="Immobilier">
@@ -23,6 +23,7 @@
     <script type="module" src="{{ url_for('static', path='js/pwa.js') }}?v={{ asset_version }}"></script>
     <script>/* before the first paint: no flash of the full sidebar when it is collapsed */
       document.documentElement.classList.add("js");
+      try { var theme = localStorage.getItem("theme") || "auto"; document.documentElement.dataset.theme = theme === "dark" || (theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light"; } catch (e) {}
       try { if (localStorage.getItem("sidebar") === "collapsed") document.documentElement.dataset.sidebar = "collapsed"; if (localStorage.getItem("navProperties") === "open") document.documentElement.dataset.navProperties = "open"; } catch (e) {}
     </script>
     <script type="speculationrules">
@@ -123,6 +124,7 @@
         <p class="app-nav-title">Outils</p>
         {{ nav_links(nav_tools) }}
         <button type="button" class="nav-install" data-pwa-install hidden>{{ icon("download") }}<span>Installer l’application</span></button>
+        <button type="button" class="nav-theme" data-theme-toggle title="Changer de thème">{{ icon("moon") }}<span data-theme-label>Thème : automatique</span></button>
       </nav>
       <div class="app-sidebar-foot">{{ user_form("") }}<a class="app-version" href="/status" title="État du service">Version {{ app_version }}</a></div>
     </aside>
@@ -167,6 +169,7 @@
         {{ nav_links(nav_main[4:]) }}
         {{ nav_links(nav_tools) }}
         <button type="button" class="nav-install" data-pwa-install hidden>{{ icon("download") }}<span>Installer l’application</span></button>
+        <button type="button" class="nav-theme" data-theme-toggle title="Changer de thème">{{ icon("moon") }}<span data-theme-label>Thème : automatique</span></button>
       </nav>
       {{ user_form("-sheet") }}
     </div>

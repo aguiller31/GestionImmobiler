@@ -63,10 +63,13 @@ visible link and button, and a label on every visible form field.
 ### UI-012 Themes
 
 **Statement.** The interface SHALL render in light and dark colour schemes, following the system
-preference.
+preference by default. A « Thème » button in the menu SHALL switch between automatic, dark and
+light, remembered on the device and applied before the first paint. The dark theme SHALL use its
+own colour steps (surfaces, text, accent, status colours), not an inversion.
 
 **Verified by:**
 - `tests/e2e/test_pages.py::test_dashboard_renders_in_both_themes`
+- `tests/test_ui_pages.py::test_every_page_offers_the_theme_button_and_dark_tokens`
 
 ### UI-013 Global search
 

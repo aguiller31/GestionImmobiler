@@ -90,6 +90,12 @@ new `letters` table is created at start-up too.
   a cellar. A notice to leave now says « je le regrette sincèrement » instead of « Je sais que ce
   n’est jamais une nouvelle agréable ».
 
+### Dark theme
+- A dark theme with its own colours, following the system by default. The « Thème » button at the
+  bottom of the tools (sidebar, or « Plus » on phones) switches between automatique, sombre and
+  clair; the choice is kept on the device. Hard-coded colours of older pages now use the shared
+  colour tokens, so every page follows the theme.
+
 ### Finances
 - On phones the key figures sit in two compact columns, so rents, charges, expenses, result and
   collection rate fit on one screen instead of a long column of cards.
