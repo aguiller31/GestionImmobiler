@@ -19,6 +19,9 @@ new `letters` table is created at start-up too.
 - Technical Python messages (« invalid literal for int() », « day is out of range ») no longer
   reach the user: an empty PDF choice for a paper report, an empty quantity, an empty destination
   room or a wrong publication date now get a clear French message.
+- « Appels »: the file field has a label; « Bibliothèque de fichiers »: no more duplicated
+  identifier around the scan status. The browser tests now cover every settings page (the old
+  list had three wrong addresses).
 - The unused `/docs` and `/redoc` pages, which loaded Swagger from a CDN, are turned off; nothing
   is loaded from another site any more (PLAT-040).
 

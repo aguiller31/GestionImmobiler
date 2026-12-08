@@ -11,9 +11,7 @@
           hx-post="/settings/library/scan" hx-target="#library-scan-status" hx-swap="outerHTML">
       <button type="submit">Scanner maintenant</button>
     </form>
-    <div id="library-scan-status">
-      {% include "partials/library_scan_status.html" %}
-    </div>
+    {% include "partials/library_scan_status.html" %}
   </section>
 
   <section>

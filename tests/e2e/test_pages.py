@@ -10,7 +10,8 @@ import pytest
 sync_api = pytest.importorskip("playwright.sync_api")
 
 PAGES = ["/", "/agenda", "/finances", "/finances/tax", "/finances/bank", "/contacts", "/letters", "/documents", "/entities",
-         "/settings/account", "/settings/api", "/security", "/status", "/backups", "/privacy"]
+         "/settings/account", "/settings/api", "/settings/security", "/status", "/settings/backups", "/settings/privacy",
+         "/settings/library", "/settings/calls", "/users", "/imports", "/share"]
 
 # Accessibility basics, in the page: language, names of controls, links and images, unique ids.
 A11Y = """() => {
