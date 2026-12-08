@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Courriers{% endblock %}
+{% macro letter_table(items, sent=false, templates=false) %}
+  <div class="table-wrap">
+    <table class="letter-table">
+      <thead><tr>
+        <th scope="col">{{ 'Modèle' if templates else 'Courrier' }}</th>
+        <th scope="col">Type</th>
+        {% if not templates %}<th scope="col">Destinataire</th><th scope="col">Bien</th>{% endif %}
+        <th scope="col">{{ 'Envoyé le' if sent else 'Modifié le' }}</th>
+        <th scope="col"><span class="sr-only">Actions</span></th>
+      </tr></thead>
+      <tbody>
+      {% for row in items %}{% set l = row.letter %}
+        <tr>
+          <td>{% if l.kind == 'lease' %}{{ l.title }}{% else %}<a href="/letters/{{ l.id }}">{{ l.title }}</a>{% endif %}{% if l.body %} <span class="badge muted" title="Texte retouché à la main">retouché</span>{% endif %}</td>
+          <td>{{ row.kind_label }}</td>
+          {% if not templates %}<td>{{ row.recipient or '—' }}</td><td>{{ row.property or '—' }}</td>{% endif %}
+          <td>{{ (l.sent_on.strftime('%d/%m/%Y') if l.sent_on else '—') if sent else l.updated_at.strftime('%d/%m/%Y') }}</td>
+          <td class="row-actions">
+            {% if templates and l.kind != 'lease' %}
+              <form method="post" action="/letters" class="inline-form">
+                <input type="hidden" name="kind" value="{{ l.kind }}"><input type="hidden" name="template" value="{{ l.id }}">
+                <button type="submit" class="compact">Utiliser</button>
+              </form>
+            {% endif %}
+            <form method="post" action="/letters/{{ l.id }}/duplicate" class="inline-form"><button type="submit" class="compact secondary outline">Dupliquer</button></form>
+            <form method="post" action="/letters/{{ l.id }}/delete" class="inline-form" onsubmit="return confirm('Supprimer « {{ l.title|replace("'", "’") }} » ?')"><button type="submit" class="compact secondary outline" aria-label="Supprimer {{ l.title }}">{{ icon('trash') }}</button></form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endmacro %}
+{% block content %}
+  <div class="page-heading">
+    <div>
+      {% if filter_property %}<p class="eyebrow">{{ filter_property.name }}</p>{% endif %}
+      <h1>Courriers</h1>
+      <p class="page-intro">Accepter ou refuser un dossier, donner congé, préparer un bail : cochez les options, le texte s’écrit tout seul et reste modifiable. Les brouillons s’enregistrent automatiquement.</p>
+    </div>
+    {% if filter_property %}<a role="button" class="secondary outline" href="/letters">Tous les biens</a>{% endif %}
+  </div>
+  {% if error %}<p class="notice error" role="alert">{{ icon('alert') }} {{ error }}</p>{% endif %}
+
+  <section aria-labelledby="new-letter">
+    <h2 id="new-letter">Nouveau courrier</h2>
+    <div class="letter-kinds">
+      {% for kind, label in kinds.items() %}
+        <form method="post" action="/letters" class="card letter-kind">
+          <input type="hidden" name="kind" value="{{ kind }}">
+          <h3>{{ label }}</h3>
+          <p class="muted">{{ kind_hints[kind] }}</p>
+          {% set people = recipients[kind]|selectattr('property_id', 'equalto', filter_property.id)|list if filter_property else recipients[kind] %}
+          <label>{{ 'Candidat' if kind != 'notice' else 'Locataire' }}
+            <select name="recipient">
+              <option value="">{{ 'Choisir plus tard' if people else 'Aucun pour l’instant' }}</option>
+              {% for item in people %}<option value="{{ item.value }}">{{ item.label }}</option>{% endfor %}
+            </select>
+          </label>
+          {% if templates_by_kind[kind] %}
+          <label>À partir d’un modèle
+            <select name="template">
+              <option value="">Aucun</option>
+              {% for t in templates_by_kind[kind] %}<option value="{{ t.id }}">{{ t.title }}</option>{% endfor %}
+            </select>
+          </label>
+          {% endif %}
+          <button type="submit">Commencer</button>
+        </form>
+      {% endfor %}
+      <article class="card letter-kind">
+        <h3>Préparer un bail</h3>
+        <p class="muted">Bail type, options en cases à cocher, projet surligné et bail à signer.</p>
+        <a role="button" class="secondary" href="#baux">Choisir le bail</a>
+      </article>
+    </div>
+  </section>
+
+  <section aria-labelledby="drafts">
+    <h2 id="drafts">Brouillons <span class="muted">({{ rows.draft|length }})</span></h2>
+    {% if rows.draft %}{{ letter_table(rows.draft) }}{% else %}<p class="muted">Aucun brouillon.</p>{% endif %}
+  </section>
+
+  {% if rows.sent %}
+  <section aria-labelledby="sent">
+    <h2 id="sent">Envoyés <span class="muted">({{ rows.sent|length }})</span></h2>
+    {{ letter_table(rows.sent, sent=true) }}
+  </section>
+  {% endif %}
+
+  <section aria-labelledby="templates">
+    <h2 id="templates">Modèles</h2>
+    {% if rows.template %}{{ letter_table(rows.template, templates=true) }}
+    {% else %}<p class="muted">Aucun modèle. Depuis un courrier, « Enregistrer comme modèle » garde vos options et votre texte pour la prochaine fois.</p>{% endif %}
+  </section>
+
+  <section aria-labelledby="baux" id="baux">
+    <h2 id="baux-title">Baux</h2>
+    {% set shown = leases|selectattr('property.id', 'equalto', filter_property.id)|list if filter_property else leases %}
+    {% if shown %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Locataire</th><th scope="col">Bien</th><th scope="col">Début</th><th scope="col">État</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+        <tbody>
+        {% for row in shown %}
+          <tr>
+            <td>{{ row.tenant.name }}</td>
+            <td>{{ row.property.name }}</td>
+            <td>{{ row.tenant.lease_start.strftime('%d/%m/%Y') }}</td>
+            <td>{% if not row.current %}<span class="badge muted">Terminé</span>{% elif row.prepared %}<span class="badge info">Options enregistrées</span>{% else %}<span class="badge">À préparer</span>{% endif %}</td>
+            <td class="row-actions"><a href="/properties/{{ row.property.id }}/tenants/{{ row.tenant.id }}/lease">{{ 'Préparer le bail' if row.current else 'Voir le bail' }}</a></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<p class="muted">Aucun bail : ajoutez un locataire sur la page d’un bien, ou retenez un candidat.</p>{% endif %}
+    <h3>Modèles de bail</h3>
+    {% if rows.lease %}{{ letter_table(rows.lease, templates=true) }}
+    {% else %}<p class="muted">Sur la page d’un bail, « Enregistrer comme modèle » garde les clauses et options cochées pour les baux suivants.</p>{% endif %}
+  </section>
+{% endblock %}

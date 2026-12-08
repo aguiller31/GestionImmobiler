@@ -211,6 +211,20 @@
           </div>
         {% endif %}
       </form>
+      {% if not read_only %}
+        <div class="form-actions letter-shortcuts">
+          {% if c.status not in ('refused', 'withdrawn') %}
+          <form method="post" action="/letters" class="inline-form">
+            <input type="hidden" name="kind" value="accept"><input type="hidden" name="recipient" value="c{{ c.id }}">
+            <button type="submit" class="secondary outline compact">{{ icon('mail') }} Annoncer qu’il est retenu</button>
+          </form>
+          {% endif %}
+          <form method="post" action="/letters" class="inline-form">
+            <input type="hidden" name="kind" value="refuse"><input type="hidden" name="recipient" value="c{{ c.id }}">
+            <button type="submit" class="secondary outline compact">{{ icon('mail') }} Écrire un refus</button>
+          </form>
+        </div>
+      {% endif %}
       {% if c.tenant_id %}
         <p class="notice success">{{ icon('check') }} Candidat retenu : <a href="/properties/{{ property.id }}/tenants/{{ c.tenant_id }}/lease">préparer le bail</a>.</p>
       {% elif not read_only and c.status not in ('refused', 'withdrawn') %}

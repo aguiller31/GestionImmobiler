@@ -43,6 +43,7 @@
       ("/agenda", "calendar", "Agenda", path == "/agenda"),
       ("/finances", "euro", "Finances", path == "/finances"),
       ("/contacts", "users", "Contacts", path.startswith("/contacts")),
+      ("/letters", "mail", "Courriers", path.startswith("/letters")),
     ] %}
     {% if current_user and current_user.call_import_dir %}
       {% set nav_main = nav_main + [("/settings/calls", "phone", "Appels", path.startswith("/settings/calls"))] %}

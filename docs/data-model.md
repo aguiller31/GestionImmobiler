@@ -101,6 +101,7 @@ are made by ordered migrations in `app/db.py`.
 | `Inspection`, `InspectionRoom`, `InspectionItem`, `InspectionMeter`, `InspectionIssue`, `InspectionPhoto` | Entry and exit inspections. |
 | `Listing`, `ListingPhoto`, `ListingPublication` | Rental listings and their publications. |
 | `Candidate`, `CandidateGuarantor` | Candidates, their guarantors and the documents checked. |
+| `Letter` | « Courriers »: acceptances, refusals and notices (options as JSON, text retouched by hand, draft or sent), their templates and the lease templates; deleted with their candidate, tenant or property. |
 
 ## Migrations
 

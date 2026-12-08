@@ -163,6 +163,10 @@
     <a role="button" class="secondary compact" href="/properties/{{ property.id }}/inspections?tenant_id={{ tenant.id }}">États des lieux</a>
     {% if not (my_role is defined and my_role and my_role.value == 'viewer') %}<a role="button" class="secondary compact" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease">Bail et avenants</a>{% endif %}
     {% if tenant_active and not (my_role is defined and my_role and my_role.value == 'viewer') %}
+      <form method="post" action="/letters" class="inline-form">
+        <input type="hidden" name="kind" value="notice"><input type="hidden" name="recipient" value="t{{ tenant.id }}">
+        <button type="submit" class="secondary compact">Donner congé</button>
+      </form>
       <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/portal" class="inline-form"
             {% if tenant.portal_token_hash %}onsubmit="return confirm('Créer un nouveau lien ? L’ancien ne fonctionnera plus.')"{% endif %}>
         <button type="submit" class="secondary compact">{{ 'Nouveau lien espace locataire' if tenant.portal_token_hash else 'Espace locataire' }}</button>

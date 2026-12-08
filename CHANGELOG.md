@@ -6,7 +6,25 @@ unless `APP_VERSION` is set in `.env`.
 
 ## Unreleased
 
-Database migration 33 runs by itself at start-up; take a backup before upgrading.
+Database migration 33 runs by itself at start-up; take a backup before upgrading. The new
+`letters` table is created at start-up too.
+
+### Letters (« Courriers »)
+- A new « Courriers » section writes the acceptance of a candidate, a refusal and the notice to
+  leave (congé) from ticked options, with the text shown as it will be sent and saved as a draft
+  at each change. Tone and closing, signing date or availability, what to bring, payment, reply
+  deadline; neutral refusal reasons only.
+- Notice to leave: the next possible end date is computed from the lease (six months before for a
+  home rented empty, three furnished, the contract's notice for a parking); reprise with its
+  beneficiary and reasons, sale with the offer to the tenant, motif légitime et sérieux with the
+  facts; PDF letter citing article 15 or 25-8, receipt to sign when handed over, a kind
+  accompanying e-mail; checks for late notices, protected tenants, homes bought already let,
+  co-tenants and spouses. A bail mobilité or a student lease gets a reminder of its end instead.
+- Drafts, sent letters, duplicates, text retouched by hand, templates with [prénom], [nom],
+  [bien] and [adresse]; copy, open in the mail program or save in the mailbox drafts with the PDF.
+  Marking a refusal as sent closes the candidate; a notice adds the exit inspection to the tasks.
+- Lease templates: save the ticked clauses of a lease and apply them to another one. Shortcuts
+  from the candidates page and the tenant section.
 
 ### Documentation
 - User guide covering every page, developer guide, index of the documentation; the README is now a

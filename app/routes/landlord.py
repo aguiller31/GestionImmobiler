@@ -892,6 +892,7 @@ def _lease_pdf_response(request, session, property_, user, pdf: bytes, filename:
 @router.get("/properties/{property_id}/tenants/{tenant_id}/lease", response_class=HTMLResponse)
 def lease_page(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
     from app.services import lease_doc, lease_entry, surety_docs
+    from app.services import letters as letters_svc
 
     user = _require_user(request, session)
     property_ = _editable_property(session, property_id, user.id)
@@ -916,6 +917,8 @@ def lease_page(property_id: int, tenant_id: int, request: Request, session: Sess
         kept=query.get("kept") == "1", reset=query.get("reset") == "1",
         saved_at=bool(not standalone and tenant.lease_options), suggestions=lease_doc.SUGGESTIONS,
         retained=query.get("retained") == "1", mailed=query.get("mailed"), tasks_created=query.get("tasks"),
+        lease_templates=[] if standalone else letters_svc.templates_for(session, user.id, "lease"),
+        template_done=query.get("template"),
     )
 
 

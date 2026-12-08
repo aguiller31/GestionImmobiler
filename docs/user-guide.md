@@ -17,6 +17,7 @@ Reread a lease, a letter or a tax summary before using it.
 - [Generating the lease](#generating-the-lease)
 - [Rent](#rent)
 - [Candidates](#candidates)
+- [Letters: acceptance, refusal, notice](#letters-acceptance-refusal-notice)
 - [Inventory](#inventory)
 - [Check-in and check-out reports](#check-in-and-check-out-reports)
 - [Listings and short stays](#listings-and-short-stays)
@@ -49,7 +50,7 @@ sidebar. Setting a password turns sign-in on for everybody (see [security.md](se
 ## Finding your way
 
 - **Sidebar** (computer): « Mes biens » (unfolds to the list of properties), Documents, Agenda,
-  Finances, Contacts, Appels (only when a calls folder is set), then the tools. The button next
+  Finances, Contacts, Courriers, Appels (only when a calls folder is set), then the tools. The button next
   to the logo collapses it to icons; the choice is remembered on the device.
 - **Phone**: a top bar and a bottom tab bar (Mes biens, Documents, Agenda, Finances, Plus);
   « Plus » opens the other pages.
@@ -421,6 +422,57 @@ The « Candidats » tab follows the people applying to rent the property.
 - **« Retenir et créer le bail »**: confirm the start date, rent, charges, deposit and due day;
   the application creates the lease, the tenant contact, the guarantees and the moving-in tasks,
   then opens the lease page (LET-015).
+- **« Annoncer qu’il est retenu » / « Écrire un refus »** under each candidate open the
+  corresponding letter in « Courriers ».
+
+## Letters: acceptance, refusal, notice
+
+« Courriers » (main menu, or « Plus › Courriers » on a property for its letters only) writes the
+messages you would otherwise write by hand. Pick the kind and the recipient, then tick options:
+the text on the right is rewritten at each change and every change is saved as a draft.
+
+- **« Accepter un dossier »** (LTR-001): warm or sober tone and closing; reminder of rent,
+  charges and deposit; a proposed signing date (« mardi 10 mars 2026 à 18 h, au logement ») or a
+  request for availability; the draft lease to come; deposit and first rent by transfer before
+  the signing or on the day; what to bring, adapted to the property and the candidate (home
+  insurance, ID, the guarantor's deed signed by hand, the Visale visa…); check-in report and keys,
+  electricity contract; a reply deadline, firm or not; a personal word.
+- **« Refuser un dossier »** (LTR-002): only neutral reasons (another file, no longer available,
+  incomplete file, rent too high for the income, no reason); thanks for the visit or the file;
+  the Visale tip with the income reason; the promise that their details are erased within three
+  months. Never give a discriminatory reason: the editor reminds the list.
+- **« Donner congé »** (LTR-003, LTR-004): the application reads the lease (empty or furnished,
+  duration, bail mobilité, student lease, parking) and proposes the next end date for which the
+  notice is still possible (six months before for a home rented empty, three furnished, the
+  contract's notice for a parking). Choose the reason:
+  - *reprise pour habiter*: who will live there (you, your spouse, partner, parent, child…), their
+    name and current address, why (closer to work, back in the area, retirement…);
+  - *vente*: the price and conditions; for a home rented empty the letter is an offer to the
+    tenant, who has priority for two months;
+  - *motif légitime et sérieux*: the tenant's failings and the facts with their dates.
+
+  The PDF letter (« Lettre en PDF ») cites the law, the dates, the deposit return and that the
+  tenant may leave earlier; delivered by hand, it ends with a receipt to sign. The e-mail tells
+  the news first, kindly, and offers a certificate of good payment for their search. Checks warn
+  when it is too late for that date, when a mention is missing, for a protected tenant over 65,
+  a home bought already let, co-tenants and spouses. A bail mobilité or a student lease ends by
+  itself: you get a reminder of the end date instead.
+- **Send it**: copy the text, open it in your mail program, or save it with the PDF in your
+  mailbox drafts (« Enregistrer dans mes brouillons e-mail »). Send the notice itself by
+  registered letter with acknowledgement of receipt, by a commissaire de justice or by hand
+  against signature, then « Marquer comme envoyé »: a refused candidate becomes « Non retenu », a
+  notice adds the exit inspection to the property's tasks (LTR-011).
+- **Your own words** (LTR-010): « Retoucher le texte » lets you edit the e-mail freely (the
+  options no longer change it; « Revenir au texte généré » drops your edits). « Dupliquer » copies
+  a letter; « Enregistrer comme modèle » keeps its options and text for next time, without the
+  names, dates and amounts — [prénom], [nom], [bien] and [adresse] are filled for each recipient.
+  New letters can start from a template.
+- **Leases**: « Courriers » lists the leases of your properties with a link to each lease page.
+  There, « Modèles de bail » saves the ticked clauses and options as a template and applies one to
+  another lease; the tenant's identity and the home's description are kept (LTR-012).
+
+These letters are a careful base, not legal advice: for a notice, check the dates and, if in
+doubt, ask an ADIL (free legal advice on housing).
 
 ## Inventory
 

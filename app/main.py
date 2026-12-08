@@ -31,6 +31,7 @@ from app.routes.admin import router as admin_router
 from app.routes.auth import router as auth_router
 from app.routes.bank import router as bank_router
 from app.routes.candidates import router as candidates_router
+from app.routes.letters import router as letters_router
 from app.routes.bookings import router as bookings_router
 from app.routes.diagnostics import router as diagnostics_router
 from app.routes.access_items import router as access_items_router
@@ -137,6 +138,7 @@ app.include_router(admin_router)
 app.include_router(auth_router)
 app.include_router(bank_router)
 app.include_router(candidates_router)
+app.include_router(letters_router)
 app.include_router(bookings_router)
 app.include_router(diagnostics_router)
 app.include_router(access_items_router)

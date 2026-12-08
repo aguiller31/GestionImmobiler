@@ -22,6 +22,30 @@
   {% if mailed %}<p class="notice success" role="status">{{ icon('check') }} Brouillon enregistré avec le projet de bail en pièce jointe{% if not tenant.email %} (sans destinataire : ajoutez l’adresse du locataire){% endif %}.
     {% if mailed.startswith('https://mail.google.com/') %}<a href="{{ mailed }}" target="_blank" rel="noopener">Ouvrir le brouillon dans Gmail</a>{% else %}Ouvrez le dossier « Brouillons » de votre messagerie pour le relire et l’envoyer.{% endif %}</p>{% endif %}
 
+  {% if not standalone %}
+  <section class="card lease-templates" id="modeles">
+    <div class="card-title-row"><h2>Modèles de bail</h2><a href="/letters#baux">Tous les courriers</a></div>
+    {% if template_done == 'saved' %}<p class="notice success" role="status">{{ icon('check') }} Modèle enregistré : il est proposé ici pour vos prochains baux.</p>{% endif %}
+    {% if template_done == 'applied' %}<p class="notice success" role="status">{{ icon('check') }} Modèle appliqué : relisez les options ci-dessous.</p>{% endif %}
+    <p class="muted"><small>Un modèle garde les clauses et options cochées (type de location, charges, équipements, annexes…), pas ce qui décrit le locataire ou ce logement (identité, surface, lot, DPE).</small></p>
+    <div class="lease-template-actions">
+      {% if lease_templates %}
+      <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/template/apply" class="inline-form"
+            onsubmit="return confirm('Remplacer les options de ce bail par celles du modèle ?')">
+        <label for="lease-template">Partir d’un modèle</label>
+        <select id="lease-template" name="template">{% for t in lease_templates %}<option value="{{ t.id }}">{{ t.title }}</option>{% endfor %}</select>
+        <button type="submit" class="secondary">Appliquer</button>
+      </form>
+      {% endif %}
+      <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/template" class="inline-form">
+        <label for="lease-template-name">Enregistrer ces options comme modèle</label>
+        <input id="lease-template-name" name="name" maxlength="150" placeholder="ex. Meublé étudiant" required>
+        <button type="submit" class="secondary outline">Enregistrer</button>
+      </form>
+    </div>
+  </section>
+  {% endif %}
+
   <section class="card">
     <h2>Contrat de location</h2>
     <p class="muted"><small>Loyer {{ tenant.rent_cents|euros }} €, charges {{ tenant.charges_cents|euros }} €, dépôt {{ tenant.deposit_cents|euros }} €, début le {{ tenant.lease_start.strftime('%d/%m/%Y') }}. Pour les changer, modifiez le bail sur la page du bien.</small></p>

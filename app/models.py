@@ -2031,3 +2031,29 @@ class PropertyContract(SQLModel, table=True):
     website: str | None = Field(default=None, max_length=300)
     key_info: str | None = Field(default=None, max_length=2000)  # cover, excess, meter numbers…
     document_id: int | None = Field(default=None, sa_column=_fk("documents.id", "SET NULL", nullable=True, index=False))
+
+
+class Letter(SQLModel, table=True):
+    """A message prepared in « Courriers »: an acceptance or a refusal for a candidate, a notice
+    (congé) for a tenant. Its text is generated from the options ticked (JSON); ``subject`` and
+    ``body`` hold a text retouched by hand, if any. A template (``is_template``) has no recipient
+    and serves as the starting point of new letters; a lease template holds lease form options."""
+
+    __tablename__ = "letters"
+
+    id: int | None = Field(default=None, primary_key=True)
+    owner_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    kind: str = Field(max_length=12)  # accept, refuse, notice, lease
+    title: str = Field(max_length=150)
+    property_id: int | None = Field(default=None, sa_column=_fk("properties.id", "CASCADE", nullable=True))
+    tenant_id: int | None = Field(default=None, sa_column=_fk("tenants.id", "CASCADE", nullable=True))
+    # Deleted with the candidate (three months after a refusal, as the CNIL recommends).
+    candidate_id: int | None = Field(default=None, sa_column=_fk("candidates.id", "CASCADE", nullable=True))
+    options: str = Field(default="{}", sa_column=Column(Text, nullable=False, server_default="{}"))
+    subject: str | None = Field(default=None, max_length=200)
+    body: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    is_template: bool = Field(default=False, index=True)
+    status: str = Field(default="draft", max_length=8)  # draft or sent
+    sent_on: date | None = Field(default=None)
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)

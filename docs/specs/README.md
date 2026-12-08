@@ -23,6 +23,7 @@ requirement. The link is checked in CI by `scripts/check_traceability.py`, which
 | [12-upkeep.md](12-upkeep.md) | Diagnostics, maintenance, claims, contracts and subscriptions | `UPK` |
 | [13-integrations.md](13-integrations.md) | Calendar sync, push notifications, API and webhooks, PWA | `INT` |
 | [14-interface.md](14-interface.md) | Pages, search, onboarding, browser-level checks | `UI` |
+| [15-letters.md](15-letters.md) | Letters: acceptances, refusals, notices, drafts, templates, lease templates | `LTR` |
 
 ## Writing a requirement
 

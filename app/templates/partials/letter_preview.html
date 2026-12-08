@@ -1,0 +1,56 @@
+{% from "partials/icons.html" import icon %}
+<div id="letter-preview" class="letter-preview" aria-live="polite">
+  {% if error %}<p class="notice error" role="alert">{{ icon('alert') }} Non enregistré : {{ error }}</p>
+  {% else %}<p class="muted letter-saved"><small>{% if saved_time %}{{ icon('check') }} Enregistré à {{ saved_time }}{% else %}Enregistrement automatique à chaque changement{% endif %}</small></p>{% endif %}
+  {% for level, text in checks %}
+    <p class="notice {{ 'error' if level == 'error' else 'warning' if level == 'warning' else 'info' }}">{{ icon('alert' if level != 'info' else 'info') }} {{ text }}</p>
+  {% endfor %}
+
+  <section class="card letter-mail">
+    <div class="card-title-row">
+      <h2>{{ 'E-mail d’accompagnement' if output.letter else 'E-mail' }}</h2>
+      {% if not letter.body %}
+      <form method="post" action="/letters/{{ letter.id }}/manual"><button type="submit" class="compact secondary outline">{{ icon('edit') }} Retoucher le texte</button></form>
+      {% endif %}
+    </div>
+    <dl class="letter-meta">
+      {% if not letter.is_template %}<div><dt>À</dt><dd>{{ ctx.recipient_name or '—' }}{% if ctx.email %} &lt;{{ ctx.email }}&gt;{% endif %}</dd></div>{% endif %}
+      <div><dt>Objet</dt><dd>{{ output.subject }}</dd></div>
+    </dl>
+    {% if not letter.body %}<div class="letter-text">{{ output.body }}</div>{% endif %}
+    <textarea id="letter-copy-{{ letter.id }}" hidden>{{ output.body }}</textarea>
+    {% if not letter.is_template %}
+    <div class="form-actions">
+      <button type="button" class="secondary outline" onclick="navigator.clipboard.writeText(document.getElementById('letter-copy-{{ letter.id }}').value).then(() => { this.textContent = 'Texte copié' })">{{ icon('clipboard') }} Copier le texte</button>
+      <a role="button" class="secondary outline" href="mailto:{{ ctx.email or '' }}?subject={{ output.subject|urlencode }}&body={{ output.body|urlencode }}">{{ icon('mail') }} Ouvrir dans ma messagerie</a>
+      <form method="post" action="/letters/{{ letter.id }}/mail-draft" class="inline-form"><button type="submit" class="secondary outline">Enregistrer dans mes brouillons e-mail</button></form>
+    </div>
+    {% endif %}
+  </section>
+
+  {% if output.letter %}
+  <section class="card letter-formal">
+    <div class="card-title-row">
+      <h2>Lettre : {{ output.letter_title }}</h2>
+      {% if not letter.is_template and ctx.tenant %}<a role="button" class="compact" href="/letters/{{ letter.id }}/letter.pdf" target="_blank" rel="noopener">{{ icon('download') }} Lettre en PDF</a>{% endif %}
+    </div>
+    <div class="letter-text letter-paper">
+      {% for paragraph in output.letter %}<p>{{ paragraph }}</p>{% endfor %}
+    </div>
+    {% if output.hand_receipt %}<p class="muted"><small>Le PDF se termine par « Reçu en main propre le … » et la signature du locataire : faites-le signer en deux exemplaires.</small></p>{% endif %}
+    {% if output.attachments %}<p class="muted"><small>À joindre : {{ output.attachments|join(', ') }}.</small></p>{% endif %}
+  </section>
+  {% endif %}
+
+  {% if not letter.is_template %}
+  <section class="card letter-status">
+    {% if letter.status == 'sent' %}
+      <p>Envoyé le {{ letter.sent_on.strftime('%d/%m/%Y') }}.</p>
+      <form method="post" action="/letters/{{ letter.id }}/reopen"><button type="submit" class="secondary outline compact">Repasser en brouillon</button></form>
+    {% else %}
+      <p class="muted"><small>Une fois envoyé, marquez-le : {% if letter.kind == 'refuse' %}le candidat passe en « Non retenu » et sera effacé sous trois mois{% elif letter.kind == 'notice' %}l’état des lieux de sortie est ajouté aux tâches du bien{% else %}il rejoint les courriers envoyés{% endif %}.</small></p>
+      <form method="post" action="/letters/{{ letter.id }}/sent"><button type="submit" class="compact"{% if not ctx.recipient_name %} disabled{% endif %}>{{ icon('check') }} Marquer comme envoyé</button></form>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>

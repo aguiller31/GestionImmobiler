@@ -2148,6 +2148,64 @@ li.step-done strong { color: var(--muted); text-decoration: line-through; text-d
 /* A bank-style amortization table: yearly subtotals stand out. */
 .loan-table tr.year-total > * { background: var(--surface-2); font-weight: 600; border-top: 1px solid var(--line-strong); }
 .loan-insurance { border: 1px solid var(--line); border-radius: 6px; padding: .5rem .75rem; }
+
+/* Courriers: the options on the left, the text as it will be sent on the right. */
+.letter-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .75rem; margin-bottom: 1.5rem; }
+.letter-kind { display: flex; flex-direction: column; gap: .5rem; margin: 0; }
+.letter-kind h3 { margin: 0; font-size: 1.05rem; }
+.letter-kind p { margin: 0; flex: 1; font-size: .9rem; }
+.letter-kind label { margin: 0; font-size: .9rem; }
+.letter-kind button, .letter-kind [role="button"] { align-self: flex-start; }
+.letter-table td:first-child { min-width: 12rem; }
+.letter-editor { display: grid; gap: 1rem; align-items: start; }
+@media (min-width: 64rem) {
+  .letter-editor { grid-template-columns: minmax(22rem, 30rem) minmax(0, 1fr); }
+  .letter-output { position: sticky; top: 1rem; max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; }
+}
+.letter-options { display: flex; flex-direction: column; gap: .75rem; margin: 0; }
+.letter-group { border: 0; border-top: 1px solid var(--line); margin: 0; padding: .6rem 0 0; display: flex; flex-direction: column; gap: .6rem; }
+.letter-group:not(:has(> .letter-field:not([hidden]))) { display: none; }
+.letter-group legend { font-weight: 600; font-size: .8rem; color: var(--muted); padding: 0; letter-spacing: .01em; }
+.letter-field { display: flex; flex-direction: column; gap: .2rem; }
+.letter-field[hidden] { display: none; }
+.letter-field > label, .letter-label { margin: 0; font-size: .9rem; font-weight: 500; }
+.letter-field input, .letter-field select, .letter-field textarea { margin: 0; }
+.letter-field textarea { field-sizing: content; min-height: 2.5lh; }
+.letter-field small { font-size: .8rem; }
+.letter-field > .letter-flag { display: flex; gap: .5rem; align-items: flex-start; font-weight: 400; }
+.letter-flag input { margin-top: .2rem; }
+.letter-options .picks { display: flex; flex-wrap: wrap; gap: .3rem .4rem; width: auto; margin: 0; border-radius: 0; box-shadow: none; overflow: visible; }
+.letter-options .picks > label.pick { flex: 0 1 auto; display: inline-flex; align-items: center; gap: .3rem; width: auto; margin: 0; padding: .2rem .6rem;
+  border: 1px solid var(--line-strong); border-radius: 999px; font-size: .85rem; font-weight: 400; cursor: pointer; background: var(--surface); }
+.letter-options label.pick:has(input:checked) { border-color: var(--pico-primary); background: var(--pico-primary); color: var(--pico-primary-inverse, #fff); }
+.letter-options label.pick:has(input:focus-visible) { outline: 2px solid var(--pico-primary); outline-offset: 2px; }
+.letter-options label.pick input { margin: 0; width: .9rem; height: .9rem; }
+.letter-output { display: flex; flex-direction: column; gap: .75rem; }
+.letter-preview { display: flex; flex-direction: column; gap: .75rem; }
+.letter-preview > .notice, .letter-saved { margin: 0; }
+.letter-preview .card { margin: 0; }
+.letter-meta { display: grid; grid-template-columns: auto 1fr; gap: .15rem .75rem; margin: 0 0 .75rem; font-size: .9rem; }
+.letter-meta div { display: contents; }
+.letter-meta dt { color: var(--muted); }
+.letter-meta dd { margin: 0; font-weight: 500; }
+.letter-text { white-space: pre-wrap; line-height: 1.55; max-width: 72ch; padding: 1rem 1.1rem; background: var(--surface-2);
+  border: 1px solid var(--line); border-radius: 8px; font-size: .95rem; }
+.letter-paper { white-space: normal; background: var(--surface); }
+.letter-paper p { margin: 0 0 .7rem; text-align: justify; hyphens: auto; }
+.letter-manual textarea { field-sizing: content; min-height: 18lh; line-height: 1.5; }
+.letter-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.letter-status p, .letter-status form { margin: 0; }
+.letter-shortcuts { margin-block: .5rem; }
+.page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.page-actions form { margin: 0; }
+.dropdown-form { position: relative; margin: 0; }
+.dropdown-form > summary { margin: 0; }
+.dropdown-form[open] > form { position: absolute; right: 0; z-index: 20; width: min(22rem, 90vw); margin-top: .35rem; padding: .9rem;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: 0 8px 24px rgb(22 27 41 / .12); }
+.lease-template-actions { display: flex; flex-wrap: wrap; gap: 1rem 2rem; }
+.lease-template-actions form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; margin: 0; }
+.lease-template-actions label { width: 100%; margin: 0; font-size: .9rem; }
+.lease-template-actions select, .lease-template-actions input { width: auto; min-width: 14rem; margin: 0; }
 } /* @layer app */
 
 /* Collapsible sidebar (desktop): icons only, labels in tooltips. */
