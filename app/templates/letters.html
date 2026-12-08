@@ -58,6 +58,7 @@
             <select name="recipient">
               <option value="">{{ 'Choisir plus tard' if people else 'Aucun pour l’instant' }}</option>
               {% for item in people %}<option value="{{ item.value }}">{{ item.label }}</option>{% endfor %}
+              <option value="o">Autre (saisir le destinataire)…</option>
             </select>
           </label>
           {% if templates_by_kind[kind] %}

@@ -52,6 +52,7 @@ KIND_HINTS = {
     "free": "Votre propre texte, à un candidat, un locataire ou n’importe quel contact ; idéal comme modèle.",
 }
 CANDIDATE_KINDS = ("visit", "received", "accept", "refuse")
+OTHER = "o"  # recipient value of « Autre » (typed by hand)
 STATUSES = {"draft": "Brouillon", "sent": "Envoyé"}
 TONES = (("warm", "Chaleureux"), ("sober", "Sobre"))
 CLOSINGS = (("auto", "Selon le ton"), ("Bien à vous", "Bien à vous"), ("Bien cordialement", "Bien cordialement"),
@@ -103,6 +104,7 @@ class Context:
     tenant: Tenant | None = None
     candidate: Candidate | None = None
     contact: Contact | None = None  # a recipient who is neither a candidate nor a tenant
+    other: dict = field(default_factory=dict)  # a recipient typed by hand: name, address, email
     guarantors: list = field(default_factory=list)
     docs: dict = field(default_factory=dict)  # the candidate's file: progress, received labels
     cotenants: list[str] = field(default_factory=list)
@@ -119,7 +121,13 @@ class Context:
         return getattr(self.property_.kind, "value", self.property_.kind) if self.property_ else ""
 
     @property
+    def by_hand(self) -> bool:
+        return self.candidate is None and self.tenant is None and self.contact is None and bool(self.other)
+
+    @property
     def recipient_name(self) -> str:
+        if self.by_hand:
+            return (self.other.get("name") or "").strip()
         if self.contact is not None and self.candidate is None and self.tenant is None:
             return (self.contact.display_name or "").strip()
         person = self.candidate or self.tenant
@@ -127,12 +135,16 @@ class Context:
 
     @property
     def first_name(self) -> str:
+        if self.by_hand:  # « Mme Durand », « Agence du Centre »: kept whole
+            return self.recipient_name
         if self.contact is not None and self.candidate is None and self.tenant is None and self.contact.first_name:
             return self.contact.first_name.strip()
         return self.recipient_name.split(" ")[0] if self.recipient_name else ""
 
     @property
     def email(self) -> str | None:
+        if self.by_hand:
+            return self.other.get("email") or None
         if self.contact is not None and self.candidate is None and self.tenant is None:
             return self.contact.email
         person = self.candidate or self.tenant
@@ -140,7 +152,8 @@ class Context:
 
     @property
     def has_recipient(self) -> bool:
-        return self.candidate is not None or self.tenant is not None or self.contact is not None
+        return (self.candidate is not None or self.tenant is not None or self.contact is not None
+                or bool(self.recipient_name))
 
 
 def context(session: Session, landlord: User, letter: Letter, today: date | None = None) -> Context:
@@ -153,6 +166,8 @@ def context(session: Session, landlord: User, letter: Letter, today: date | None
     ctx.tenant = session.get(Tenant, letter.tenant_id) if letter.tenant_id else None
     ctx.candidate = session.get(Candidate, letter.candidate_id) if letter.candidate_id else None
     ctx.contact = session.get(Contact, letter.contact_id) if letter.contact_id else None
+    if letter.other_name is not None:
+        ctx.other = {"name": letter.other_name, "address": letter.other_address or "", "email": letter.other_email or ""}
     if ctx.candidate is not None:
         ctx.guarantors = candidates_svc.guarantors_of(session, ctx.candidate.id)
         if letter.kind == "received" and ctx.property_ is not None:
@@ -1285,16 +1300,21 @@ def letter_pdf(letter: Letter, ctx: Context, output: Output) -> bytes:
     v = values(letter, ctx)
     delivery = {"lrar": "Lettre recommandée avec accusé de réception", "bailiff": "Acte remis par commissaire de justice",
                 "hand": "Remise en main propre contre émargement"}.get(v.get("delivery", ""), "")
-    recipients = [tenant.name, *ctx.cotenants] if tenant else [ctx.recipient_name]
+    recipients = [tenant.name, *ctx.cotenants] if tenant else [ctx.recipient_name] if ctx.recipient_name else []
+    if ctx.by_hand and ctx.other.get("address"):
+        to_lines = ctx.other["address"].split("\n")
+    else:
+        to_lines = tenant_address(tenant, ctx.property_) if tenant else []
+    premises = _address(ctx)
     lines = [
         Line(sender, bold=True),
         *[Line(text) for text in landlord_lines(landlord, ctx.property_)],
         Line(f"{city}, le {issued}" if city else f"Le {issued}", align="right", space_before=6),
         *[Line(name, bold=True, align="right", space_before=18 if index == 0 else 0) for index, name in enumerate(recipients)],
-        *([Line(text, align="right") for text in tenant_address(tenant, ctx.property_)] if tenant else []),
+        *[Line(text, align="right") for text in to_lines],
         *([Line(delivery, align="right", space_before=8)] if delivery else []),
         Line(f"Objet : {output.letter_title}", bold=True, space_before=24),
-        Line(f"Adresse de la location : {_address(ctx)}"),
+        *([Line(f"Adresse de la location : {premises}")] if premises else []),
         Line("Madame, Monsieur,", space_before=16),
         *[Line(paragraph, space_before=8) for paragraph in output.letter],
         Line("Je vous prie d’agréer, Madame, Monsieur, l’expression de mes salutations distinguées.", space_before=10),
@@ -1325,6 +1345,11 @@ def _now() -> datetime:
 
 def user_property_ids(session: Session, user_id: int) -> list[int]:
     return list(session.exec(select(PropertyMember.property_id).where(PropertyMember.user_id == user_id)).all())
+
+
+def own_properties(session: Session, user_id: int) -> list[Property]:
+    ids = user_property_ids(session, user_id)
+    return list(session.exec(select(Property).where(Property.id.in_(ids)).order_by(Property.name)).all()) if ids else []
 
 
 def recipients(session: Session, user_id: int, kind: str) -> list[dict]:
@@ -1360,7 +1385,13 @@ def set_recipient(session: Session, letter: Letter, user_id: int, value: str) ->
     """« c12 »: candidate 12, « t5 »: tenant 5, « k3 »: contact 3 (free message), « »: nobody;
     only within the user's properties and contacts."""
     letter.candidate_id = letter.tenant_id = letter.contact_id = None
+    if value != OTHER:
+        letter.other_name = letter.other_address = letter.other_email = None
     if not value:
+        return
+    if value == OTHER:
+        if letter.other_name is None:
+            letter.other_name = ""
         return
     allowed = {item["value"]: item for item in recipients(session, user_id, letter.kind)}
     if value not in allowed:
@@ -1376,7 +1407,30 @@ def set_recipient(session: Session, letter: Letter, user_id: int, value: str) ->
         letter.contact_id = number
 
 
+def set_other(session: Session, letter: Letter, user_id: int, form) -> None:
+    """The recipient typed by hand (« Autre »): name, address, e-mail and, if any, the property
+    the letter is about (one of the user's)."""
+    from app.services.contact_points import normalize_email  # noqa: PLC0415
+
+    letter.other_name = str(form.get("other_name", "")).strip()[:200]
+    address = str(form.get("other_address", "")).replace("\r\n", "\n").strip()
+    letter.other_address = "\n".join(line.strip() for line in address.split("\n") if line.strip())[:1000] or None
+    email = str(form.get("other_email", "")).strip()
+    if email:
+        email = normalize_email(email)
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+            raise ValueError("L’adresse e-mail du destinataire n’est pas valide.")
+    letter.other_email = email[:254] or None
+    raw = str(form.get("other_property", "")).strip()
+    if "other_property" in form:
+        if raw and (not raw.isdigit() or int(raw) not in user_property_ids(session, user_id)):
+            raise ValueError("Bien introuvable.")
+        letter.property_id = int(raw) if raw else None
+
+
 def recipient_value(letter: Letter) -> str:
+    if letter.other_name is not None and not (letter.candidate_id or letter.tenant_id or letter.contact_id):
+        return OTHER
     if letter.candidate_id:
         return f"c{letter.candidate_id}"
     if letter.tenant_id:
@@ -1438,6 +1492,8 @@ def save(session: Session, user: User, letter: Letter, form) -> Letter:
     """Autosave from the editor: recipient, title, options and, when given, the text retouched."""
     if "recipient" in form and not letter.is_template:
         set_recipient(session, letter, user.id, str(form.get("recipient", "")))
+        if letter.other_name is not None and "other_name" in form:
+            set_other(session, letter, user.id, form)
     ctx = context(session, user, letter)
     title = str(form.get("title", "")).strip()[:150]
     letter.title = title or default_title(letter.kind, ctx)
@@ -1570,7 +1626,8 @@ def listing(session: Session, user_id: int, property_id: int | None = None) -> d
         statement = statement.where((Letter.property_id == property_id) | (Letter.is_template == True))  # noqa: E712
     result: dict[str, list[dict]] = {"draft": [], "sent": [], "template": [], "lease": []}
     for letter, property_name, candidate_name, tenant_name, contact_name in session.exec(statement).all():
-        row = {"letter": letter, "property": property_name, "recipient": candidate_name or tenant_name or contact_name,
+        row = {"letter": letter, "property": property_name,
+               "recipient": candidate_name or tenant_name or contact_name or letter.other_name,
                "kind_label": KINDS.get(letter.kind, "Bail")}
         if letter.kind == "lease":
             result["lease"].append(row)

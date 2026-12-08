@@ -6,7 +6,7 @@ unless `APP_VERSION` is set in `.env`.
 
 ## Unreleased
 
-Database migrations 33 to 39 run by themselves at start-up; take a backup before upgrading. The
+Database migrations 33 to 40 run by themselves at start-up; take a backup before upgrading. The
 new `letters` table is created at start-up too.
 
 ### Inventory photos: zoom, crop and draw
@@ -24,6 +24,11 @@ new `letters` table is created at start-up too.
   drawing redraws only that item's row, not the whole inventory. A photo taken with the camera
   button shows at once, greyed with a spinner, while it is sent. The server processes it in the
   background, so it keeps answering the other actions.
+
+### Letters
+- A letter can go to someone in none of the lists. « Autre (saisir le destinataire) » asks for
+  their name, and optionally their postal address (printed on the letter), their e-mail and the
+  property concerned. Migration 40.
 
 ### Contacts to Nextcloud
 - « Envoyer vers Nextcloud » on a contact copies it to your own Nextcloud address book (the account

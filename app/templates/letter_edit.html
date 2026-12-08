@@ -87,10 +87,26 @@
         <select id="letter-recipient" name="recipient">
           <option value="">Choisir…</option>
           {% for item in recipients %}<option value="{{ item.value }}"{% if item.value == recipient %} selected{% endif %}>{{ item.label }}</option>{% endfor %}
+          <option value="{{ other }}"{% if recipient == other %} selected{% endif %}>Autre (saisir le destinataire)…</option>
         </select>
-        {% if not recipients %}<small class="muted">{{ 'Aucun bail en cours.' if letter.kind == 'notice' else 'Aucun contact.' if letter.kind == 'free' else 'Aucun candidat : ajoutez-en depuis l’onglet « Candidats » d’un bien.' }}</small>{% endif %}
+        {% if not recipients and recipient != other %}<small class="muted">{{ 'Aucun bail en cours.' if letter.kind == 'notice' else 'Aucun contact.' if letter.kind == 'free' else 'Aucun candidat : ajoutez-en depuis l’onglet « Candidats » d’un bien.' }} Choisissez « Autre » pour saisir le destinataire.</small>{% endif %}
         {% if contact_id %}<small><a href="/contacts/{{ contact_id }}#exchanges-title">{{ icon('chat') }} Voir les échanges avec {{ ctx.recipient_name }}</a></small>{% endif %}
       </div>
+      {% if recipient == other %}
+      <div class="letter-field letter-other">
+        <label for="letter-other-name">Nom du destinataire</label>
+        <input id="letter-other-name" name="other_name" maxlength="200" value="{{ letter.other_name or '' }}" placeholder="Ex. : Mme Claire Durand" autocomplete="off" required>
+        <label for="letter-other-address">Adresse postale <small class="muted">(pour la lettre, facultatif)</small></label>
+        <textarea id="letter-other-address" name="other_address" rows="3" maxlength="1000" placeholder="12 rue des Lilas&#10;31000 Toulouse">{{ letter.other_address or '' }}</textarea>
+        <label for="letter-other-email">E-mail <small class="muted">(pour le brouillon, facultatif)</small></label>
+        <input id="letter-other-email" name="other_email" type="email" maxlength="254" value="{{ letter.other_email or '' }}" autocomplete="off">
+        <label for="letter-other-property">Bien concerné</label>
+        <select id="letter-other-property" name="other_property">
+          <option value="">Aucun</option>
+          {% for item in own_properties %}<option value="{{ item.id }}"{% if letter.property_id == item.id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}
+        </select>
+      </div>
+      {% endif %}
       {% endif %}
       {% for title, items in groups %}
         <fieldset class="letter-group">

@@ -441,6 +441,13 @@ def _migration_carddav(connection) -> None:
     _add_column(connection, "contacts", "carddav_sent_at", "DATETIME")
 
 
+def _migration_letter_other_recipient(connection) -> None:
+    # A letter's recipient typed by hand (« Autre »).
+    _add_column(connection, "letters", "other_name", "VARCHAR(200)")
+    _add_column(connection, "letters", "other_address", "TEXT")
+    _add_column(connection, "letters", "other_email", "VARCHAR(254)")
+
+
 def _migration_tenant_insurance(connection) -> None:
     # Yearly reminder of the tenant's home insurance certificate.
     _add_column(connection, "tenants", "insurance_checked_on", "DATE")
@@ -501,6 +508,7 @@ MIGRATIONS = [
     (37, _migration_inventory_photo_edits),
     (38, _migration_tenant_insurance),
     (39, _migration_carddav),
+    (40, _migration_letter_other_recipient),
 ]
 
 

@@ -99,10 +99,13 @@ writable to a candidate, a tenant or any contact of the user, and kept as a temp
 page SHALL offer the messages that fit them (candidate letters for a candidate's contact, the
 notice for a current tenant, a free message for anyone), each also from the user's templates, and
 list the drafts begun; only these choices SHALL be accepted. A letter marked as sent SHALL be added
-to the recipient's « Échanges » as an outgoing e-mail.
+to the recipient's « Échanges » as an outgoing e-mail. Every kind of letter SHALL also accept a
+recipient typed by hand (« Autre »): name, optional postal address printed on the letter, optional
+e-mail (checked) and optional property, among the user's own.
 
 **Verified by:**
 - `tests/test_letters.py::test_free_message_to_any_contact_with_placeholders_and_logged_in_exchanges`
+- `tests/test_letters.py::test_a_recipient_in_no_list_is_typed_by_hand`
 
 ## Drafts and templates
 

@@ -450,7 +450,10 @@ The « Candidats » tab follows the people applying to rent the property.
 
 « Courriers » (main menu, or « Plus › Courriers » on a property for its letters only) writes the
 messages you would otherwise write by hand. Pick the kind and the recipient, then tick options:
-the text on the right is rewritten at each change and every change is saved as a draft.
+the text on the right is rewritten at each change and every change is saved as a draft. When the
+person is in none of the lists, choose « Autre (saisir le destinataire) ». Then type their name,
+and if you like their postal address (printed on the letter), their e-mail (for the draft) and the
+property concerned.
 
 - **« Proposer une visite »** (LTR-005): a date and time, several slots, a request for
   availability or the confirmation of the date agreed; where to meet (door, parking entrance,

@@ -302,6 +302,48 @@ def test_thanks_for_documents_lists_what_is_missing(session, owner, home):
     assert "il me manque" not in output.body and "DossierFacile" not in output.body
 
 
+def test_a_recipient_in_no_list_is_typed_by_hand(session, owner, home, client_for):
+    client = client_for(owner)
+    assert 'value="o">Autre (saisir le destinataire)' in client.get("/letters").text
+    response = client.post("/letters", data={"kind": "free", "recipient": "o"}, follow_redirects=False)
+    letter = session.get(Letter, int(response.headers["location"].rsplit("/", 1)[1]))
+    assert letter.other_name == "" and svc.recipient_value(letter) == "o"
+    page = client.get(f"/letters/{letter.id}").text
+    assert 'name="other_name"' in page and 'name="other_address"' in page and f'<option value="{home.id}"' in page
+    form = {"recipient": "o", "other_name": "Mme Claire Durand", "other_address": "8 allée des Pins\r\n\r\n31400 Toulouse ",
+            "other_email": "Claire.Durand@Example.org", "other_property": str(home.id), "tone": "warm",
+            "subject_text": "Votre appel", "message": "Merci pour votre appel au sujet de [bien]."}
+    assert client.post(f"/letters/{letter.id}", data=form, follow_redirects=False).status_code == 303
+    session.refresh(letter)
+    assert (letter.other_name, letter.other_address, letter.other_email, letter.property_id) == (
+        "Mme Claire Durand", "8 allée des Pins\n31400 Toulouse", "claire.durand@example.org", home.id)
+    output, ctx = _text(session, owner, letter)
+    assert ctx.email == "claire.durand@example.org" and ctx.has_recipient
+    assert output.body.startswith(f"Bonjour Mme Claire Durand,\n\nMerci pour votre appel au sujet de {home.name}.")
+    assert "Mme Claire Durand" in client.get("/letters").text  # listed by the typed name
+    # Checked: a broken e-mail, someone else's property.
+    assert client.post(f"/letters/{letter.id}", data={**form, "other_email": "pas-un-mail"}).status_code == 400
+    other_owner = create_user(session, "bruno")
+    elsewhere = _property(session, other_owner, name="Ailleurs")
+    assert client.post(f"/letters/{letter.id}", data={**form, "other_property": str(elsewhere.id)}).status_code in (400, 403, 404)
+    session.refresh(letter)
+    assert letter.property_id == home.id
+    # Back to someone of the lists: the typed recipient is dropped.
+    plumber = svc.recipients(session, owner.id, "free")[0]["value"]
+    client.post(f"/letters/{letter.id}", data={"recipient": plumber, "message": "Bonjour"}, follow_redirects=False)
+    session.refresh(letter)
+    assert letter.other_name is None and letter.other_address is None
+    # Every kind of letter can go to a typed recipient, with the address on the printed letter.
+    for kind in svc.KINDS:
+        typed = svc.create(session, owner, kind, "o")
+        typed.other_name, typed.other_address, typed.property_id = "M. Paul Roux", "1 rue Haute\n31000 Toulouse", home.id
+        output, ctx = _text(session, owner, typed)
+        assert ctx.recipient_name == "M. Paul Roux" and output.body
+        if output.letter:
+            text = "".join(page.extract_text() for page in PdfReader(BytesIO(svc.letter_pdf(typed, ctx, output))).pages)
+            assert "M. Paul Roux" in text and "1 rue Haute" in text
+
+
 def test_free_message_to_any_contact_with_placeholders_and_logged_in_exchanges(session, owner, home, client_for):
     from app.models import Interaction
     from app.services.contacts import create_contact

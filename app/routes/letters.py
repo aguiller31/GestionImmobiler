@@ -66,6 +66,7 @@ def _editor(request, session, user, letter, error=None, status_code=200, templat
         saved_time=datetime.now().strftime("%H:%M") if saved else request.query_params.get("saved"),
         mailed=request.query_params.get("mailed"),
         contact_id=letters_svc.recipient_contact_id(session, letter) if not letter.is_template else None,
+        other=letters_svc.OTHER, own_properties=letters_svc.own_properties(session, user.id),
     )
     response.status_code = status_code
     return response
@@ -89,10 +90,13 @@ async def save_letter(letter_id: int, request: Request, session: Session = Depen
         raise HTTPException(status_code=404)
     form = await request.form()
     htmx = request.headers.get("HX-Request") == "true"
-    previous = letter.property_id, letter.candidate_id, letter.tenant_id
+    previous = letter.property_id, letter.candidate_id, letter.tenant_id, letters_svc.recipient_value(letter)
     wanted = str(form.get("recipient", letters_svc.recipient_value(letter)))
-    target = next((item["property_id"] for item in letters_svc.recipients(session, user.id, letter.kind)
-                   if item["value"] == wanted), letter.property_id)
+    if wanted == letters_svc.OTHER and str(form.get("other_property", "")).isdigit():
+        target = int(str(form.get("other_property")))
+    else:
+        target = next((item["property_id"] for item in letters_svc.recipients(session, user.id, letter.kind)
+                       if item["value"] == wanted), letter.property_id)
     if target is not None:
         _editable_property(session, target, user.id)
     try:
@@ -103,7 +107,8 @@ async def save_letter(letter_id: int, request: Request, session: Session = Depen
             response = _editor(request, session, user, letter, error=str(exc), template="partials/letter_preview.html")
             return response
         return _editor(request, session, user, letter, error=str(exc), status_code=400)
-    recipient_changed = (letter.property_id, letter.candidate_id, letter.tenant_id) != previous
+    recipient_changed = (letter.property_id, letter.candidate_id, letter.tenant_id,
+                         letters_svc.recipient_value(letter)) != previous
     if htmx and not recipient_changed:
         return _editor(request, session, user, letter, template="partials/letter_preview.html", saved=True)
     if htmx:  # the options depend on the recipient (kind of property, lease): reload the page

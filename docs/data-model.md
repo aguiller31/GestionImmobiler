@@ -149,6 +149,10 @@ are made by ordered migrations in `app/db.py`.
 | 34 | `candidate_contacts` | Temporary contacts (`Contact.temporary`), candidate's contact (`Candidate.contact_id`), letters to any contact (`Letter.contact_id`) |
 | 35 | `guarantor_contacts` | Guarantor's contact on a lease guarantee (`LeaseGuarantee.contact_id`) |
 | 36 | `first_payment_deposit` | Deposit asked with the first month of a lease (`RentPayment.deposit_cents`) |
+| 37 | `inventory_photo_edits` | Crop and drawing of an item's photo (`InventoryItemPhoto.edits`) |
+| 38 | `tenant_insurance` | Date the tenant's home insurance certificate was last received (`Tenant.insurance_checked_on`) |
+| 39 | `carddav` | Contacts sent to Nextcloud (`CalendarAccount.contacts_addressbook`, `contacts_href`; `Contact.carddav_sent_at`) |
+| 40 | `letter_other_recipient` | Recipient typed by hand on a letter (`Letter.other_name`, `other_address`, `other_email`) |
 
 ### Writing a migration
 

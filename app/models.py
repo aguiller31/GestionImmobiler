@@ -2073,6 +2073,11 @@ class Letter(SQLModel, table=True):
     candidate_id: int | None = Field(default=None, sa_column=_fk("candidates.id", "CASCADE", nullable=True))
     # Any other contact (message written from their « Échanges »).
     contact_id: int | None = Field(default=None, sa_column=_fk("contacts.id", "CASCADE", nullable=True))
+    # A recipient typed by hand (« Autre »), who is in none of the lists: name (an empty string
+    # means « Autre » was chosen but not filled in yet), postal address and e-mail.
+    other_name: str | None = Field(default=None, max_length=200)
+    other_address: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    other_email: str | None = Field(default=None, max_length=254)
     options: str = Field(default="{}", sa_column=Column(Text, nullable=False, server_default="{}"))
     subject: str | None = Field(default=None, max_length=200)
     body: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
