@@ -37,6 +37,7 @@ from app.services.listings import (
     set_photos,
     update_listing,
 )
+from app.services.formatting import euros, number_fr
 from app.services.photos import photo_derivative_path
 from app.services.library import open_for_read, stream_file
 from app.services.properties import get_property_for_member
@@ -472,13 +473,13 @@ def listing_text_export(
         ("Dépôt de garantie", _money_text(listing.deposit_cents)),
         ("Honoraires", _money_text(listing.agency_fees_cents)),
         ("Meublé", "Oui" if listing.furnished else "Non"),
-        ("Surface", f"{listing.surface_m2} m²" if listing.surface_m2 is not None else ""),
+        ("Surface", f"{number_fr(listing.surface_m2)} m²" if listing.surface_m2 is not None else ""),
         ("Pièces", str(listing.rooms_count or "")),
         ("Chambres", str(listing.bedrooms_count or "")),
         ("Étage", listing.floor or ""),
         ("Classe énergie", listing.energy_class or ""),
         ("GES", listing.ges_class or ""),
-        ("Disponible à partir du", listing.available_from.isoformat() if listing.available_from else ""),
+        ("Disponible à partir du", listing.available_from.strftime("%d/%m/%Y") if listing.available_from else ""),
         ("Localisation publique", listing.public_location),
     ]
     for key, value in json.loads(listing.attributes or "{}").items():
@@ -491,4 +492,4 @@ def listing_text_export(
 
 
 def _money_text(cents: int | None) -> str:
-    return "" if cents is None else f"{cents // 100},{cents % 100:02d} €"
+    return "" if cents is None else f"{euros(cents)} €"

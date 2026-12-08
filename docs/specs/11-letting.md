@@ -9,12 +9,14 @@ Scope: rental listings, candidates and their application documents, loan applica
 
 **Statement.** A new listing SHALL be prefilled from the property (kind, surface, address, rent of
 the current lease, key information) and its photos in their order. Template placeholders SHALL be
-substituted, unknown ones SHALL be kept as typed. The furnished inventory MAY be inserted, grouped by
+substituted, unknown ones SHALL be kept as typed; a value left empty SHALL leave no gap (no
+« pièce(s) » without a number, no « Disponible le . »), and numbers and dates SHALL be French. The furnished inventory MAY be inserted, grouped by
 room with quantities.
 
 **Verified by:**
 - `tests/test_listings.py::test_prefill_uses_property_current_tenant_key_info_and_photo_order`
 - `tests/test_listings.py::test_template_substitution_keeps_unknown_placeholders`
+- `tests/test_listings.py::test_description_leaves_no_gap_and_uses_french_numbers_and_dates`
 - `tests/test_listings.py::test_inventory_is_inserted_by_room_and_quantity`
 
 ### LET-002 Platforms and readiness

@@ -133,6 +133,25 @@ def test_template_substitution_keeps_unknown_placeholders(monkeypatch, tmp_path,
     )
 
 
+def test_description_leaves_no_gap_and_uses_french_numbers_and_dates(session):
+    user, property_ = _property(session, furnished=False)
+    listing = create_from_property(session, property_.id, user.id)
+    listing.surface_m2, listing.rooms_count, listing.bedrooms_count = 28.0, None, None
+    listing.available_from, listing.deposit_cents = None, None
+    sparse = description_from_template(session, listing)
+    assert "28 m²" in sparse and "28.0" not in sparse
+    assert "pièce" not in sparse and "Disponible" not in sparse and "Dépôt" not in sparse
+    assert "\n\n\n" not in sparse and sparse == sparse.strip()
+    if listing.rent_cents is None:
+        assert "Loyer" not in sparse
+
+    listing.rooms_count, listing.bedrooms_count, listing.surface_m2 = 2, 1, 41.5
+    listing.available_from, listing.deposit_cents = date(2027, 2, 1), 125000
+    full = description_from_template(session, listing)
+    assert "41,5 m² · 2 pièces · 1 chambre" in full
+    assert "Dépôt de garantie : 1\u202f250,00 €" in full and full.endswith("Disponible le 01/02/2027.")
+
+
 def test_inventory_is_inserted_by_room_and_quantity(session):
     user, property_ = _property(session)
     room = InventoryRoom(

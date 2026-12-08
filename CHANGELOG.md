@@ -22,6 +22,9 @@ new `letters` table is created at start-up too.
 - « Appels »: the file field has a label; « Bibliothèque de fichiers »: no more duplicated
   identifier around the scan status. The browser tests now cover every settings page (the old
   list had three wrong addresses).
+- Listings: a new description no longer shows « · pièce(s) · chambre(s) » or « Disponible le . »
+  when a value is missing, and writes « 28 m² » rather than « 28.0 »; the publication page and the
+  text export show French numbers and dates, and « Copier » no longer copies leading spaces.
 - The unused `/docs` and `/redoc` pages, which loaded Swagger from a CDN, are turned off; nothing
   is loaded from another site any more (PLAT-040).
 

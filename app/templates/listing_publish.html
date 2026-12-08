@@ -6,8 +6,9 @@
 <p class="muted">Aucune publication n’est effectuée depuis cette application. Copiez les champs sur {{ listing.platform }} et téléversez les photos manuellement.</p>
 <section class="listing-copy-all">
   <h2>Copier / archiver l’annonce</h2>
+  <label for="listing-all-text" class="sr-only">Texte complet de l’annonce</label>
   <textarea id="listing-all-text" rows="8" readonly>{% for label, value in [("Titre", listing.title), ("Description", listing.description), ("Loyer", listing.rent_cents), ("Charges", listing.charges_cents), ("Charges comprises", "Oui" if listing.charges_included else "Non"), ("Dépôt", listing.deposit_cents), ("Honoraires", listing.agency_fees_cents), ("Meublé", "Oui" if listing.furnished else "Non"), ("Surface", listing.surface_m2), ("Pièces", listing.rooms_count), ("Chambres", listing.bedrooms_count), ("Étage", listing.floor), ("DPE", listing.energy_class), ("GES", listing.ges_class), ("Disponible", listing.available_from), ("Localisation", listing.public_location)] if value is not none and value != "" %}{{ label }}
-{% if label in ["Loyer", "Charges", "Dépôt", "Honoraires"] %}{{ value|euros }} €{% else %}{{ value }}{% endif %}
+{% if label in ["Loyer", "Charges", "Dépôt", "Honoraires"] %}{{ value|euros }} €{% elif label == "Surface" %}{{ value|number_fr }} m²{% elif label == "Disponible" %}{{ value.strftime('%d/%m/%Y') }}{% else %}{{ value }}{% endif %}
 
 {% endfor %}{% for attribute in attribute_names if attributes.get(attribute) %}{{ attribute|replace('_', ' ')|capitalize }}
 {{ attributes[attribute] }}
@@ -40,7 +41,7 @@
       <article class="listing-publish-field">
         <label class="listing-inline"><input type="checkbox"> {{ label }} copié</label>
         <h3>{{ label }}</h3>
-        <pre id="field-{{ key }}">        {% if key in ["rent", "charges", "deposit", "agency-fees"] %}{{ value|euros }} €{% else %}{{ value }}{% endif %}</pre>
+        <pre id="field-{{ key }}">{% if key in ["rent", "charges", "deposit", "agency-fees"] %}{{ value|euros }} €{% elif key == "surface" %}{{ value|number_fr }} m²{% elif key == "available" %}{{ value.strftime('%d/%m/%Y') }}{% else %}{{ value }}{% endif %}</pre>
         <button type="button" class="secondary" data-copy-target="field-{{ key }}">Copier</button>
       </article>
     {% endif %}
