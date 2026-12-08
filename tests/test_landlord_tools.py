@@ -526,6 +526,33 @@ def test_late_deadlines_are_listed_apart_and_all_kept_on_the_dashboard():
     assert "En retard" not in only_coming and "À venir" not in only_coming
 
 
+def test_late_task_is_done_or_postponed_from_the_agenda_list(session, client):
+    alice, bob = create_user(session, "Alice"), create_user(session, "Bob")
+    home = _property(session, alice, "Appart")
+    today = date.today()
+    late = agenda.add_task(session, home.id, alice.id, {"title": "Relancer le syndic", "due_date": today - timedelta(days=5)})
+    other = agenda.add_task(session, home.id, alice.id, {"title": "Changer le joint", "due_date": today - timedelta(days=2)})
+    items = agenda.upcoming(session, [home], today)
+    html = web.templates.env.get_template("partials/agenda_list.html").render(items=items, today=today)
+    assert f"/properties/{home.id}/tasks/{late.id}/done" in html and f"/properties/{home.id}/tasks/{late.id}/postpone" in html
+    assert "Dans 1 semaine" in html
+
+    client.cookies.set("current_user_id", str(bob.id))
+    assert client.post(f"/properties/{home.id}/tasks/{late.id}/postpone", data={"days": "7"}).status_code in (403, 404)
+    client.cookies.set("current_user_id", str(alice.id))
+    response = client.post(f"/properties/{home.id}/tasks/{late.id}/postpone",
+                           data={"days": "7", "next": "/agenda"}, follow_redirects=False)
+    assert response.status_code == 303 and response.headers["location"] == "/agenda"
+    session.refresh(late)
+    assert late.due_date == today + timedelta(days=7)  # counted from today, not from the late date
+    assert client.post(f"/properties/{home.id}/tasks/{late.id}/postpone", data={"days": "400"}).status_code == 400
+    response = client.post(f"/properties/{home.id}/tasks/{other.id}/done",
+                           data={"done": "1", "next": "https://evil.example/"}, follow_redirects=False)
+    assert response.headers["location"] == "/agenda"  # an outside address is refused
+    session.refresh(other)
+    assert other.done_at is not None
+
+
 # ---------------------------------------------------- charge regularisation
 
 

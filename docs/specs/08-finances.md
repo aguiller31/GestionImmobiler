@@ -204,9 +204,12 @@ with the French chart of accounts.
 **Statement.** The agenda SHALL gather every deadline (rents, revisions, tasks, leases, diagnostics,
 contracts, guarantees, deposits, maintenance) in a constant number of queries (six), and SHALL be
 exported as a valid iCalendar file. Late deadlines SHALL be listed apart, above the coming ones, with
-their count; the dashboard SHALL keep every late one (up to ten) and then the next six.
+their count; the dashboard SHALL keep every late one (up to ten) and then the next six. A task SHALL
+be marked done or postponed (tomorrow, in a week, in a month, counted from today when it is late)
+from the list itself.
 
 **Verified by:**
 - `tests/test_landlord_tools.py::test_upcoming_gathers_every_deadline_in_six_queries`
 - `tests/test_landlord_tools.py::test_late_deadlines_are_listed_apart_and_all_kept_on_the_dashboard`
+- `tests/test_landlord_tools.py::test_late_task_is_done_or_postponed_from_the_agenda_list`
 - `tests/test_landlord_tools.py::test_ics_export_is_valid_icalendar`

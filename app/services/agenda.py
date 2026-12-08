@@ -68,6 +68,21 @@ def set_task_done(session: Session, task: Task, done: bool) -> Task:
     return task
 
 
+POSTPONE_CHOICES = (1, 7, 30)  # days offered by « Reporter » in the agenda
+
+
+def postpone_task(session: Session, task: Task, days: int, today: date | None = None) -> Task:
+    """Move a task's due date ``days`` later, counted from today when it is already late."""
+    if days not in POSTPONE_CHOICES:
+        raise ValueError("Report invalide.")
+    today = today or date.today()
+    task.due_date = max(task.due_date or today, today) + timedelta(days=days)
+    session.add(task)
+    session.commit()
+    session.refresh(task)
+    return task
+
+
 def delete_task(session: Session, task: Task) -> None:
     session.delete(task)
     session.commit()
@@ -154,6 +169,7 @@ def upcoming(
         add(task.due_date, "task", task.title, task.property_id,
             f"/properties/{task.property_id}#sec-tasks", f"task-{task.id}",
             overdue=task.due_date < today)
+        items[-1]["task_url"] = f"/properties/{task.property_id}/tasks/{task.id}"
 
     recent = today - timedelta(days=31 * DEPOSIT_RETURN_MONTHS)
     for tenant in session.exec(

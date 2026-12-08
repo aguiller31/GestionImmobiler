@@ -4584,9 +4584,24 @@ button.link-button {
 .agenda-item:has(.agenda-skip) { grid-template-columns: 5.5rem 1.6rem 1fr auto; }
 .agenda-skip { margin: 0; align-self: center; }
 .agenda-skip button { margin: 0; white-space: nowrap; }
+/* Late task: « Fait » / « Reporter » in the list itself */
+.agenda-item:has(.agenda-actions) { grid-template-columns: 5.5rem 1.6rem 1fr auto; }
+.agenda-actions { display: flex; gap: 0.35rem; align-items: flex-start; align-self: center; }
+.agenda-actions form { margin: 0; }
+.agenda-actions button, .agenda-postpone summary { margin: 0; white-space: nowrap; }
+.agenda-postpone { position: relative; margin: 0; }
+.agenda-postpone summary { list-style: none; cursor: pointer; }
+.agenda-postpone summary::-webkit-details-marker { display: none; }
+.agenda-postpone summary::after { display: none; }
+.agenda-postpone[open] form {
+  position: absolute; right: 0; top: calc(100% + 0.25rem); z-index: 5; display: grid; gap: 0.25rem;
+  padding: 0.4rem; background: var(--pico-card-background-color); border: 1px solid var(--pico-muted-border-color);
+  border-radius: var(--pico-border-radius); box-shadow: var(--pico-card-box-shadow);
+}
 @media (max-width: 640px) {
-  .agenda-item:has(.agenda-skip) { grid-template-columns: 5.5rem 1.6rem 1fr; }
-  .agenda-skip { grid-column: 3; justify-self: start; }
+  .agenda-item:has(.agenda-skip), .agenda-item:has(.agenda-actions) { grid-template-columns: 5.5rem 1.6rem 1fr; }
+  .agenda-skip, .agenda-actions { grid-column: 3; justify-self: start; }
+  .agenda-postpone[open] form { right: auto; left: 0; }
 }
 
 /* Expenses: company, notes, inline editing */

@@ -23,6 +23,24 @@
           <small class="muted">{{ kind_labels.get(item.kind, '') }} · {{ item.property_name }}{% if item.overdue %} · <span class="late">à faire</span>{% endif %}</small>
           {% if item.detail and not compact %}<small class="agenda-detail">{{ item.detail }}</small>{% endif %}
         </div>
+        {% if item.task_url %}
+          {% set back = request.url.path if request is defined else '/agenda' %}
+          <div class="agenda-actions">
+            <form method="post" action="{{ item.task_url }}/done">
+              <input type="hidden" name="done" value="1"><input type="hidden" name="next" value="{{ back }}">
+              <button type="submit" class="compact secondary outline" title="Marquer la tâche comme faite">{{ icon('check') }} Fait</button>
+            </form>
+            <details class="agenda-postpone">
+              <summary class="compact secondary outline" role="button" title="Repousser l’échéance">Reporter</summary>
+              <form method="post" action="{{ item.task_url }}/postpone">
+                <input type="hidden" name="next" value="{{ back }}">
+                <button type="submit" name="days" value="1" class="compact secondary outline">Demain</button>
+                <button type="submit" name="days" value="7" class="compact secondary outline">Dans 1 semaine</button>
+                <button type="submit" name="days" value="30" class="compact secondary outline">Dans 1 mois</button>
+              </form>
+            </details>
+          </div>
+        {% endif %}
         {% if item.received_url %}
           <form method="post" action="{{ item.received_url }}" class="agenda-skip">
             <input type="hidden" name="next" value="{{ request.url.path if request is defined else '/agenda' }}">

@@ -102,6 +102,8 @@ new `letters` table is created at start-up too.
 ### Agenda
 - Late deadlines are listed apart (« En retard », with their count) above the coming ones, on the
   agenda and on the dashboard; the dashboard no longer hides coming deadlines behind late ones.
+- A task is marked « Fait » or « Reporter » (tomorrow, in a week, in a month) from the list
+  itself, without opening the property.
 
 ### Tenant's home insurance
 - Every year, the agenda and the tenant card remind you to ask the tenant for their home insurance

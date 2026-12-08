@@ -739,6 +739,29 @@ async def toggle_task(property_id: int, task_id: int, request: Request, session:
     agenda_svc.set_task_done(session, task, done)
     if done:
         log_activity(session, property_id, user.id, "task_done", f"Tâche terminée : {task.title}", "task", task.id)
+    if form.get("next"):
+        return RedirectResponse(_safe_next(form.get("next"), "/agenda"), status_code=303)
+    return _task_response(request, session, property_)
+
+
+@router.post("/properties/{property_id}/tasks/{task_id}/postpone")
+async def postpone_task(property_id: int, task_id: int, request: Request, session: Session = Depends(get_session)):
+    """« Reporter » from the agenda or the dashboard: the task comes back 1, 7 or 30 days later."""
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    try:
+        task = agenda_svc.get_task(session, property_id, task_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    form = await request.form()
+    try:
+        agenda_svc.postpone_task(session, task, int(str(form.get("days", "7")) or 7))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Report invalide.") from exc
+    log_activity(session, property_id, user.id, "task_postpone",
+                 f"Tâche reportée au {task.due_date.strftime('%d/%m/%Y')} : {task.title}", "task", task.id)
+    if form.get("next"):
+        return RedirectResponse(_safe_next(form.get("next"), "/agenda"), status_code=303)
     return _task_response(request, session, property_)
 
 
