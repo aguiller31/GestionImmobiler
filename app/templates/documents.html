@@ -155,8 +155,9 @@
           <form method="get" class="document-filters" data-autosubmit>
             <input type="hidden" name="folder" value="{{ folder_filter }}">
             <div class="search-row">
-              <label for="doc-search">Chercher par nom</label>
-              <input id="doc-search" type="search" name="search" value="{{ search }}" maxlength="100" placeholder="Ex. : bail, taxe foncière…">
+              <label for="doc-search">Rechercher</label>
+              <input id="doc-search" type="search" name="search" value="{{ search }}" maxlength="100" placeholder="Nom, tag, fournisseur, catégorie… Ex. : taxe 2024" aria-describedby="doc-search-hint">
+              <small id="doc-search-hint" class="muted">Tous les mots, dans n’importe quel ordre, sans tenir compte des majuscules ni des accents.</small>
               <button type="submit">{{ icon('search') }} Rechercher</button>
             </div>
             <details class="more-filters" {% if category_filter or year_filter or tag_filters or sensitive_filter or sort != 'date_desc' %}open{% endif %}>

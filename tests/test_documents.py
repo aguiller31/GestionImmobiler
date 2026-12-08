@@ -195,6 +195,55 @@ def test_document_filters_and_invoice_totals(session, tmp_path):
     assert invoices_by_year(session, property_.id) == {2025: 1_250}
 
 
+def test_search_finds_every_word_in_name_tags_supplier_notes_category_ignoring_case_and_accents(
+    session, tmp_path, client_for, monkeypatch
+):
+    from app.services.documents import list_user_documents
+
+    user = create_user(session, "Alice")
+    home = create_property_for(session, user, "Appartement Capitole")
+    garage = create_property_for(session, user, "Garage Balma")
+    data_dir = tmp_path / "data"
+    bill, _ = upload(session, home, user, data_dir, "scan_0042.pdf", b"%PDF-1.7\nedf")
+    tax, _ = upload(session, home, user, data_dir, "Avis 2024.pdf", b"%PDF-1.7\ntax")
+    other, _ = upload(session, garage, user, data_dir, "Contrat.pdf", b"%PDF-1.7\ngarage")
+    update_document(session, bill, "Facture énergie", DocumentCategory.UTILITY_BILLS.value, "2024-03-01", "",
+                    "EDF Électricité", "Relevé du compteur d’hiver", "Électricité, Annuel",
+                    library_root=data_dir / "library")
+    update_document(session, tax, "Avis 2024", DocumentCategory.TAXES.value, "2024-10-15", "", "", "", "taxe foncière",
+                    library_root=data_dir / "library")
+    update_document(session, other, "Contrat", DocumentCategory.INSURANCE.value, "", "", "", "", "",
+                    library_root=data_dir / "library")
+
+    def found(search, **filters):
+        documents, _ = list_documents(session, home.id, search=search, **filters)
+        return {document.id for document in documents}
+
+    assert found("electricite") == {bill.id}            # tag and supplier, without accents
+    assert found("ELECTRICITÉ annuel") == {bill.id}     # every word, any case
+    assert found("annuel facture") == {bill.id}         # words in any order, name + tag
+    assert found("compteur") == {bill.id}               # notes
+    assert found("energie") == {bill.id}                # display name, without accents
+    assert found("fonciere 2024") == {tax.id}           # tag + name
+    assert found("impots") == {tax.id}                  # category label
+    assert found("facture taxe") == set()               # all the words are needed
+    assert found("") == {bill.id, tax.id}
+    # All the properties at once: the property's name is searched too, and a tag can be chosen.
+    rows, total = list_user_documents(session, [home.id, garage.id], search="balma")
+    assert total == 1 and rows[0][0].id == other.id
+    rows, total = list_user_documents(session, [home.id, garage.id], tag="taxe foncière")
+    assert [row[0].id for row in rows] == [tax.id]
+    client = client_for(user)
+    page = client.get("/documents", params={"search": "électricité"}).text
+    assert "Facture énergie" in page and "Avis 2024" not in page and '<option value="taxe foncière"' in page
+    assert "Avis 2024" in client.get("/documents", params={"tag": "taxe foncière"}).text
+    assert "Facture énergie" in client.get(f"/properties/{home.id}/documents", params={"search": "edf"}).text
+    # The global search finds documents by name and tags even when their text is not indexed.
+    monkeypatch.setattr(web, "text_index_status", lambda *_args: {"enabled": False})
+    results = client.get("/search", params={"query": "fonciere"}).text
+    assert "Avis 2024 — Appartement Capitole" in results and "Par nom, tag, fournisseur ou catégorie (1)" in results
+
+
 def test_zip_contains_selected_files_without_compression(session, tmp_path):
     user = create_user(session, "Alice")
     property_ = create_property_for(session, user, "Bien")

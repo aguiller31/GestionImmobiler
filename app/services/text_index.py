@@ -138,7 +138,11 @@ def search_document_text(
         return []
     if session.execute(text("SELECT 1 FROM sqlite_master WHERE name = 'document_fts'")).first() is None:
         return []  # index not built in this database (yet): no text results rather than an error
-    phrase = '"' + query.strip().replace('"', '""')[:200] + '"'
+    # Every word, in any order (each quoted, so that FTS operators typed by the user stay plain text).
+    words = [word.replace('"', '""') for word in query.strip()[:200].split() if word.strip('"')][:12]
+    if not words:
+        return []
+    phrase = " ".join(f'"{word}"' for word in words)
     conditions = [
         "document_fts MATCH :query",
         "dt.status = 'ok'",

@@ -8,10 +8,22 @@
     </label>
     <button type="submit">Rechercher</button>
   </form>
+  {% if query %}
+    <h2>Par nom, tag, fournisseur ou catégorie ({{ named_total }})</h2>
+    <ul>
+      {% for document, property_name in named %}
+        <li><a href="/properties/{{ document.property_id }}/documents/{{ document.id }}/preview">{{ document.display_name }} — {{ property_name }}</a>
+          <span class="muted"> · {{ document.category.value }}{% if document.doc_date %} · {{ document.doc_date.strftime('%d/%m/%Y') }}{% endif %}</span></li>
+      {% else %}
+        <li class="muted">Aucun document dont le nom, un tag, le fournisseur ou la catégorie correspond.</li>
+      {% endfor %}
+    </ul>
+    {% if named_total > named|length %}<p><a href="/documents?search={{ query|urlencode }}">Voir les {{ named_total }} documents</a></p>{% endif %}
+  {% endif %}
   {% if not index_status.enabled %}
-    <p class="notice">La recherche dans le texte est désactivée sur ce serveur.</p>
+    <p class="notice">La recherche dans le texte des documents est désactivée sur ce serveur.</p>
   {% elif query %}
-    <h2>{{ results|length }} résultat(s)</h2>
+    <h2>Dans le texte des documents ({{ results|length }})</h2>
     <ul>
       {% for result in results %}
         <li>

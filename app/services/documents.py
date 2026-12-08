@@ -182,6 +182,45 @@ _SORT_COLUMNS = {
 }
 
 
+MAX_SEARCH_WORDS = 8
+
+
+def search_words(search: str) -> list[str]:
+    """The words of a document search, folded (case, accents) and at most eight."""
+    from app.services.text import normalize  # noqa: PLC0415
+
+    return [word for word in normalize(search[:100]).split() if word][:MAX_SEARCH_WORDS]
+
+
+def search_condition(search: str, *, property_name=None):
+    """Every word of ``search`` SHALL be found, in any order, in the document's name, file name,
+    supplier, notes, category or one of its tags (and the property's name, when given), whatever
+    the case and accents. None when there is nothing to search."""
+    from sqlalchemy import and_, or_  # noqa: PLC0415
+
+    words = search_words(search)
+    if not words:
+        return None
+    from app.services.text import normalize  # noqa: PLC0415
+
+    def has(column, word):
+        return func.instr(func.fold(column), word) > 0
+
+    conditions = []
+    for word in words:
+        categories = [item for item in DocumentCategory if word in normalize(item.value)]
+        tagged = (select(DocumentTag.document_id).join(Tag, Tag.id == DocumentTag.tag_id)
+                  .where(func.instr(func.fold(Tag.name), word) > 0))
+        options = [has(Document.display_name, word), has(Document.original_name, word),
+                   has(Document.supplier, word), has(Document.notes, word), Document.id.in_(tagged)]
+        if categories:
+            options.append(Document.category.in_(categories))
+        if property_name is not None:
+            options.append(has(property_name, word))
+        conditions.append(or_(*options))
+    return and_(*conditions)
+
+
 def _documents_query(
     property_id: int,
     category: str = "",
@@ -226,8 +265,9 @@ def _documents_query(
         if len(year) != 4 or not year.isdigit():
             raise ValueError("Année invalide.")
         query = query.where(func.strftime("%Y", Document.doc_date) == year)
-    if search:
-        query = query.where(Document.display_name.ilike(f"%{search[:100]}%"))
+    condition = search_condition(search) if search else None
+    if condition is not None:
+        query = query.where(condition)
     if unclassified:
         query = query.where(Document.folder_id.is_(None))
     elif folder_ids is not None:
@@ -291,6 +331,8 @@ def list_user_documents(
     origin: str = "",
     sort: str = "date_desc",
     page: int = 1,
+    tag: str = "",
+    page_size: int | None = None,
 ) -> tuple[list[tuple[Document, str]], int]:
     """Documents of every property the user belongs to, with the property name.
 
@@ -315,8 +357,12 @@ def list_user_documents(
             query = query.where(Document.category == DocumentCategory(category))
         except ValueError as exc:
             raise ValueError("Catégorie invalide.") from exc
-    if search:
-        query = query.where(Document.display_name.ilike(f"%{search[:100]}%"))
+    condition = search_condition(search, property_name=Property.name) if search else None
+    if condition is not None:
+        query = query.where(condition)
+    if tag:
+        query = query.where(Document.id.in_(
+            select(DocumentTag.document_id).join(Tag, Tag.id == DocumentTag.tag_id).where(Tag.name == tag[:100])))
     if origin == "email":
         query = query.where(
             Document.id.in_(select(InteractionDocument.document_id))
@@ -336,12 +382,25 @@ def list_user_documents(
         select(func.count()).select_from(query.order_by(None).subquery())
     ).one()
     page = max(1, page)
+    size = page_size or PAGE_SIZE
     rows = session.exec(
         query.order_by(*sort_columns[sort])
-        .offset((page - 1) * PAGE_SIZE)
-        .limit(PAGE_SIZE)
+        .offset((page - 1) * size)
+        .limit(size)
     ).all()
     return [(document, name) for document, name in rows], total
+
+
+def list_user_tags(session: Session, property_ids: list[int]) -> list[str]:
+    """Tag names used on the documents of these properties (one query)."""
+    if not property_ids:
+        return []
+    return list(session.exec(
+        select(Tag.name).join(DocumentTag, DocumentTag.tag_id == Tag.id)
+        .join(Document, Document.id == DocumentTag.document_id)
+        .where(Document.property_id.in_(property_ids), Document.trashed_at.is_(None))
+        .group_by(Tag.name).order_by(Tag.name.collate("NOCASE"))
+    ).all())
 
 
 def list_property_tags(session: Session, property_id: int) -> list[str]:

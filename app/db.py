@@ -7,6 +7,12 @@ from app.config import settings
 from app import models  # noqa: F401
 
 
+def _fold(value):
+    from app.services.text import normalize  # noqa: PLC0415
+
+    return normalize(value) if isinstance(value, str) else ""
+
+
 def create_db_engine(database_path: str, *, echo: bool = False) -> Engine:
     engine = create_engine(
         f"sqlite:///{database_path}",
@@ -22,6 +28,9 @@ def create_db_engine(database_path: str, *, echo: bool = False) -> Engine:
         cursor.execute("PRAGMA journal_mode=WAL")
         cursor.execute("PRAGMA busy_timeout=30000")
         cursor.close()
+        # fold(text): lower case, accents and dashes removed (services/text.normalize), so that
+        # searches find « Électricité » with « electricite ».
+        connection.create_function("fold", 1, _fold, deterministic=True)
 
     return engine
 

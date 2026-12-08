@@ -25,6 +25,13 @@ new `letters` table is created at start-up too.
   button shows at once, greyed with a spinner, while it is sent. The server processes it in the
   background, so it keeps answering the other actions.
 
+### Document search
+- Searching documents now finds every word, in any order, whatever the case and accents. It looks
+  in the name, the file name, the supplier, the notes, the category and the tags, and on
+  « Documents » the property's name too. « electricite 2024 » finds « Facture Électricité »
+  tagged « 2024 ». « Documents » can also filter by tag. The search at the top of the menu lists
+  the documents found by name or tag, even when their text was never read.
+
 ### Letters
 - A letter can go to someone in none of the lists. « Autre (saisir le destinataire) » asks for
   their name, and optionally their postal address (printed on the letter), their e-mail and the

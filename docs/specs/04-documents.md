@@ -45,10 +45,15 @@ the library) without changing its content.
 ### DOC-005 Filters and invoice totals
 
 **Statement.** The documents page SHALL filter by text, category, folder, tag and year, and SHALL
-show the total amount of the listed invoices in integer cents.
+show the total amount of the listed invoices in integer cents. The text SHALL match when every word,
+in any order and whatever the case and accents, is in the document's name, file name, supplier,
+notes, category or one of its tags (and, on the page of all documents, the property's name). The
+page of all documents SHALL also filter by tag, and the global search SHALL list the documents
+found this way next to those found in their text.
 
 **Verified by:**
 - `tests/test_documents.py::test_document_filters_and_invoice_totals`
+- `tests/test_documents.py::test_search_finds_every_word_in_name_tags_supplier_notes_category_ignoring_case_and_accents`
 
 ### DOC-006 Selection and bulk actions
 

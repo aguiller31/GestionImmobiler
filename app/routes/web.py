@@ -66,6 +66,7 @@ from app.services.documents import (
     SELECT_ALL_LIMIT,
     list_property_tags,
     list_user_documents,
+    list_user_tags,
     PAGE_SIZE as DOCUMENT_PAGE_SIZE,
     upload_document,
     update_document as update_document_service,
@@ -695,6 +696,7 @@ def all_documents_page(
     origin: str = "",
     sort: str = "date_desc",
     page: int = 1,
+    tag: str = "",
     session: Session = Depends(get_session),
 ):
     """Every document of the user's properties in one place (no invoice filter)."""
@@ -711,6 +713,7 @@ def all_documents_page(
             origin=origin,
             sort=sort,
             page=page,
+            tag=tag.strip(),
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -718,6 +721,7 @@ def all_documents_page(
     filters = {
         "property_id": property_id if selected_property else "",
         "category": category,
+        "tag": tag.strip(),
         "search": search.strip(),
         "origin": origin,
         "sort": sort,
@@ -732,6 +736,7 @@ def all_documents_page(
         page_count=page_count,
         properties=properties,
         categories=list(DocumentCategory),
+        tags=list_user_tags(session, [item.id for item in properties]),
         filters=filters,
         query_base=urlencode({key: value for key, value in filters.items() if value}),
     )
@@ -1020,12 +1025,21 @@ def global_search(
         if user is not None
         else []
     )
+    # Documents whose name, tags, supplier, notes or category hold the words: found even when
+    # their text is not indexed (scans, text search turned off).
+    named, named_total = ([], 0)
+    if user is not None and query.strip():
+        named, named_total = list_user_documents(
+            session, [item.id for item in list_user_properties(session, user.id)], search=query.strip(),
+            sort="date_desc", page_size=30)
     return _render(
         request,
         "search_results.html",
         session,
         query=query,
         results=results,
+        named=named,
+        named_total=named_total,
         index_status=text_index_status(engine, settings.fts_enabled),
     )
 

@@ -20,14 +20,22 @@
         {% for item in categories %}<option value="{{ item.value }}" {% if filters.category == item.value %}selected{% endif %}>{{ item.value }}</option>{% endfor %}
       </select>
     </label>
+    {% if tags %}
+    <label>Tag
+      <select name="tag">
+        <option value="">Tous</option>
+        {% for item in tags %}<option value="{{ item }}" {% if filters.tag == item %}selected{% endif %}>{{ item }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
     <label>Origine
       <select name="origin">
         <option value="">Toutes</option>
         <option value="email" {% if filters.origin == 'email' %}selected{% endif %}>Pièces jointes d’e-mails</option>
       </select>
     </label>
-    <label>Nom
-      <input type="search" name="search" maxlength="100" value="{{ filters.search }}" placeholder="Rechercher un fichier">
+    <label>Rechercher
+      <input type="search" name="search" maxlength="100" value="{{ filters.search }}" placeholder="Nom, tag, fournisseur, bien…">
     </label>
     <label>Tri
       <select name="sort">
