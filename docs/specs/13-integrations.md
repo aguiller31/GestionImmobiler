@@ -60,6 +60,20 @@ synchronisation now; the agenda page SHALL show the synchronisation state.
 
 ## Push notifications
 
+### INT-006 Contacts sent to Nextcloud
+
+**Statement.** A contact SHALL be sent to its owner's Nextcloud address book only when that user has
+a Nextcloud account in their settings (one per user; otherwise the button is disabled and the
+request refused). It SHALL become a vCard 3.0 (name, every e-mail and phone, address, roles and
+notes, special characters escaped) in the address book named in the settings (« Contacts » by
+default, created when missing); sending again SHALL replace the same card, never duplicate it.
+Another user SHALL NOT send someone else's contact.
+
+**Verified by:**
+- `tests/test_carddav.py::test_contact_becomes_a_vcard_and_is_updated_not_duplicated`
+- `tests/test_carddav.py::test_named_addressbook_is_created_and_no_account_means_no_sending`
+- `tests/test_carddav.py::test_send_button_only_with_a_nextcloud_account`
+
 ### INT-010 Web Push protocol
 
 **Statement.** Notifications SHALL be sent with the Web Push protocol implemented on the standard

@@ -87,7 +87,10 @@ def parse_account_form(form, existing: CalendarAccount | None = None) -> dict:
         "sync_deadlines": form.get("sync_deadlines") == "1",
         "sync_tasks": form.get("sync_tasks") == "1",
         "allow_insecure_tls": form.get("allow_insecure_tls") == "1",
+        "contacts_addressbook": str(form.get("contacts_addressbook", "")).strip() or None,
     }
+    if values["contacts_addressbook"] and len(values["contacts_addressbook"]) > 100:
+        raise ValueError("Le nom du carnet d’adresses ne peut pas dépasser 100 caractères.")
     if not values["username"] or len(values["username"]) > 254:
         raise ValueError("Indiquez votre identifiant Nextcloud.")
     for field in ("events_calendar", "tasks_calendar"):
@@ -104,11 +107,14 @@ def parse_account_form(form, existing: CalendarAccount | None = None) -> dict:
         values["server_url"] != existing.server_url or values["username"] != existing.username
     ):
         values["events_href"] = values["tasks_href"] = None  # another server: find the calendars again
+        values["contacts_href"] = None
     if existing is not None:
         if normalize(values["events_calendar"]) != normalize(existing.events_calendar):
             values["events_href"] = None
         if normalize(values["tasks_calendar"]) != normalize(existing.tasks_calendar):
             values["tasks_href"] = None
+        if normalize(values["contacts_addressbook"] or "") != normalize(existing.contacts_addressbook or ""):
+            values["contacts_href"] = None
     return values
 
 

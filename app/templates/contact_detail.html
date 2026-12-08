@@ -14,9 +14,18 @@
     <div class="heading-actions">
       {% if contact.phone %}<a role="button" href="tel:{{ contact.phone|replace(' ', '') }}">{{ icon('phone') }} Appeler</a>{% endif %}
       {% if contact.email %}<a role="button" class="secondary outline" href="mailto:{{ contact.email }}">{{ icon('mail') }} Écrire</a>{% endif %}
+      {% if nextcloud_ready %}
+        <form method="post" action="/contacts/{{ contact.id }}/nextcloud" class="inline-form">
+          <button type="submit" class="secondary outline" title="{% if contact.carddav_sent_at %}Envoyé le {{ contact.carddav_sent_at.strftime('%d/%m/%Y') }} : renvoyer met à jour la fiche dans Nextcloud{% else %}Ajouter ce contact à votre carnet d’adresses Nextcloud{% endif %}">{{ icon('upload') }} {{ 'Mettre à jour dans Nextcloud' if contact.carddav_sent_at else 'Envoyer vers Nextcloud' }}</button>
+        </form>
+      {% else %}
+        <span class="nextcloud-off" title="Renseignez votre compte Nextcloud dans Mes réglages pour envoyer vos contacts"><button type="button" class="secondary outline" disabled>{{ icon('upload') }} Envoyer vers Nextcloud</button>
+          <a href="/settings/mail#calendar"><small>Configurer Nextcloud</small></a></span>
+      {% endif %}
     </div>
   </div>
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+  {% if nextcloud_message %}<p class="notice success" role="status">{{ icon('check') }} {{ nextcloud_message }}</p>{% endif %}
   {% if contact.temporary %}
     <div class="notice info contact-temporary">
       <p>{{ icon('info') }} Contact temporaire, créé pour un candidat : ses e-mails et appels apparaissent dans « Échanges ». Il sera supprimé avec le candidat (trois mois après un refus), sauf s’il devient locataire.</p>

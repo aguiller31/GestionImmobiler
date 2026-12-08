@@ -441,8 +441,38 @@ def contact_page(
             "error": error[:300],
             "delete_error": request.query_params.get("delete_error", "")[:500],
             "deletion_blockers": deletion_blockers(session, contact),
+            "nextcloud_ready": _nextcloud_account(session, user.id) is not None,
+            "nextcloud_message": request.query_params.get("nextcloud", "")[:300],
         },
     )
+
+
+def _nextcloud_account(session: Session, user_id: int):
+    """The user's own Nextcloud account, when complete (contacts are sent only there)."""
+    from app.services import calendar_sync  # noqa: PLC0415
+
+    account = calendar_sync.get_account(session, user_id)
+    return account if account is not None and account.app_password else None
+
+
+@router.post("/contacts/{contact_id}/nextcloud")
+def send_contact_to_nextcloud(contact_id: int, request: Request, session: Session = Depends(get_session)):
+    """Copy the contact to the user's Nextcloud address book (created or updated)."""
+    from app.config import settings  # noqa: PLC0415
+    from app.services import carddav  # noqa: PLC0415
+
+    user = _require_user(request, session)
+    contact = _member_contact(session, contact_id, user.id)
+    account = _nextcloud_account(session, user.id)
+    if account is None:
+        raise HTTPException(status_code=400, detail="Aucun compte Nextcloud n’est configuré : renseignez-le "
+                                                    "dans Mes réglages pour envoyer vos contacts.")
+    try:
+        message = carddav.send_contact(session, account, contact, timeout=settings.caldav_timeout_sec)
+    except carddav.CalDavError as exc:
+        return RedirectResponse(f"/contacts/{contact_id}?error={quote(f'Envoi vers Nextcloud impossible : {exc}')}",
+                                status_code=303)
+    return RedirectResponse(f"/contacts/{contact_id}?nextcloud={quote(message)}", status_code=303)
 
 
 @router.post("/contacts/{contact_id}/edit")

@@ -6,7 +6,7 @@ unless `APP_VERSION` is set in `.env`.
 
 ## Unreleased
 
-Database migrations 33 to 38 run by themselves at start-up; take a backup before upgrading. The
+Database migrations 33 to 39 run by themselves at start-up; take a backup before upgrading. The
 new `letters` table is created at start-up too.
 
 ### Inventory photos: zoom, crop and draw
@@ -16,6 +16,11 @@ new `letters` table is created at start-up too.
   At 100 % the whole photo fits the window (tall photos included), and it zooms out to 50 %.
 - In the printed inventory with photos, a photo shared by several items (same crop and drawing)
   is printed once, with the list of its items.
+
+### Contacts to Nextcloud
+- « Envoyer vers Nextcloud » on a contact copies it to your own Nextcloud address book (the account
+  of « Mes réglages », one per user; the button is disabled without it). Sending again updates the
+  same card. The address book is chosen in the settings (« Contacts » by default).
 
 ### Finances
 - Each total shows its change from the previous year (« ▲ +12 % par rapport à 2025 »), and a bar

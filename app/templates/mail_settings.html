@@ -55,7 +55,7 @@
 
   {% set cal = calendar_account %}
   <section aria-labelledby="calendar-title" id="calendar">
-    <h2 id="calendar-title">Agenda et tâches Nextcloud</h2>
+    <h2 id="calendar-title">Nextcloud : agenda, tâches et contacts</h2>
     <p class="muted">Retrouvez dans votre agenda Nextcloud (et sur votre téléphone) les événements de vos biens, les échéances calculées par l’application (fins de bail, révisions de loyer, restitution des dépôts de garantie) et vos tâches.
       Chaque modification faite ici y est envoyée en quelques secondes. Les tâches cochées, renommées ou redatées dans Nextcloud sont reprises ici{% if calendar_interval %} (vérification toutes les {{ calendar_interval }} minutes){% endif %}.</p>
     <details><summary>Comment obtenir un mot de passe d’application Nextcloud ?</summary>
@@ -86,6 +86,10 @@
       <label>Nom de la liste de tâches
         <input name="tasks_calendar" maxlength="100" value="{{ cal.tasks_calendar if cal else 'Gestion immobilière' }}">
       </label>
+      <label>Carnet d’adresses pour les contacts
+        <input name="contacts_addressbook" maxlength="100" value="{{ cal.contacts_addressbook if cal and cal.contacts_addressbook else '' }}" placeholder="Contacts">
+      </label>
+      <small class="muted wide">« Envoyer vers Nextcloud » sur la fiche d’un contact l’ajoute à ce carnet d’adresses (« Contacts » par défaut, créé s’il n’existe pas) ; renvoyer met la fiche à jour.</small>
       <fieldset class="wide">
         <legend>Que synchroniser ?</legend>
         <label class="inline-label"><input type="checkbox" name="sync_events" value="1" {% if not cal or cal.sync_events %}checked{% endif %}> Les événements de mes biens</label>

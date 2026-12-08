@@ -434,6 +434,13 @@ def _migration_candidate_contacts(connection) -> None:
     _add_column(connection, "letters", "contact_id", "INTEGER REFERENCES contacts(id) ON DELETE CASCADE")
 
 
+def _migration_carddav(connection) -> None:
+    # Contacts sent to the user's Nextcloud address book.
+    _add_column(connection, "calendar_accounts", "contacts_addressbook", "VARCHAR(100)")
+    _add_column(connection, "calendar_accounts", "contacts_href", "VARCHAR(1000)")
+    _add_column(connection, "contacts", "carddav_sent_at", "DATETIME")
+
+
 def _migration_tenant_insurance(connection) -> None:
     # Yearly reminder of the tenant's home insurance certificate.
     _add_column(connection, "tenants", "insurance_checked_on", "DATE")
@@ -493,6 +500,7 @@ MIGRATIONS = [
     (36, _migration_first_payment_deposit),
     (37, _migration_inventory_photo_edits),
     (38, _migration_tenant_insurance),
+    (39, _migration_carddav),
 ]
 
 

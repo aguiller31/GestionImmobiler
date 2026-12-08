@@ -218,6 +218,8 @@ class Contact(SQLModel, table=True):
     # Created for a rental candidate (services/candidate_contacts.py): deleted with the candidate
     # unless they become a tenant.
     temporary: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default=text("0")))
+    # Last sent to the owner's Nextcloud address book (services/carddav.py).
+    carddav_sent_at: datetime | None = Field(default=None)
 
 
 class ContactAlias(SQLModel, table=True):
@@ -1709,6 +1711,9 @@ class CalendarAccount(SQLModel, table=True):
     # Accept a self-signed / unknown HTTPS certificate (local servers).
     allow_insecure_tls: bool = Field(default=False)
     app_url: str | None = Field(default=None, max_length=500)  # links back to the app
+    # Address book contacts are sent to (services/carddav.py); None: Nextcloud's « Contacts ».
+    contacts_addressbook: str | None = Field(default=None, max_length=100)
+    contacts_href: str | None = Field(default=None, max_length=1000)  # resolved when first sending
     last_sync_at: datetime | None = Field(default=None)
     last_error: str | None = Field(default=None, max_length=500)
     last_error_at: datetime | None = Field(default=None)

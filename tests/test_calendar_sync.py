@@ -284,7 +284,7 @@ def test_settings_and_agenda_routes(session, client, monkeypatch):
     client.cookies.set("current_user_id", str(user.id))
 
     page = client.get("/settings/account")
-    assert "Agenda et tâches Nextcloud" in page.text and "Connecter mon agenda" in page.text
+    assert "Nextcloud : agenda, tâches et contacts" in page.text and "Connecter mon agenda" in page.text
     response = client.post("/settings/calendar", data={"server_url": "cloud.example.fr", "username": "alice",
                                                        "app_password": "secret"})
     assert response.status_code == 400 and "https://cloud.exemple.fr" in response.text

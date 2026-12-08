@@ -649,9 +649,12 @@ guarantees, maintenance, and the tenant's yearly home insurance certificate (FIN
 « Reçue » on the agenda or on the tenant card records it and sets the next reminder a year later). « Ajouter à mon calendrier » downloads them as `.ics`. Late deadlines are listed apart,
 above the coming ones, on the agenda and on the dashboard.
 
-**Nextcloud**: « Mes réglages → Agenda et tâches Nextcloud » sends deadlines to a Nextcloud
+**Nextcloud**: « Mes réglages → Nextcloud : agenda, tâches et contacts » sends deadlines to a Nextcloud
 calendar and keeps tasks in sync both ways (a task ticked on the phone is ticked here; INT-001 to
 INT-005). Use an app password; a self-signed certificate may be accepted explicitly.
+« Envoyer vers Nextcloud » on a contact's page copies it to your Nextcloud address book (the one
+named in the settings, « Contacts » by default); sending again updates the same card. Without a
+Nextcloud account in your settings the button is disabled (INT-006).
 
 ### Property contracts
 
@@ -745,7 +748,7 @@ message by its Message-ID in the right account
 | Ma signature | Handwritten signature (PNG or JPEG), cropped and printed on PDFs (PROP-012). |
 | Comptes Gmail | Reading exchanges and sending e-mails (COM-001, COM-030). |
 | Dossier des appels | Calls folder (COM-012). |
-| Agenda et tâches Nextcloud | CalDAV synchronisation (INT-005). |
+| Nextcloud : agenda, tâches et contacts | CalDAV synchronisation (INT-005). |
 | Notifications | « Activer sur cet appareil »: a morning digest of the day's deadlines and late rents, plus server alerts (INT-010 to INT-012). |
 
 Other tools: « Sécurité » (password, authenticator codes, passkeys, devices; ACC-010 to ACC-018),

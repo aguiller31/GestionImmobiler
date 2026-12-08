@@ -85,13 +85,13 @@ are made by ordered migrations in `app/db.py`.
 
 | Table | Purpose |
 | --- | --- |
-| `Contact` | Person or company, private to its owner; `temporary` when created for a rental candidate (deleted with them unless they become the tenant). |
+| `Contact` | Person or company, private to its owner; `temporary` when created for a rental candidate (deleted with them unless they become the tenant); `carddav_sent_at` when last sent to Nextcloud (migration 39). |
 | `ContactAlias`, `ContactEmail`, `ContactPhone` | Alternative names, several e-mails and phones with a main one. |
 | `ContactProperty` | Role of a contact on a property (tenant, syndic, plumber...), possibly former. |
 | `DocumentContact` | Contact ↔ document with a role. |
 | `Interaction`, `InteractionDocument` | E-mails, calls, visits and notes with their attachments. |
 | `MailAccount` | Gmail / IMAP and SMTP settings per user. |
-| `CalendarAccount`, `CalendarItem` | Nextcloud CalDAV settings and the items sent. |
+| `CalendarAccount`, `CalendarItem` | Nextcloud settings of a user (CalDAV, and the address book for contacts: `contacts_addressbook`, `contacts_href`, migration 39) and the items sent. |
 
 ### Inventory, inspections, letting
 
