@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}SCI et indivisions{% endblock %}
+{% block content %}
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="/finances">Finances</a> <span aria-hidden="true">›</span>
+    <span aria-current="page">SCI et indivisions</span>
+  </nav>
+  <div class="page-heading">
+    <div><h1>SCI et indivisions</h1></div>
+  </div>
+  <p class="page-intro">Quand un bien est détenu par une SCI ou une indivision, la structure apparaît comme bailleur sur les quittances, avis d’échéance, baux et courriers (« SCI X, représentée par … »), avec son adresse et son SIREN. Choisissez le détenteur dans la fiche du bien (« Modifier »). Les finances, la déclaration et l’export FEC peuvent être filtrés par structure.</p>
+  {% if error %}<p class="notice error" role="alert">{{ icon('alert') }} {{ error }}</p>{% endif %}
+
+  {% for entity in entities %}
+    <section class="card" id="entity-{{ entity.id }}">
+      <div class="card-title-row">
+        <h2>{{ entity.name }}</h2>
+        <span class="badge info">{{ kinds.get(entity.kind, entity.kind) }}</span>
+      </div>
+      <dl class="tenant-details">
+        {% if entity.siren %}<div><dt>SIREN</dt><dd>{{ entity.siren }}</dd></div>{% endif %}
+        {% if entity.address %}<div><dt>Siège</dt><dd class="preserve-lines">{{ entity.address }}</dd></div>{% endif %}
+        <div><dt>Biens</dt><dd>
+          {% for p in properties_by_entity[entity.id] %}<a href="/properties/{{ p.id }}">{{ p.name }}</a>{% if not loop.last %}, {% endif %}{% else %}Aucun pour l’instant{% endfor %}
+        </dd></div>
+      </dl>
+      <p class="inline-form">
+        <a class="compact secondary outline" role="button" href="/finances?entity={{ entity.id }}">Finances</a>
+        <a class="compact secondary outline" role="button" href="/finances/tax?entity={{ entity.id }}">Déclaration</a>
+      </p>
+      {% if entity.user_id == current_user.id %}
+        <details class="add-more">
+          <summary>Modifier</summary>
+          <form method="post" action="/entities/{{ entity.id }}" class="form-grid">
+            <label>Nom<input name="name" maxlength="150" value="{{ entity.name }}" required></label>
+            <label>Type<select name="kind">{% for key, label in kinds.items() %}<option value="{{ key }}"{% if key == entity.kind %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+            <label>SIREN<input name="siren" inputmode="numeric" maxlength="11" value="{{ entity.siren or '' }}"></label>
+            <label class="wide">Adresse du siège<textarea name="address" rows="2">{{ entity.address or '' }}</textarea></label>
+            <div class="form-actions wide">
+              <button type="submit">Enregistrer</button>
+              <button type="submit" class="secondary outline" formaction="/entities/{{ entity.id }}/delete" onclick="return confirm('Supprimer cette structure ? Ses biens repasseront en nom propre.')">Supprimer</button>
+            </div>
+          </form>
+        </details>
+      {% endif %}
+    </section>
+  {% else %}
+    <p class="muted">Aucune structure : vos biens sont détenus en nom propre.</p>
+  {% endfor %}
+
+  <section class="card">
+    <h2>Ajouter une structure</h2>
+    <form method="post" action="/entities" class="form-grid">
+      <label>Nom<input name="name" maxlength="150" required placeholder="SCI Les Tilleuls" value="{{ form.get('name', '') }}"></label>
+      <label>Type<select name="kind">{% for key, label in kinds.items() %}<option value="{{ key }}"{% if key == form.get('kind') %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label>SIREN<input name="siren" inputmode="numeric" maxlength="11" value="{{ form.get('siren', '') }}"></label>
+      <label class="wide">Adresse du siège<textarea name="address" rows="2">{{ form.get('address', '') }}</textarea></label>
+      <div class="form-actions wide"><button type="submit">Ajouter</button></div>
+    </form>
+  </section>
+{% endblock %}

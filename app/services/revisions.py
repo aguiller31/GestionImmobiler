@@ -27,31 +27,43 @@ def _anniversary(start: date, year: int) -> date:
         return date(year, 2, 28)
 
 
-def next_revision_date(tenant: Tenant, today: date) -> date | None:
-    """Lease anniversary on which the rent can (or could) be revised.
+def _first_revision(tenant: Tenant) -> date:
+    """The lease anniversary, or the first revision day set in the lease after its start."""
+    if tenant.revision_date is None:
+        return _anniversary(tenant.lease_start, tenant.lease_start.year + 1)
+    first = _anniversary(tenant.revision_date, tenant.lease_start.year)
+    if first <= tenant.lease_start:
+        first = _anniversary(tenant.revision_date, tenant.lease_start.year + 1)
+    return first
 
-    The latest anniversary already passed and not used by a revision; if
-    there is none, the next one. A revision cannot be backdated beyond a
-    year, so an older missed anniversary is replaced by the newer one.
-    None for a lease that has ended.
+
+def next_revision_date(tenant: Tenant, today: date) -> date | None:
+    """Day on which the rent can (or could) be revised: the lease anniversary, or the
+    revision day set in the lease (``Tenant.revision_date``, day and month only).
+
+    The latest such day already passed and not used by a revision; if there is
+    none, the next one. A revision cannot be backdated beyond a year, so an
+    older missed day is replaced by the newer one. None for a lease that has ended.
     """
     if tenant.lease_end is not None and tenant.lease_end < today:
         return None
-    # A skipped anniversary counts as used: the next one is suggested.
+    anchor = tenant.revision_date or tenant.lease_start
+    first = _first_revision(tenant)
+    # A skipped day counts as used: the next one is suggested.
     reference = max(
         day for day in (tenant.lease_start, tenant.last_rent_revision, tenant.revision_skipped_on) if day
     )
-    year = max(reference.year, tenant.lease_start.year + 1)
-    candidate = _anniversary(tenant.lease_start, year)
-    while candidate <= reference:
+    year = max(reference.year, first.year)
+    candidate = _anniversary(anchor, year)
+    while candidate <= reference or candidate < first:
         year += 1
-        candidate = _anniversary(tenant.lease_start, year)
+        candidate = _anniversary(anchor, year)
     if candidate > today:
         return candidate
-    # Move forward to the latest anniversary that is not in the future.
-    while _anniversary(tenant.lease_start, year + 1) <= today:
+    # Move forward to the latest revision day that is not in the future.
+    while _anniversary(anchor, year + 1) <= today:
         year += 1
-    return _anniversary(tenant.lease_start, year)
+    return _anniversary(anchor, year)
 
 
 def revision_due(tenant: Tenant, today: date) -> bool:
@@ -100,6 +112,8 @@ def apply_revision(
     irl_new: float,
     effective_date: date,
     user_id: int | None,
+    irl_quarter: int | None = None,
+    irl_year: int | None = None,
 ) -> RentRevision:
     """Update the lease rent and keep the history. A lower index lowers the rent."""
     if tenant.lease_start > effective_date:
@@ -112,6 +126,9 @@ def apply_revision(
         new_rent_cents=new_rent,
         irl_old=irl_old,
         irl_new=irl_new,
+        irl_quarter=irl_quarter,
+        irl_year=irl_year,
+        charges_cents=tenant.charges_cents,
         created_by=user_id,
     )
     tenant.rent_cents = new_rent
@@ -146,3 +163,29 @@ def tenant_extras(session: Session, tenants: list[Tenant], today: date | None = 
         "revision_dates": {tenant.id: next_revision_date(tenant, today) for tenant in tenants},
         "today": today,
     }
+
+
+def parse_quarter(quarter: str, year: str) -> tuple[int | None, int | None]:
+    """Optional quarter (1-4) and year of the new index, for the letter."""
+    quarter, year = (quarter or "").strip(), (year or "").strip()
+    q = int(quarter) if quarter.isdigit() else None
+    if q is not None and not 1 <= q <= 4:
+        raise ValueError("Le trimestre de l’indice va de 1 à 4.")
+    y = int(year) if year.isdigit() else None
+    if year and (y is None or not 2000 <= y <= 2100):
+        raise ValueError("Année de l’indice invalide.")
+    return q, y
+
+
+def get(session: Session, tenant_id: int, revision_id: int) -> RentRevision:
+    revision = session.get(RentRevision, revision_id)
+    if revision is None or revision.tenant_id != tenant_id:
+        raise LookupError("Révision introuvable.")
+    return revision
+
+
+def last_quarter(session: Session, tenant_id: int) -> int | None:
+    """Quarter used at the previous revision, to prefill the next one."""
+    return session.exec(select(RentRevision.irl_quarter).where(
+        RentRevision.tenant_id == tenant_id, RentRevision.irl_quarter.is_not(None),
+    ).order_by(RentRevision.effective_date.desc())).first()

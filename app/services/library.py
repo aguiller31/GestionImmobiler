@@ -9,6 +9,8 @@ import time
 import unicodedata
 from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta
+
+from app.timeutil import utcnow
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import BinaryIO
 
@@ -704,7 +706,7 @@ def move_to_trash(
             Path(data_dir).resolve()
         ).as_posix()
     record.file_status = "missing"
-    record.trashed_at = datetime.utcnow()
+    record.trashed_at = utcnow()
     session.add(record)
     try:
         session.commit()
@@ -785,7 +787,7 @@ def purge_trash(
     purged = 0
     if not trash_root.exists():
         return 0
-    cutoff_date = datetime.utcnow() - timedelta(days=older_than_days)
+    cutoff_date = utcnow() - timedelta(days=older_than_days)
     records = [
         *session.exec(
             select(Document).where(Document.trashed_at < cutoff_date)

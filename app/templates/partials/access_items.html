@@ -1,0 +1,61 @@
+{# Keys, badges and remotes of the property, and who holds them. #}
+{% macro access_fields(item=none, suffix="new") -%}
+  <label>Type
+    <select name="kind">{% for key, label in access_kinds.items() %}<option value="{{ key }}"{% if (item and item.kind == key) or (not item and property.kind.value == 'parking' and key == 'badge') %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+  </label>
+  <label>Numéro ou repère<input name="label" maxlength="120" placeholder="ex. n° 4512, portail" value="{{ item.label or '' if item else '' }}"></label>
+  <label>Quantité<input name="quantity" type="number" min="1" max="99" value="{{ item.quantity if item else 1 }}"></label>
+  <label>Remis à
+    <select name="tenant_id"><option value="">Personne (chez le bailleur)</option>{% for tenant in tenants %}<option value="{{ tenant.id }}"{% if (item and item.tenant_id == tenant.id) or (not item and current_tenant and tenant.id == current_tenant.id) %} selected{% endif %}>{{ tenant.name }}</option>{% endfor %}</select>
+  </label>
+  <label>Remis le<input type="date" name="handed_on" value="{{ item.handed_on.isoformat() if item and item.handed_on else '' }}"></label>
+  {% if item %}<label>Rendu le<input type="date" name="returned_on" value="{{ item.returned_on.isoformat() if item.returned_on else '' }}"></label>{% endif %}
+  <label class="wide">Notes<input name="notes" maxlength="500" placeholder="ex. caution de 30 € pour le badge" value="{{ item.notes or '' if item else '' }}"></label>
+{%- endmacro %}
+<section id="sec-access" aria-labelledby="access-title">
+  <div class="card-title-row">
+    <h2 id="access-title">Clés, badges et télécommandes</h2>
+  </div>
+  {% if access_items %}
+    <div class="table-wrap">
+      <table class="access-table">
+        <thead><tr><th scope="col">Élément</th><th scope="col">Qté</th><th scope="col">Détenteur</th><th scope="col">Remis le</th><th scope="col">Rendu le</th>{% if not read_only %}<th scope="col"><span class="sr-only">Actions</span></th>{% endif %}</tr></thead>
+        <tbody>
+          {% for row in access_items %}{% set item = row.item %}
+            <tr>
+              <td><strong>{{ row.kind }}</strong>{% if item.label %} {{ item.label }}{% endif %}{% if item.notes %}<br><small class="muted">{{ item.notes }}</small>{% endif %}</td>
+              <td>{{ item.quantity }}</td>
+              <td>{% if row.tenant %}{{ row.tenant.name }}{% if row.overdue %} <span class="badge error">À récupérer</span>{% endif %}{% else %}<span class="muted">Bailleur</span>{% endif %}</td>
+              <td>{{ item.handed_on.strftime('%d/%m/%Y') if item.handed_on else '—' }}</td>
+              <td>{{ item.returned_on.strftime('%d/%m/%Y') if item.returned_on else '—' }}</td>
+              {% if not read_only %}<td class="row-actions">
+                <button type="button" class="compact secondary outline" popovertarget="access-edit-{{ item.id }}">Modifier</button>
+                <div id="access-edit-{{ item.id }}" class="edit-popover" popover>
+                  <div class="card-title-row"><h3>Modifier : {{ row.kind }}{% if item.label %} {{ item.label }}{% endif %}</h3>
+                    <button type="button" class="icon-button" popovertarget="access-edit-{{ item.id }}" popovertargetaction="hide" aria-label="Fermer">✕</button></div>
+                  <form method="post" action="/properties/{{ property.id }}/access-items/{{ item.id }}" class="form-grid">
+                    {{ access_fields(item, item.id) }}
+                    <div class="form-actions wide"><button type="submit" class="compact">Enregistrer</button></div>
+                  </form>
+                </div>
+                {% if row.out %}<form method="post" action="/properties/{{ property.id }}/access-items/{{ item.id }}/returned"><button type="submit" class="compact secondary outline">Rendu aujourd’hui</button></form>{% endif %}
+                <form method="post" action="/properties/{{ property.id }}/access-items/{{ item.id }}/delete" onsubmit="return confirm('Supprimer cet élément ?')"><button type="submit" class="compact secondary outline" aria-label="Supprimer">{{ icon('trash') }}</button></form>
+              </td>{% endif %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="muted">Aucun élément enregistré. Notez ici ce que vous remettez au locataire{% if property.kind.value == 'parking' %} : badge ou télécommande du portail, clé du box{% endif %}, pour le récupérer en fin de bail.</p>
+  {% endif %}
+  {% if not read_only %}
+    <details class="access-add"{% if not access_items %} open{% endif %}>
+      <summary>Ajouter un élément</summary>
+      <form method="post" action="/properties/{{ property.id }}/access-items" class="form-grid">
+        {{ access_fields() }}
+        <div class="form-actions wide"><button type="submit" class="compact">Ajouter</button></div>
+      </form>
+    </details>
+  {% endif %}
+</section>

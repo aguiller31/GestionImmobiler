@@ -22,6 +22,10 @@
   <label>Début du bail <input name="lease_start" type="date" required></label>
   <label>Fin du bail <input name="lease_end" type="date"></label>
   <label>Date de préavis <input name="notice_date" type="date"></label>
+  <label>Date de révision du loyer
+    <input name="revision_date" type="date">
+    <small>Celle prévue au bail ; seuls le jour et le mois comptent. Vide : date anniversaire du bail.</small>
+  </label>
   <label>Jour d’échéance du loyer
     <input name="rent_due_day" type="number" min="1" max="31" step="1" inputmode="numeric" placeholder="ex. 5">
     <small>Laisser vide pour ne pas suivre les paiements.</small>
@@ -30,6 +34,11 @@
     <input name="rent_tracking_since" type="month">
     <small>Par défaut : mois en cours (ou début du bail s’il est postérieur).</small>
   </label>
+  <fieldset class="wide">
+    <legend>Envoi par e-mail (avec votre compte e-mail)</legend>
+    <label class="inline-label"><input type="checkbox" name="auto_notice" value="1"> Avis d’échéance automatique, une semaine avant l’échéance</label>
+    <label class="inline-label"><input type="checkbox" name="auto_receipt" value="1"> Quittance automatique dès que le mois est payé</label>
+  </fieldset>
   <label class="wide">Notes <textarea name="notes" rows="2"></textarea></label>
   <button class="wide" type="submit">Ajouter</button>
   </form>

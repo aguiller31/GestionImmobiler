@@ -1,0 +1,92 @@
+# 14 — Interface
+
+Scope: page rendering and guidance, navigation, search fields, first run, and browser-level checks
+(layout on desktop and phone, themes, accessibility basics). Browser tests live in `tests/e2e/` and
+run with `E2E=1` (Playwright with Chromium).
+
+## Navigation and pages
+
+### UI-001 Pages render with guidance
+
+**Statement.** Every main page SHALL render for a user with data and SHALL show guidance when it is
+empty (« Premiers pas », drop zone, « Aucun document ici », « Votre inventaire est vide », ...).
+
+**Verified by:**
+- `tests/test_ui_pages.py::test_reworked_pages_render_with_guidance`
+
+### UI-002 First run
+
+**Statement.** On a fresh installation the dashboard SHALL ask for the first user's first name,
+then show the getting-started guide. The guide SHALL follow the data (property created, documents,
+tenant, ...) and SHALL be computed in one query.
+
+**Verified by:**
+- `tests/test_onboarding.py::test_first_run_dashboard_offers_user_creation_then_the_guide`
+- `tests/test_onboarding.py::test_getting_started_follows_the_data_in_one_query`
+
+### UI-003 Sidebar and dashboard counters
+
+**Statement.** The sidebar « Mes biens » SHALL list the user's active properties. The dashboard SHALL
+count rented properties as those with a current lease, not all properties.
+
+**Verified by:**
+- `tests/test_search_zones.py::test_sidebar_lists_active_properties`
+- `tests/test_search_zones.py::test_dashboard_counts_rented_properties_not_properties`
+
+### UI-004 Search fields accept empty parameters
+
+**Statement.** Every search and filter form SHALL accept empty query parameters (as sent by a
+browser) and SHALL use the defaults instead of answering 422.
+
+**Verified by:**
+- `tests/test_search_zones.py::test_empty_query_parameters_use_defaults`
+
+## Browser checks
+
+### UI-010 Every page loads cleanly
+
+**Statement.** Every page reachable from the demo data, including each property tab, SHALL load
+without HTTP error, JavaScript error or console error, and SHALL meet basic accessibility checks:
+a page language, a main heading (`h1`), alternative text on images, an accessible name on every
+visible link and button, and a label on every visible form field.
+
+**Verified by:**
+- `tests/e2e/test_pages.py::test_pages_desktop`
+
+### UI-011 Phone layout
+
+**Statement.** On a phone-sized screen every page SHALL fit the width without horizontal scrolling.
+
+**Verified by:**
+- `tests/e2e/test_pages.py::test_pages_phone_fit_the_screen`
+
+### UI-012 Themes
+
+**Statement.** The interface SHALL render in light and dark colour schemes, following the system
+preference.
+
+**Verified by:**
+- `tests/e2e/test_pages.py::test_dashboard_renders_in_both_themes`
+
+### UI-013 Global search
+
+**Statement.** The search box SHALL search documents, contacts and properties and show the results.
+
+**Verified by:**
+- `tests/e2e/test_pages.py::test_search`
+
+### UI-014 End-to-end flow: entity
+
+**Statement.** A user SHALL be able, in the browser, to create a landlord entity and assign a property
+to it from the property page; the property SHALL then show « Détenu par » with a link to the entity.
+
+**Verified by:**
+- `tests/e2e/test_pages.py::test_create_entity_and_assign_property`
+
+### UI-015 Tenant portal layout
+
+**Statement.** The tenant portal SHALL load cleanly and use the page width (main content wider than
+600 px on desktop) with its receipts section.
+
+**Verified by:**
+- `tests/e2e/test_pages.py::test_tenant_portal_uses_the_page_width`

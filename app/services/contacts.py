@@ -71,6 +71,25 @@ def _add_phone_row(session: Session, contact_id: int, phone: str) -> bool:
     return True
 
 
+def missing_point_rows(session: Session, contact: Contact) -> list[ContactEmail | ContactPhone]:
+    """Rows mirroring Contact.email/phone that the multi-value tables lack (not added
+    to the session: the caller saves them, e.g. so that an import can undo them)."""
+    rows: list[ContactEmail | ContactPhone] = []
+    email = (contact.email or "").strip()
+    email_norm = normalize_email(email)
+    if email_norm and session.exec(select(ContactEmail.id).where(
+        ContactEmail.contact_id == contact.id, ContactEmail.email_norm == email_norm
+    )).first() is None:
+        rows.append(ContactEmail(contact_id=contact.id, email=email, email_norm=email_norm))
+    phone = (contact.phone or "").strip()
+    phone_norm = normalize_phone(phone)
+    if phone_norm and session.exec(select(ContactPhone.id).where(
+        ContactPhone.contact_id == contact.id, ContactPhone.phone_norm == phone_norm
+    )).first() is None:
+        rows.append(ContactPhone(contact_id=contact.id, phone=phone, phone_norm=phone_norm))
+    return rows
+
+
 def refresh_primary_points(session: Session, contact: Contact) -> None:
     """Keep Contact.email/phone equal to the first stored value (display only)."""
     first_email = session.exec(
@@ -86,6 +105,88 @@ def refresh_primary_points(session: Session, contact: Contact) -> None:
     contact.email = first_email.email if first_email else None
     contact.phone = first_phone.phone if first_phone else None
     session.add(contact)
+    _mirror_on_leases(session, contact)
+
+
+def _mirror_on_leases(session: Session, contact: Contact) -> None:
+    """The leases of a contact use its main e-mail and phone (receipts, notices and
+    reminders are sent there), so an edit on the contact applies to them too."""
+    from app.models import Tenant
+
+    if contact.id is None:
+        return
+    for tenant in session.exec(select(Tenant).where(Tenant.contact_id == contact.id)).all():
+        if tenant.email != contact.email or tenant.phone != contact.phone:
+            tenant.email, tenant.phone = contact.email, contact.phone
+            session.add(tenant)
+
+
+_TENANT_ROLES = (ContactRole.TENANT, ContactRole.FORMER_TENANT)
+
+
+def link_leases(session: Session, contact: Contact) -> int:
+    """Link to this contact the leases left without one (an import, a lease typed before the
+    contact existed) on the properties where the contact is a tenant or former tenant, when the
+    tenant has the contact's name, one of its aliases, e-mail addresses or phone numbers.
+    Contact edits then reach those leases. Returns how many were linked (not committed)."""
+    if contact.id is None:
+        return 0
+    property_ids = list(session.exec(select(ContactProperty.property_id).where(
+        ContactProperty.contact_id == contact.id, ContactProperty.role.in_(_TENANT_ROLES),
+    )).all())
+    if not property_ids:
+        return 0
+    tenants = session.exec(select(Tenant).where(
+        Tenant.property_id.in_(property_ids), Tenant.contact_id.is_(None),
+    )).all()
+    if not tenants:
+        return 0
+    first, last = contact.first_name or "", contact.last_name or ""
+    names = {normalize(name) for name in (contact.display_name, f"{first} {last}", f"{last} {first}")}
+    names |= {normalize(alias) for alias in session.exec(
+        select(ContactAlias.alias).where(ContactAlias.contact_id == contact.id)).all()}
+    names.discard("")
+    emails = set(session.exec(select(ContactEmail.email_norm).where(ContactEmail.contact_id == contact.id)).all())
+    emails.add(normalize_email(contact.email))
+    phones = set(session.exec(select(ContactPhone.phone_norm).where(ContactPhone.contact_id == contact.id)).all())
+    phones.add(normalize_phone(contact.phone))
+    emails.discard("")
+    phones.discard("")
+    linked = 0
+    for tenant in tenants:
+        if (normalize(tenant.name or "") in names or normalize_email(tenant.email) in emails
+                or normalize_phone(tenant.phone) in phones):
+            tenant.contact_id = contact.id
+            session.add(tenant)
+            linked += 1
+    return linked
+
+
+def link_all_leases(session: Session) -> int:
+    """Startup pass: link the leases without a contact (see link_leases)."""
+    contact_ids = set(session.exec(
+        select(ContactProperty.contact_id)
+        .join(Tenant, (Tenant.property_id == ContactProperty.property_id) & Tenant.contact_id.is_(None))
+        .where(ContactProperty.role.in_(_TENANT_ROLES))
+    ).all())
+    linked = 0
+    for contact_id in sorted(contact_ids):
+        contact = session.get(Contact, contact_id)
+        if contact is not None:
+            linked += link_leases(session, contact)
+    if linked:
+        session.commit()
+    return linked
+
+
+def rename_on_leases(session: Session, contact: Contact, old_name: str) -> None:
+    """A renamed contact renames the leases that showed its old name (receipts, history)."""
+    if contact.id is None or contact.display_name == old_name:
+        return
+    for tenant in session.exec(select(Tenant).where(Tenant.contact_id == contact.id)).all():
+        if normalize(tenant.name or "") == normalize(old_name):
+            tenant.name = contact.display_name[:150]
+            session.add(tenant)
 
 
 def _replace_point(session: Session, model, contact_id: int, value_field: str, norm_field: str,
@@ -98,9 +199,12 @@ def _replace_point(session: Session, model, contact_id: int, value_field: str, n
     current = next((row for row in rows if getattr(row, norm_field) == old_norm), None) if old_norm else None
     duplicate = next((row for row in rows if new_norm and getattr(row, norm_field) == new_norm), None)
     if current is not None:
-        if not new_value or (duplicate is not None and duplicate is not current):
+        if not new_value:
             session.delete(current)
         else:
+            if duplicate is not None and duplicate is not current:
+                session.delete(duplicate)  # the edited value becomes the main one
+                session.flush()
             setattr(current, value_field, new_value)
             setattr(current, norm_field, new_norm)
             session.add(current)
@@ -190,19 +294,28 @@ def update_email(session: Session, contact_id: int, email_id: int, email: str) -
 
 
 def sync_tenant_points(session: Session, contact_id: int, phone: str | None, email: str | None) -> None:
-    """A tenant's phone/e-mail are also added to their linked contact, so that
-    calls and e-mails get matched (never removes anything)."""
+    """A phone/e-mail typed on a lease becomes the main one of the linked contact (the
+    previous one is kept as a secondary value, so calls and e-mails still get matched)."""
     contact = session.get(Contact, contact_id)
     if contact is None:
         return
-    changed = False
-    if phone and normalize_phone(phone):
-        changed |= _add_phone_row(session, contact_id, phone)
-    if email and "@" in email:
-        changed |= _add_email_row(session, contact_id, email)
-    if changed:
-        refresh_primary_points(session, contact)
+    old_email, old_phone = contact.email, contact.phone
+    new_email = email if email and "@" in email else old_email
+    new_phone = phone if phone and normalize_phone(phone) else old_phone
+    if normalize_email(new_email) == normalize_email(old_email) and (new_phone or "") == (old_phone or ""):
+        _mirror_on_leases(session, contact)  # a field left empty on the lease shows the contact's
         session.commit()
+        return
+    contact.email, contact.phone = new_email, new_phone
+    apply_primary_points(session, contact, old_email, old_phone)
+    session.flush()
+    if old_email and normalize_email(old_email) != normalize_email(new_email):
+        _add_email_row(session, contact_id, old_email)
+    if old_phone and normalize_phone(old_phone) != normalize_phone(new_phone):
+        _add_phone_row(session, contact_id, old_phone)
+    session.flush()
+    refresh_primary_points(session, contact)
+    session.commit()
 
 
 def add_email(session: Session, contact_id: int, email: str) -> ContactEmail:
@@ -544,6 +657,25 @@ def add_alias(
     return result
 
 
+def _drop_ended_tenant_role(session: Session, contact_id: int, property_id: int) -> date | None:
+    """When a lease ends, its tenant becomes « ancien locataire »: the « locataire » role of the
+    property goes, unless another lease of theirs is still in progress there. Returns its start."""
+    from app.models import Tenant  # noqa: PLC0415
+
+    today = date.today()
+    in_progress = session.exec(select(Tenant).where(
+        Tenant.contact_id == contact_id, Tenant.property_id == property_id,
+        (Tenant.lease_end.is_(None)) | (Tenant.lease_end >= today))).first()
+    current = session.exec(select(ContactProperty).where(
+        ContactProperty.contact_id == contact_id, ContactProperty.property_id == property_id,
+        ContactProperty.role == ContactRole.TENANT)).first()
+    if current is None or in_progress is not None:
+        return None
+    start = current.start_date
+    session.delete(current)
+    return start
+
+
 def link_property(
     session: Session,
     contact_id: int,
@@ -553,6 +685,7 @@ def link_property(
     start_date: date | None = None,
     end_date: date | None = None,
     notes: str | None = None,
+    former: bool | None = None,
 ) -> ContactProperty:
     try:
         role = ContactRole(role)
@@ -564,6 +697,8 @@ def link_property(
         raise ValueError("Les notes du rôle ne peuvent pas dépasser 2 000 caractères.")
     if session.get(Contact, contact_id) is None:
         raise LookupError("Contact introuvable.")
+    if role == ContactRole.FORMER_TENANT:
+        start_date = _drop_ended_tenant_role(session, contact_id, property_id) or start_date
     existing = session.exec(
         select(ContactProperty).where(
             ContactProperty.contact_id == contact_id,
@@ -575,6 +710,8 @@ def link_property(
         existing.start_date = start_date or existing.start_date
         existing.end_date = end_date or existing.end_date
         existing.notes = notes.strip() if notes else existing.notes
+        if former is not None:
+            existing.former = former
         session.add(existing)
         session.commit()
         session.refresh(existing)
@@ -586,6 +723,7 @@ def link_property(
         start_date=start_date,
         end_date=end_date,
         notes=notes.strip() if notes else None,
+        former=bool(former),
     )
     session.add(result)
     session.commit()
@@ -900,3 +1038,46 @@ def list_visible_contacts(session: Session, user_id: int) -> list[Contact]:
             )
         ).all()
     )
+
+
+def deletion_blockers(session: Session, contact: Contact, today: date | None = None) -> list[dict]:
+    """Why a contact cannot be deleted: a lease of theirs not ended yet (no end date, or one
+    today or later), or a tenant role not yet former. Each: property, tenant (or None), reason."""
+    from app.models import Property, Tenant  # noqa: PLC0415
+    from app.services import contact_roles  # noqa: PLC0415
+
+    today = today or date.today()
+    blockers = []
+    leases = session.exec(select(Tenant).where(Tenant.contact_id == contact.id)).all()
+    for tenant in leases:
+        if tenant.lease_end is None or tenant.lease_end >= today:
+            blockers.append({"property": session.get(Property, tenant.property_id), "tenant": tenant,
+                             "reason": "lease"})
+    blocked = {row["property"].id for row in blockers}
+    roles = session.exec(select(ContactProperty).where(
+        ContactProperty.contact_id == contact.id, ContactProperty.role == ContactRole.TENANT)).all()
+    ended = {tenant.property_id for tenant in leases if tenant.lease_end is not None and tenant.lease_end < today}
+    for association in roles:
+        if association.property_id in ended:
+            continue  # the lease has ended: the role follows it
+        if association.property_id not in blocked and not contact_roles.is_former(association, today):
+            blockers.append({"property": session.get(Property, association.property_id), "tenant": None,
+                             "association": association, "reason": "role"})
+    return blockers
+
+
+def delete_contact(session: Session, contact: Contact, today: date | None = None) -> str:
+    """Delete a contact with its e-mails, phones, aliases, roles, document links and exchanges.
+    Leases keep the tenant's name and amounts (their link to the contact is cleared). Refused
+    while the contact is the tenant of a lease in progress."""
+    blockers = deletion_blockers(session, contact, today)
+    if blockers:
+        names = ", ".join(f"« {row['property'].name} »" for row in blockers)
+        raise ValueError(
+            f"{contact.display_name} est locataire en cours ({names}). Terminez d’abord le bail en indiquant sa "
+            "date de fin sur la page du bien : le contact passe alors en ancien locataire et peut être supprimé."
+        )
+    name = contact.display_name
+    session.delete(contact)
+    session.commit()
+    return name

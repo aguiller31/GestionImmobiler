@@ -2,6 +2,14 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from app import __version__
+
+
+def _version() -> str:
+    """APP_VERSION when set (other than the old « dev » default), else the release."""
+    value = os.getenv("APP_VERSION", "").strip()
+    return value if value and value != "dev" else __version__
+
 
 def validate_library_path(data_dir: Path, library_dir: Path) -> None:
     data_dir = Path(data_dir).expanduser().resolve()
@@ -33,7 +41,7 @@ class Settings:
     max_upload_size_bytes: int
     library_dir: Path | None = None
     max_json_import_size_bytes: int = 5 * 1024 * 1024
-    version: str = "dev"
+    version: str = __version__
     fts_enabled: bool = True
     fts_index_sensitive: bool = False
     fts_max_pages: int = 30
@@ -55,6 +63,15 @@ class Settings:
     caldav_sync_interval_min: int = 0
     caldav_timeout_sec: int = 20
     tmp_dir: Path | None = None
+    backup_dir: Path | None = None
+    backup_retain: int = 7
+    backup_hour: int = 3
+    backup_passphrase: str | None = None
+    privacy_retention_years: int = 5
+    notify_hour: int = 8
+    push_contact: str = "mailto:noreply@example.com"
+    admin_username: str = ""
+    self_update: bool = False
 
     @property
     def database_path(self) -> Path:
@@ -169,6 +186,33 @@ def load_settings() -> Settings:
     if call_import_poll_sec < 10 or mail_timeout_sec < 5 or gmail_account_index < 0:
         raise ValueError("CALL_IMPORT_POLL_SEC, MAIL_TIMEOUT_SEC or GMAIL_ACCOUNT_INDEX invalid")
 
+    backup_override = os.getenv("APP_BACKUP_DIR", "").strip()
+    backup_dir = Path(backup_override).expanduser().resolve() if backup_override else None
+    try:
+        backup_retain = int(os.getenv("BACKUP_RETAIN", "7"))
+        backup_hour = int(os.getenv("BACKUP_HOUR", "3"))
+    except ValueError as exc:
+        raise ValueError("BACKUP_RETAIN and BACKUP_HOUR must be integers") from exc
+    if not 1 <= backup_retain <= 365:
+        raise ValueError("BACKUP_RETAIN must be between 1 and 365")
+    try:
+        privacy_retention_years = int(os.getenv("PRIVACY_RETENTION_YEARS", "5"))
+    except ValueError as exc:
+        raise ValueError("PRIVACY_RETENTION_YEARS must be an integer") from exc
+    if not 1 <= privacy_retention_years <= 30:
+        raise ValueError("PRIVACY_RETENTION_YEARS must be between 1 and 30")
+    if not -1 <= backup_hour <= 23:
+        raise ValueError("BACKUP_HOUR must be -1 (no automatic backup) or between 0 and 23")
+    try:
+        notify_hour = int(os.getenv("NOTIFY_HOUR", "8"))
+    except ValueError as exc:
+        raise ValueError("NOTIFY_HOUR must be an integer") from exc
+    if not -1 <= notify_hour <= 23:
+        raise ValueError("NOTIFY_HOUR must be -1 (no daily notification) or between 0 and 23")
+    push_contact = os.getenv("PUSH_CONTACT", "").strip() or "mailto:noreply@example.com"
+    if not push_contact.startswith(("mailto:", "https://")):
+        raise ValueError("PUSH_CONTACT must start with mailto: or https://")
+
     trash_dir = (data_dir / "trash").resolve()
     validate_library_path(data_dir, library_dir)
     tmp_override = os.getenv("APP_TMP_DIR", "").strip()
@@ -189,7 +233,7 @@ def load_settings() -> Settings:
         port=port,
         max_upload_size_bytes=max_upload_size_mb * 1024 * 1024,
         max_json_import_size_bytes=max_json_import_size_mb * 1024 * 1024,
-        version=os.getenv("APP_VERSION", "dev").strip() or "dev",
+        version=_version(),
         fts_enabled=env_bool("FTS_ENABLED", True),
         fts_index_sensitive=env_bool("FTS_INDEX_SENSITIVE", False),
         fts_max_pages=fts_max_pages,
@@ -211,6 +255,15 @@ def load_settings() -> Settings:
         caldav_sync_interval_min=caldav_sync_interval_min,
         caldav_timeout_sec=caldav_timeout_sec,
         tmp_dir=tmp_dir,
+        backup_dir=backup_dir,
+        backup_retain=backup_retain,
+        backup_hour=backup_hour,
+        backup_passphrase=os.getenv("APP_BACKUP_PASSPHRASE", "") or None,
+        privacy_retention_years=privacy_retention_years,
+        notify_hour=notify_hour,
+        push_contact=push_contact,
+        admin_username=os.getenv("ADMIN_USERNAME", "").strip(),
+        self_update=env_bool("APP_SELF_UPDATE", False),
     )
 
 

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Contrats d’entretien — {{ property.name }}{% endblock %}
+{% block content %}
+  {% set read_only = my_role is defined and my_role and my_role.value == 'viewer' %}
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="/">Mes biens</a> <span aria-hidden="true">›</span>
+    <a href="/properties/{{ property.id }}">{{ property.name }}</a> <span aria-hidden="true">›</span>
+    <span aria-current="page">Contrats d’entretien</span>
+  </nav>
+  <div class="page-heading">
+    <div><p class="eyebrow">{{ property.name }}</p><h1>Contrats d’entretien</h1></div>
+  </div>
+  <p class="page-intro">Les entretiens qui reviennent (chaudière, ramonage, climatisation…). {{ lead_days }} jours avant chaque passage, la tâche est ajoutée à la liste <a href="/properties/{{ property.id }}#sec-tasks">À faire</a> du bien ; la suivante viendra une fois celle-ci cochée.</p>
+  {% if error %}<p class="notice error" role="alert">{{ icon('alert') }} {{ error }}</p>{% endif %}
+
+  <section class="card">
+    <h2>Entretiens suivis</h2>
+    {% if contracts %}
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">Entretien</th><th scope="col">Entreprise</th><th scope="col">Fréquence</th><th scope="col">Prochain passage</th><th scope="col">Coût</th>{% if not read_only %}<th scope="col"><span class="sr-only">Actions</span></th>{% endif %}</tr></thead>
+          <tbody>
+            {% for c in contracts %}
+              <tr>
+                <td>{{ c.label }}{% if c.notes %}<br><small class="muted">{{ c.notes }}</small>{% endif %}</td>
+                <td>{{ c.company or '—' }}{% if c.phone %}<br><a href="tel:{{ c.phone|replace(' ', '') }}">{{ c.phone }}</a>{% endif %}</td>
+                <td>{{ frequencies.get(c.every_months, c.every_months ~ ' mois') }}</td>
+                <td>{{ c.next_due.strftime('%d/%m/%Y') }}</td>
+                <td>{{ (c.cost_cents|euros ~ ' €') if c.cost_cents else '—' }}</td>
+                {% if not read_only %}
+                  <td><form method="post" action="/properties/{{ property.id }}/maintenance/{{ c.id }}/delete" onsubmit="return confirm('Supprimer ce contrat ? Les tâches déjà créées restent.')">
+                    <button type="submit" class="link-button">Supprimer</button></form></td>
+                {% endif %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="muted">Aucun entretien suivi. L’entretien annuel d’une chaudière gaz est obligatoire, à la charge du locataire s’il occupe le logement.</p>
+    {% endif %}
+  </section>
+
+  {% if not read_only %}
+  <section class="card">
+    <h2>Ajouter un entretien</h2>
+    <form method="post" action="/properties/{{ property.id }}/maintenance" class="form-grid">
+      <label>Entretien<input name="label" required maxlength="150" list="maintenance-suggestions" value="{{ form.get('label', '') }}" placeholder="ex. Entretien chaudière"></label>
+      <datalist id="maintenance-suggestions">{% for s in suggestions %}<option value="{{ s }}">{% endfor %}</datalist>
+      <label>Fréquence
+        <select name="every_months">{% for months, label in frequencies.items() %}<option value="{{ months }}"{% if (form.get('every_months') or '12') == months|string %} selected{% endif %}>{{ label|capitalize }}</option>{% endfor %}</select>
+      </label>
+      <label>Prochain passage<input type="date" name="next_due" required value="{{ form.get('next_due', '') }}"></label>
+      <label>Coût (€)<input name="cost" inputmode="decimal" value="{{ form.get('cost', '') }}"></label>
+      <label>Entreprise<input name="company" maxlength="150" value="{{ form.get('company', '') }}"></label>
+      <label>Téléphone<input name="phone" type="tel" maxlength="50" value="{{ form.get('phone', '') }}"></label>
+      <label class="wide">Notes<input name="notes" maxlength="1000" value="{{ form.get('notes', '') }}" placeholder="ex. n° de contrat, à la charge du locataire"></label>
+      <div class="form-actions wide"><button type="submit">Ajouter</button></div>
+    </form>
+  </section>
+  {% endif %}
+{% endblock %}

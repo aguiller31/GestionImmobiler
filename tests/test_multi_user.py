@@ -1,5 +1,6 @@
 """Multi-user isolation, per-user mail/call settings, photo moves, timeline and
 the global documents page."""
+from app.db import MIGRATIONS
 
 import io
 from pathlib import Path
@@ -181,12 +182,28 @@ def test_call_ui_hidden_without_folder_and_shown_with_one(session, tmp_path):
         assert "Appels" in client.get(f"/properties/{property_.id}/timeline").text
 
 
+def test_call_cannot_be_noted_while_call_features_are_hidden(session, tmp_path):
+    """A call saved without a calls folder would never be shown: it is refused."""
+    user = create_user(session, "Alice")
+    contact = create_contact(session, ContactKind.PERSON, "Plombier", user.id)
+    form = {"kind": "call", "direction": "outgoing", "summary": "Fuite", "occurred_at": "2026-05-12T09:30"}
+    with _client(session) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        refused = client.post(f"/contacts/{contact.id}/interactions", data=form)
+        assert refused.status_code == 400
+        assert "dossier des appels" in refused.text
+        user.call_import_dir = str(tmp_path)
+        session.add(user)
+        session.commit()
+        assert client.post(f"/contacts/{contact.id}/interactions", data=form).status_code == 200
+
+
 # ---------------------------------------------------------------------- Gmail
 
 
 def test_gmail_link_uses_message_id_search_for_the_right_account():
     url = mail_imap.gmail_message_url("<abc+1@mail.gmail.com>", "18a", "bob@gmail.com")
-    assert url == "https://mail.google.com/mail/u/bob@gmail.com/#search/rfc822msgid%3Aabc%2B1%40mail.gmail.com"
+    assert url == "https://mail.google.com/mail/?authuser=bob%40gmail.com#search/rfc822msgid%3Aabc%2B1%40mail.gmail.com"
     assert mail_imap.gmail_message_url(None, "18a", None, 1) == "https://mail.google.com/mail/u/1/#all/18a"
 
 
@@ -369,7 +386,7 @@ def test_migration_7_assigns_contact_owners_and_renormalizes_phones(tmp_path, mo
     assert owners == {creator_id: bob_id, linked_id: bob_id, orphan_id: alice_id}
     assert norm == "33612345678"
     assert folder == "/srv/calls"
-    assert version == 13
+    assert version == MIGRATIONS[-1][0]
 
 
 def test_tasker_file_with_comma_header_and_semicolon_rows_is_imported(session, tmp_path):
@@ -401,3 +418,18 @@ def test_tasker_file_with_comma_header_and_semicolon_rows_is_imported(session, t
     assert result["new"] == 1 and result["unmatched"] == 2 and result["deleted"] == 1
     call = session.exec(select(Interaction).where(Interaction.contact_id == contact.id)).one()
     assert (call.kind, call.direction, call.duration_seconds) == ("call", "incoming", 220)
+
+
+def test_gmail_address_turns_mailto_links_into_gmail_compose(session):
+    from app.models import MailAccount
+    from app.services.identity import gmail_address
+    from app.services.users import create_user
+
+    user = create_user(session, "Mail")
+    assert gmail_address(user) is None
+    session.add(MailAccount(user_id=user.id, label="Pro", imap_host="imap.exemple.fr", username="moi@exemple.fr"))
+    session.commit()
+    assert gmail_address(user) is None
+    session.add(MailAccount(user_id=user.id, label="Gmail", imap_host="imap.gmail.com", username="moi@gmail.com"))
+    session.commit()
+    assert gmail_address(user) == "moi@gmail.com"

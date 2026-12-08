@@ -1,3 +1,4 @@
+from app.db import MIGRATIONS
 import io
 
 from fastapi import FastAPI
@@ -290,7 +291,7 @@ def test_bulk_move_and_documents_page_query_count_is_constant(session, tmp_path)
     assert "Documents" in response.text
     # One extra query when the list has several pages: the ids of every
     # matching document, for "select all".
-    assert len(small_query_count) == 12
+    assert len(small_query_count) == 15  # 12 + the viewer’s role (sharing) + the Gmail address + the sidebar’s properties
     assert len(query_count) == len(small_query_count) + 1
     print(
         "Documents page SQL queries: "
@@ -334,7 +335,7 @@ def test_user_version_migration_adds_folder_contact_and_inventory_columns(tmp_pa
     assert "contact_id" in tenant_columns
     assert "bank_contact_id" in application_columns
     assert "is_furnished" in property_columns
-    assert version == 13
+    assert version == MIGRATIONS[-1][0]
     with engine.connect() as connection:
         tables = {
             row[0]

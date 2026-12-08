@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f3f4f7">
+    <meta name="robots" content="noindex">
+    <title>Connexion — Gestion immobilière</title>
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/static/css/app.css?v={{ asset_version }}">
+    <link rel="stylesheet" href="/static/css/design.css?v={{ asset_version }}">
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  </head>
+  <body class="offline-page">
+    <main class="container">
+      <article class="offline-card login-card">
+        <img src="/static/pwa/icon-192.png" alt="" width="64" height="64">
+        <h1>Connexion</h1>
+        {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+        {% if has_passkeys %}
+          <button type="button" class="passkey-button" data-passkey-login data-next="{{ next }}">Se connecter avec une clé d’accès</button>
+          <p class="notice error" data-passkey-message role="alert" hidden></p>
+          <p class="muted">ou avec le mot de passe :</p>
+        {% endif %}
+        <form method="post" action="/login">
+          <input type="hidden" name="next" value="{{ next }}">
+          <label for="user_id">Utilisateur</label>
+          <select id="user_id" name="user_id" required autocomplete="username">
+            {% for user in sign_in_users %}
+              <option value="{{ user.id }}">{{ user.name }}</option>
+            {% endfor %}
+          </select>
+          <label for="password">Mot de passe</label>
+          <input id="password" type="password" name="password" required autocomplete="current-password" autofocus>
+          <label for="code">Code à 6 chiffres <span class="muted">(si activé)</span></label>
+          <input id="code" name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code">
+          <button type="submit">Se connecter</button>
+        </form>
+        <p class="muted login-help">Mot de passe oublié ? Sur le serveur :<br>
+          <code>python -m scripts.reset_password "Nom"</code></p>
+      </article>
+    </main>
+    {% if has_passkeys %}<script type="module" src="/static/js/passkeys.js?v={{ asset_version }}"></script>{% endif %}
+    <script>
+      // Signed out: pages saved for offline reading must not stay readable on this device.
+      if ("caches" in window) caches.keys().then((names) => names
+        .filter((name) => name.startsWith("pages-user-")).forEach((name) => caches.delete(name)));
+    </script>
+  </body>
+</html>

@@ -1,7 +1,7 @@
 <section id="rental-summary" aria-labelledby="rental-title"{% if oob %} hx-swap-oob="outerHTML"{% endif %}>
   <h2 id="rental-title">Location</h2>
   {% if current_tenant %}
-    <p><span class="badge rented">Loué</span> · {{ current_tenant.name }}</p>
+    <p><span class="badge rented">Loué</span> · {% if current_tenant.contact_id %}<a href="/contacts/{{ current_tenant.contact_id }}" title="Fiche contact">{{ current_tenant.name }}</a>{% else %}{{ current_tenant.name }}{% endif %}</p>
     <dl class="details-grid">
       <div><dt>Loyer mensuel</dt><dd>{{ current_tenant.rent_cents|euros }} €</dd></div>
       <div><dt>Charges</dt><dd>{{ current_tenant.charges_cents|euros }} €</dd></div>

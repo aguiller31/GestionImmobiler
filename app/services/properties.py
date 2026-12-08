@@ -95,6 +95,10 @@ def property_form_values(property_: Property | None = None) -> dict[str, str]:
             "parent_id": "",
             "archived": "",
             "is_furnished": "",
+            "enclosed": "",
+            "rent_reference": "",
+            "rent_reference_max": "",
+            "entity_id": "",
         }
     return {
         "kind": property_.kind.value,
@@ -115,6 +119,39 @@ def property_form_values(property_: Property | None = None) -> dict[str, str]:
         "parent_id": str(property_.parent_id or ""),
         "archived": "on" if property_.archived else "",
         "is_furnished": "on" if property_.is_furnished else "",
+        "enclosed": "on" if property_.enclosed else "",
+        "rent_reference": _cents_text(property_.rent_reference_cents),
+        "rent_reference_max": _cents_text(property_.rent_reference_max_cents),
+        "entity_id": str(property_.entity_id or ""),
+    }
+
+
+def _cents_text(cents: int | None) -> str:
+    return "" if cents is None else f"{cents // 100},{cents % 100:02d}"
+
+
+def _rent_per_m2(form, key: str, label: str) -> int | None:
+    from app.services.charges import parse_amount
+
+    raw = str(form.get(key, "")).strip()
+    if not raw:
+        return None
+    cents = parse_amount(raw, label)
+    if not 0 < cents <= 20_000:
+        raise ValueError(f"{label} : indiquez un loyer mensuel par m² (ex. 21,40).")
+    return cents
+
+
+def features(property_: Property) -> dict[str, bool]:
+    """What a page offers for this kind of property: a parking space that is not a closed box
+    has no inventory, no check-in report and no short-term rental."""
+    kind = getattr(property_.kind, "value", property_.kind)
+    open_parking = kind == "parking" and not getattr(property_, "enclosed", False)
+    return {
+        "inventory": not open_parking,
+        "inspections": not open_parking,
+        "bookings": kind in ("apartment", "other"),
+        "access_first": kind in ("parking", "cellar"),
     }
 
 
@@ -188,6 +225,15 @@ def parse_property_form(form, user: User, session: Session) -> dict[str, object]
     if price_cents is not None and price_cents > 9_223_372_036_854_775_807:
         raise ValueError("Le prix d’achat est trop élevé.")
 
+    reference = _rent_per_m2(form, "rent_reference", "Loyer de référence")
+    reference_max = _rent_per_m2(form, "rent_reference_max", "Loyer de référence majoré")
+    if reference and reference_max and reference_max < reference:
+        raise ValueError("Le loyer de référence majoré doit être supérieur au loyer de référence.")
+
+    from app.services.entities import parse_choice
+
+    entity = {"entity_id": parse_choice(session, user.id, form.get("entity_id"))} if "entity_id" in form else {}
+
     return {
         "kind": kind,
         "name": name,
@@ -201,7 +247,11 @@ def parse_property_form(form, user: User, session: Session) -> dict[str, object]
         "parent_id": parent_id,
         "archived": form.get("archived") == "on",
         "is_furnished": form.get("is_furnished") == "on",
+        "enclosed": kind == PropertyKind.PARKING and form.get("enclosed") == "on",
+        "rent_reference_cents": reference,
+        "rent_reference_max_cents": reference_max,
         "rename_library_dir": form.get("rename_library_dir") == "on",
+        **entity,
     }
 
 

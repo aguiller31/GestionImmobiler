@@ -1,5 +1,5 @@
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 import re
 import shutil
@@ -15,6 +15,8 @@ from starlette.templating import Jinja2Templates
 from app.config import settings
 from app.db import engine, get_session
 from app.models import (
+    INVOICE_CATEGORIES,
+    MemberRole,
     Document,
     DocumentCategory,
     DocumentTag,
@@ -43,6 +45,13 @@ from app.models import (
     Tag,
     User,
 )
+from app.services import doc_suggest
+from app.services import contact_roles
+from app.services import access_items as access_items_svc
+from app.services import cotenants as cotenants_svc
+from app.services import guarantees as guarantees_svc
+from app.services import rent_mail, sharing
+from app.services.entities import list_for_user as list_entities
 from app.services.documents import (
     CHUNK_SIZE,
     create_zip,
@@ -95,6 +104,7 @@ from app.services.properties import (
     list_related_properties,
     list_user_apartments,
     list_user_properties,
+    features as property_features,
     parse_property_form,
     property_form_values,
     update_property as update_property_service,
@@ -132,6 +142,7 @@ from app.services.contacts import (
     list_visible_document_contacts,
     list_visible_contacts,
 )
+from app.services import users as users_service
 from app.services.users import (
     create_user as create_user_service,
     delete_user as delete_user_service,
@@ -159,6 +170,8 @@ APP_DIR = Path(__file__).parent.parent
 templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
 register_filters(templates.env)
 templates.env.globals["is_tenant_current"] = is_tenant_current
+templates.env.globals["cotenant_share"] = cotenants_svc.share_amount
+templates.env.globals["cotenant_solidarity"] = cotenants_svc.solidarity_ends
 
 
 # Changes whenever a stylesheet or script changes, so that browsers (and the
@@ -167,6 +180,7 @@ templates.env.globals["asset_version"] = pwa_svc.asset_version()
 
 
 router = APIRouter()
+MAX_UPLOAD_SUGGESTIONS = 30  # documents read for suggestions after one upload (first PDF pages each)
 
 EVENT_LABELS = {
     EventKind.WORKS.value: "Travaux",
@@ -175,24 +189,7 @@ EVENT_LABELS = {
     EventKind.INSPECTION.value: "Visite / inspection",
     EventKind.OTHER.value: "Autre",
 }
-CONTACT_ROLE_LABELS = {
-    ContactRole.NOTARY: "Notaire",
-    ContactRole.SELLER: "Vendeur",
-    ContactRole.BUYER: "Acquéreur",
-    ContactRole.TENANT: "Locataire",
-    ContactRole.FORMER_TENANT: "Ancien locataire",
-    ContactRole.SYNDIC: "Syndic",
-    ContactRole.INSURER: "Assureur",
-    ContactRole.BANK: "Banque",
-    ContactRole.BROKER: "Courtier",
-    ContactRole.AGENCY: "Agence",
-    ContactRole.CONTRACTOR: "Artisan",
-    ContactRole.DIAGNOSTICIAN: "Diagnostiqueur",
-    ContactRole.PARKING_MANAGER: "Gestionnaire parking",
-    ContactRole.UTILITY: "Fournisseur d’énergie",
-    ContactRole.FAMILY: "Famille",
-    ContactRole.OTHER: "Autre",
-}
+CONTACT_ROLE_LABELS = contact_roles.ROLE_LABELS
 
 
 def _key_info_group(label: str) -> str:
@@ -240,6 +237,10 @@ def _tenant_context(
         **revisions_svc.tenant_extras(session, tenants),
         "current_tenant": current_tenant(tenants),
         "contacts": list_contacts_for_property(session, property_.id, user_id),
+        "mailings": rent_mail.history(session, [tenant.id for tenant in tenants]),
+        "guarantees": guarantees_svc.for_tenants(session, [tenant.id for tenant in tenants]),
+        "guarantee_kinds": guarantees_svc.KINDS,
+        "cotenants": cotenants_svc.for_tenants(session, [tenant.id for tenant in tenants]),
         "error": error,
     }
 
@@ -259,12 +260,12 @@ def _render_tenant_list(
 
 
 def _render_tenant_list_update(
-    request: Request, property_: Property, session: Session, user_id: int
+    request: Request, property_: Property, session: Session, user_id: int, **extra
 ):
     return templates.TemplateResponse(
         request=request,
         name="partials/tenant_list_update.html",
-        context={**_tenant_context(property_, session, user_id), "oob": True},
+        context={**_tenant_context(property_, session, user_id), "oob": True, **extra},
     )
 
 
@@ -309,6 +310,14 @@ def _member_property(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+def _editable_property(session: Session, property_id: int, user_id: int) -> Property:
+    """Like ``_member_property``, but refuses members with read-only access."""
+    property_ = _member_property(session, property_id, user_id)
+    if not sharing.can_edit(sharing.member_role(session, property_id, user_id)):
+        raise HTTPException(status_code=403, detail="Vous avez accès à ce bien en lecture seule.")
+    return property_
+
+
 def _member_key_info(
     session: Session, property_id: int, key_info_id: int
 ) -> KeyInfo:
@@ -351,7 +360,16 @@ def _render(
     session: Session,
     **context,
 ) -> HTMLResponse:
-    context.update(users=list_users(session), current_user=_current_user(request, session))
+    current = _current_user(request, session)
+    context.update(users=list_users(session), current_user=current,
+                   is_admin=users_service.is_admin(session, current, settings.admin_username),
+                   self_update=settings.self_update and bool(settings.admin_username),
+                   # The sidebar's « Mes biens » list: active properties, read only when the page renders it.
+                   nav_properties=lambda: [row for row in list_user_properties(session, current.id) if not row.archived]
+                   if current is not None else [])
+    property_ = context.get("property")
+    if current is not None and getattr(property_, "id", None) and "my_role" not in context:
+        context["my_role"] = sharing.member_role(session, property_.id, current.id)
     return templates.TemplateResponse(
         request=request,
         name=template,
@@ -368,6 +386,9 @@ def _render_users(
         context={
             "users": list_users(session),
             "current_user": _current_user(request, session),
+            "is_admin": True,
+            "admin_username": settings.admin_username,
+            "admin_exists": users_service.admin_user(session, settings.admin_username) is not None,
             "error": error,
         },
         status_code=status_code,
@@ -391,6 +412,7 @@ def _render_property_form(
         "property": property_,
         "values": form_values,
         "apartments": apartments,
+        "entities": list_entities(session, user.id),
         "error": error,
     }
     return templates.TemplateResponse(
@@ -420,6 +442,7 @@ def _render_property_info(
                 "property": property_,
                 "values": values or property_form_values(property_),
                 "apartments": list_user_apartments(session, user.id),
+                "entities": list_entities(session, user.id),
                 "error": error,
             },
             status_code=status_code,
@@ -451,6 +474,10 @@ def _form_values(form) -> dict[str, str]:
         "parent_id",
         "archived",
         "is_furnished",
+        "enclosed",
+        "rent_reference",
+        "rent_reference_max",
+        "entity_id",
     )
     return {name: str(form.get(name, "")) for name in fields}
 
@@ -634,10 +661,11 @@ def _render_document_list(
     messages: list[str] | None = None,
     error: str | None = None,
     status_code: int = 200,
+    suggested: list[dict] | None = None,
     **filters,
 ) -> HTMLResponse:
     context = _document_list_context(session, property_, **filters)
-    context.update(messages=messages or [], error=error)
+    context.update(messages=messages or [], error=error, suggested=suggested or [], suggest=doc_suggest)
     return templates.TemplateResponse(
         request=request,
         name="partials/document_list.html",
@@ -752,18 +780,23 @@ def dashboard(request: Request, session: Session = Depends(get_session)):
 
 
 def _health_data(session: Session) -> dict:
-    db_size = settings.database_path.stat().st_size
-    wal_path = settings.database_path.with_name(settings.database_path.name + "-wal")
-    if wal_path.exists():
-        db_size += wal_path.stat().st_size
+    # The files may not exist (a database URL elsewhere, an in-memory database in tests).
+    db_size = sum(path.stat().st_size for path in (
+        settings.database_path, settings.database_path.with_name(settings.database_path.name + "-wal"),
+    ) if path.exists())
     document_count = session.exec(
         select(func.count(Document.id)).where(Document.trashed_at.is_(None))
     ).one()
+    from app.services import monitoring
+
+    results = monitoring.checks(session, settings)
     return {
+        "status": monitoring.summary(results),
         "version": settings.version,
         "database_size_bytes": db_size,
         "document_count": document_count,
         "index_status": text_index_status(engine, settings.fts_enabled),
+        "checks": results,
     }
 
 
@@ -979,13 +1012,22 @@ def global_search(
     )
 
 
+def _require_admin(request: Request, session: Session) -> None:
+    """User management is for the administrator (ADMIN_USERNAME), see users.is_admin."""
+    if not users_service.is_admin(session, _current_user(request, session), settings.admin_username):
+        raise HTTPException(status_code=403, detail="Seul l’administrateur peut gérer les utilisateurs.")
+
+
 @router.get("/users", response_class=HTMLResponse)
 def users_page(request: Request, session: Session = Depends(get_session)):
+    _require_admin(request, session)
     return _render_users(request, session)
 
 
 @router.post("/users")
 async def create_user(request: Request, session: Session = Depends(get_session)):
+    if list_users(session):  # the very first user is created by whoever installs the app
+        _require_admin(request, session)
     form = await request.form()
     name = str(form.get("name", "")).strip()
     if not name:
@@ -1025,6 +1067,7 @@ async def select_user(request: Request, session: Session = Depends(get_session))
 async def rename_user(
     user_id: int, request: Request, session: Session = Depends(get_session)
 ):
+    _require_admin(request, session)
     user = session.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="Utilisateur introuvable")
@@ -1043,6 +1086,7 @@ async def rename_user(
 def delete_user(
     user_id: int, request: Request, session: Session = Depends(get_session)
 ):
+    _require_admin(request, session)
     user = session.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="Utilisateur introuvable")
@@ -1156,7 +1200,7 @@ def property_page(
             select(Document)
             .where(
                 Document.property_id == property_id,
-                Document.category == DocumentCategory.INVOICES_WORKS,
+                Document.category.in_(INVOICE_CATEGORIES),
                 Document.trashed_at.is_(None),
             )
             .order_by(Document.doc_date.desc().nullslast(), Document.id.desc())
@@ -1226,13 +1270,20 @@ def property_page(
         rent=rent_svc.rent_status_for_tenants(session, tenants),
         **revisions_svc.tenant_extras(session, tenants),
         current_tenant=current_tenant(tenants),
+        mailings=rent_mail.history(session, [tenant.id for tenant in tenants]),
+        guarantees=guarantees_svc.for_tenants(session, [tenant.id for tenant in tenants]),
+        guarantee_kinds=guarantees_svc.KINDS,
+        cotenants=cotenants_svc.for_tenants(session, [tenant.id for tenant in tenants]),
+        access_items=access_items_svc.list_for(session, property_id, tenants),
+        access_kinds=access_items_svc.KINDS,
+        features=property_features(property_),
         events=list_events(session, property_id),
         tasks=agenda_svc.list_tasks(session, property_id),
         recent_documents=documents,
         recent_invoices=invoices,
         loan_application_cards=application_cards,
         listing_cards=property_listing_cards(session, property_id),
-        property_contacts=list_property_contacts(session, property_id, user.id),
+        property_contacts=contact_roles.current_first(list_property_contacts(session, property_id, user.id)),
         contacts=list_contacts_for_property(session, property_id, user.id),
         contact_role_labels=CONTACT_ROLE_LABELS,
         cover_photo=next(
@@ -1273,7 +1324,7 @@ def emergency_sheet(
     emergency_contacts = [
         row
         for row in list_property_contacts(session, property_id, user.id)
-        if row[0].role in emergency_roles
+        if row[0].role in emergency_roles and not contact_roles.is_former(row[0])
     ]
     return _render(
         request,
@@ -1807,6 +1858,7 @@ async def upload_documents(
         )
     messages = []
     errors = []
+    added: list[Document] = []
     for uploaded in files:
         if not isinstance(uploaded, StarletteUploadFile) or not uploaded.filename:
             continue
@@ -1830,18 +1882,21 @@ async def upload_documents(
             )
             messages.append(message)
             if _document is not None:
+                added.append(_document)
                 log_activity(session, property_id, user.id, "document_upload",
                              f"Document ajouté : {_document.display_name}", "document", _document.id)
         except ValueError as exc:
             errors.append(f"{uploaded.filename} : {exc}")
         finally:
             await uploaded.close()
+    suggested = _document_suggestions(session, user.id, added[:MAX_UPLOAD_SUGGESTIONS])
     return _render_document_list(
         request,
         session,
         property_,
         messages=messages,
         error=" ".join(errors) or None,
+        suggested=suggested,
         folder=str(folder_id or ""),
     )
 
@@ -2552,6 +2607,87 @@ async def edit_document(
     )
 
 
+def _document_suggestions(session: Session, user_id: int, documents: list[Document]) -> list[dict]:
+    """Suggested changes of these documents (only those with something to suggest)."""
+    property_ids = [item.id for item in list_user_properties(session, user_id)]
+    known = doc_suggest.known_suppliers(session, property_ids)
+    rows = []
+    for document in documents:
+        content = doc_suggest.text_for(session, document, settings.library_path, settings.fts_index_sensitive)
+        changes = doc_suggest.changes(document, doc_suggest.suggest(document.display_name, content, known=known))
+        if changes:
+            rows.append({"document": document, "changes": changes})
+    return rows
+
+
+@router.get("/properties/{property_id}/documents/{document_id}/suggestions", response_class=HTMLResponse)
+def document_suggestions(property_id: int, document_id: int, request: Request,
+                         session: Session = Depends(get_session)):
+    """Suggestions shown in the edit form, loaded when it opens (not for every row of the list)."""
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    document = _member_document(session, property_id, document_id)
+    rows = _document_suggestions(session, user.id, [document])
+    return templates.TemplateResponse(
+        request=request, name="partials/document_suggestions.html",
+        context={"property": property_, "rows": rows, "mode": "form", "suggest": doc_suggest},
+    )
+
+
+@router.post("/properties/{property_id}/documents/{document_id}/suggestions/apply")
+async def apply_document_suggestions(property_id: int, document_id: int, request: Request,
+                                     session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    document = _member_document(session, property_id, document_id)
+    form = await request.form()
+    wanted = set(form.getlist("field"))
+    rows = _document_suggestions(session, user.id, [document])
+    changes = {field: value for field, value in (rows[0]["changes"] if rows else {}).items()
+               if not wanted or field in wanted}
+    try:
+        if changes:
+            doc_suggest.apply(session, document, changes, settings.library_path)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Fichier introuvable.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if changes:
+        log_activity(session, property_id, user.id, "document_edit",
+                     f"Document modifié (suggestions) : {document.display_name}", "document", document_id)
+    if request.headers.get("HX-Request"):
+        return Response(status_code=204, headers={"HX-Refresh": "true"})
+    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+
+
+@router.post("/properties/{property_id}/documents/suggestions/apply")
+async def apply_all_document_suggestions(property_id: int, request: Request,
+                                         session: Session = Depends(get_session)):
+    """« Tout appliquer » after an upload: every suggestion of the documents just added."""
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    form = await request.form()
+    try:
+        ids = [int(value) for value in form.getlist("document_ids")][:MAX_UPLOAD_SUGGESTIONS]
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Document invalide.") from exc
+    documents = [_member_document(session, property_id, document_id) for document_id in ids]
+    errors = []
+    for row in _document_suggestions(session, user.id, documents):
+        try:
+            doc_suggest.apply(session, row["document"], row["changes"], settings.library_path)
+        except (ValueError, FileNotFoundError) as exc:
+            session.rollback()
+            errors.append(f"{row['document'].display_name} : {exc}")
+    if errors:
+        raise HTTPException(status_code=400, detail=" ".join(errors))
+    log_activity(session, property_id, user.id, "document_edit",
+                 f"Suggestions appliquées à {len(documents)} document(s)", "property", property_id)
+    if request.headers.get("HX-Request"):
+        return Response(status_code=204, headers={"HX-Refresh": "true"})
+    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+
+
 @router.post("/properties/{property_id}/documents/{document_id}/delete")
 def delete_document(
     property_id: int,
@@ -2736,14 +2872,26 @@ async def edit_application(property_id: int, application_id: int, request: Reque
         application.amount_cents = euro_cents("amount")
         application.monthly_payment_cents = euro_cents("monthly_payment")
         application.insurance_monthly_cents = euro_cents("insurance_monthly")
-        raw_rate = str(form.get("rate", "")).strip()
-        application.rate_bp = int(Decimal(raw_rate) * 100) if raw_rate else None
+        application.fees_cents = euro_cents("fees")
+        raw_rate = str(form.get("rate", "")).strip().replace(",", ".")
+        application.rate_bp = int((Decimal(raw_rate) * 100).quantize(Decimal("1"))) if raw_rate else None
+        raw_insurance_rate = str(form.get("insurance_rate", "")).strip().replace(",", ".")
+        application.insurance_rate_mpct = (
+            int((Decimal(raw_insurance_rate) * 1000).quantize(Decimal("1"))) if raw_insurance_rate else None)
+        application.insurance_on_remaining = form.get("insurance_basis", "remaining") != "initial"
+        raw_disbursed = str(form.get("disbursed_on", "")).strip()
+        application.disbursed_on = date.fromisoformat(raw_disbursed) if raw_disbursed else None
+        if any(value is not None and value < 0 for value in (
+                application.fees_cents, application.rate_bp, application.insurance_rate_mpct)):
+            raise ValueError("Les montants et les taux ne peuvent pas être négatifs.")
         raw_duration = str(form.get("duration_months", "")).strip()
         application.duration_months = int(raw_duration) if raw_duration else None
         raw_applied = str(form.get("applied_on", "")).strip()
         raw_decided = str(form.get("decided_on", "")).strip()
         application.applied_on = date.fromisoformat(raw_applied) if raw_applied else None
         application.decided_on = date.fromisoformat(raw_decided) if raw_decided else None
+        raw_first = str(form.get("first_payment_on", "")).strip()
+        application.first_payment_on = date.fromisoformat(raw_first) if raw_first else None
         if create_bank_contact:
             bank_contact = create_contact(
                 session,
@@ -2759,6 +2907,8 @@ async def edit_application(property_id: int, application_id: int, request: Reque
             application.bank_contact_id = bank_contact_id
         session.add(application)
         session.commit()
+    except InvalidOperation as exc:
+        raise HTTPException(status_code=400, detail="Un montant ou un taux n’est pas un nombre valide.") from exc
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if application.bank_contact_id is not None:
@@ -2905,3 +3055,65 @@ def compare_applications(property_id: int, request: Request, session: Session = 
     property_ = _member_property(session, property_id, user.id)
     labels = {'draft':'Brouillon','submitted':'Envoyée','agreement':'Accord de principe','offer':'Offre reçue','accepted':'Acceptée','refused':'Refusée','withdrawn':'Retirée'}
     return _render(request, "application_comparison.html", session, property=property_, rows=compare(session, property_id), status_labels=labels)
+
+
+# ------------------------------------------------------------------- sharing
+
+
+def _sharing_page(request, session, user, property_, error=None, status_code=200):
+    members = sharing.list_members(session, property_.id)
+    member_ids = {member.id for member, _ in members}
+    response = _render(
+        request, "sharing.html", session,
+        property=property_, members=members, role_labels=sharing.ROLE_LABELS,
+        my_role=sharing.member_role(session, property_.id, user.id),
+        candidates=[other for other in list_users(session) if other.id not in member_ids],
+        error=error,
+    )
+    response.status_code = status_code
+    return response
+
+
+def _owned_property(session: Session, property_id: int, user_id: int) -> Property:
+    property_ = _member_property(session, property_id, user_id)
+    if sharing.member_role(session, property_id, user_id) != MemberRole.OWNER:
+        raise HTTPException(status_code=403, detail="Seul un propriétaire du bien peut le partager.")
+    return property_
+
+
+@router.get("/properties/{property_id}/sharing", response_class=HTMLResponse)
+def sharing_page(property_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    return _sharing_page(request, session, user, _member_property(session, property_id, user.id))
+
+
+@router.post("/properties/{property_id}/sharing")
+async def sharing_set(property_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    property_ = _owned_property(session, property_id, user.id)
+    form = await request.form()
+    raw_user, raw_role = str(form.get("user_id", "")), str(form.get("role", ""))
+    try:
+        if raw_role not in {role.value for role in MemberRole}:
+            raise ValueError("Choisissez un rôle.")
+        if not raw_user.isdigit():
+            raise ValueError("Choisissez un utilisateur.")
+        sharing.set_member(session, property_, int(raw_user), MemberRole(raw_role))
+    except ValueError as exc:
+        return _sharing_page(request, session, user, property_, str(exc), 400)
+    log_activity(session, property_id, user.id, "sharing", "Partage du bien modifié", "property", property_id)
+    return RedirectResponse(f"/properties/{property_id}/sharing", status_code=303)
+
+
+@router.post("/properties/{property_id}/sharing/{member_id}/remove")
+def sharing_remove(property_id: int, member_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    property_ = _owned_property(session, property_id, user.id)
+    try:
+        sharing.remove_member(session, property_, member_id)
+    except ValueError as exc:
+        return _sharing_page(request, session, user, property_, str(exc), 400)
+    log_activity(session, property_id, user.id, "sharing", "Partage du bien modifié", "property", property_id)
+    if member_id == user.id:
+        return RedirectResponse("/", status_code=303)
+    return RedirectResponse(f"/properties/{property_id}/sharing", status_code=303)

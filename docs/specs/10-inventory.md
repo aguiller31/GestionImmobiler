@@ -1,0 +1,156 @@
+# 10 — Inventory and inspections
+
+Scope: furnished inventory by room, its import and export, and inspections (« état des lieux »)
+at entry and exit.
+
+## Inventory
+
+### INV-001 Rooms
+
+**Statement.** Room names SHALL be normalized ignoring case, accents and apostrophes. Applying an
+inventory template SHALL be idempotent per normalized room. A room that still holds items SHALL NOT
+be deleted until they are removed or moved.
+
+**Verified by:**
+- `tests/test_inventory.py::test_room_normalization_handles_accents_and_apostrophes`
+- `tests/test_inventory.py::test_template_application_is_idempotent_per_normalized_room`
+- `tests/test_inventory.py::test_nonempty_room_cannot_be_deleted_until_items_are_removed_or_moved`
+
+### INV-002 Items
+
+**Statement.** An item SHALL have a label, a category, a condition and a non-negative quantity
+(checked in the service and by a database constraint). It MAY be moved to another room or
+duplicated. Its purchase document SHALL belong to the same property.
+
+**Verified by:**
+- `tests/test_inventory.py::test_quantity_is_nonnegative_in_service_and_database`
+- `tests/test_inventory.py::test_move_and_duplicate_item`
+- `tests/test_inventory.py::test_purchase_document_is_restricted_to_same_property`
+
+### INV-003 Photos on items
+
+**Statement.** An item MAY show photos, linked from the property's gallery. Deleting an item SHALL
+never delete a photo; deleting a photo SHALL only remove its inventory links. The gallery SHALL open
+from the item's row in a dialog listing first the photos whose caption or file name holds a word of
+the item's label or model (« fourchette.jpg » for « Fourchettes »; plurals, case, accents and noise
+words such as « IMG » ignored), then the photos of the item's room (room names compared
+without case or accents; gallery rooms matched with the usual names, « Séjour » for the living room,
+« Chambre 2 » for a bedroom), then the other rooms; several photos SHALL be ticked or unticked and saved
+at once.
+
+**Verified by:**
+- `tests/test_inventory.py::test_item_row_shows_photos_and_links_one_from_the_gallery`
+- `tests/test_inventory.py::test_photo_link_cascade_never_deletes_photo_when_item_is_deleted`
+- `tests/test_inventory.py::test_deleting_photo_removes_only_its_inventory_links`
+- `tests/test_inventory.py::test_gallery_dialog_puts_the_item_room_first_and_saves_the_ticked_photos`
+- `tests/test_inventory.py::test_gallery_rooms_match_the_usual_inventory_room_names`
+- `tests/test_inventory.py::test_gallery_suggests_photos_whose_caption_or_file_name_names_the_item`
+
+### INV-004 Totals, CSV and performance
+
+**Statement.** Inventory values SHALL be summed in integer cents and exported as French CSV
+(semicolon, decimal comma, UTF-8 with BOM). The inventory page SHALL use a constant number of
+queries (checked with 200 items).
+
+**Verified by:**
+- `tests/test_inventory.py::test_inventory_totals_use_integer_cents_and_csv_is_french_csv`
+- `tests/test_inventory.py::test_inventory_page_uses_constant_queries_with_200_items`
+
+### INV-010 Inventory import
+
+**Statement.** An inventory MAY be imported from JSON or from the exported CSV, with French room
+labels, dates and prices. « Compléter » SHALL update items of the same name and add the others,
+keeping other rooms; « Remplir les vides » SHALL keep values already set; « Remplacer » MAY be
+undone, restoring the items and their photo links. Invalid files SHALL be refused with a message.
+
+**Verified by:**
+- `tests/test_inventory_import.py::test_rooms_accept_french_labels_dates_and_prices`
+- `tests/test_inventory_import.py::test_complete_updates_same_name_adds_the_rest_and_keeps_other_rooms`
+- `tests/test_inventory_import.py::test_fill_empty_only_keeps_values_already_set`
+- `tests/test_inventory_import.py::test_json_import_replace_then_undo_restores_items_and_photo_links`
+- `tests/test_inventory_import.py::test_inventory_page_import_rejects_bad_files`
+
+### INV-011 Inventory export and copy
+
+**Statement.** The JSON export SHALL contain the inventory and re-import unchanged; the CSV
+exported from one property SHALL import into another.
+
+**Verified by:**
+- `tests/test_inventory_import.py::test_json_export_contains_the_inventory_and_reimports_unchanged`
+- `tests/test_inventory_import.py::test_inventory_page_imports_the_exported_csv_into_another_property`
+
+### INV-012 Actions stay on the page
+
+**Statement.** Every inventory action SHALL keep the user on the inventory page; with HTMX it SHALL
+answer the updated block, keeping the filters, and a confirmation message.
+
+**Verified by:**
+- `tests/test_inventory_import.py::test_inventory_actions_answer_htmx_with_the_block_filters_and_a_message`
+- `tests/test_inventory_import.py::test_every_inventory_action_stays_on_the_page`
+
+## Inspections
+
+### INS-001 Entry and exit
+
+**Statement.** An entry inspection SHALL snapshot only the active inventory items. An exit inspection
+SHALL copy the references of the entry one, and the comparison SHALL rank conditions in order
+to flag what got worse or better.
+
+**Verified by:**
+- `tests/test_inspections.py::test_entry_snapshots_only_active_inventory_and_exit_copies_references`
+- `tests/test_inspections.py::test_compare_statuses_use_ordered_condition_rank`
+
+### INS-002 Filling an inspection
+
+**Statement.** Lines, additions and photos SHALL be added with HTMX partial updates. Deleting a
+photo link SHALL never delete the photo.
+
+**Verified by:**
+- `tests/test_inspections.py::test_fill_additions_and_photo_upload_use_htmx_partials`
+- `tests/test_inspections.py::test_photo_link_deletion_never_deletes_the_photo`
+
+### INS-003 Finalizing
+
+**Statement.** An inspection SHALL NOT be finalized while lines are unchecked. Once finalized, it
+SHALL be read-only until it is reopened with a confirmation.
+
+**Verified by:**
+- `tests/test_inspections.py::test_finalize_blocks_unchecked_and_locks_edits_until_confirmed_reopen`
+
+### INS-004 Applying to the inventory
+
+**Statement.** Conditions observed at an inspection MAY be applied to the inventory after a preview;
+each change SHALL be opt-in.
+
+**Verified by:**
+- `tests/test_inspections.py::test_apply_inventory_preview_and_changes_are_opt_in`
+
+### INS-005 Costs and archive
+
+**Statement.** Costs charged to the tenant SHALL be integer cents. The signed scan SHALL be stored as
+a document of the property, with the inspection category, folder and tag; the generated PDF archive
+is legacy.
+
+**Verified by:**
+- `tests/test_inspections.py::test_tenant_issue_costs_are_integer_cents_and_pdf_archive_is_legacy`
+- `tests/test_inspections.py::test_signed_scan_uses_document_storage_and_attaches_category_folder_and_tag`
+
+### INS-007 Chosen condition and printed reports
+
+**Statement.** The condition picked for an inspection line SHALL be visibly different from the
+others (filled, bold, ticked, `aria-pressed`). Printed inspection reports and inventories SHALL fit
+an A4 page: fixed-layout tables whose text wraps, headers repeated on each page, full-size photos
+(at most 115 mm high) instead of thumbnails, however many pages it takes. The printed inventory
+SHALL be plain text with a title, the property, a table per room and signature blocks.
+
+**Verified by:**
+- `tests/test_inspections.py::test_report_prints_wrapping_tables_and_full_size_photos`
+- `tests/test_inventory.py::test_printed_inventory_is_plain_text_with_large_photos_and_signatures`
+- `tests/test_inventory.py::test_print_rules_apply_on_a4_and_the_chosen_condition_stands_out`
+
+### INS-006 Performance
+
+**Statement.** Inspection pages SHALL use a constant number of queries (checked with 100 items).
+
+**Verified by:**
+- `tests/test_inspections.py::test_inspection_pages_keep_query_counts_constant_with_100_items`

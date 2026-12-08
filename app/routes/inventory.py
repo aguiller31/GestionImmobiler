@@ -20,7 +20,7 @@ from app.inventory_enums import (
     InventoryCategory,
     InventoryCondition,
 )
-from app.models import Document, DocumentCategory, InventoryItem, InventoryRoom, User
+from app.models import INVOICE_CATEGORIES, Document, DocumentCategory, InventoryItem, InventoryRoom, User
 from app.services.inventory import (
     apply_room_template,
     attach_photo,
@@ -36,9 +36,11 @@ from app.services.inventory import (
     link_purchase_document,
     load_templates,
     move_item,
+    photo_choices,
     rename_room,
     reorder_room,
     reorder_item,
+    set_item_photos,
     unlink_purchase_document,
     update_item,
 )
@@ -122,7 +124,7 @@ def _inventory_context(
             Document.trashed_at.is_(None),
         )
         .order_by(
-            (Document.category != DocumentCategory.INVOICES_WORKS),
+            Document.category.not_in(INVOICE_CATEGORIES),
             Document.doc_date.desc().nullslast(),
             Document.id.desc(),
         )
@@ -697,6 +699,49 @@ async def inventory_upload_photos(
     if errors:
         raise HTTPException(status_code=400, detail=" ".join(errors))
     return _after_change(request, session, property_, "Photo(s) ajoutée(s).")
+
+
+@router.get("/properties/{property_id}/inventory/items/{item_id}/photo-picker", response_class=HTMLResponse)
+def inventory_photo_picker(property_id: int, item_id: int, request: Request, session: Session = Depends(get_session)):
+    """The gallery in a dialog: photos of the item's room first, tick several, save once."""
+    _user, property_ = _property(request, session, property_id)
+    try:
+        choices = photo_choices(session, property_.id, item_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return templates.TemplateResponse(request=request, name="partials/inventory_photo_picker.html",
+                                      context={"property": property_, **choices})
+
+
+@router.post("/properties/{property_id}/inventory/items/{item_id}/photos/set")
+async def inventory_set_photos(property_id: int, item_id: int, request: Request, session: Session = Depends(get_session)):
+    _user, property_ = _property(request, session, property_id)
+    raw = (await request.form()).getlist("photo_ids")
+    if any(not str(value).isdigit() for value in raw):
+        raise HTTPException(status_code=400, detail="Choisissez des photos de la galerie.")
+    try:
+        added, removed = set_item_photos(session, property_.id, item_id, [int(value) for value in raw])
+    except LookupError as exc:
+        raise _service_error(exc) from exc
+    parts = []
+    if added:
+        parts.append(f"{added} photo{'s' if added > 1 else ''} liée{'s' if added > 1 else ''}")
+    if removed:
+        parts.append(f"{removed} déliée{'s' if removed > 1 else ''}")
+    return _after_change(request, session, property_, (", ".join(parts) or "Aucun changement") + ".")
+
+
+@router.post("/properties/{property_id}/inventory/items/{item_id}/photos/link")
+async def inventory_link_photo(property_id: int, item_id: int, request: Request, session: Session = Depends(get_session)):
+    _user, property_ = _property(request, session, property_id)
+    raw = str((await request.form()).get("photo_id", ""))
+    if not raw.isdigit():
+        raise HTTPException(status_code=400, detail="Choisissez une photo.")
+    try:
+        attach_photo(session, property_.id, item_id, int(raw))
+    except (ValueError, LookupError) as exc:
+        raise _service_error(exc) from exc
+    return _after_change(request, session, property_, "Photo liée à l’objet.")
 
 
 @router.post("/properties/{property_id}/inventory/items/{item_id}/photos/{photo_id}/delete")

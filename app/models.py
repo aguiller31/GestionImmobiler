@@ -1,7 +1,10 @@
 from datetime import date, datetime
+
+from app.timeutil import utcnow
 from enum import Enum
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Column,
     DateTime,
@@ -9,6 +12,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -27,8 +31,9 @@ class PropertyKind(str, Enum):
 
 
 class MemberRole(str, Enum):
-    OWNER = "owner"
-    VIEWER = "viewer"
+    OWNER = "owner"  # everything, including sharing and merging
+    MANAGER = "manager"  # edits everything except sharing
+    VIEWER = "viewer"  # read only
 
 
 class DocumentCategory(str, Enum):
@@ -37,7 +42,10 @@ class DocumentCategory(str, Enum):
     COPROPRIETE = "Copropriété"
     LEASE_TENANTS = "Bail & locataires"
     INVOICES_WORKS = "Factures & travaux"
+    # Recurring bills: electricity, gas, water, internet, insurance premiums…
+    UTILITY_BILLS = "Factures courantes"
     INSURANCE = "Assurance"
+    CERTIFICATES = "Attestations"
     FINANCING = "Financement"
     TAXES = "Impôts"
     PARKING = "Parking"
@@ -121,6 +129,8 @@ class ContactRole(str, Enum):
     PARKING_MANAGER = "parking_manager"
     UTILITY = "utility"
     FAMILY = "family"
+    CANDIDATE = "candidate"
+    GUARANTOR = "guarantor"
     OTHER = "other"
 
 
@@ -145,6 +155,19 @@ class User(SQLModel, table=True):
     call_import_dir: str | None = Field(default=None, max_length=500)
     # Landlord postal address printed on rent receipts (quittances).
     postal_address: str | None = Field(default=None, max_length=300)
+    # Profile printed on documents (receipts, leases, letters): « Prénom Nom », phone, e-mail.
+    first_name: str | None = Field(default=None, max_length=100)
+    last_name: str | None = Field(default=None, max_length=100)
+    phone: str | None = Field(default=None, max_length=50)
+    email: str | None = Field(default=None, max_length=254)
+    # Sign-in (optional): once any user has a password, every page asks to sign in.
+    password_hash: str | None = Field(default=None, max_length=300)
+    # Base32 secret of the authenticator app (6-digit codes); None = no second factor.
+    totp_secret: str | None = Field(default=None, max_length=64)
+    # Documents asked of rental candidates and of their guarantor (services/candidate_docs.py).
+    # None = the default list.
+    candidate_docs_tenant: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    candidate_docs_guarantor: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
 
 
 class Contact(SQLModel, table=True):
@@ -189,9 +212,12 @@ class Contact(SQLModel, table=True):
         ),
     )
     created_at: datetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=utcnow,
         sa_column=Column(DateTime, nullable=False),
     )
+    # Created for a rental candidate (services/candidate_contacts.py): deleted with the candidate
+    # unless they become a tenant.
+    temporary: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default=text("0")))
 
 
 class ContactAlias(SQLModel, table=True):
@@ -251,6 +277,8 @@ class ContactProperty(SQLModel, table=True):
     start_date: date | None = Field(default=None)
     end_date: date | None = Field(default=None)
     notes: str | None = Field(default=None, max_length=2000)
+    # The contact no longer holds this role (« ancien syndic »): see services/contact_roles.py.
+    former: bool = Field(default=False)
 
 
 class DocumentContact(SQLModel, table=True):
@@ -355,6 +383,16 @@ class Property(SQLModel, table=True):
     purchase_price_cents: int | None = Field(default=None)
     purchase_date: date | None = Field(default=None)
     is_furnished: bool | None = Field(default=None)
+    # A parking space closed by walls and a door (« box »): it then has an inventory and check-in reports.
+    enclosed: bool = Field(default=False)
+    # Rent control (encadrement des loyers), monthly rent per m² excluding charges, in cents.
+    rent_reference_cents: int | None = Field(default=None)
+    rent_reference_max_cents: int | None = Field(default=None)
+    # Legal owner (SCI, indivision…); None: the users personally.
+    entity_id: int | None = Field(
+        default=None,
+        sa_column=Column(Integer, ForeignKey("entities.id", ondelete="SET NULL"), nullable=True),
+    )
     notes: str | None = Field(default=None)
     parent_id: int | None = Field(
         default=None,
@@ -568,7 +606,7 @@ class Inspection(SQLModel, table=True):
         ),
     )
     created_at: datetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=utcnow,
         sa_column=Column(DateTime, nullable=False),
     )
 
@@ -952,10 +990,26 @@ class Tenant(SQLModel, table=True):
     rent_due_day: int | None = Field(default=None, ge=1, le=31)
     # First tracked month (first day of it): months before are never flagged.
     rent_tracking_since: date | None = Field(default=None)
+    # Revision day set in the lease (only day and month count); None = the lease anniversary.
+    revision_date: date | None = Field(default=None)
     # Date of the last rent revision (IRL); None = never revised since lease start.
     last_rent_revision: date | None = Field(default=None)
     # Anniversary on which the landlord chose not to revise the rent.
     revision_skipped_on: date | None = Field(default=None)
+    # Send by e-mail, automatically, the payment notice before each due date and the receipt
+    # once the month is paid.
+    auto_notice: bool = Field(default=False)
+    auto_receipt: bool = Field(default=False)
+    # Return of the deposit: deductions as JSON [{label, cents}], whether the exit inspection
+    # matched the entry one, keys handed back, and the day the deposit was paid back.
+    deposit_deductions: str | None = Field(default=None)
+    deposit_conform: bool = Field(default=True)
+    deposit_keys_returned: date | None = Field(default=None)
+    deposit_returned_on: date | None = Field(default=None)
+    # Tenant portal (« Espace locataire »): SHA-256 of the secret link's token.
+    portal_token_hash: str | None = Field(default=None, max_length=64, index=True)
+    # The values of the last lease form (JSON): the draft and the lease to sign say the same thing.
+    lease_options: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
 
 
 class RentPayment(SQLModel, table=True):
@@ -1078,7 +1132,7 @@ class Document(SQLModel, table=True):
         )
     )
     uploaded_at: datetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=utcnow,
         sa_column=Column(DateTime, nullable=False),
     )
     notes: str | None = Field(default=None)
@@ -1115,8 +1169,15 @@ class LoanApplication(SQLModel, table=True):
     duration_months: int | None = Field(default=None)
     monthly_payment_cents: int | None = Field(default=None)
     insurance_monthly_cents: int | None = Field(default=None)
+    # Borrower insurance as a yearly rate, in thousandths of a percent (0,19 % → 190), either on the
+    # remaining capital (decreasing, included in a constant installment) or on the initial capital.
+    insurance_rate_mpct: int | None = Field(default=None)
+    insurance_on_remaining: bool = Field(default=True)
+    disbursed_on: date | None = Field(default=None)  # release of funds: interest of the first, broken period
+    fees_cents: int | None = Field(default=None)  # application and guarantee fees, paid at release
     applied_on: date | None = Field(default=None)
     decided_on: date | None = Field(default=None)
+    first_payment_on: date | None = Field(default=None)
     notes: str | None = Field(default=None, max_length=10000)
     archived: bool = Field(default=False)
 
@@ -1168,8 +1229,8 @@ class Listing(SQLModel, table=True):
     based_on_id: int | None = Field(default=None, sa_column=Column(Integer, ForeignKey("listings.id", ondelete="SET NULL"), nullable=True, index=True))
     notes: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     created_by: int | None = Field(default=None, sa_column=Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True))
-    created_at: datetime = Field(default_factory=datetime.utcnow, sa_column=Column(DateTime, nullable=False))
-    updated_at: datetime = Field(default_factory=datetime.utcnow, sa_column=Column(DateTime, nullable=False, onupdate=datetime.utcnow))
+    created_at: datetime = Field(default_factory=utcnow, sa_column=Column(DateTime, nullable=False))
+    updated_at: datetime = Field(default_factory=utcnow, sa_column=Column(DateTime, nullable=False, onupdate=utcnow))
 
 
 class ListingPhoto(SQLModel, table=True):
@@ -1326,7 +1387,7 @@ class ImportBatch(SQLModel, table=True):
     )
     scope: str = Field(max_length=40)
     created_at: datetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=utcnow,
         sa_column=Column(DateTime, nullable=False, index=True),
     )
     status: str = Field(default="applied", max_length=20)
@@ -1441,7 +1502,7 @@ class Interaction(SQLModel, table=True):
     created_by: int | None = Field(
         default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False)
     )
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utcnow)
 
 
 class InteractionDocument(SQLModel, table=True):
@@ -1479,6 +1540,7 @@ class MailAccount(SQLModel, table=True):
     password_env: str = Field(default="", max_length=100)
     app_password: str | None = Field(default=None, max_length=200)
     folder: str = Field(default="[Gmail]/All Mail", max_length=255)
+    smtp_host: str | None = Field(default=None, max_length=255)  # "host[:port]"; empty = from imap_host
     auto_sync: bool = Field(default=True)
     last_sync_at: datetime | None = Field(default=None)
     last_error: str | None = Field(default=None, max_length=500)
@@ -1497,7 +1559,7 @@ class ActivityLog(SQLModel, table=True):
         default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False)
     )
     occurred_at: datetime = Field(
-        default_factory=datetime.utcnow, sa_column=Column(DateTime, nullable=False)
+        default_factory=utcnow, sa_column=Column(DateTime, nullable=False)
     )
     action: str = Field(max_length=32)
     label: str = Field(max_length=300)
@@ -1517,6 +1579,10 @@ class RentRevision(SQLModel, table=True):
     new_rent_cents: int
     irl_old: float | None = Field(default=None)
     irl_new: float | None = Field(default=None)
+    # Quarter (1-4) and year of the new index, and the charges then: printed on the letter.
+    irl_quarter: int | None = Field(default=None)
+    irl_year: int | None = Field(default=None)
+    charges_cents: int | None = Field(default=None)
     created_by: int | None = Field(
         default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False)
     )
@@ -1527,6 +1593,7 @@ class ExpenseCategory(str, Enum):
     CONDO_FEES = "condo_fees"
     PROPERTY_TAX = "property_tax"
     INSURANCE = "insurance"
+    UTILITIES = "utilities"
     LOAN_INTEREST = "loan_interest"
     MANAGEMENT = "management"
     OTHER = "other"
@@ -1561,9 +1628,17 @@ class Expense(SQLModel, table=True):
     document_id: int | None = Field(
         default=None, sa_column=_fk("documents.id", "SET NULL", nullable=True, index=False)
     )
+    # A payment recorded from an insurance or subscription of the property.
+    contract_id: int | None = Field(
+        default=None, sa_column=_fk("property_contracts.id", "SET NULL", nullable=True, index=False)
+    )
     created_by: int | None = Field(
         default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False)
     )
+
+
+# Documents that are bills: listed on « Factures » and offered as expenses.
+INVOICE_CATEGORIES = (DocumentCategory.INVOICES_WORKS, DocumentCategory.UTILITY_BILLS)
 
 
 class Task(SQLModel, table=True):
@@ -1577,7 +1652,7 @@ class Task(SQLModel, table=True):
     due_date: date | None = Field(default=None)
     done_at: datetime | None = Field(default=None)  # naive UTC
     created_at: datetime = Field(
-        default_factory=datetime.utcnow, sa_column=Column(DateTime, nullable=False)
+        default_factory=utcnow, sa_column=Column(DateTime, nullable=False)
     )
     created_by: int | None = Field(
         default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False)
@@ -1647,3 +1722,350 @@ class CalendarItem(SQLModel, table=True):
     etag: str | None = Field(default=None, max_length=200)
     content_hash: str = Field(max_length=64)
     synced_at: datetime | None = Field(default=None)
+
+
+class UserSession(SQLModel, table=True):
+    """A signed-in browser or phone. Only a hash of the cookie token is stored."""
+
+    __tablename__ = "user_sessions"
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    token_hash: str = Field(max_length=64, unique=True, index=True)
+    device: str | None = Field(default=None, max_length=200)
+    created_at: datetime = Field(default_factory=utcnow)  # naive UTC
+    last_seen_at: datetime = Field(default_factory=utcnow)
+
+
+class Passkey(SQLModel, table=True):
+    """A passkey (WebAuthn credential) that signs a user in without a password."""
+
+    __tablename__ = "passkeys"
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    credential_id: str = Field(max_length=700, unique=True, index=True)  # base64url
+    public_key: str = Field(max_length=1200)  # PEM
+    sign_count: int = 0
+    name: str = Field(default="Clé d’accès", max_length=100)
+    created_at: datetime = Field(default_factory=utcnow)  # naive UTC
+    last_used_at: datetime | None = None
+
+
+class RentMailing(SQLModel, table=True):
+    """A payment notice or a receipt sent by e-mail (history, and no double sending)."""
+
+    __tablename__ = "rent_mailings"
+    __table_args__ = (Index("ix_rent_mailings_tenant_month", "tenant_id", "month", "kind"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    tenant_id: int = Field(sa_column=_fk("tenants.id", "CASCADE", nullable=False, index=False))
+    month: str = Field(max_length=7)  # YYYY-MM
+    kind: str = Field(max_length=10)  # notice, receipt, reminder
+    recipient: str = Field(max_length=254)
+    sent_at: datetime = Field(default_factory=utcnow)  # naive UTC
+    sent_by: int | None = Field(default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False))
+    automatic: bool = Field(default=False)
+
+
+class PushSubscription(SQLModel, table=True):
+    """A browser (phone or computer) that accepted notifications for a user."""
+
+    __tablename__ = "push_subscriptions"
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    endpoint: str = Field(max_length=1000, unique=True, index=True)
+    p256dh: str = Field(max_length=200)
+    auth: str = Field(max_length=100)
+    device: str | None = Field(default=None, max_length=200)
+    created_at: datetime = Field(default_factory=utcnow)  # naive UTC
+    last_used_at: datetime | None = None
+
+
+class BankTransaction(SQLModel, table=True):
+    """A bank statement credit recorded as a rent payment (to never record it twice)."""
+
+    __tablename__ = "bank_transactions"
+    __table_args__ = (UniqueConstraint("user_id", "fingerprint", name="uq_bank_transaction"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    fingerprint: str = Field(max_length=64)
+    booked_on: date
+    amount_cents: int
+    label: str = Field(max_length=300)
+    tenant_id: int | None = Field(default=None, sa_column=_fk("tenants.id", "SET NULL", nullable=True, index=False))
+    month: str = Field(max_length=7)
+    recorded_at: datetime = Field(default_factory=utcnow)
+
+
+class LeaseGuarantee(SQLModel, table=True):
+    """What secures a lease: a guarantor (caution solidaire), a Visale visa, or an unpaid-rent
+    insurance (GLI)."""
+
+    __tablename__ = "lease_guarantees"
+
+    id: int | None = Field(default=None, primary_key=True)
+    tenant_id: int = Field(sa_column=_fk("tenants.id", "CASCADE", nullable=False))
+    kind: str = Field(max_length=10)  # person, visale, gli
+    name: str = Field(max_length=150)  # guarantor, or insurer
+    reference: str | None = Field(default=None, max_length=100)  # visa or policy number
+    email: str | None = Field(default=None, max_length=254)
+    phone: str | None = Field(default=None, max_length=50)
+    address: str | None = Field(default=None, max_length=300)
+    limit_cents: int | None = Field(default=None)  # amount guaranteed, if limited
+    ends_on: date | None = Field(default=None)
+    notes: str | None = Field(default=None, max_length=1000)
+    # The guarantor's contact (made when a candidate becomes the tenant), for their exchanges.
+    contact_id: int | None = Field(default=None, sa_column=_fk("contacts.id", "SET NULL", nullable=True, index=False))
+
+
+class Candidate(SQLModel, table=True):
+    """Someone applying to rent a property (no document stored: see services/candidates.py)."""
+
+    __tablename__ = "candidates"
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(sa_column=_fk("properties.id", "CASCADE", nullable=False))
+    name: str = Field(max_length=150)
+    email: str | None = Field(default=None, max_length=254)
+    phone: str | None = Field(default=None, max_length=50)
+    status: str = Field(default="new", max_length=12)
+    visit_at: datetime | None = Field(default=None)
+    income_cents: int | None = Field(default=None)
+    # Key of services/candidate_docs.OCCUPATIONS (student, CDD…): adapts the e-mails.
+    occupation: str | None = Field(default=None, max_length=120)  # comma-separated situations
+    guarantee: str | None = Field(default=None, max_length=10)
+    dossier_url: str | None = Field(default=None, max_length=300)
+    # JSON list of the documents checked, as keys of services/candidate_docs.py (no file stored).
+    checklist: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    notes: str | None = Field(default=None, max_length=2000)
+    # The lease created when the candidate was retained.
+    tenant_id: int | None = Field(default=None, sa_column=_fk("tenants.id", "SET NULL", nullable=True, index=False))
+    # Their contact, for the e-mails and calls of « Échanges » (services/candidate_contacts.py).
+    contact_id: int | None = Field(default=None, sa_column=_fk("contacts.id", "SET NULL", nullable=True, index=False))
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class CandidateGuarantor(SQLModel, table=True):
+    """A guarantor (caution personne physique) offered by a rental candidate: the documents
+    stay with the candidate, only these details and the checks are kept."""
+
+    __tablename__ = "candidate_guarantors"
+
+    id: int | None = Field(default=None, primary_key=True)
+    candidate_id: int = Field(sa_column=_fk("candidates.id", "CASCADE", nullable=False))
+    name: str = Field(max_length=150)
+    relation: str | None = Field(default=None, max_length=60)  # « mère », « oncle »…
+    income_cents: int | None = Field(default=None)  # net monthly income
+    email: str | None = Field(default=None, max_length=254)
+    phone: str | None = Field(default=None, max_length=50)
+
+
+class CoTenant(SQLModel, table=True):
+    """A co-tenant on a shared lease (colocation), with their share of the rent."""
+
+    __tablename__ = "cotenants"
+
+    id: int | None = Field(default=None, primary_key=True)
+    tenant_id: int = Field(sa_column=_fk("tenants.id", "CASCADE", nullable=False))
+    name: str = Field(max_length=150)
+    email: str | None = Field(default=None, max_length=254)
+    phone: str | None = Field(default=None, max_length=50)
+    share_bp: int | None = Field(default=None)  # share of rent + charges, basis points
+    joined_on: date | None = Field(default=None)
+    left_on: date | None = Field(default=None)
+
+
+class Booking(SQLModel, table=True):
+    """A short-term stay (Airbnb, Booking.com, direct…)."""
+
+    __tablename__ = "bookings"
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(sa_column=_fk("properties.id", "CASCADE", nullable=False))
+    guest: str = Field(max_length=150)
+    platform: str = Field(default="Direct", max_length=30)
+    check_in: date
+    check_out: date
+    guests: int | None = Field(default=None)
+    amount_cents: int  # paid by the guest
+    fees_cents: int | None = Field(default=None)  # platform commission
+    tourist_tax_cents: int | None = Field(default=None)
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+class Diagnostic(SQLModel, table=True):
+    """A technical diagnostic of a property (DPE, electricity, gas, ERP…) and its validity."""
+
+    __tablename__ = "diagnostics"
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(sa_column=_fk("properties.id", "CASCADE", nullable=False))
+    kind: str = Field(max_length=20)
+    done_on: date
+    valid_until: date | None = Field(default=None)  # None: no expiry
+    dpe_class: str | None = Field(default=None, max_length=1)  # A to G, DPE only
+    notes: str | None = Field(default=None, max_length=500)
+    # The report among the property's documents.
+    document_id: int | None = Field(default=None, sa_column=_fk("documents.id", "SET NULL", nullable=True, index=False))
+
+
+class MaintenanceContract(SQLModel, table=True):
+    """A recurring maintenance (boiler, chimney sweeping, gutters…): the app creates the task
+    a month before each due date."""
+
+    __tablename__ = "maintenance_contracts"
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(sa_column=_fk("properties.id", "CASCADE", nullable=False))
+    label: str = Field(max_length=150)
+    company: str | None = Field(default=None, max_length=150)
+    phone: str | None = Field(default=None, max_length=50)
+    every_months: int = Field(default=12)
+    next_due: date
+    cost_cents: int | None = Field(default=None)
+    notes: str | None = Field(default=None, max_length=1000)
+    last_task_id: int | None = Field(default=None, sa_column=_fk("tasks.id", "SET NULL", nullable=True, index=False))
+
+
+class InsuranceClaim(SQLModel, table=True):
+    """A claim to the property's insurer (water damage, fire, theft…) and its follow-up."""
+
+    __tablename__ = "insurance_claims"
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(sa_column=_fk("properties.id", "CASCADE", nullable=False))
+    kind: str = Field(max_length=20)
+    title: str = Field(max_length=200)
+    occurred_on: date
+    declared_on: date | None = Field(default=None)
+    insurer: str | None = Field(default=None, max_length=150)
+    reference: str | None = Field(default=None, max_length=100)
+    status: str = Field(default="open", max_length=20)
+    claimed_cents: int | None = Field(default=None)
+    paid_cents: int | None = Field(default=None)
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class ApiToken(SQLModel, table=True):
+    """A read-only API key of a user. Only a SHA-256 of the key is stored."""
+
+    __tablename__ = "api_tokens"
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    label: str = Field(max_length=100)
+    token_hash: str = Field(max_length=64, unique=True, index=True)
+    created_at: datetime = Field(default_factory=utcnow)
+    last_used_at: datetime | None = Field(default=None)
+
+
+class Webhook(SQLModel, table=True):
+    """An address the app calls (signed POST) at each change on the user's properties."""
+
+    __tablename__ = "webhooks"
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    url: str = Field(max_length=500)
+    secret: str = Field(max_length=64)
+    created_at: datetime = Field(default_factory=utcnow)
+    last_status: str | None = Field(default=None, max_length=100)
+
+
+class Entity(SQLModel, table=True):
+    """Who legally owns properties: an SCI, an indivision… (none: the user personally)."""
+
+    __tablename__ = "entities"
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    name: str = Field(max_length=150)
+    kind: str = Field(default="sci_ir", max_length=20)
+    siren: str | None = Field(default=None, max_length=14)
+    address: str | None = Field(default=None, max_length=300)
+
+
+class UserSignature(SQLModel, table=True):
+    """Scanned handwritten signature of a user, printed on the documents they generate
+    (receipts, notices, leases…). A small JPEG kept apart so pages never load it."""
+
+    __tablename__ = "user_signatures"
+
+    user_id: int = Field(sa_column=Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True))
+    jpeg: bytes = Field(sa_column=Column(LargeBinary, nullable=False))
+    width: int
+    height: int
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class AccessItem(SQLModel, table=True):
+    """A key, badge or remote of a property, and who holds it (a tenant, or the landlord)."""
+
+    __tablename__ = "access_items"
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(sa_column=_fk("properties.id", "CASCADE", nullable=False))
+    kind: str = Field(default="key", max_length=12)
+    label: str | None = Field(default=None, max_length=120)
+    quantity: int = Field(default=1, ge=1)
+    tenant_id: int | None = Field(default=None, sa_column=_fk("tenants.id", "SET NULL", nullable=True))
+    handed_on: date | None = Field(default=None)
+    returned_on: date | None = Field(default=None)
+    notes: str | None = Field(default=None, max_length=500)
+
+
+class PropertyContract(SQLModel, table=True):
+    """An insurance or a utility subscription of a property (home insurance for the owner,
+    unpaid rent, electricity, gas, water, internet…), with its key details and document."""
+
+    __tablename__ = "property_contracts"
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(sa_column=_fk("properties.id", "CASCADE", nullable=False))
+    kind: str = Field(max_length=20)
+    provider: str = Field(max_length=150)
+    contract_number: str | None = Field(default=None, max_length=100)
+    start_on: date | None = Field(default=None)
+    renewal_on: date | None = Field(default=None)  # yearly due date (échéance)
+    end_on: date | None = Field(default=None)  # terminated
+    cost_cents: int | None = Field(default=None)
+    cost_period: str = Field(default="month", max_length=5)  # month or year
+    paid_by: str = Field(default="landlord", max_length=10)  # landlord or tenant
+    # Only while the property is empty (subscriptions taken between two tenants).
+    vacancy_only: bool = Field(default=False)
+    phone: str | None = Field(default=None, max_length=50)
+    website: str | None = Field(default=None, max_length=300)
+    key_info: str | None = Field(default=None, max_length=2000)  # cover, excess, meter numbers…
+    document_id: int | None = Field(default=None, sa_column=_fk("documents.id", "SET NULL", nullable=True, index=False))
+
+
+class Letter(SQLModel, table=True):
+    """A message prepared in « Courriers »: an acceptance or a refusal for a candidate, a notice
+    (congé) for a tenant. Its text is generated from the options ticked (JSON); ``subject`` and
+    ``body`` hold a text retouched by hand, if any. A template (``is_template``) has no recipient
+    and serves as the starting point of new letters; a lease template holds lease form options."""
+
+    __tablename__ = "letters"
+
+    id: int | None = Field(default=None, primary_key=True)
+    owner_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    kind: str = Field(max_length=12)  # accept, refuse, received, visit, free, notice, lease
+    title: str = Field(max_length=150)
+    property_id: int | None = Field(default=None, sa_column=_fk("properties.id", "CASCADE", nullable=True))
+    tenant_id: int | None = Field(default=None, sa_column=_fk("tenants.id", "CASCADE", nullable=True))
+    # Deleted with the candidate (three months after a refusal, as the CNIL recommends).
+    candidate_id: int | None = Field(default=None, sa_column=_fk("candidates.id", "CASCADE", nullable=True))
+    # Any other contact (message written from their « Échanges »).
+    contact_id: int | None = Field(default=None, sa_column=_fk("contacts.id", "CASCADE", nullable=True))
+    options: str = Field(default="{}", sa_column=Column(Text, nullable=False, server_default="{}"))
+    subject: str | None = Field(default=None, max_length=200)
+    body: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    is_template: bool = Field(default=False, index=True)
+    status: str = Field(default="draft", max_length=8)  # draft or sent
+    sent_on: date | None = Field(default=None)
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)

@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlmodel import Session, select
 
 from app.config import settings
@@ -25,6 +25,7 @@ from app.models import (
     PropertyMember,
 )
 from app.routes.contacts import _member_contact, _member_property, _require_user, templates
+from app.services import mailer, push
 from app.services import call_import, interactions as svc, mail_imap
 from app.services import timeline as timeline_svc
 from app.services.contacts import (
@@ -54,6 +55,18 @@ def _parse_when(value: str | None) -> datetime:
         return svc.local_to_utc(datetime.fromisoformat(value))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="Date invalide.") from exc
+
+
+def _form_kind(form, user, current: str | None = None) -> str | None:
+    """Kind sent by a form. Calls are refused while the user's call features are
+    hidden (no calls folder): such a call would be saved but never shown."""
+    kind = str(form.get("kind")) if form.get("kind") else None
+    if kind == "call" and current != "call" and not svc.calls_enabled_for(user):
+        raise HTTPException(
+            status_code=400,
+            detail="Les appels sont masqués : indiquez d’abord un dossier des appels dans Mes réglages.",
+        )
+    return kind
 
 
 def _opt_int(value: str | None) -> int | None:
@@ -345,7 +358,7 @@ async def create_contact_interaction(
             session,
             contact_id=contact_id,
             user_id=user.id,
-            kind=str(form.get("kind", "note")),
+            kind=_form_kind(form, user) or "note",
             occurred_at=_parse_when(str(form.get("occurred_at", ""))),
             direction=str(form.get("direction", "none")),
             duration_seconds=minutes * 60 if minutes is not None else None,
@@ -376,7 +389,7 @@ async def create_property_interaction(
             session,
             contact_id=contact_id,
             user_id=user.id,
-            kind=str(form.get("kind", "note")),
+            kind=_form_kind(form, user) or "note",
             occurred_at=_parse_when(str(form.get("occurred_at", ""))),
             direction=str(form.get("direction", "none")),
             duration_seconds=minutes * 60 if minutes is not None else None,
@@ -505,8 +518,9 @@ def interaction_edit_form(interaction_id: int, request: Request, session: Sessio
 @router.post("/interactions/{interaction_id}", response_class=HTMLResponse)
 async def interaction_update(interaction_id: int, request: Request, session: Session = Depends(get_session)):
     user = _require_user(request, session)
-    _interaction_or_404(session, interaction_id, user.id)
+    current = _interaction_or_404(session, interaction_id, user.id)
     form = await request.form()
+    kind = _form_kind(form, user, current.kind)
     minutes = _opt_int(str(form.get("duration_minutes", "")))
     when = str(form.get("occurred_at", "")).strip()
     try:
@@ -514,7 +528,7 @@ async def interaction_update(interaction_id: int, request: Request, session: Ses
             session,
             interaction_id,
             user.id,
-            kind=str(form.get("kind")) if form.get("kind") else None,
+            kind=kind,
             direction=str(form.get("direction")) if form.get("direction") else None,
             occurred_at=_parse_when(when) if when else None,
             duration_seconds=minutes * 60 if minutes is not None else None,
@@ -691,12 +705,15 @@ def _mail_page(request, session, user, message=None, error=None, status_code=200
             "auto_interval": settings.mail_sync_interval_min,
             "calendar_account": calendar_sync.get_account(session, user.id),
             "calendar_interval": settings.caldav_sync_interval_min,
+            "push_key": push.public_key_b64(settings.data_dir),
+            "push_devices": push.devices(session, user.id),
+            "notify_hour": settings.notify_hour,
         },
         status_code=status_code,
     )
 
 
-def _account_fields(label, imap_host, username, password_env, folder, app_password, auto_sync, *, existing=None) -> dict:
+def _account_fields(label, imap_host, username, password_env, folder, app_password, auto_sync, *, existing=None, smtp_host="") -> dict:
     label, imap_host = label.strip(), imap_host.strip() or "imap.gmail.com"
     username, password_env, folder = username.strip(), password_env.strip(), folder.strip()
     app_password = (app_password or "").strip()
@@ -716,9 +733,14 @@ def _account_fields(label, imap_host, username, password_env, folder, app_passwo
         raise HTTPException(status_code=400, detail="Saisissez le mot de passe d’application Gmail.")
     if len(label) > 100 or len(imap_host) > 255 or len(username) > 254 or len(folder) > 255:
         raise HTTPException(status_code=400, detail="Champ trop long.")
+    try:
+        smtp = mailer.validate_smtp_host(smtp_host)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     fields = {
         "label": label, "imap_host": imap_host, "username": username,
         "password_env": password_env, "folder": folder, "auto_sync": bool(auto_sync),
+        "smtp_host": smtp,
     }
     if app_password:
         fields["app_password"] = app_password.replace(" ", "")
@@ -758,11 +780,13 @@ def mail_add(
     request: Request,
     label: str = Form(""), imap_host: str = Form("imap.gmail.com"), username: str = Form(""),
     password_env: str = Form(""), folder: str = Form("[Gmail]/All Mail"),
-    app_password: str = Form(""), auto_sync: str = Form(""),
+    app_password: str = Form(""), auto_sync: str = Form(""), smtp_host: str = Form(""),
     session: Session = Depends(get_session),
 ):
     user = _require_user(request, session)
-    fields = _account_fields(label, imap_host, username, password_env, folder, app_password, auto_sync)
+    fields = _account_fields(
+        label, imap_host, username, password_env, folder, app_password, auto_sync, smtp_host=smtp_host
+    )
     session.add(MailAccount(user_id=user.id, **fields))
     session.commit()
     return RedirectResponse("/settings/account", status_code=303)
@@ -781,6 +805,7 @@ def mail_edit(
     label: str = Form(""), imap_host: str = Form("imap.gmail.com"), username: str = Form(""),
     password_env: str = Form(""), folder: str = Form("[Gmail]/All Mail"),
     app_password: str = Form(""), auto_sync: str = Form(""), clear_password: str = Form(""),
+    smtp_host: str = Form(""),
     session: Session = Depends(get_session),
 ):
     user = _require_user(request, session)
@@ -788,7 +813,8 @@ def mail_edit(
     if clear_password:
         account.app_password = None
     fields = _account_fields(
-        label, imap_host, username, password_env, folder, app_password, auto_sync, existing=account
+        label, imap_host, username, password_env, folder, app_password, auto_sync, existing=account,
+        smtp_host=smtp_host,
     )
     for key, value in fields.items():
         setattr(account, key, value)
@@ -812,6 +838,22 @@ def mail_test(account_id: int, request: Request, session: Session = Depends(get_
     account = _own_account(session, account_id, user.id)
     ok, message = mail_imap.check_connection(account, settings.mail_timeout_sec)
     return _mail_page(request, session, user, message=message if ok else None, error=None if ok else message)
+
+
+@router.post("/settings/mail/{account_id}/send-test", response_class=HTMLResponse)
+def mail_send_test(account_id: int, request: Request, session: Session = Depends(get_session)):
+    """Send a short e-mail to the account's own address."""
+    user = _require_user(request, session)
+    account = _own_account(session, account_id, user.id)
+    try:
+        message = mailer.build_message(
+            account, user.name, [account.username], "Test d’envoi — Gestion immobilière",
+            "Cet e-mail confirme que l’application peut envoyer des e-mails avec ce compte.",
+        )
+        mailer.send(account, message, settings.mail_timeout_sec)
+    except ValueError as exc:
+        return _mail_page(request, session, user, error=str(exc), status_code=400)
+    return _mail_page(request, session, user, message=f"E-mail de test envoyé à {account.username}.")
 
 
 @router.post("/settings/mail/{account_id}/sync", response_class=HTMLResponse)
@@ -961,3 +1003,41 @@ async def attachments_import(interaction_id: int, request: Request, session: Ses
         request=request, name="partials/attachment_report.html",
         context={"report": report, "error": error},
     )
+
+
+# ------------------------------------------------------------ notifications
+
+
+@router.post("/settings/notifications/subscribe")
+async def notifications_subscribe(request: Request, session: Session = Depends(get_session)):
+    from app.services.auth import device_label
+
+    user = _require_user(request, session)
+    try:
+        push.subscribe(session, user, await request.json(), device_label(request.headers.get("user-agent")))
+    except (ValueError, TypeError, AttributeError):
+        return JSONResponse({"error": "Abonnement refusé par le serveur."}, status_code=400)
+    return {"ok": True}
+
+
+@router.post("/settings/notifications/unsubscribe")
+async def notifications_unsubscribe(request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    try:
+        endpoint = str((await request.json()).get("endpoint", ""))
+    except (ValueError, AttributeError):
+        endpoint = ""
+    push.unsubscribe(session, user.id, endpoint)
+    return {"ok": True}
+
+
+@router.post("/settings/notifications/test")
+def notifications_test(request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    count = push.notify_user(
+        session, settings, user.id, "Notifications activées",
+        "Vous recevrez ici les échéances du jour et les alertes du serveur.", "/settings/account#notifications",
+    )
+    if not count:
+        return JSONResponse({"error": "Aucun appareil n’a reçu la notification."}, status_code=502)
+    return {"message": f"Notification envoyée ({count} appareil{'s' if count > 1 else ''})."}

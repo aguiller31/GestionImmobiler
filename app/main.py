@@ -6,7 +6,10 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
+from sqlmodel import Session
+
 from app.db import engine, initialize_database
+from app.services.contacts import link_all_leases
 from app.routes.web import router
 from app.routes.contacts import router as contacts_router
 from app.routes.imports import router as imports_router
@@ -24,6 +27,27 @@ from app.routes.landlord import router as landlord_router
 from app.routes.property_merge import router as property_merge_router
 from app.routes.calendar import router as calendar_router
 from app.routes.pwa import router as pwa_router
+from app.routes.admin import router as admin_router
+from app.routes.auth import router as auth_router
+from app.routes.bank import router as bank_router
+from app.routes.candidates import router as candidates_router
+from app.routes.letters import router as letters_router
+from app.routes.updates import router as updates_router
+from app.routes.bookings import router as bookings_router
+from app.routes.diagnostics import router as diagnostics_router
+from app.routes.access_items import router as access_items_router
+from app.routes.property_contracts import router as property_contracts_router
+from app.routes.loans import router as loans_router
+from app.routes.maintenance import router as maintenance_router
+from app.routes.claims import router as claims_router
+from app.routes.entities import router as entities_router
+from app.routes.portal import router as portal_router
+from app.routes.api import router as api_router
+from app.middleware import EmptyQueryMiddleware, ReadOnlyMiddleware, SecurityMiddleware, SignInMiddleware
+from app.services.backups import start_backup_scheduler, stop_backup_scheduler
+from app.services.rent_mail import start_rent_mail_scheduler, stop_rent_mail_scheduler
+from app.services.push import start_push_scheduler, stop_push_scheduler
+from app.services.monitoring import start_monitoring, stop_monitoring
 
 
 APP_DIR = Path(__file__).parent
@@ -33,19 +57,32 @@ APP_DIR = Path(__file__).parent
 async def lifespan(_app: FastAPI):
     use_temp_dir(settings.tmp_path)
     initialize_database()
+    with Session(engine) as session:
+        link_all_leases(session)
     start_text_indexer(engine=engine, config=settings)
     start_library_scanner(engine, settings)
     start_call_watcher(engine, settings)
     start_mail_scheduler(engine, settings)
     start_calendar_sync(engine, settings)
+    start_backup_scheduler(settings)
+    start_rent_mail_scheduler(engine, settings)
+    start_push_scheduler(engine, settings)
+    start_monitoring(engine, settings)
     try:
         yield
     finally:
+        stop_monitoring()
+        stop_push_scheduler()
+        stop_rent_mail_scheduler()
+        stop_backup_scheduler()
         stop_calendar_sync()
         stop_mail_scheduler()
         stop_call_watcher()
         stop_library_scanner()
         stop_text_indexer()
+        from app.services.updates import exit_if_restarting
+
+        exit_if_restarting()  # after an update from the interface: systemd starts the new code
 
 
 app = FastAPI(title="Gestion immobilière", lifespan=lifespan)
@@ -84,7 +121,11 @@ class CalendarChangesMiddleware:
             request_sync()
 
 
+app.add_middleware(EmptyQueryMiddleware)
 app.add_middleware(CalendarChangesMiddleware)
+app.add_middleware(ReadOnlyMiddleware)
+app.add_middleware(SignInMiddleware)
+app.add_middleware(SecurityMiddleware)  # added last: runs first
 
 app.include_router(router)
 app.include_router(contacts_router)
@@ -97,4 +138,20 @@ app.include_router(landlord_router)
 app.include_router(property_merge_router)
 app.include_router(calendar_router)
 app.include_router(pwa_router)
+app.include_router(admin_router)
+app.include_router(auth_router)
+app.include_router(bank_router)
+app.include_router(candidates_router)
+app.include_router(letters_router)
+app.include_router(updates_router)
+app.include_router(bookings_router)
+app.include_router(diagnostics_router)
+app.include_router(access_items_router)
+app.include_router(property_contracts_router)
+app.include_router(loans_router)
+app.include_router(maintenance_router)
+app.include_router(claims_router)
+app.include_router(entities_router)
+app.include_router(portal_router)
+app.include_router(api_router)
 app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")

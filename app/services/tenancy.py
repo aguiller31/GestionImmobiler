@@ -86,6 +86,8 @@ def parse_tenant_form(form) -> dict[str, object]:
         notice_text = str(form.get("notice_date", "")).strip()
         lease_end = date.fromisoformat(lease_end_text) if lease_end_text else None
         notice_date = date.fromisoformat(notice_text) if notice_text else None
+        revision_text = str(form.get("revision_date", "")).strip()
+        revision_date = date.fromisoformat(revision_text) if revision_text else None
     except ValueError as exc:
         raise ValueError("Une date de bail ou de préavis est invalide.") from exc
     if lease_end is not None and lease_end < lease_start:
@@ -100,8 +102,11 @@ def parse_tenant_form(form) -> dict[str, object]:
         "lease_start": lease_start,
         "lease_end": lease_end,
         "notice_date": notice_date,
+        "revision_date": revision_date,
         "notes": notes,
         "contact_id": contact_id,
+        "auto_notice": bool(form.get("auto_notice")),
+        "auto_receipt": bool(form.get("auto_receipt")),
         **parse_due_fields(form, lease_start),
     }
 

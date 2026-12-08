@@ -433,8 +433,8 @@ def test_inspection_pages_keep_query_counts_constant_with_100_items(
         assert forbidden.status_code == 404
         assert "Objet 099" in fill.text
         assert "Objet 099" in comparison.text
-        assert fill_queries == 16
-        assert compare_queries == 22
+        assert fill_queries == 17  # + the Gmail address (mailto links)
+        assert compare_queries == 23  # + the Gmail address
         assert small_fill_queries < 20
         assert small_compare_queries < 30
         print(
@@ -576,3 +576,26 @@ def test_fill_additions_and_photo_upload_use_htmx_partials(session, tmp_path, mo
     assert session.exec(
         select(InspectionMeter).where(InspectionMeter.inspection_id == inspection.id)
     ).one().reading == "12345"
+
+
+def test_report_prints_wrapping_tables_and_full_size_photos(session, database_engine):
+    user, property_ = create_inspection_property(session)
+    add_inventory(session, property_, "Séjour", "Canapé", 1, InventoryCondition.GOOD)
+    entry = create_entry(session, property_.id, None, date.today(), user.id)
+    app = FastAPI()
+    app.include_router(router)
+    app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+
+    def override_session():
+        with Session(database_engine) as route_session:
+            yield route_session
+
+    app.dependency_overrides[get_session] = override_session
+    with TestClient(app) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        report = client.get(f"/properties/{property_.id}/inspections/{entry.id}/report").text
+        fill = client.get(f"/properties/{property_.id}/inspections/{entry.id}").text
+    assert 'class="inspection-report print-document"' in report
+    assert '<table class="print-table"><colgroup>' in report
+    # The condition picked for a line is marked for sighted and screen-reader users alike.
+    assert 'condition-button selected' in fill and 'aria-pressed="true"' in fill

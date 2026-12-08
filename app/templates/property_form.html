@@ -66,12 +66,34 @@
           </select>
           <small id="parent-help">Pour un parking ou une cave vendu avec un appartement.</small>
         </label>
+        <label for="entity_id">Détenu par
+          {% if entities %}
+          <select id="entity_id" name="entity_id" aria-describedby="entity-help">
+            <option value="">En nom propre</option>
+            {% for entity in entities %}
+              <option value="{{ entity.id }}" {% if values.entity_id == entity.id|string %}selected{% endif %}>{{ entity.name }}</option>
+            {% endfor %}
+          </select>
+          {% endif %}
+          <small id="entity-help">{% if entities %}La structure apparaît comme bailleur sur les documents. {% else %}En nom propre. {% endif %}<a href="/entities">Gérer les SCI et indivisions</a></small>
+        </label>
         <label for="notes" class="wide">Notes
           <textarea id="notes" name="notes" rows="4" placeholder="Tout ce qui peut être utile : particularités, historique…">{{ values.notes }}</textarea>
+        </label>
+        <label for="rent_reference">Loyer de référence (€/m²)
+          <input id="rent_reference" name="rent_reference" inputmode="decimal" value="{{ values.rent_reference }}" aria-describedby="rent-control-help">
+        </label>
+        <label for="rent_reference_max">Loyer de référence majoré (€/m²)
+          <input id="rent_reference_max" name="rent_reference_max" inputmode="decimal" value="{{ values.rent_reference_max }}" aria-describedby="rent-control-help">
+          <small id="rent-control-help">Seulement en zone d’encadrement des loyers (arrêté préfectoral, hors charges).</small>
         </label>
         <label class="inline-label">
           <input type="checkbox" name="is_furnished" {% if values.is_furnished %}checked{% endif %}>
           Loué meublé
+        </label>
+        <label class="inline-label kind-parking-only">
+          <input type="checkbox" name="enclosed" {% if values.enclosed %}checked{% endif %}>
+          Box fermé (avec inventaire et états des lieux)
         </label>
         <label class="inline-label">
           <input type="checkbox" name="archived" {% if values.archived %}checked{% endif %} aria-describedby="archived-help">

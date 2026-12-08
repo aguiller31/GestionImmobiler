@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import event, text
 from sqlmodel import Session
 
+from app import __version__
 from app.config import Settings
 from app.db import create_db_engine, initialize_database
 from app.models import (
@@ -98,6 +99,8 @@ def test_backup_restore_is_consistent_and_requires_empty_destination(tmp_path):
     assert (snapshot / "app.db").is_file()
     assert not (snapshot / "app.db-wal").exists()
     assert (snapshot / "library" / "Bien de test" / "_Non classés" / "document.pdf").is_file()
+    assert not (snapshot / "files").exists()  # old storage, not created when empty
+    assert "library/" in (snapshot / "LISEZMOI.txt").read_text(encoding="utf-8")
 
     second_snapshot = create_backup(data_dir, backup_target, retain=1)
     assert second_snapshot != snapshot
@@ -147,7 +150,7 @@ def test_health_and_french_status_page_report_database_state(tmp_path, monkeypat
         health = client.get("/health")
         status = client.get("/status")
     assert health.status_code == 200
-    assert health.json()["version"] == "dev"
+    assert health.json()["version"] == __version__
     assert health.json()["document_count"] == 0
     assert health.json()["index_status"]["enabled"] is False
     assert status.status_code == 200
@@ -361,3 +364,23 @@ def test_application_checklist_progress_uses_constant_query_count(tmp_path):
             "required_total": 2,
         }
     engine.dispose()
+
+
+def test_version_defaults_to_release(monkeypatch):
+    from app.config import _version
+
+    monkeypatch.delenv("APP_VERSION", raising=False)
+    assert _version() == __version__
+    monkeypatch.setenv("APP_VERSION", "dev")
+    assert _version() == __version__
+    monkeypatch.setenv("APP_VERSION", "2.0.0-abc123")
+    assert _version() == "2.0.0-abc123"
+    assert f"## {__version__}" in (Path(__file__).parent.parent / "CHANGELOG.md").read_text(encoding="utf-8")
+
+
+def test_docker_files_keep_secrets_out():
+    root = Path(__file__).parent.parent
+    ignored = (root / ".dockerignore").read_text(encoding="utf-8").split()
+    for entry in (".env", "data", "backups", "*.key", "*.conf"):
+        assert entry in ignored
+    assert "USER app" in (root / "Dockerfile").read_text(encoding="utf-8")

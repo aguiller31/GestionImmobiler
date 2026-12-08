@@ -8,7 +8,7 @@ from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from app.config import settings
 from app.db import get_session
-from app.routes.web import _current_user, _member_property, _render, _require_user, templates
+from app.routes.web import _current_user, _editable_property, _render, _require_user, templates
 from app.services import pwa
 from app.services.activity import log_activity
 from app.services.documents import upload_document
@@ -82,7 +82,7 @@ async def share_upload(request: Request, session: Session = Depends(get_session)
     raw_property = str(form.get("property_id", "")).strip()
     if not raw_property.isdigit():
         return JSONResponse({"ok": False, "errors": ["Choisissez le bien."]}, status_code=400)
-    property_ = _member_property(session, int(raw_property), user.id)
+    property_ = _editable_property(session, int(raw_property), user.id)
     folders = {item["id"] for item in pwa.folder_choices(session, [property_]).get(property_.id, [])}
     raw_folder = str(form.get("folder_id", "")).strip()
     if raw_folder and (not raw_folder.isdigit() or int(raw_folder) not in folders):

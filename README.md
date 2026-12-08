@@ -1,378 +1,96 @@
 # Gestion immobilière
 
-Application web personnelle de gestion immobilière : utilisateurs sans mot de passe, biens, informations pratiques et base SQLite locale.
+A self-hosted rental management application for a French private landlord: properties,
+documents, leases, rent, candidates, inventory and check-in reports, finances and taxes, in one
+web app that runs on a Raspberry Pi at home. The interface and the generated documents are in
+French; the code and this documentation are in English.
 
-La fiche de chaque bien regroupe les informations pratiques, les locataires et leur historique,
-le statut loué/vacant, les événements, les contacts, les derniers documents et factures. Les
-informations principales, locataires, événements et informations pratiques se modifient depuis
-la fiche avec HTMX. La fiche d’urgence est accessible depuis le bien et dispose d’une mise en
-page imprimable. Les contacts peuvent être associés à plusieurs biens, demandes de prêt et
-documents; leur fiche regroupe les documents accessibles et leurs éventuelles suggestions.
+![Dashboard with an overdue rent](promo/video/public/shots/dashboard-late.jpg)
 
-Toutes les actions de l’inventaire (modifier, quantité, ajouter, déplacer, dupliquer, supprimer,
-photos, état groupé, filtres) se font sans recharger la page et conservent les filtres affichés.
-Après une action, l’application garde la position à l’écran, les panneaux ouverts et le champ actif,
-et surligne brièvement la ligne concernée. Les formulaires classiques des autres pages qui
-reviennent sur la même page retrouvent aussi la position (via `sessionStorage`).
+## What it does
 
-L’import JSON versionné (`gestion-locative/1`) propose un modèle, un prompt à transmettre
-manuellement à une IA externe, une prévisualisation et une application transactionnelle. Le
-serveur n’appelle jamais une IA. Les exports et manifestes excluent les documents sensibles.
-Les imports sont limités à 5 MiB par défaut (`APP_JSON_IMPORT_MAX_SIZE_MB`, configurable de
-1 à 50 MiB); chaque import appliqué est historisé et peut être annulé depuis **Import JSON**.
+| Area | Highlights |
+| --- | --- |
+| **Properties** | Apartments, houses, parking spaces and cellars, each with the features that apply; key information, emergency sheet, keys and badges, diagnostics with legal validity, insurances and subscriptions, rent control cap, sharing with other users (owner, manager, read only). |
+| **Documents** | A real folder tree on disk (Nextcloud-friendly), uploads of any size, suggested filing read from the name and the PDF text, full-text search, bulk actions, trash, photo gallery with full-screen viewer. |
+| **Leases** | The standard lease of the loi du 6 juillet 1989 (furnished or not, bail mobilité) or a Code civil contract for a parking space, with every standard clause and many options; a highlighted draft to send and the lease to sign; guarantor information sheets and guarantee deed; co-tenants, guarantors, Visale; deposit return with its legal deadline; tenant portal. |
+| **Rent** | Monthly tracking with overdue alerts, partial payments, receipts, notices and reminders as PDF and e-mail, bank statement matching, IRL revision with its letter, charges settlement. |
+| **Candidates** | Documents to ask adapted to each situation and dated from today, checks without storing any document, guarantors, income ratio, tailored e-mails, one click from candidate to lease. |
+| **Letters** | Visit proposal, thanks for the documents, acceptance, refusal, notice to leave and free messages written from ticked options, also from a contact's exchanges, adapted to the property and the lease, with drafts, duplicates, templates and lease templates; the notice as a PDF letter with its legal checks. |
+| **Inventory and check-in reports** | Rooms from templates, items with photos (suggested from their names), import and export; phone-friendly entry and exit reports, comparison, costs, readable A4 prints. |
+| **Finances** | Expenses from invoices, yearly summary and CSV, net yield and cash flow, loan schedules to the cent, tax return figures (2044, LMNP), FEC export, SCI and indivisions. |
+| **Everyday** | Agenda of every deadline (.ics and Nextcloud sync), tasks, maintenance contracts, insurance claims, contacts with their e-mail and call history, push notifications, installable app that works offline. |
+| **Operations** | Nightly verified (optionally encrypted) backups, full export, health checks with alerts, optional sign-in with passwords, authenticator codes and passkeys, read-only API and signed webhooks, RGPD tools. |
 
-Les documents et originaux photo sont enregistrés dans une bibliothèque de fichiers réelle,
-avec leurs noms d’origine, sous un dossier par bien. La base conserve les liens de classement;
-elle ne stocke pas les chemins fournis par les utilisateurs. Les miniatures et versions d’affichage
-restent régénérables dans `APP_DATA_DIR/thumbs`.
+It prepares documents and figures; it is not legal, tax or accounting advice.
 
-## Run in dev (Windows / PowerShell)
+## Quick start
 
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-$env:APP_DATA_DIR = ".\data"
-$env:APP_LIBRARY_DIR = ".\data\library"
-$env:APP_HOST = "127.0.0.1"
-$env:APP_PORT = "8000"
-$env:APP_MAX_UPLOAD_SIZE_MB = "100"
-$env:APP_SQL_ECHO = "0"
-$env:MAIL_SYNC_INTERVAL_MIN = "0"   # disable background Gmail sync while developing
-uvicorn app.main:app --host $env:APP_HOST --port $env:APP_PORT --reload
+Python 3.11 or newer.
+
+```bash
+python3 -m venv .venv
 ```
 
-Open <http://127.0.0.1:8000>. The first time, create a user from **Utilisateurs**.
-On a property page, use **Documents** to browse the virtual folder tree, apply its suggested
-folder template, upload into the selected folder, and manage sensitive-document flags.
-The checkbox in the list header selects every document of the page; when the list has several
-pages, a banner then offers to select every document matching the current filters (folder,
-search, category, tags…, up to 2 000 at a time) for the bulk actions (move, tag, zip, delete…).
-The SQLite database, thumbnails, general temporary files, and trash are stored in `APP_DATA_DIR`.
-The original files are stored in `APP_LIBRARY_DIR` (default: `.\data\library`); it can instead
-point to a folder synchronized by the Nextcloud desktop/mobile client. Do not synchronize the
-database, `thumbs`, temporary files, or trash. Anyone with access to a synchronized library can
-read sensitive documents; the app's sensitive flag does not protect the on-disk files.
-From a property,
-open **Photos** to drop or select multiple images, group them by room/context, edit captions,
-choose a cover photo, and view or download originals. Gallery cards load only 320 px thumbnails;
-the fullscreen viewer loads a JPEG display derivative capped at 1600 px. Each original is a
-separate file in the library; thumbnails and display derivatives are keyed by SHA-256 under
-`APP_DATA_DIR/thumbs`. Uploads are processed one at a time. Use **Bibliothèque → Scanner
-maintenant** after changing files in Explorer/Nextcloud. A startup scan is enabled by default;
-set `LIBRARY_SCAN_ON_STARTUP=0` to disable it, or set `LIBRARY_SCAN_INTERVAL_MIN` to a positive
-number of minutes for periodic scans. In-flight uploads use same-directory `*.part` files and
-the app ignores them while scanning; Nextcloud Desktop's default exclude list also ignores
-`*.part` (customized exclude rules may differ). `LIBRARY_SCAN_NICE=1` lowers scan priority on Linux and
-adds a small delay between files. Deleted app files go to `APP_DATA_DIR/trash` and are retained
-for 30 days by default (`TRASH_RETENTION_DAYS`).
-
-**Multi-user.** Contacts are private to the user who created them (shared properties do not
-share contacts). Each user configures their own Gmail accounts and phone-calls folder in
-**Mes réglages** (`/settings/account`); with no calls folder, every call-related menu, filter and
-form is hidden for that user. **Documents** in the top menu lists the files of all your
-properties (filters: property, category, e-mail attachments, name). Each property page ends with
-an **Historique du bien** timeline (user actions, e-mails/notes with your contacts, calls if
-enabled, events). Background Gmail sync runs every `MAIL_SYNC_INTERVAL_MIN` minutes (default 60,
-`0` disables it); one failing account is recorded and does not stop the others.
-
-**Rent payments.** Set a tenant's **Jour d’échéance du loyer** (1–31; days past the end of a
-short month mean its last day) and optionally the month tracking starts (default: current month,
-so older months are never flagged). Each tracked month appears as a toggle on the tenant card;
-click it when the rent arrives. A month is overdue when today is after its due date and it is
-not checked: the dashboard lists every overdue month with a **Marquer payé** button, and the
-property page shows a banner and a « Loyer en retard » badge on the tenant. Payments appear in
-the property timeline.
-
-**Rent receipts (quittances).** Each month checked as paid has a printable receipt (tenant card →
-« Quittances et reçus »); print it or save it as PDF from the browser. The amounts are the ones
-of the lease when the month was checked, so a later revision does not change old receipts. Enter
-your postal address once in **Plus → Mes réglages** (required on a receipt).
-
-**Merging properties.** When the same property was created twice, « Plus → Fusionner avec un
-autre bien… » (owners of both only) shows what will move and lets you choose, field by field,
-which information of the property card to keep (empty fields are filled from the other one,
-notes can be combined). Then everything is re-attached to the kept property and the other one is
-deleted. Conflicts: folders and inventory rooms with the same name are merged, a file name
-already taken gets a « (2) » suffix (files added by hand in the folder on disk move too),
-identical contacts links and key infos are not duplicated, members keep their highest role, and
-identical files are kept and listed so you can tidy them up. Files are moved first and put back
-if the database update fails.
-
-**Partial payments.** A month can be paid in several transfers: « J’ai reçu un montant » under
-the month grid adds the amount received. The month shows ½ with what remains until the total
-reaches rent + charges, then it turns paid. Overdue alerts show the remaining amount, a partially
-paid month gets a « reçu » (not a quittance, as the law requires), and the finances count what
-was actually received (split between rent and charges in proportion). Clicking a month still
-marks it fully paid; more than the amount due is refused.
-
-**Charge regularisation.** In a property's **Finances** tab, « Régularisation des charges »
-compares, per lease and year, the recoverable expenses (those ticked « récupérable ») with the
-charge provisions called over the year. The tenant's share is prorated by days of occupation,
-and split between leases that overlap (flat share); vacant days stay with the landlord. Each
-lease opens a printable statement by category where you can adjust the amounts, record it, mark
-it as paid or refunded, and apply the suggested new monthly provision to the lease.
-
-**Rent revision (IRL).** On a current lease, « Réviser le loyer (IRL) » takes the old and new INSEE
-indices, shows the new rent while you type, then updates the lease and keeps the history. A
-badge tells when the lease anniversary has passed without a revision. Indices are typed in by
-hand: the application never contacts INSEE. « Ne pas réviser » (on the lease, or « Ignorer » in the
-Agenda) skips one anniversary: the next one is suggested a year later; « Annuler » undoes it.
-
-**Finances.** Per property (**Finances** tab) you record expenses (works, property tax, condo
-fees, insurance, loan interest, management fees), optionally linked to the invoice document. The
-**Finances** page sums, per calendar year, the rent and charges received (from the checked
-months), the expenses by category, the result and the gross yield (rent / purchase price), and
-exports everything as a CSV for a spreadsheet (semicolons, comma decimals).
-Each expense can carry the company, its address and a free note, and can be edited later; a
-company already known (an organization contact, or an earlier expense) is suggested and its
-address filled in. The CSV export includes these columns. On a property's Finances page, « Ajouter depuis les factures du bien » lists the property's
-invoices (« Factures & travaux ») dated in the selected year or undated, with the amount, a
-label and a suggested category prefilled: tick some and they become expenses linked to the
-invoice. Invoices already turned into an expense that year, and those tagged « Avant achat »,
-are not offered.
-
-**Tasks and agenda.** Each property has an « À faire » list (optional due date). The **Agenda**
-page, and an « À venir » block on the dashboard, gather dated events, tasks, lease ends, the
-deadline to return a deposit (2 months after the lease end) and rent revision dates. « Ajouter à
-mon calendrier » downloads them as an `.ics` file for phone or desktop calendars. Events and
-tasks can also be added directly from the Agenda page.
-
-**Nextcloud agenda and tasks (CalDAV).** Each user connects their own Nextcloud account in
-« Mes réglages » → « Agenda et tâches Nextcloud »: server address (e.g. `https://cloud.example.fr`),
-user name, an **app password** (Nextcloud → Paramètres personnels → Sécurité → « Créer un nouveau
-mot de passe d’application »; stored in the database, never shown back) and the names of the
-calendar and of the task list (the same name by default: one calendar holding both). Missing
-calendars are created. For a local server with a self-signed certificate, tick « Accepter un
-certificat HTTPS non vérifié » (per account; traffic stays encrypted but the server identity is
-not checked). What is synchronized:
-
-- events, and deadlines (lease ends, deposit returns, rent revisions) → one way, app → Nextcloud;
-- tasks → both ways: ticking, re-opening, renaming or changing the due date in Nextcloud
-  (phone, Thunderbird, Tasks app…) is applied in the app; a task deleted in Nextcloud is marked
-  done. Tasks created directly in Nextcloud are not imported.
-
-Changes are sent a few seconds after each edit, then every `CALDAV_SYNC_INTERVAL_MIN` minutes
-(default 15, `0` = only on edits and the « Synchroniser » button); `CALDAV_TIMEOUT_SEC` bounds
-each request. Disconnecting leaves the Nextcloud calendars untouched.
-
-### Nextcloud setups
-
-1. **Synced folder:** point `APP_LIBRARY_DIR` to a folder synchronized by a Nextcloud client.
-   The application and Nextcloud clients can run on separate machines. The app scans for external
-   renames, moves, additions, and removals; recently modified files are picked up by a later scan.
-2. **Nextcloud on the same Raspberry Pi:** point `APP_LIBRARY_DIR` to a local folder and expose
-   it to Nextcloud as local external storage. After app writes, run `occ files:scan` for that
-   storage (or configure an appropriate periodic server-side rescan); desktop-client `*.part`
-   exclusions do not apply to a local server-side scan.
-
-Do not place the SQLite database or thumbnails in the library. Those are private application
-state and must not be synchronized with Nextcloud.
-
-### Move existing hash storage
-
-Run a dry-run first; it writes a CSV plan under `reports/` and does not copy files:
-
-```powershell
-python scripts/migrate_to_library.py --data-dir .\data --library-dir .\data\library
+```bash
+. .venv/bin/activate
 ```
 
-Review collisions and paths in the report, then copy and verify with `--apply`. The old
-`data\files` tree is retained. Only after a verified backup and a successful apply should
-`--purge-old` be considered; it explicitly removes that legacy tree.
-Uploads are limited to 100 MiB per file by default; change `APP_MAX_UPLOAD_SIZE_MB` to
-configure the limit (there is no limit on the number of files; behind a reverse proxy, its own
-request size limit applies to the whole batch). Files being received are spooled to
-`APP_DATA_DIR/tmp` (`APP_TMP_DIR`), not `/tmp`, which may be a RAM disk. Document data is stored by SHA-256, independently of display names.
-From the dashboard, open a property to add key information, tenants and events; verify the
-rented/vacant status and monthly rent total, then open **Fiche d’urgence** and use **Imprimer**
-to check the print layout.
-
-Open **Inventaire** on a property to add rooms from furnished-apartment templates, edit items,
-quantities and condition, attach photos, and link same-property purchase invoices or tickets.
-The inventory summary is indicative; photos are processed sequentially through the existing
-photo storage and thumbnail pipeline. Use the print option to include or omit thumbnails and
-export a UTF-8 semicolon-delimited CSV.
-
-Open **États des lieux** from a property to snapshot its active inventory for an entry
-inspection, then create the exit inspection from that entry record. The phone-friendly fill
-page autosaves edits, supports room/item photos and meter readings, and tracks checked items
-before finalization. Compare exits with entries, manage issues and indicative deposit amounts,
-print the report with an optional photo appendix, and attach the signed PDF in **Locataires et
-baux**. Existing archive PDFs can also be linked as legacy inspections without detail. Issue
-totals use integer cents and do not apply wear rules or legal calculations.
-
-Pour importer des données saisies manuellement, ouvrez **Import JSON** depuis la navigation ou
-depuis un bien. Téléchargez le modèle et le prompt, transmettez-les avec vos documents à votre
-outil d’IA externe si vous le souhaitez, puis collez ou téléversez son JSON. Vérifiez chaque
-ligne, désélectionnez les éléments à ignorer et appliquez. Les modifications ne sont enregistrées
-qu’après confirmation; **Historique et annulation** permet de restaurer un lot.
-Les documents sensibles sont exclus du manifeste et du prompt par défaut.
-
-**Inventaire.** Le JSON accepte une section `inventory` : une liste de pièces (`room`) contenant
-leurs objets (`items` : `label`, `category`, `quantity`, `condition`, `brand_model`,
-`purchase_date`, `purchase_price_eur`, `purchase_document`, `notes`, `active`). Les libellés
-français (« Électroménager », « usé »…) et les dates JJ/MM/AAAA sont acceptés. La page
-**Inventaire** d’un bien a aussi un bouton **Importer** qui lit ce JSON ou le CSV de
-« Exporter en CSV » (par exemple pour recopier l’inventaire d’un autre bien, ou après l’avoir
-modifié dans un tableur). Dans les deux cas, on choisit de **compléter** l’inventaire (un objet
-du même nom dans la même pièce est mis à jour, les autres sont ajoutés, rien n’est supprimé) ou
-de le **remplacer** (pièces, objets et liens photo actuels supprimés, puis recréés depuis le
-fichier). Un aperçu précède toute modification et l’import s’annule depuis l’historique des
-imports, liens photo compris.
-
-Pour préparer une annonce, ouvrez **Annonces** depuis un bien. Les champs sont préremplis depuis
-le bien, le locataire courant, les informations DPE/GES et les photos ; modifiez-les puis ouvrez
-le **Mode publication** pour copier les champs, cocher votre progression et télécharger les
-photos ordonnées en ZIP. « Dupliquer » crée un nouveau brouillon sans historique de publication.
-L’application ne publie pas l’annonce et ne contacte aucun service externe. Les limites
-Leboncoin initiales et la liste de critères sont dans `app/data/listing_platforms.toml` et restent
-à vérifier sur la plateforme.
-
-Open **Contacts** to create people and organizations, add aliases and assign property roles.
-From a document preview, use **Personnes** to link an existing contact or create one; use a
-contact’s **Apparaît dans** section to open or unlink its documents. Full-text contact suggestions
-are only searched when **Chercher dans les documents** is clicked and the optional text index is
-available. To seed a reviewed TOML list, copy and edit `scripts/seed_contacts.example.toml`, then
-run:
-
-```powershell
-python scripts/seed_contacts.py --input scripts/seed_contacts.toml
-```
-
-The seed script links bank contacts to matching loan applications and uses matching lease dates
-to choose current/former tenant roles. It never infers contacts from document filenames; replace
-all example property keys and family/notary placeholders before running it.
-
-Import the existing document archive in dry-run mode first. The default mapping is
-`scripts/import_mapping.toml`; a CSV report is optional and is never written inside the source:
-
-```powershell
-python scripts/import_folder.py "C:\Users\antoi\Nextcloud\Documents\Immobilier\17 av Jean Rieux" --report reports/import.csv
-```
-
-Review the report, then add `--apply` to create the properties, folders, documents and loan
-application links in the configured `APP_DATA_DIR`. The importer copies files with their original
-names into the library and never changes the source. It refuses to apply an import from inside
-`data/`.
-
-Run the tests with (`requirements-dev.txt` adds `httpx`, needed by FastAPI's test client;
-without it most test modules fail at import):
-
-```powershell
+```bash
 python -m pip install -r requirements-dev.txt
-python -m pytest
 ```
 
-For local query inspection, set `$env:APP_SQL_ECHO = "1"` before starting the app. Bound parameter
-values are hidden from SQLAlchemy logs; leave this disabled in Pi deployments.
+```bash
+APP_DATA_DIR=./data MAIL_SYNC_INTERVAL_MIN=0 uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
 
-## Run on Raspberry Pi
+Open <http://127.0.0.1:8000>: the dashboard asks for your first name, then guides you. To look
+around with fictitious data first, see [demo data](docs/installation.md#demo-data).
 
-See [deploy/README-pi.md](deploy/README-pi.md) for installation, service management, backup and
-restore. The application listens on port 8080 there and provides `/health` plus a French `/status`
-page. Text search is optional (`FTS_ENABLED=0` disables it); sensitive documents are not indexed
-unless explicitly enabled with `FTS_INDEX_SENSITIVE=1`.
+For production:
 
-**Access from a family member's Windows PC (outside home):** [deploy/windows-client](deploy/windows-client/LISEZ-MOI.md)
-is a double-click package that installs WireGuard, an always-on tunnel to the Freebox limited to
-the application server, the host name (hosts file, no DNS change) and a desktop icon. The
-WireGuard `.conf` is added by hand and never committed.
+- **Raspberry Pi** (systemd, port 8080): [docs/installation.md](docs/installation.md#raspberry-pi-systemd)
+  and the French step-by-step guide [deploy/README-pi.md](deploy/README-pi.md).
+- **Docker** (amd64 or arm64): [docs/installation.md](docs/installation.md#docker).
+- **HTTPS** (needed to install the app and for passkeys and notifications):
+  [docs/installation.md](docs/installation.md#https).
 
-## Installable app (PWA)
+## Documentation
 
-The application is a Progressive Web App:
+| | |
+| --- | --- |
+| [User guide](docs/user-guide.md) | Every page and feature, step by step. |
+| [Installation](docs/installation.md) · [Configuration](docs/configuration.md) · [Operations](docs/operations.md) · [Security](docs/security.md) | Installing, configuring, backing up, monitoring and securing the application. |
+| [API and webhooks](docs/api.md) | Read-only API, signed webhooks, exports. |
+| [Architecture](docs/architecture.md) · [Data model](docs/data-model.md) · [Development](docs/development.md) | How the code is organised and how to change it. |
+| [Specifications](docs/specs/README.md) | Every requirement, linked to the tests that verify it ([traceability matrix](docs/specs/traceability.md)). |
+| [CHANGELOG](CHANGELOG.md) | What changed in each release. |
 
-- **Manifest** (`/manifest.webmanifest`): icons (any, maskable, monochrome), screenshots,
-  shortcuts (Agenda, Finances, Documents, Importer), `display_override` with
-  `window-controls-overlay` on desktop, `launch_handler`, `handle_links`.
-- **Service worker** (`/sw.js`, generated from `app/static/js/sw.js` with the asset version):
-  precached shell, network-first pages with navigation preload; the last 60 pages viewed are kept
-  per user and shown offline with a banner (forms are never replayed). Pages and HTMX actions that
-  need the server get a clear French « hors connexion » message. A new version shows
-  « Mettre à jour » instead of switching silently.
-- **Share target and file handlers**: « Partager » from another app (Android, Windows, ChromeOS)
-  or « Ouvrir avec » on desktop lands on `/share`, which files the documents in a chosen property
-  and folder (same validation as the documents page).
-- **Badging API**: the installed icon shows the number of overdue rents and deadlines.
-- Install button (with iPhone instructions), persistent storage request, cross-document View
-  Transitions, Speculation Rules prefetch, safe-area insets for notched phones.
-
-Browsers only install a PWA and run its service worker in a secure context: **HTTPS**, or
-`http://localhost`. Over plain `http://` on the LAN everything works except installation and
-offline mode. See *HTTPS et installation de l’application* in
-[deploy/README-pi.md](deploy/README-pi.md): `deploy/creer-certificat-https.sh` creates a home
-certificate authority and a server certificate, enabled with `UVICORN_SSL_CERTFILE` and
-`UVICORN_SSL_KEYFILE` in `.env`.
-
-## Interface (design system)
-
-No build step and no JavaScript framework: Jinja2 + HTMX + plain CSS.
-
-- **Layout**: a sidebar (navigation, search, user) on wide screens. Below 1024 px it becomes a
-  top bar plus a bottom tab bar (Mes biens, Documents, Agenda, Finances, Plus). « Plus » opens a
-  native `popover` sheet with the other pages. Each property shows a sticky tab bar (Aperçu,
-  Documents, Photos, Factures, Finances, Inventaire, États des lieux, Fiche d’urgence), from
-  `partials/property_tabs.html`.
-- **CSS cascade layers**:
-  - `app/static/css/app.css` declares `@layer pico, legacy, app;` and imports Pico into `pico`.
-    It keeps the historical rules in `legacy`.
-  - `app/static/css/design.css` holds the current design in `app`, which wins over the two
-    other layers whatever their selector specificity.
-  - New styles go into `design.css`.
-- **Tokens** (`:root` in `design.css`):
-  - colours: page `#f3f4f7`, ink `#161b29`, Toulouse woad blue `#2b4c8c` (actions and links),
-    brick `#a64f39` for the logo roof, green only for « payé » or « OK » states;
-  - radii: 6, 8 and 12 px;
-  - controls are 36 px high (44 px on touch screens);
-  - panels are flat, with hairline borders.
-- **Font**: Instrument Sans, variable and self-hosted (`app/static/fonts/`, SIL Open Font
-  License, see `OFL.txt`). It is preloaded and precached by the service worker.
-- **Modern CSS** with fallbacks:
-  - `:has()`, `color-mix()`, `@starting-style`;
-  - `field-sizing: content`, `text-wrap: balance`;
-  - `interpolate-size` / `::details-content` for animated `<details>`;
-  - cross-document View Transitions.
-  - `prefers-reduced-motion` turns animations off.
-- **Formatting**: amounts are shown with the Jinja filter `|euros` (`1 234,50 €`) and decimals
-  with `|decimal_fr`. Both live in `app/services/formatting.py` and are registered on every
-  template environment.
+The index of all documents is [docs/README.md](docs/README.md).
 
 ## Tests
 
-The pytest suite exercises user and property creation, per-user visibility, property access
-control, practical information, tenant date/status calculations, contact matching, visibility,
-merge and linked-document workflows, property and emergency-sheet rendering, document and photo
-upload/deduplication/deletion, photo EXIF/orientation and cover
-selection, document ZIP export, virtual folders, and loan applications (templates, checklist,
-attachments, integer comparison and application ZIP export), plus folder import mapping,
-streamed hashing, cleanup, deduplication and apply idempotency. Inventory coverage includes
-room-template idempotency and normalized uniqueness, nonnegative quantities, move/duplicate,
-photo and document link safety, integer-cent totals, CSV output, and a 200-item query-count
-assertion (3 inventory queries; 7 total for the rendered inventory request). Inspection
-coverage includes inventory snapshots, linked exits and comparison statuses, finalization and
-reopening, inventory-apply preview/idempotency, legacy PDFs, issue/deposit cent arithmetic,
-photo link cascades, signed-scan document tagging, member visibility, and 100-item fill and
-comparison query-count assertions (16 and 22 statements respectively).
-Listing tests cover property and tenant prefill, DPE/GES matching, editable-template placeholder
-substitution, TOML limits, inventory text, draft duplication, readiness, ordered ZIP names,
-integer-cent publication snapshots, constant listing-card query counts, and editor/publication
-page rendering.
+```bash
+python -m pytest
+```
 
+About 500 tests, no network needed. Browser tests (every page, phone layout, accessibility) run
+with `E2E=1 python -m pytest tests/e2e` after `python -m playwright install chromium`. Every
+requirement in `docs/specs` names its tests and every test verifies a requirement, checked by
+`python scripts/check_traceability.py`. CI runs all of it on Python 3.11 and 3.13, plus a Docker
+build; see [docs/development.md](docs/development.md#continuous-integration).
 
-## Échanges avec les contacts (appels, e-mails, visites, notes)
+## Design choices
 
-Chaque contact a une chronologie « Échanges », visible aussi sur la page du bien (« Derniers échanges »).
+- Light enough for a Raspberry Pi: FastAPI, SQLite, Jinja2 and HTMX, one process, no build step,
+  few dependencies.
+- Your data stays at home: files are plain files in a folder you own, the server calls no AI and
+  no third-party service except your own mail and Nextcloud accounts, candidates' documents are
+  never stored.
+- Money in integer cents, ISO dates in the database and `DD/MM/YYYY` on screen.
 
-**Règles de confidentialité**
-- Seules les données correspondant à un contact connu (adresse e-mail ou numéro) d’un bien visible sont enregistrées. Appels et e-mails sans contact sont comptés dans le résumé puis écartés.
-- E-mails : en-têtes seulement (date, sens, objet, pièce jointe, Message-ID, fil Gmail). Le corps n’est jamais lu ni stocké.
-- Le mot de passe d’application est saisi par chaque utilisateur dans « Mes réglages » et stocké **en clair dans la base** (jamais réaffiché ni journalisé) : protégez la base et ses sauvegardes. Alternative : indiquer le NOM d’une variable d’environnement (par exemple `GMAIL_APP_PASSWORD`, définie dans `.env`).
-- Boîte ouverte en lecture seule (`readonly=True`), seulement SELECT/SEARCH/FETCH (`BODY.PEEK`), aucun SMTP. L’application contacte Gmail lorsque vous cliquez sur « Synchroniser » ou « Tester la connexion », et périodiquement pour les comptes en « Synchronisation automatique » (`MAIL_SYNC_INTERVAL_MIN`).
+## Presentation video
 
-**Gmail (IMAP)** : Mes réglages → Comptes Gmail (plusieurs comptes par utilisateur). Activez la validation en deux étapes, créez un mot de passe d’application, activez IMAP dans Gmail. Dossier par défaut `[Gmail]/All Mail` (en français : `[Gmail]/Tous les messages`). Si le dossier indiqué n’existe pas, celui que Gmail marque comme « tous les messages » (`\All`) est utilisé, quelle que soit la langue du compte. Ne mettez pas `INBOX` : les e-mails envoyés n’y sont pas. Le dossier « Messages envoyés » (`\Sent`) est lu en plus à chaque synchronisation : les e-mails envoyés sont trouvés même si « Tous les messages » n’est pas accessible en IMAP (un même message n’est enregistré qu’une fois). Synchronisation incrémentale par contact : date du dernier message Gmail connu moins 3 jours ; première synchro : date choisie, sinon plus ancienne date de rattachement du contact à un bien, sinon un an. Le lien « Ouvrir dans Gmail » recherche le message par son Message-ID dans le bon compte : `https://mail.google.com/mail/u/<adresse>/#search/rfc822msgid:<id>` (repli : `#all/<fil>`). L’import des pièces jointes est une action explicite, message par message.
-
-**Appels téléphoniques** (aucune API gratuite ne les liste) : renseignez d’abord votre dossier des appels dans « Mes réglages », puis menu Appels.
-- Fichier à envoyer : export XML « SMS Backup & Restore », CSV avec en-tête en français ou en anglais dans n’importe quel ordre (`Date`, `Numéro`, `Type`/`Sens`, `Durée` ; séparateur `;` `,` tabulation ou `|` ; numéros `06.12…`, `+33 (0)6…`, `0033…` acceptés), CSV sans en-tête `date;numéro;sens;durée`, ou fichier Tasker. Aperçu avant écriture, import idempotent (`date|numéro|type`).
-- Dossier synchronisé propre à chaque utilisateur (« Mes réglages » ; l’ancien `CALL_IMPORT_DIR` est repris pour le premier utilisateur), par exemple le dossier Nextcloud `Documents/PhoneCalls` alimenté par Tasker) : chaque fichier est importé puis **supprimé** après un import réussi ; un fichier illisible est conservé. `CALL_IMPORT_AUTO=1` active un traitement automatique toutes les `CALL_IMPORT_POLL_SEC` secondes (désactivé par défaut).
-- Fichier Tasker sans en-tête : l’ordre des colonnes est `CALL_IMPORT_COLUMNS` (défaut `number,date,duration,type,name`) ; une ligne d’en-tête, si elle existe, est détectée ; sinon une détection par heuristique prend le relais.
+`promo/` holds a short presentation video made with Remotion, independent of the application,
+with the scripts that seed the demo data, capture the screens and synthesize the soundtrack. See
+[promo/README.md](promo/README.md).

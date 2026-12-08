@@ -15,6 +15,73 @@
     });
   }
 
+  // Desktop sidebar: collapse to icons, remembered on this device.
+  const root = document.documentElement;
+  const sidebarToggle = document.querySelector("[data-sidebar-toggle]");
+  const syncSidebar = () => {
+    if (!sidebarToggle) return;
+    const collapsed = root.dataset.sidebar === "collapsed";
+    const label = collapsed ? "Déplier le menu" : "Réduire le menu";
+    sidebarToggle.setAttribute("aria-expanded", String(!collapsed));
+    sidebarToggle.setAttribute("aria-label", label);
+    sidebarToggle.title = label;
+  };
+  // « Mes biens » in the sidebar unfolds to the list of properties; the choice is remembered.
+  const navExpand = document.querySelector("[data-nav-expand]");
+  if (navExpand) {
+    const list = document.getElementById(navExpand.getAttribute("aria-controls"));
+    const isOpen = () => root.dataset.navProperties === "open" || list.classList.contains("is-open");
+    const sync = () => {
+      const open = isOpen();
+      navExpand.setAttribute("aria-expanded", String(open));
+      navExpand.setAttribute("aria-label", open ? "Masquer mes biens dans le menu" : "Afficher mes biens dans le menu");
+      navExpand.title = open ? "Masquer mes biens" : "Afficher mes biens";
+    };
+    sync();
+    navExpand.addEventListener("click", () => {
+      const open = !isOpen();
+      list.classList.toggle("is-open", open);
+      if (open) root.dataset.navProperties = "open"; else delete root.dataset.navProperties;
+      try { localStorage.setItem("navProperties", open ? "open" : "closed"); } catch (e) { /* private mode */ }
+      sync();
+    });
+  }
+  if (sidebarToggle) {
+    syncSidebar();
+    sidebarToggle.addEventListener("click", () => {
+      const collapsed = root.dataset.sidebar !== "collapsed";
+      if (collapsed) root.dataset.sidebar = "collapsed"; else delete root.dataset.sidebar;
+      try { localStorage.setItem("sidebar", collapsed ? "collapsed" : "open"); } catch (e) { /* private mode */ }
+      syncSidebar();
+    });
+  }
+
+  // With a Gmail mail account, e-mail links open Gmail's compose window (recipient, subject and
+  // body filled in): a plain mailto: link does nothing when no mail program handles it.
+  const gmail = document.body && document.body.dataset.gmail;
+  if (gmail) {
+    const composeUrl = (href) => {
+      const url = new URL(href);
+      const params = new URLSearchParams({ authuser: gmail, view: "cm", fs: "1", tf: "1" });
+      const to = decodeURIComponent(url.pathname || "");
+      if (to) params.set("to", to);
+      for (const [key, target] of [["subject", "su"], ["body", "body"], ["cc", "cc"], ["bcc", "bcc"]]) {
+        const value = url.searchParams.get(key);
+        if (value) params.set(target, value);
+      }
+      return "https://mail.google.com/mail/?" + params.toString();
+    };
+    document.addEventListener("click", (event) => {
+      const link = event.target.closest && event.target.closest('a[href^="mailto:"]');
+      if (!link || event.defaultPrevented || event.button !== 0) return;
+      event.preventDefault();
+      window.open(composeUrl(link.href), "_blank", "noopener");
+    });
+    document.querySelectorAll('a[href^="mailto:"]').forEach((link) => {
+      if (!link.title) link.title = "Ouvrir dans Gmail";
+    });
+  }
+
   // Sticky elements (section bar) sit just below the sticky header.
   const setOffset = () => {
     const sticky = header && getComputedStyle(header).position === "sticky";
@@ -390,6 +457,81 @@
   sheet.addEventListener("toggle", (event) => {
     if (event.newState === "open" && focusSearch) {
       sheet.querySelector("input[type='search']")?.focus();
+    }
+  });
+})();
+
+// In-page tabs ([data-tabs]): without script every panel shows, one after the other. With it,
+// one panel at a time; the tab is kept in the address (#tab-key) and a link to an element of
+// another panel (#sec-history, #tenant-3…) opens that panel first.
+(() => {
+  document.querySelectorAll("[data-tabs]").forEach((root) => {
+    const list = root.querySelector("[role='tablist']");
+    const tabs = [...list.querySelectorAll("[role='tab']")];
+    const panels = tabs.map((tab) => document.getElementById(tab.getAttribute("aria-controls")));
+    const select = (index, { focus = false, remember = true } = {}) => {
+      tabs.forEach((tab, i) => {
+        const on = i === index;
+        tab.setAttribute("aria-selected", String(on));
+        tab.tabIndex = on ? 0 : -1;
+        panels[i].hidden = !on;
+      });
+      if (focus) tabs[index].focus();
+      if (remember) history.replaceState(null, "", `#tab-${tabs[index].dataset.tab}`);
+    };
+    const fromHash = () => {
+      const id = decodeURIComponent(location.hash.slice(1));
+      if (!id) return -1;
+      if (id.startsWith("tab-")) return tabs.findIndex((tab) => tab.dataset.tab === id.slice(4));
+      const target = document.getElementById(id);
+      return target ? panels.findIndex((panel) => panel.contains(target)) : -1;
+    };
+    list.hidden = false;
+    root.classList.add("tabs-ready");
+    const start = fromHash();
+    select(Math.max(start, 0), { remember: false });
+    if (start >= 0 && !location.hash.startsWith("#tab-")) {
+      document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+    }
+    tabs.forEach((tab, index) => tab.addEventListener("click", () => select(index)));
+    list.addEventListener("keydown", (event) => {
+      const current = tabs.indexOf(document.activeElement);
+      if (current < 0) return;
+      const moves = { ArrowRight: 1, ArrowLeft: -1, Home: -current, End: tabs.length - 1 - current };
+      if (!(event.key in moves)) return;
+      event.preventDefault();
+      select((current + moves[event.key] + tabs.length) % tabs.length, { focus: true });
+    });
+    window.addEventListener("hashchange", () => {
+      const index = fromHash();
+      if (index >= 0) select(index, { remember: false });
+    });
+    document.addEventListener("click", (event) => {
+      const link = event.target.closest("a[href^='#']");
+      if (!link || link.closest("[role='tablist']")) return;
+      const target = document.getElementById(decodeURIComponent(link.hash.slice(1)));
+      const index = target ? panels.findIndex((panel) => panel.contains(target)) : -1;
+      if (index >= 0 && panels[index].hidden) select(index, { remember: false });
+    });
+  });
+})();
+
+// Document suggestions in an edit form: « Appliquer » fills the field (saved with « Enregistrer »).
+(() => {
+  const fill = (button) => {
+    const field = button.closest("form")?.elements[button.dataset.fill];
+    if (!field) return;
+    field.value = button.dataset.value;
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+    button.replaceWith(Object.assign(document.createElement("span"), { className: "muted", textContent: "appliqué" }));
+  };
+  document.addEventListener("click", (event) => {
+    const one = event.target.closest("[data-fill]");
+    if (one) return fill(one);
+    const all = event.target.closest("[data-fill-all]");
+    if (all) {
+      all.closest("[data-suggestions]").querySelectorAll("[data-fill]").forEach(fill);
+      all.remove();
     }
   });
 })();

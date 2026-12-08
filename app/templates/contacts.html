@@ -14,6 +14,7 @@
       </details>
     </div>
   </div>
+  {% if request.query_params.get('deleted') %}<p class="notice success" role="status">{{ icon('check') }} Contact supprimé : {{ request.query_params.get('deleted') }}.</p>{% endif %}
   <p class="page-intro">Vos contacts sont privés : agence, syndic, artisans, locataires… Associez-les à un bien avec un rôle pour les retrouver depuis sa fiche, avec l’historique de vos échanges.</p>
   <form method="get" action="/contacts" role="search" class="contact-filters" hx-get="/contacts"
         hx-trigger="input changed delay:300ms, change" hx-target="#contacts-results"
@@ -65,6 +66,7 @@
         <div class="card-title-row">
           <h2><a href="/contacts/{{ contact.id }}">{{ contact.display_name }}</a></h2>
           <span class="badge">{{ "Personne" if contact.kind.value == "person" else "Organisation" }}</span>
+          {% if contact.temporary %}<span class="badge warning" title="Créé pour un candidat : supprimé avec lui, gardé s’il devient locataire">Temporaire</span>{% endif %}
         </div>
         <p>
           {% if contact.email %}<a href="mailto:{{ contact.email }}">{{ contact.email }}</a>{% endif %}
@@ -73,7 +75,7 @@
         </p>
         {% if roles_by_contact.get(contact.id) %}
           <p>{% for association in roles_by_contact[contact.id] %}
-            <span class="badge">{{ role_labels[association.role] }}</span>
+            <span class="badge{% if role_is_former(association) %} muted{% endif %}">{{ role_label(association) }}</span>
           {% endfor %}</p>
         {% endif %}
         <small>{{ document_counts.get(contact.id, 0) }} document(s)</small>

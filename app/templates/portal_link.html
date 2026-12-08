@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Espace locataire — {{ tenant.name }}{% endblock %}
+{% block content %}
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="/properties/{{ property.id }}">{{ property.name }}</a> <span aria-hidden="true">›</span>
+    <span aria-current="page">Espace locataire — {{ tenant.name }}</span>
+  </nav>
+  <div class="page-heading"><div><h1>Lien de l’espace locataire</h1></div></div>
+  <p class="page-intro">Avec ce lien, {{ tenant.name }} voit son bail, ses paiements, télécharge ses quittances et peut vous signaler un problème (il devient une tâche du bien). Pas de compte ni de mot de passe : gardez-le privé.</p>
+  <section class="card">
+    <p class="notice warning">{{ icon('alert') }} Copiez-le maintenant : il ne sera plus affiché. Vous pourrez en créer un nouveau, l’ancien cessera alors de fonctionner.</p>
+    <label>Lien<input readonly value="{{ link }}" onfocus="this.select()" id="portal-link"></label>
+    <div class="form-actions">
+      <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('portal-link').value).then(() => { this.textContent = 'Copié' })">Copier le lien</button>
+      {% if tenant.email %}
+        <a role="button" class="secondary outline" href="mailto:{{ tenant.email }}?subject={{ ('Votre espace locataire — ' ~ property.name)|urlencode }}&body={{ ('Bonjour,\n\nVoici le lien de votre espace locataire, pour consulter vos paiements, télécharger vos quittances et me signaler un problème :\n' ~ link ~ '\n\nCordialement,\n' ~ display_name(current_user))|urlencode }}">Envoyer par e-mail</a>
+      {% endif %}
+      <a role="button" class="secondary outline" href="/properties/{{ property.id }}#tenant-{{ tenant.id }}">Retour au bien</a>
+    </div>
+    <p class="muted"><small>Le lien doit être ouvert depuis l’adresse publique de l’application (par exemple via le VPN ou un nom de domaine) : celle utilisée ici est {{ link.split('/locataire/')[0] }}.</small></p>
+  </section>
+{% endblock %}

@@ -31,6 +31,10 @@ from app.services.inventory import (
     link_purchase_document,
     load_templates,
     move_item,
+    photo_choices,
+    photo_in_room,
+    photo_score,
+    set_item_photos,
 )
 from app.services.properties import create_property, parse_property_form
 from app.services.users import create_user
@@ -330,6 +334,160 @@ def test_inventory_page_uses_constant_queries_with_200_items(
             response = client.get(f"/properties/{property_id}/inventory")
         assert response.status_code == 200
         assert "Objet 199" in response.text
-        assert statement_count == 7
+        assert statement_count == 8  # + the Gmail address (mailto links)
     finally:
         event.remove(database_engine, "before_cursor_execute", count_statements)
+
+
+def test_item_row_shows_photos_and_links_one_from_the_gallery(session):
+    user = create_user(session, "Alice")
+    property_ = create_test_property(session, user, "Appartement")
+    room = create_room(session, property_.id, "Séjour")
+    item = create_item(session, property_.id, room.id, "Canapé")
+    first = create_photo(session, property_.id, user.id, "a")
+    second = create_photo(session, property_.id, user.id, "b")
+    attach_photo(session, property_.id, item.id, first.id)
+    app = FastAPI()
+    app.include_router(inventory_router)
+    app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+    app.dependency_overrides[get_session] = lambda: session
+    with TestClient(app) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        page = client.get(f"/properties/{property_.id}/inventory").text
+        assert f'/photos/{first.id}/thumbnail' in page and 'class="inventory-camera-button"' in page
+        picker = client.get(f"/properties/{property_.id}/inventory/items/{item.id}/photo-picker").text
+        assert f'value="{second.id}" >' in picker and f'value="{first.id}" checked' in picker
+        response = client.post(f"/properties/{property_.id}/inventory/items/{item.id}/photos/link",
+                               data={"photo_id": str(second.id)}, follow_redirects=False)
+        assert response.status_code == 303
+        assert client.post(f"/properties/{property_.id}/inventory/items/{item.id}/photos/link",
+                           data={"photo_id": "x"}).status_code == 400
+    linked = session.exec(select(InventoryItemPhoto.photo_id).where(InventoryItemPhoto.item_id == item.id)).all()
+    assert sorted(linked) == sorted([first.id, second.id])
+
+
+def test_printed_inventory_is_plain_text_with_large_photos_and_signatures(session):
+    user = create_user(session, "Alice")
+    property_ = create_test_property(session, user, "Appartement")
+    room = create_room(session, property_.id, "Séjour")
+    item = create_item(session, property_.id, room.id, "Canapé d’angle")
+    photo = create_photo(session, property_.id, user.id, "a")
+    attach_photo(session, property_.id, item.id, photo.id)
+    app = FastAPI()
+    app.include_router(inventory_router)
+    app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+    app.dependency_overrides[get_session] = lambda: session
+    with TestClient(app) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        page = client.get(f"/properties/{property_.id}/inventory?include_photos=true").text
+        without = client.get(f"/properties/{property_.id}/inventory").text
+    printed = page.split('class="print-only inventory-print print-document"', 1)[1]
+    assert "Inventaire et état détaillé du mobilier" in printed
+    assert '<table class="print-table">' in printed and "<td>Canapé d’angle</td>" in printed
+    assert f"/photos/{photo.id}/display" in printed  # full-size image, not the thumbnail
+    assert "Le bailleur" in printed and "Le locataire" in printed and "lu et approuvé" in printed
+    assert f"/photos/{photo.id}/display\" alt" not in without.split("print-document", 1)[1]
+
+
+def test_print_rules_apply_on_a4_and_the_chosen_condition_stands_out():
+    css = (APP_DIR / "static" / "css" / "app.css").read_text(encoding="utf-8")
+    block = css[css.rindex("@media print {"):]
+    # Top-level block (not nested in a phone-width media query): tables wrap, photos are large.
+    assert css[: css.rindex("@media print {")].count("{") == css[: css.rindex("@media print {")].count("}")
+    assert "@page { size: A4" in block and "table-layout: fixed" in block
+    assert "max-height: 115mm" in block and "#inventory-content" in block
+    assert ".condition-segments .condition-button.selected" in css and 'content: "✓"' in css
+
+
+def test_gallery_dialog_puts_the_item_room_first_and_saves_the_ticked_photos(session):
+    user = create_user(session, "Alice")
+    property_ = create_test_property(session, user, "Appartement")
+    kitchen = create_room(session, property_.id, "Cuisine")
+    item = create_item(session, property_.id, kitchen.id, "Réfrigérateur")
+    living = create_photo(session, property_.id, user.id, "a")
+    fridge = create_photo(session, property_.id, user.id, "b")
+    oven = create_photo(session, property_.id, user.id, "c")
+    fridge.room = "cuisine"  # added from the inventory: the room's name, whatever the case
+    oven.room = "kitchen"  # added to the gallery: the gallery's kitchen
+    session.add_all([fridge, oven])
+    session.commit()
+    attach_photo(session, property_.id, item.id, living.id)
+
+    choices = photo_choices(session, property_.id, item.id)
+    assert [photo.id for photo in choices["same_room"]] == [oven.id, fridge.id]
+    assert [name for name, _photos in choices["other_rooms"]] == ["Séjour"]
+    assert choices["linked"] == {living.id} and choices["other_count"] == 1
+
+    app = FastAPI()
+    app.include_router(inventory_router)
+    app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+    app.dependency_overrides[get_session] = lambda: session
+    with TestClient(app) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        page = client.get(f"/properties/{property_.id}/inventory").text
+        assert 'id="inventory-photo-dialog"' in page and 'class="inventory-gallery-button no-print"' in page
+        picker = client.get(f"/properties/{property_.id}/inventory/items/{item.id}/photo-picker").text
+        assert picker.index(f'value="{oven.id}"') < picker.index(f'value="{living.id}"')
+        assert "pièce de l’objet" in picker and "Autres pièces (1)" in picker
+        # One save links the ticked photos and unlinks the others.
+        response = client.post(f"/properties/{property_.id}/inventory/items/{item.id}/photos/set",
+                               data={"photo_ids": [str(fridge.id), str(oven.id)]},
+                               headers={"HX-Request": "true"})
+        assert response.status_code == 200
+        assert "2 photos liées, 1 déliée" in response.headers["HX-Trigger"].encode().decode("unicode_escape")
+        assert client.post(f"/properties/{property_.id}/inventory/items/{item.id}/photos/set",
+                           data={"photo_ids": "x"}).status_code == 400
+    linked = session.exec(select(InventoryItemPhoto.photo_id).where(InventoryItemPhoto.item_id == item.id)).all()
+    assert sorted(linked) == sorted([fridge.id, oven.id])
+    other = create_test_property(session, user, "Autre")
+    stranger = create_photo(session, other.id, user.id, "d")
+    with pytest.raises(LookupError):
+        set_item_photos(session, property_.id, item.id, [stranger.id])
+
+
+def test_gallery_rooms_match_the_usual_inventory_room_names():
+    assert photo_in_room("living_room", "Séjour") and photo_in_room("living_room", "Salon")
+    assert photo_in_room("bedroom", "Chambre 2") and photo_in_room("bathroom", "Salle d’eau")
+    assert photo_in_room("Entrée", "entree") and photo_in_room("outdoor", "Balcon")
+    assert not photo_in_room("bedroom", "Cuisine") and not photo_in_room("other", "Autre pièce")
+    assert not photo_in_room("kitchen", "Chambre") and not photo_in_room("", "Cuisine")
+
+
+def test_gallery_suggests_photos_whose_caption_or_file_name_names_the_item(session):
+    user = create_user(session, "Alice")
+    property_ = create_test_property(session, user, "Appartement")
+    kitchen = create_room(session, property_.id, "Cuisine")
+    item = create_item(session, property_.id, kitchen.id, "Fourchettes inox")
+    named = create_photo(session, property_.id, user.id, "a")
+    named.caption, named.original_name, named.room = "", "IMG_2041_fourchette.jpg", "other"
+    captioned = create_photo(session, property_.id, user.id, "b")
+    captioned.caption, captioned.room = "Couverts : fourchettes et couteaux", "kitchen"
+    unrelated = create_photo(session, property_.id, user.id, "c")
+    unrelated.caption, unrelated.original_name, unrelated.room = "Hotte", "DSC_0001.jpg", "kitchen"
+    session.add_all([named, captioned, unrelated])
+    session.commit()
+
+    choices = photo_choices(session, property_.id, item.id)
+    # Matching photos come first, those of the item's room before the others; no duplicate below.
+    assert [photo.id for photo in choices["suggested"]] == [captioned.id, named.id]
+    assert [photo.id for photo in choices["same_room"]] == [unrelated.id]
+    assert choices["other_rooms"] == [] and choices["other_count"] == 0
+
+    words = {"refrigerateur"}
+    fridge = Photo(property_id=property_.id, room="other", caption="", original_name="refrigerateur_cuisine.jpg",
+                   sha256="d" * 64, mime="image/jpeg", width=1, height=1, uploaded_by=user.id)
+    assert photo_score(words, fridge) == 1
+    noise = Photo(property_id=property_.id, room="other", caption="Photo du salon", original_name="IMG_1234.jpg",
+                  sha256="e" * 64, mime="image/jpeg", width=1, height=1, uploaded_by=user.id)
+    assert photo_score({"table"}, noise) == 0
+
+    app = FastAPI()
+    app.include_router(inventory_router)
+    app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+    app.dependency_overrides[get_session] = lambda: session
+    with TestClient(app) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        picker = client.get(f"/properties/{property_.id}/inventory/items/{item.id}/photo-picker").text
+    assert "Suggérées" in picker and "IMG_2041_fourchette.jpg" in picker
+    assert picker.index(f'value="{captioned.id}"') < picker.index(f'value="{unrelated.id}"')
+    assert picker.count(f'value="{captioned.id}"') == 1

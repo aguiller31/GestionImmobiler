@@ -27,6 +27,7 @@ from app.models import (
 )
 from app.services.contacts import (
     add_email,
+    deletion_blockers,
     add_phone,
     apply_primary_points,
     list_contact_points,
@@ -39,13 +40,16 @@ from app.services.contacts import (
     link_application_documents,
     link_document,
     link_folder_documents,
+    link_leases,
     link_property,
     list_contacts_for_property,
     list_property_contacts,
     list_visible_contacts,
     merge_contacts,
+    rename_on_leases,
     suggest_document_links,
 )
+from app.services import contact_roles as roles_svc
 from app.services.text import normalize
 from app.services.contact_points import normalize_phone
 from urllib.parse import quote
@@ -60,24 +64,7 @@ templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
 register_filters(templates.env)
 router = APIRouter()
 
-ROLE_LABELS = {
-    ContactRole.NOTARY: "Notaire",
-    ContactRole.SELLER: "Vendeur",
-    ContactRole.BUYER: "Acquéreur",
-    ContactRole.TENANT: "Locataire",
-    ContactRole.FORMER_TENANT: "Ancien locataire",
-    ContactRole.SYNDIC: "Syndic",
-    ContactRole.INSURER: "Assureur",
-    ContactRole.BANK: "Banque",
-    ContactRole.BROKER: "Courtier",
-    ContactRole.AGENCY: "Agence",
-    ContactRole.CONTRACTOR: "Artisan",
-    ContactRole.DIAGNOSTICIAN: "Diagnostiqueur",
-    ContactRole.PARKING_MANAGER: "Gestionnaire parking",
-    ContactRole.UTILITY: "Fournisseur d’énergie",
-    ContactRole.FAMILY: "Famille",
-    ContactRole.OTHER: "Autre",
-}
+ROLE_LABELS = roles_svc.ROLE_LABELS
 SOURCE_LABELS = {
     DocumentContactSource.MANUAL: "Manuel",
     DocumentContactSource.AI_IMPORT: "IA",
@@ -148,6 +135,9 @@ def contacts_page(
     session: Session = Depends(get_session),
 ):
     user = _require_user(request, session)
+    from app.services.candidate_contacts import purge_orphans  # noqa: PLC0415
+
+    purge_orphans(session, user.id)
     if len(query) > 200:
         raise HTTPException(status_code=400, detail="La recherche est trop longue.")
     if property_id is not None:
@@ -327,6 +317,7 @@ def contact_page(
             .order_by(Property.name, ContactProperty.role)
         ).all()
     )
+    property_roles = roles_svc.current_first(property_roles)
     document_rows = list(
         session.exec(
             select(DocumentContact, Document, Property, Folder)
@@ -448,6 +439,8 @@ def contact_page(
             "suggested": suggested,
             "linked": linked,
             "error": error[:300],
+            "delete_error": request.query_params.get("delete_error", "")[:500],
+            "deletion_blockers": deletion_blockers(session, contact),
         },
     )
 
@@ -490,7 +483,10 @@ async def edit_contact(
         contact.kind = ContactKind(str(form.get("kind", contact.kind.value)))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="Type de contact invalide.") from exc
-    old_email, old_phone = contact.email, contact.phone
+    # Leases typed without picking this contact are linked first (matched on the old details),
+    # so the edit reaches them too.
+    link_leases(session, contact)
+    old_email, old_phone, old_name = contact.email, contact.phone, contact.display_name
     contact.display_name = display_name
     contact.first_name = fields["first_name"] or None
     contact.last_name = fields["last_name"] or None
@@ -501,6 +497,7 @@ async def edit_contact(
     contact.notes = notes
     session.add(contact)
     apply_primary_points(session, contact, old_email, old_phone)
+    rename_on_leases(session, contact, old_name)
     session.commit()
     return RedirectResponse(f"/contacts/{contact_id}", status_code=303)
 
@@ -561,10 +558,62 @@ async def add_property_role(
             start_date=start_date,
             end_date=end_date,
             notes=str(form.get("notes", "")),
+            former=bool(form.get("former")),
         )
     except (ValueError, LookupError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if link_leases(session, session.get(Contact, contact_id)):
+        session.commit()
     return RedirectResponse(f"/contacts/{contact_id}", status_code=303)
+
+
+@router.post("/contacts/{contact_id}/properties/{association_id}/former")
+async def toggle_former_role(
+    contact_id: int,
+    association_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    """Mark a role as former (« ancien syndic ») or current again."""
+    user = _require_user(request, session)
+    _member_contact(session, contact_id, user.id)
+    association = session.get(ContactProperty, association_id)
+    if association is None or association.contact_id != contact_id:
+        raise HTTPException(status_code=404, detail="Rôle introuvable")
+    _member_property(session, association.property_id, user.id)
+    if association.role not in roles_svc.TOGGLABLE:
+        raise HTTPException(status_code=400, detail="Le rôle de locataire suit les baux.")
+    association.former = (await request.form()).get("former") == "1"
+    if not association.former and association.end_date and association.end_date < date.today():
+        association.end_date = None  # current again: a past end date would keep it former
+    session.add(association)
+    session.commit()
+    return RedirectResponse(f"/contacts/{contact_id}", status_code=303)
+
+
+@router.post("/contacts/{contact_id}/keep")
+def keep_contact(contact_id: int, request: Request, session: Session = Depends(get_session)):
+    """A candidate's temporary contact becomes an ordinary one (kept after the candidate)."""
+    user = _require_user(request, session)
+    contact = _member_contact(session, contact_id, user.id)
+    contact.temporary = False
+    session.add(contact)
+    session.commit()
+    return RedirectResponse(f"/contacts/{contact_id}", status_code=303)
+
+
+@router.post("/contacts/{contact_id}/delete")
+def delete_contact_route(contact_id: int, request: Request, session: Session = Depends(get_session)):
+    """Delete a contact; refused while they are the tenant of a lease in progress."""
+    from app.services.contacts import delete_contact
+
+    user = _require_user(request, session)
+    contact = _member_contact(session, contact_id, user.id)
+    try:
+        name = delete_contact(session, contact)
+    except ValueError as exc:
+        return RedirectResponse(f"/contacts/{contact_id}?delete_error={quote(str(exc))}#supprimer", status_code=303)
+    return RedirectResponse(f"/contacts?deleted={quote(name)}", status_code=303)
 
 
 @router.post("/contacts/{contact_id}/properties/{association_id}/delete")

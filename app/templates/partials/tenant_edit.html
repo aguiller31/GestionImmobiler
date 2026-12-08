@@ -20,6 +20,10 @@
   <label>Début du bail <input name="lease_start" type="date" value="{{ tenant.lease_start.isoformat() }}" required></label>
   <label>Fin du bail <input name="lease_end" type="date" value="{{ tenant.lease_end.isoformat() if tenant.lease_end else '' }}"></label>
   <label>Date de préavis <input name="notice_date" type="date" value="{{ tenant.notice_date.isoformat() if tenant.notice_date else '' }}"></label>
+  <label>Date de révision du loyer
+    <input name="revision_date" type="date" value="{{ tenant.revision_date.isoformat() if tenant.revision_date else '' }}">
+    <small>Celle prévue au bail ; seuls le jour et le mois comptent. Vide : date anniversaire du bail.</small>
+  </label>
   <label>Jour d’échéance du loyer
     <input name="rent_due_day" type="number" min="1" max="31" step="1" inputmode="numeric" placeholder="ex. 5" value="{{ tenant.rent_due_day or '' }}">
     <small>Laisser vide pour ne pas suivre les paiements.</small>
@@ -28,6 +32,11 @@
     <input name="rent_tracking_since" type="month" value="{{ tenant.rent_tracking_since.strftime('%Y-%m') if tenant.rent_tracking_since else '' }}">
     <small>Les mois antérieurs ne sont jamais signalés en retard.</small>
   </label>
+  <fieldset class="wide">
+    <legend>Envoi par e-mail (avec votre compte e-mail)</legend>
+    <label class="inline-label"><input type="checkbox" name="auto_notice" value="1"{% if tenant.auto_notice %} checked{% endif %}> Avis d’échéance automatique, une semaine avant l’échéance</label>
+    <label class="inline-label"><input type="checkbox" name="auto_receipt" value="1"{% if tenant.auto_receipt %} checked{% endif %}> Quittance automatique dès que le mois est payé</label>
+  </fieldset>
   <label class="wide">Notes <textarea name="notes" rows="2">{{ tenant.notes or '' }}</textarea></label>
   <div class="wide row-actions">
     <button type="submit">Enregistrer</button>

@@ -12,7 +12,11 @@ from starlette.staticfiles import StaticFiles
 from app.db import get_session
 from app.models import (
     Contact,
+    ContactEmail,
     ContactKind,
+    ContactPhone,
+    ContactProperty,
+    ContactRole,
     Document,
     DocumentCategory,
     DocumentContact,
@@ -416,3 +420,148 @@ def test_contact_import_links_property_role_and_document_source(session, databas
     link = session.exec(select(DocumentContact)).one()
     assert link.source == DocumentContactSource.AI_IMPORT
     assert link.page_hint == 1
+
+
+def test_imported_new_property_gets_library_folder_and_filing_folders(session, database_engine):
+    """A property created by an import must accept documents like one created by hand."""
+    user = User(name="Owner")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    client = _client(database_engine, session, user)
+    raw = json.dumps({
+        "schema": "gestion-locative/1",
+        "property": {"name": "Bien importé", "kind": "apartment", "address": "Toulouse"},
+    })
+    response = client.post(
+        "/imports/apply",
+        data={"raw_json": raw, "scope": "bundle", "policy": "fill_empty_only", "selected": ["property:0"]},
+    )
+    assert response.status_code == 303
+
+    property_ = session.exec(select(Property).where(Property.name == "Bien importé")).one()
+    assert property_.library_dir
+    folders = session.exec(select(Folder).where(Folder.property_id == property_.id)).all()
+    assert folders, "the filing folder template must be applied"
+    property_id = property_.id
+
+    batch = session.exec(select(ImportBatch)).one()
+    assert client.post(f"/imports/{batch.id}/undo", data={}).status_code == 303
+    session.expire_all()
+    assert session.exec(select(Property).where(Property.name == "Bien importé")).first() is None
+    assert session.exec(select(Folder).where(Folder.property_id == property_id)).first() is None
+
+
+def test_imported_contact_shows_its_email_and_phone_and_undo_removes_them(session, database_engine):
+    """The contact page lists e-mails and phones from their own tables: the import fills them."""
+    user = User(name="Owner")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    property_ = Property(kind="apartment", name="Bien", address="Toulouse")
+    session.add(property_)
+    session.commit()
+    session.refresh(property_)
+    session.add(PropertyMember(user_id=user.id, property_id=property_.id, role=MemberRole.OWNER))
+    session.commit()
+    client = _client(database_engine, session, user)
+    raw = json.dumps({
+        "schema": "gestion-locative/1",
+        "contacts": [{
+            "kind": "organization", "display_name": "Plombier", "organization_name": "Plombier",
+            "email": "contact@plombier.example", "phone": "05 61 11 22 33",
+            "roles": [{"role": "contractor"}],
+        }],
+    })
+    response = client.post(
+        "/imports/apply",
+        data={
+            "scope": "contacts", "property_id": str(property_.id),
+            "policy": "fill_empty_only", "selected": "contacts:0", "raw_json": raw,
+        },
+    )
+    assert response.status_code == 303
+    assert session.exec(select(Contact).where(Contact.display_name == "Plombier")).one()
+    assert [row.email for row in session.exec(select(ContactEmail)).all()] == ["contact@plombier.example"]
+    assert [row.phone for row in session.exec(select(ContactPhone)).all()] == ["05 61 11 22 33"]
+
+    batch = session.exec(select(ImportBatch)).one()
+    assert client.post(f"/imports/{batch.id}/undo", data={}).status_code == 303
+    session.expire_all()
+    assert session.exec(select(Contact)).first() is None
+    assert session.exec(select(ContactEmail)).first() is None
+    assert session.exec(select(ContactPhone)).first() is None
+
+
+def test_migration_copies_points_of_previously_imported_contacts(database_engine):
+    from app.db import _migration_imported_contact_points
+
+    with Session(database_engine) as session:
+        contact = Contact(kind=ContactKind.PERSON, display_name="Ancien import",
+                          email="ancien@example.org", phone="06 00 00 00 01")
+        session.add(contact)
+        session.commit()
+    with database_engine.begin() as connection:
+        _migration_imported_contact_points(connection)
+        _migration_imported_contact_points(connection)  # idempotent
+    with Session(database_engine) as session:
+        assert [row.email for row in session.exec(select(ContactEmail)).all()] == ["ancien@example.org"]
+        assert len(session.exec(select(ContactPhone)).all()) == 1
+
+
+def test_former_role_is_exported_imported_and_undone(session, database_engine):
+    user = User(name="Owner")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    property_ = Property(kind="parking", name="Parking", address="Toulouse")
+    session.add(property_)
+    session.commit()
+    session.refresh(property_)
+    session.add(PropertyMember(user_id=user.id, property_id=property_.id, role=MemberRole.OWNER))
+    session.commit()
+    contact = create_contact(session, ContactKind.ORGANIZATION, "Parkings du Sud", user.id)
+    session.add(ContactProperty(contact_id=contact.id, property_id=property_.id,
+                                role=ContactRole.PARKING_MANAGER, former=True))
+    session.commit()
+    client = _client(database_engine, session, user)
+    exported = client.get(f"/properties/{property_.id}/export.json").json()
+    assert exported["contacts"][0]["roles"][0]["former"] is True
+    assert "former" in json.dumps(client.get("/import/schema").json())
+
+    # An existing current role marked former by an import, then undone.
+    role = session.exec(select(ContactProperty)).one()
+    role.former = False
+    session.add(role)
+    session.commit()
+    raw = json.dumps({"schema": "gestion-locative/1", "contacts": [{
+        "kind": "organization", "display_name": "Parkings du Sud",
+        "roles": [{"role": "parking_manager", "former": True}],
+    }]})
+    data = {"scope": "contacts", "property_id": str(property_.id), "policy": "fill_empty_only",
+            "selected": "contacts:0", "raw_json": raw}
+    assert client.post("/imports/apply", data=data).status_code == 303
+    session.refresh(role)
+    assert role.former
+    batch = session.exec(select(ImportBatch)).one()
+    assert client.post(f"/imports/{batch.id}/undo", data={}).status_code == 303
+    session.refresh(role)
+    assert not role.former
+
+
+def test_property_menu_offers_the_json_export_to_owners_only(session, client_for):
+    from app.services.properties import create_property, parse_property_form
+    from app.services.users import create_user
+
+    owner = create_user(session, "Owner export")
+    viewer = create_user(session, "Viewer export")
+    values = parse_property_form({"kind": "apartment", "name": "Export", "address": "1 rue A, Toulouse"},
+                                 owner, session)
+    property_ = create_property(session, owner.id, values)
+    session.add(PropertyMember(user_id=viewer.id, property_id=property_.id, role=MemberRole.VIEWER))
+    session.commit()
+    link = f'href="/properties/{property_.id}/export.json"'
+    assert link in client_for(owner).get(f"/properties/{property_.id}").text
+    assert link not in client_for(viewer).get(f"/properties/{property_.id}").text
+    assert client_for(viewer).get(f"/properties/{property_.id}/export.json").status_code == 404
+    assert client_for(owner).get(f"/properties/{property_.id}/export.json").json()["schema"] == "gestion-locative/1"

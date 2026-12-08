@@ -1,5 +1,6 @@
 import csv
 import io
+import re
 import tomllib
 from datetime import date
 from pathlib import Path
@@ -504,6 +505,165 @@ def attach_photo(
     session.commit()
     session.refresh(link)
     return link
+
+
+PHOTO_CHOICES_LIMIT = 300
+# Gallery rooms (app.services.photos.ROOMS) and the inventory room names they cover.
+GALLERY_ROOM_NAMES = {
+    "kitchen": ("cuisine", "kitchenette", "coin cuisine"),
+    "living_room": ("salon", "sejour", "piece a vivre", "piece principale", "salle a manger"),
+    "bedroom": ("chambre",),
+    "bathroom": ("salle de bain", "salle d eau", "sdb", "toilettes", "wc"),
+    "outdoor": ("exterieur", "balcon", "terrasse", "jardin", "loggia", "cour"),
+}
+
+
+# Words that say nothing about what a photo shows.
+_PHOTO_NOISE = frozenset(
+    "avec dans des du et la le les pour sur une un aux au en de photo photos image img dsc pxl "
+    "jpg jpeg png heic webp scan whatsapp screenshot capture".split()
+)
+
+
+def _words(text: str) -> set[str]:
+    """Meaningful words of a label, caption or file name, singular."""
+    words = set()
+    for word in re.split(r"[^a-z0-9]+", normalize(text or "")):
+        if len(word) < 3 or word.isdigit() or word in _PHOTO_NOISE:
+            continue
+        if len(word) > 3 and word[-1] in "sx":
+            word = word[:-1]
+        words.add(word)
+    return words
+
+
+def photo_score(item_words: set[str], photo: Photo) -> int:
+    """How many words of the item appear in the photo's caption or file name.
+
+    « Fourchettes » matches a photo named « fourchette.jpg »; a long word also
+    matches its beginning (« réfrigérateur » and « refrigerateur_cuisine »).
+    """
+    photo_words = _words(f"{photo.caption or ''} {photo.original_name or ''}")
+    score = 0
+    for word in item_words:
+        if word in photo_words or (
+            len(word) >= 5 and any(
+                len(other) >= 5 and (other.startswith(word) or word.startswith(other))
+                for other in photo_words
+            )
+        ):
+            score += 1
+    return score
+
+
+def photo_in_room(photo_room: str, room_name: str) -> bool:
+    """Whether a gallery photo was taken in an inventory room.
+
+    A photo added from the inventory carries the room's name; one added to the
+    gallery carries a gallery room (kitchen, bedroom…), matched with the usual
+    names (« Séjour » for the living room, « Chambre 2 » for a bedroom…).
+    """
+    room = normalize(room_name).replace("'", " ")
+    if not room or not photo_room:
+        return False
+    if normalize(photo_room) == room:
+        return True
+    return any(
+        room == name or room.startswith(name + " ")
+        for name in GALLERY_ROOM_NAMES.get(photo_room, ())
+    )
+
+
+def photo_choices(session: Session, property_id: int, item_id: int) -> dict:
+    """The gallery photos offered for an item: suggested ones, then its room's.
+
+    Returns the item, its room, the ids already linked, the photos whose caption
+    or file name holds a word of the item (best match first), the other photos
+    taken in the item's room and the rest grouped by room (most recent first).
+    Four queries whatever the size of the gallery.
+    """
+    item = session.exec(
+        select(InventoryItem).where(
+            InventoryItem.id == item_id, InventoryItem.property_id == property_id
+        )
+    ).first()
+    if item is None:
+        raise LookupError("Objet introuvable")
+    room = session.get(InventoryRoom, item.room_id)
+    linked = list(
+        session.exec(
+            select(InventoryItemPhoto.photo_id).where(InventoryItemPhoto.item_id == item_id)
+        ).all()
+    )
+    photos = session.exec(
+        select(Photo)
+        .where(Photo.property_id == property_id, Photo.trashed_at.is_(None))
+        .order_by(Photo.id.desc())
+        .limit(PHOTO_CHOICES_LIMIT)
+    ).all()
+    from app.services.photos import ROOMS
+
+    room_name = room.name if room is not None else ""
+    item_words = _words(f"{item.label} {item.brand_model or ''}")
+    scored = [(photo_score(item_words, photo), photo) for photo in photos]
+    suggested = [
+        photo
+        for score, photo in sorted(
+            (pair for pair in scored if pair[0]),
+            key=lambda pair: (-pair[0], not photo_in_room(pair[1].room, room_name), -pair[1].id),
+        )
+    ]
+    suggested_ids = {photo.id for photo in suggested}
+    same_room = []
+    others: dict[str, list[Photo]] = {}
+    for photo in photos:
+        if photo.id in suggested_ids:
+            continue
+        if photo_in_room(photo.room, room_name):
+            same_room.append(photo)
+        else:
+            others.setdefault(ROOMS.get(photo.room, photo.room or "Sans pièce"), []).append(photo)
+    return {
+        "item": item,
+        "room": room,
+        "linked": set(linked),
+        "suggested": suggested,
+        "same_room": same_room,
+        "other_rooms": sorted(others.items(), key=lambda pair: normalize(pair[0])),
+        "other_count": len(photos) - len(same_room) - len(suggested),
+    }
+
+
+def set_item_photos(
+    session: Session, property_id: int, item_id: int, photo_ids: list[int]
+) -> tuple[int, int]:
+    """Make the item's photos exactly the ones chosen; returns (added, removed)."""
+    item = session.exec(
+        select(InventoryItem).where(
+            InventoryItem.id == item_id, InventoryItem.property_id == property_id
+        )
+    ).first()
+    if item is None:
+        raise LookupError("Objet introuvable")
+    wanted = set(photo_ids)
+    valid = set(
+        session.exec(
+            select(Photo.id).where(Photo.property_id == property_id, Photo.id.in_(wanted))
+        ).all()
+    ) if wanted else set()
+    if wanted - valid:
+        raise LookupError("Photo introuvable")
+    links = session.exec(
+        select(InventoryItemPhoto).where(InventoryItemPhoto.item_id == item_id)
+    ).all()
+    current = {link.photo_id for link in links}
+    for link in links:
+        if link.photo_id not in wanted:
+            session.delete(link)
+    for photo_id in sorted(wanted - current):
+        session.add(InventoryItemPhoto(item_id=item_id, photo_id=photo_id))
+    session.commit()
+    return len(wanted - current), len(current - wanted)
 
 
 def detach_photo(session: Session, property_id: int, item_id: int, photo_id: int) -> None:

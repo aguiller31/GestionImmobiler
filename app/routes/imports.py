@@ -18,7 +18,9 @@ from app.models import (
     ApplicationSection,
     Contact,
     ContactAlias,
+    ContactEmail,
     ContactKind,
+    ContactPhone,
     ContactProperty,
     ContactRole,
     Document,
@@ -46,14 +48,15 @@ from app.models import (
     User,
 )
 from app.schemas.import_v1 import ImportEnvelope, NESTED_FIELD_MODELS, SECTION_MODELS, template_dict
-from app.services.contacts import add_alias, find_candidates
+from app.services.contacts import add_alias, find_candidates, missing_point_rows
 from app.services.json_import import (
     euros_to_cents,
     has_import_content,
     parse_import,
     percent_to_basis_points,
 )
-from app.services.folders import effective_defaults
+from app.services.folders import apply_template, effective_defaults
+from app.services.library import allocate_property_directory
 from app.services import inventory_import
 from app.services.text import normalize
 from app.services.text_index import clear_document_index
@@ -87,6 +90,8 @@ TABLE_MODELS = {
     "loan_applications": LoanApplication,
     "contacts": Contact,
     "contact_aliases": ContactAlias,
+    "contact_emails": ContactEmail,
+    "contact_phones": ContactPhone,
     "contact_properties": ContactProperty,
     "document_contacts": DocumentContact,
     "tags": Tag,
@@ -331,7 +336,11 @@ def _export_property(session: Session, property_: Property) -> dict:
             "duration_months": row.duration_months,
             "monthly_payment_eur": Decimal(row.monthly_payment_cents) / 100 if row.monthly_payment_cents is not None else None,
             "insurance_monthly_eur": Decimal(row.insurance_monthly_cents) / 100 if row.insurance_monthly_cents is not None else None,
-            "applied_on": row.applied_on, "decided_on": row.decided_on, "notes": row.notes,
+            "insurance_rate_percent": Decimal(row.insurance_rate_mpct) / 1000 if row.insurance_rate_mpct is not None else None,
+            "insurance_basis": ("remaining" if row.insurance_on_remaining else "initial") if row.insurance_rate_mpct is not None else None,
+            "fees_eur": Decimal(row.fees_cents) / 100 if row.fees_cents is not None else None,
+            "applied_on": row.applied_on, "decided_on": row.decided_on,
+            "disbursed_on": row.disbursed_on, "first_payment_on": row.first_payment_on, "notes": row.notes,
             "source": "", "confidence": "high",
         }
         for row in session.exec(select(LoanApplication).where(LoanApplication.property_id == property_.id).order_by(LoanApplication.id)).all()
@@ -354,7 +363,7 @@ def _export_property(session: Session, property_: Property) -> dict:
             "first_name": contact.first_name, "last_name": contact.last_name,
             "organization_name": contact.organization_name, "email": contact.email,
             "phone": contact.phone, "address": contact.address, "aliases": aliases,
-            "roles": [{"role": role.role.value, "start_date": role.start_date, "end_date": role.end_date} for role in roles],
+            "roles": [{"role": role.role.value, "start_date": role.start_date, "end_date": role.end_date, "former": role.former} for role in roles],
             "appears_in": appears, "notes": contact.notes, "source": "", "confidence": "high",
         })
     return ImportEnvelope(
@@ -486,6 +495,8 @@ def _preview_differences(session: Session, section: str, item: dict, record, pro
             "rate_percent": ("rate_bp", 100),
             "monthly_payment_eur": ("monthly_payment_cents", 100),
             "insurance_monthly_eur": ("insurance_monthly_cents", 100),
+            "insurance_rate_percent": ("insurance_rate_mpct", 1000),
+            "fees_eur": ("fees_cents", 100),
         },
     }.get(section, {})
     differences = []
@@ -575,10 +586,13 @@ def _preview_differences(session: Session, section: str, item: dict, record, pro
                 if current_role is None:
                     differences.append({
                         "field": f"roles.{role_data['role']}", "before": None,
-                        "after": {"start_date": _jsonable(role_data.get("start_date")), "end_date": _jsonable(role_data.get("end_date"))},
+                        "after": {"start_date": _jsonable(role_data.get("start_date")), "end_date": _jsonable(role_data.get("end_date")),
+                                  **({"former": True} if role_data.get("former") else {})},
                         "conflict": False,
                     })
                     continue
+                if role_data.get("former") and not current_role.former:
+                    differences.append({"field": f"roles.{role_data['role']}.former", "before": False, "after": True, "conflict": False})
                 for role_field in ("start_date", "end_date"):
                     incoming = role_data.get(role_field)
                     current = getattr(current_role, role_field)
@@ -904,8 +918,15 @@ def _apply_data(session: Session, data: dict, selected: set[str], property_id: i
                 lot=prop_data.get("lot"), surface_m2=float(prop_data["surface_m2"]) if prop_data.get("surface_m2") is not None else None,
                 floor=prop_data.get("floor"), purchase_price_cents=euros_to_cents(prop_data.get("purchase_price_eur")),
                 purchase_date=prop_data.get("purchase_date"), notes=prop_data.get("notes"),
+                library_dir=allocate_property_directory(
+                    prop_data["name"],
+                    reserved_names={d for d in session.exec(select(Property.library_dir)).all() if d},
+                ),
             )
             _save(session, property_, changes, created=True)
+            # Same filing folders as a property created by hand, recorded so undo removes them.
+            apply_template(session, property_, commit=False,
+                           on_create=lambda folder: _track(folder, changes, created=True))
             _save(session, PropertyMember(user_id=user.id, property_id=property_.id, role=MemberRole.OWNER), changes, created=True)
         else:
             raise ValueError("A new property requires name, kind and address.")
@@ -983,12 +1004,20 @@ def _apply_data(session: Session, data: dict, selected: set[str], property_id: i
                     "duration_months": item.get("duration_months"),
                     "monthly_payment_cents": euros_to_cents(item.get("monthly_payment_eur")),
                     "insurance_monthly_cents": euros_to_cents(item.get("insurance_monthly_eur")),
-                    "applied_on": item.get("applied_on"), "decided_on": item.get("decided_on"), "notes": item.get("notes"),
+                    "insurance_rate_mpct": (int((Decimal(str(item["insurance_rate_percent"])) * 1000).quantize(Decimal("1")))
+                                            if item.get("insurance_rate_percent") is not None else None),
+                    "insurance_on_remaining": (item.get("insurance_basis") != "initial") if item.get("insurance_basis") else None,
+                    "fees_cents": euros_to_cents(item.get("fees_eur")),
+                    "applied_on": item.get("applied_on"), "decided_on": item.get("decided_on"),
+                    "disbursed_on": item.get("disbursed_on"), "first_payment_on": item.get("first_payment_on"),
+                    "notes": item.get("notes"),
                 }
                 if created:
                     if not values["bank_name"]:
                         continue
                     values["status"] = LoanStatus(values["status"]) if values["status"] else LoanStatus.DRAFT
+                    if values["insurance_on_remaining"] is None:
+                        values["insurance_on_remaining"] = True
                     record = LoanApplication(property_id=property_.id, **values)
                 else:
                     _assign_nonempty(record, values, {key: key for key in values}, policy, changes)
@@ -1060,6 +1089,9 @@ def _apply_data(session: Session, data: dict, selected: set[str], property_id: i
                     _assign_nonempty(record, values, {key: key for key in values}, policy, changes)
                 if created:
                     _save(session, record, changes, created=True)
+                # The contact page lists e-mails and phones from their own tables.
+                for point in missing_point_rows(session, record):
+                    _save(session, point, changes, created=True)
                 for alias in item.get("aliases", []):
                     alias = alias.strip()
                     if alias:
@@ -1083,7 +1115,11 @@ def _apply_data(session: Session, data: dict, selected: set[str], property_id: i
                         _save(session, ContactProperty(
                             contact_id=record.id, property_id=property_.id, role=role,
                             start_date=role_data.get("start_date"), end_date=role_data.get("end_date"),
+                            former=bool(role_data.get("former")),
                         ), changes, created=True)
+                    elif role_data.get("former") and not exists.former:
+                        # A role now marked former (« ancien syndic »); never turned back to current.
+                        _assign_nonempty(exists, {"former": True}, {"former": "former"}, "overwrite", changes)
                 for appears in item.get("appears_in", []):
                     if property_ is None:
                         continue

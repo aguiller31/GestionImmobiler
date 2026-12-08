@@ -71,3 +71,24 @@ def delete_user(session: Session, user: User) -> None:
 
     session.delete(user)
     session.commit()
+
+
+def admin_user(session: Session, admin_username: str) -> User | None:
+    """The user named like ADMIN_USERNAME (case and accents ignored), if any."""
+    from app.services.text import normalize
+
+    if not admin_username.strip():
+        return None
+    wanted = normalize(admin_username)
+    return next((user for user in list_users(session) if normalize(user.name) == wanted), None)
+
+
+def is_admin(session: Session, user: User | None, admin_username: str) -> bool:
+    """May manage users. Without ADMIN_USERNAME, or while no user has that name yet
+    (first installation), everyone may: nobody is ever locked out."""
+    if not admin_username.strip():
+        return True
+    admin = admin_user(session, admin_username)
+    if admin is None:
+        return True
+    return user is not None and user.id == admin.id

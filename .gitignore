@@ -226,3 +226,5 @@ data/
 !app/data/
 !app/data/*.toml
 reports/
+# Local backups (APP_BACKUP_DIR default)
+backups/

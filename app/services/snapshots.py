@@ -1,3 +1,5 @@
+"""Checks shared by backups and restores: database integrity and referenced files."""
+
 from __future__ import annotations
 
 import hashlib

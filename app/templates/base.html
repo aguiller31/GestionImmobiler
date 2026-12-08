@@ -21,6 +21,10 @@
     <script defer src="{{ url_for('static', path='vendor/htmx.min.js') }}"></script>
     <script defer src="{{ url_for('static', path='js/ui.js') }}?v={{ asset_version }}"></script>
     <script type="module" src="{{ url_for('static', path='js/pwa.js') }}?v={{ asset_version }}"></script>
+    <script>/* before the first paint: no flash of the full sidebar when it is collapsed */
+      document.documentElement.classList.add("js");
+      try { if (localStorage.getItem("sidebar") === "collapsed") document.documentElement.dataset.sidebar = "collapsed"; if (localStorage.getItem("navProperties") === "open") document.documentElement.dataset.navProperties = "open"; } catch (e) {}
+    </script>
     <script type="speculationrules">
       {"prefetch": [{"where": {"and": [
         {"href_matches": "/*"},
@@ -29,7 +33,7 @@
       ]}, "eagerness": "moderate"}]}
     </script>
   </head>
-  <body data-user-id="{{ current_user.id if current_user else '' }}">
+  <body data-user-id="{{ current_user.id if current_user else '' }}"{% if current_user %}{% set gmail = gmail_address(current_user) %}{% if gmail %} data-gmail="{{ gmail }}"{% endif %}{% endif %}>
     {% from "partials/icons.html" import icon %}
     <a class="skip-link" href="#main-content">Aller au contenu</a>
     {% set path = request.url.path %}
@@ -39,6 +43,7 @@
       ("/agenda", "calendar", "Agenda", path == "/agenda"),
       ("/finances", "euro", "Finances", path == "/finances"),
       ("/contacts", "users", "Contacts", path.startswith("/contacts")),
+      ("/letters", "mail", "Courriers", path.startswith("/letters")),
     ] %}
     {% if current_user and current_user.call_import_dir %}
       {% set nav_main = nav_main + [("/settings/calls", "phone", "Appels", path.startswith("/settings/calls"))] %}
@@ -48,16 +53,30 @@
       ("/imports", "download", "Importer des données", path.startswith("/imports")),
       ("/settings/library", "folder", "Bibliothèque de fichiers", path.startswith("/settings/library")),
       ("/settings/account", "settings", "Mes réglages", path.startswith("/settings/account") or path.startswith("/settings/mail")),
-      ("/users", "key", "Utilisateurs", path.startswith("/users")),
+      ("/settings/security", "key", "Sécurité", path.startswith("/settings/security")),
+      ("/settings/backups", "download", "Sauvegardes et export", path.startswith("/settings/backups")),
+      ("/settings/privacy", "users", "Données personnelles", path.startswith("/settings/privacy")),
+      ("/settings/api", "link", "API et webhooks", path.startswith("/settings/api")),
       ("/status", "info", "État du service", path == "/status"),
     ] %}
+    {% if is_admin is not defined or is_admin %}
+      {% set nav_tools = nav_tools[:4] + [("/users", "users", "Utilisateurs", path.startswith("/users"))] + nav_tools[4:] %}
+      {% if self_update %}
+        {% set nav_tools = nav_tools + [("/settings/updates", "refresh", "Mise à jour", path.startswith("/settings/updates"))] %}
+      {% endif %}
+    {% endif %}
     {% macro nav_links(items) -%}
       {% for href, name, label, active in items %}
-        <a href="{{ href }}"{% if active %} aria-current="page"{% endif %}>{{ icon(name) }}<span>{{ label }}</span></a>
+        <a href="{{ href }}" title="{{ label }}"{% if active %} aria-current="page"{% endif %}>{{ icon(name) }}<span>{{ label }}</span></a>
       {% endfor %}
     {%- endmacro %}
     {% macro user_form(suffix) -%}
-      {% if users %}
+      {% if request.state.session_id is defined and request.state.session_id and current_user %}
+        <form action="/logout" method="post" class="signed-in">
+          <span>{{ current_user.name }}</span>
+          <button type="submit" class="compact secondary outline">Se déconnecter</button>
+        </form>
+      {% elif users %}
         <form action="/users/select" method="post" class="user-selector">
           <label for="user_id{{ suffix }}">Utilisateur</label>
           <select id="user_id{{ suffix }}" name="user_id" onchange="this.form.submit()">
@@ -78,17 +97,33 @@
     {%- endmacro %}
 
     <aside class="app-sidebar" aria-label="Navigation">
-      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span><span>Immobilier</span></a>
+      <div class="sidebar-head">
+        <a class="brand" href="/" title="Accueil"><span class="brand-mark" aria-hidden="true"></span><span>Immobilier</span></a>
+        <button type="button" class="icon-button sidebar-toggle" data-sidebar-toggle aria-expanded="true" aria-controls="site-nav" title="Réduire le menu" aria-label="Réduire le menu">{{ icon("sidebar") }}</button>
+      </div>
       {{ search_form("") }}
+      <a class="sidebar-search-link" href="/search" title="Rechercher" aria-label="Rechercher">{{ icon("search") }}</a>
       <nav id="site-nav" class="app-nav" aria-label="Navigation principale">
-        {{ nav_links(nav_main) }}
+        {{ nav_links(nav_main[:1]) }}
+        {% set sidebar_properties = nav_properties() if nav_properties is defined else [] %}
+        {% if sidebar_properties %}
+          {% set on_property = path.startswith("/properties/") %}
+          <button type="button" class="nav-expand" data-nav-expand aria-expanded="{{ 'true' if on_property else 'false' }}" aria-controls="nav-properties" aria-label="Afficher mes biens dans le menu" title="Afficher mes biens">{{ icon("chevron") }}</button>
+          <ul id="nav-properties" class="nav-sub{{ ' is-open' if on_property }}">
+            {% for item in sidebar_properties %}
+              {% set item_path = "/properties/" ~ item.id %}
+              <li><a href="{{ item_path }}" title="{{ item.name }}"{% if path == item_path or path.startswith(item_path ~ "/") %} aria-current="page"{% endif %}><span class="nav-kind kind-{{ item.kind.value }}" aria-hidden="true"></span><span>{{ item.name }}</span></a></li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+        {{ nav_links(nav_main[1:]) }}
       </nav>
       <nav class="app-nav app-nav-tools" aria-label="Outils">
         <p class="app-nav-title">Outils</p>
         {{ nav_links(nav_tools) }}
         <button type="button" class="nav-install" data-pwa-install hidden>{{ icon("download") }}<span>Installer l’application</span></button>
       </nav>
-      <div class="app-sidebar-foot">{{ user_form("") }}</div>
+      <div class="app-sidebar-foot">{{ user_form("") }}<a class="app-version" href="/status" title="État du service">Version {{ app_version }}</a></div>
     </aside>
 
     <header class="app-topbar">

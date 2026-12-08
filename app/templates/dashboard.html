@@ -40,7 +40,8 @@
       {% set active = properties|rejectattr('archived')|list %}
       <dl class="ledger" aria-label="Chiffres clés">
         <div><dt>Loyers attendus par mois</dt><dd>{{ monthly_rent_cents|euros }} €</dd></div>
-        <div><dt>Biens loués</dt><dd>{{ current_tenants|length }} <small>sur {{ active|length }}</small></dd></div>
+        {% set rented = active|selectattr('id', 'in', current_tenants|dictsort|selectattr(1)|map(attribute=0)|list)|list %}
+        <div><dt>Biens loués</dt><dd>{{ rented|length }} <small>sur {{ active|length }}</small></dd></div>
         <div class="{{ 'is-alert' if rent_alerts else '' }}"><dt>Loyers en retard</dt><dd>{{ rent_alerts|length }}</dd></div>
         <div><dt>Échéances à venir</dt><dd>{{ upcoming|length }}</dd></div>
       </dl>

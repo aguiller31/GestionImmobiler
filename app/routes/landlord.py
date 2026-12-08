@@ -1,8 +1,8 @@
 """Landlord tools: rent receipts, partial payments, rent revisions, expenses,
 yearly summary, charge regularisation, tasks and the agenda of deadlines (with an .ics export)."""
 
-import calendar
 from datetime import date
+from html import escape
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -13,6 +13,7 @@ from app.db import get_session
 from app.models import Document, EventKind, RentPayment
 from app.routes.web import (
     EVENT_LABELS,
+    _editable_property,
     _member_property,
     _member_tenant,
     _render,
@@ -21,12 +22,16 @@ from app.routes.web import (
     euros,
     templates,
 )
+from app.config import settings
 from app.services import agenda as agenda_svc
+from app.services import rent_mail
 from app.services import calendar_sync
 from app.services import charges as charges_svc
 from app.services import finances as finances_svc
 from app.services import rent as rent_svc
+from app.services import revision_letter
 from app.services import revisions as revisions_svc
+from app.services import signature as signature_svc
 from app.services.activity import log_activity
 from app.services.properties import list_user_properties
 from app.services.tenancy import parse_event_form, save_event
@@ -63,33 +68,112 @@ def rent_receipt(
     user = _require_user(request, session)
     property_ = _member_property(session, property_id, user.id)
     tenant = _member_tenant(session, property_id, tenant_id)
+    return _render(request, "rent_receipt.html", session, **_receipt_data(session, property_, tenant, month, user))
+
+
+def _receipt_data(session, property_, tenant, month, user) -> dict:
     try:
-        first_day = rent_svc.parse_month(month)
+        return rent_mail.receipt_data(session, property_, tenant, month, user)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    payment = session.exec(
-        select(RentPayment).where(RentPayment.tenant_id == tenant.id, RentPayment.month == month)
-    ).first()
-    received = rent_svc.received_amount(payment, tenant)
-    if payment is None or received == 0:
-        raise HTTPException(
-            status_code=404,
-            detail="Aucun paiement n’est enregistré pour ce mois : cochez-le ou saisissez le montant reçu d’abord.",
-        )
-    rent_cents, charges_cents = rent_svc.paid_amounts(payment, tenant)
-    due_rent, due_charges = rent_svc.due_amounts(payment, tenant)
-    # A receipt (quittance) is only for a fully paid month; otherwise a "reçu".
-    partial = received < due_rent + due_charges
-    last_day = date(first_day.year, first_day.month, calendar.monthrange(first_day.year, first_day.month)[1])
-    return _render(
-        request, "rent_receipt.html", session,
-        property=property_, tenant=tenant, payment=payment, landlord=user,
-        month_label=rent_svc.month_label(first_day), first_day=first_day, last_day=last_day,
-        rent_cents=rent_cents, charges_cents=charges_cents,
-        partial=partial, due_cents=due_rent + due_charges,
-        remaining_cents=due_rent + due_charges - received,
-        issued_on=date.today(),
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/properties/{property_id}/tenants/{tenant_id}/receipts/{month}/pdf")
+def rent_receipt_pdf(
+    property_id: int, tenant_id: int, month: str, request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    data = _receipt_data(session, property_, tenant, month, user)
+    word = "recu" if data["partial"] else "quittance"
+    return Response(
+        rent_mail.receipt_pdf(data), media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{word}-{month}.pdf"'},
     )
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/receipts/{month}/send", response_class=HTMLResponse)
+def rent_receipt_send(
+    property_id: int, tenant_id: int, month: str, request: Request,
+    session: Session = Depends(get_session),
+):
+    """Send the receipt by e-mail to the tenant (HTMX: replaces the button)."""
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    try:
+        row = rent_mail.send_receipt(session, user, property_, tenant, month, timeout=settings.mail_timeout_sec)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    log_activity(session, property_id, user.id, "rent_mail", f"Quittance {month} envoyée à {row.recipient}", "tenant", tenant.id)
+    return HTMLResponse(f'<small class="muted">Envoyée à {escape(row.recipient)}</small>')
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/notice/send", response_class=HTMLResponse)
+async def rent_notice_send(
+    property_id: int, tenant_id: int, request: Request,
+    session: Session = Depends(get_session),
+):
+    """Send the payment notice of the next due month (or the « month » field)."""
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    form = await request.form()
+    month = str(form.get("month", "")) or rent_mail.next_notice_month(tenant, date.today())
+    try:
+        row = rent_mail.send_notice(session, user, property_, tenant, month, timeout=settings.mail_timeout_sec)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    label = rent_svc.month_label(rent_svc.parse_month(month))
+    log_activity(session, property_id, user.id, "rent_mail", f"Avis d’échéance {label} envoyé à {row.recipient}", "tenant", tenant.id)
+    return HTMLResponse(f'<small class="muted">Avis d’échéance de {escape(label)} envoyé à {escape(row.recipient)}</small>')
+
+
+@router.get("/properties/{property_id}/tenants/{tenant_id}/reminders/{level}/pdf")
+def rent_reminder_pdf(
+    property_id: int, tenant_id: int, level: str, request: Request,
+    session: Session = Depends(get_session),
+):
+    """Printable reminder or formal notice for the overdue rents of a lease."""
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    if level not in rent_mail.REMINDER_LEVELS:
+        raise HTTPException(status_code=404, detail="Type de relance inconnu.")
+    try:
+        data = rent_mail.reminder_data(session, property_, tenant, user)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    name = "mise-en-demeure" if level == "formal" else "rappel-loyer"
+    return Response(
+        rent_mail.reminder_pdf(level, data), media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{name}-{date.today().isoformat()}.pdf"'},
+    )
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/reminders/{level}/send", response_class=HTMLResponse)
+def rent_reminder_send(
+    property_id: int, tenant_id: int, level: str, request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    try:
+        row = rent_mail.send_reminder(session, user, property_, tenant, level, timeout=settings.mail_timeout_sec)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    label = rent_mail.REMINDER_LEVELS[level]
+    log_activity(session, property_id, user.id, "rent_mail", f"{label} envoyée à {row.recipient}", "tenant", tenant.id)
+    return HTMLResponse(f'<small class="muted">{escape(label)} envoyée à {escape(row.recipient)}</small>')
 
 
 # ------------------------------------------------------- partial payments
@@ -157,6 +241,7 @@ async def revise_rent(
     try:
         irl_old = revisions_svc.parse_index(str(form.get("irl_old", "")), "Ancien indice")
         irl_new = revisions_svc.parse_index(str(form.get("irl_new", "")), "Nouvel indice")
+        irl_quarter, irl_year = revisions_svc.parse_quarter(str(form.get("irl_quarter", "")), str(form.get("irl_year", "")))
         raw_date = str(form.get("effective_date", "")).strip()
         try:
             effective = date.fromisoformat(raw_date) if raw_date else date.today()
@@ -165,7 +250,7 @@ async def revise_rent(
         old_rent = tenant.rent_cents
         revision = revisions_svc.apply_revision(
             session, tenant, irl_old=irl_old, irl_new=irl_new,
-            effective_date=effective, user_id=user.id,
+            effective_date=effective, user_id=user.id, irl_quarter=irl_quarter, irl_year=irl_year,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -175,8 +260,46 @@ async def revise_rent(
         "tenant", tenant.id,
     )
     if request.headers.get("HX-Request"):
-        return _render_tenant_list_update(request, property_, session, user.id)
-    return RedirectResponse(f"/properties/{property_id}#tenant-{tenant.id}", status_code=303)
+        return _render_tenant_list_update(request, property_, session, user.id, just_revised=tenant.id)
+    return RedirectResponse(f"/properties/{property_id}?revised={tenant.id}#tenant-{tenant.id}", status_code=303)
+
+
+@router.get("/properties/{property_id}/tenants/{tenant_id}/revisions/{revision_id}/letter.pdf")
+def revision_letter_pdf(property_id: int, tenant_id: int, revision_id: int, request: Request,
+                        session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    try:
+        revision = revisions_svc.get(session, tenant.id, revision_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    pdf = revision_letter.letter_pdf(property_, tenant, revision, user)
+    return Response(pdf, media_type="application/pdf", headers={
+        "Content-Disposition": f'inline; filename="{revision_letter.filename(revision)}"'})
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/revisions/{revision_id}/draft", response_class=HTMLResponse)
+def revision_letter_draft(property_id: int, tenant_id: int, revision_id: int, request: Request,
+                          session: Session = Depends(get_session)):
+    """Save the e-mail with the letter attached in the user's drafts; answer with a link to them."""
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    try:
+        revision = revisions_svc.get(session, tenant.id, revision_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    try:
+        url = revision_letter.save_draft(session, user, property_, tenant, revision)
+    except ValueError as exc:
+        return HTMLResponse(f'<span class="revision-draft error" role="alert">{escape(str(exc))}</span>')
+    log_activity(session, property_id, user.id, "rent_revision",
+                 f"Lettre de révision du loyer préparée en brouillon pour {tenant.name}", "tenant", tenant.id)
+    link = (f' <a href="{escape(url)}" target="_blank" rel="noopener">Ouvrir le brouillon dans Gmail</a>'
+            if url else " Ouvrez le dossier « Brouillons » de votre messagerie pour le relire et l’envoyer.")
+    to = "" if tenant.email else " (sans destinataire : ajoutez l’adresse du locataire)"
+    return HTMLResponse(f'<span class="revision-draft" role="status">Brouillon enregistré avec la lettre en pièce jointe{to}.{link}</span>')
 
 
 @router.post("/properties/{property_id}/tenants/{tenant_id}/revision/skip")
@@ -214,30 +337,81 @@ async def skip_revision(
 # --------------------------------------------------------- finances/expenses
 
 
-def _summary_for(session: Session, user_id: int, year: int, property_id: int | None = None):
-    properties = list_user_properties(session, user_id)
+def _properties_for(session: Session, user_id: int, entity: str | None = None):
+    from app.services.entities import filter_properties
+
+    return filter_properties(list_user_properties(session, user_id), entity)
+
+
+def _summary_for(session: Session, user_id: int, year: int, property_id: int | None = None, entity: str | None = None):
+    properties = _properties_for(session, user_id, entity)
     if property_id is not None:
         properties = [item for item in properties if item.id == property_id]
     return finances_svc.yearly_summary(session, properties, year)
 
 
+def _entity_ctx(session: Session, user_id: int, entity: str | None) -> dict:
+    """The « Détenteur » filter of the finances pages: all, personal ownership or one entity."""
+    from app.services.entities import list_for_user
+
+    entities = list_for_user(session, user_id)
+    current = entity if entity in ("perso", *[str(item.id) for item in entities]) else ""
+    return {"entities": entities, "entity": current,
+            "entity_query": f"&entity={current}" if current else "",
+            "entity_obj": next((item for item in entities if str(item.id) == current), None)}
+
+
 @router.get("/finances", response_class=HTMLResponse)
-def finances_page(request: Request, year: str | None = None, session: Session = Depends(get_session)):
+def finances_page(request: Request, year: str | None = None, entity: str | None = None,
+                  session: Session = Depends(get_session)):
     user = _require_user(request, session)
     selected = _year(year)
-    summary = _summary_for(session, user.id, selected)
+    ctx = _entity_ctx(session, user.id, entity)
+    summary = _summary_for(session, user.id, selected, entity=ctx["entity"])
     return _render(
         request, "finances.html", session,
         summary=summary, year=selected, years=range(date.today().year, date.today().year - 8, -1),
-        property=None,
+        property=None, **ctx,
     )
 
 
-@router.get("/finances.csv")
-def finances_csv(request: Request, year: str | None = None, session: Session = Depends(get_session)):
+@router.get("/finances/tax", response_class=HTMLResponse)
+def tax_page(request: Request, year: str | None = None, entity: str | None = None,
+             session: Session = Depends(get_session)):
+    """Figures for the yearly tax return (form 2044, micro-foncier or réel)."""
+    from app.services import tax as tax_svc
+
+    user = _require_user(request, session)
+    selected = _year(year) if year else date.today().year - 1  # the return is filed the following spring
+    ctx = _entity_ctx(session, user.id, entity)
+    summary = _summary_for(session, user.id, selected, entity=ctx["entity"])
+    return _render(
+        request, "tax.html", session, year=selected, years=range(date.today().year, date.today().year - 8, -1),
+        foncier=tax_svc.unfurnished(summary), lmnp=tax_svc.furnished(summary), limits=tax_svc, **ctx,
+    )
+
+
+@router.get("/finances/fec")
+def finances_fec(request: Request, year: str | None = None, entity: str | None = None,
+                 session: Session = Depends(get_session)):
+    """Accounting entries of the year in the FEC format, for an accountant."""
+    from app.services import fec
+
     user = _require_user(request, session)
     selected = _year(year)
-    content = "﻿" + finances_svc.summary_csv(_summary_for(session, user.id, selected))
+    current = _entity_ctx(session, user.id, entity)["entity"]
+    content = fec.export(session, _properties_for(session, user.id, current), selected)
+    return Response(content.encode("utf-8"), media_type="text/plain; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="FEC{selected}1231.txt"'})
+
+
+@router.get("/finances.csv")
+def finances_csv(request: Request, year: str | None = None, entity: str | None = None,
+                 session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    selected = _year(year)
+    current = _entity_ctx(session, user.id, entity)["entity"]
+    content = "﻿" + finances_svc.summary_csv(_summary_for(session, user.id, selected, entity=current))
     return Response(
         content, media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="bilan-{selected}.csv"'},
@@ -253,6 +427,9 @@ def property_finances_page(
     property_ = _member_property(session, property_id, user.id)
     selected = _year(year)
     summary = finances_svc.yearly_summary(session, [property_], selected)
+    from app.services import cashflow as cashflow_svc
+
+    cash = cashflow_svc.compute(session, property_, summary["rows"][0], summary["expenses"], selected)
     documents = session.exec(
         select(Document)
         .where(Document.property_id == property_id, Document.trashed_at.is_(None))
@@ -262,7 +439,7 @@ def property_finances_page(
     return _render(
         request, "finances.html", session,
         summary=summary, year=selected, years=range(date.today().year, date.today().year - 8, -1),
-        property=property_, documents=documents, categories=finances_svc.CATEGORY_LABELS,
+        property=property_, documents=documents, categories=finances_svc.CATEGORY_LABELS, cash=cash,
         today=date.today(), error=request.query_params.get("error"),
         regularisation=charges_svc.property_statements(session, property_, selected),
         invoice_candidates=finances_svc.invoice_candidates(session, property_id, selected),
@@ -572,7 +749,7 @@ def _agenda_property(session, user_id: int, raw) -> int:
         property_id = int(str(raw))
     except (TypeError, ValueError) as exc:
         raise ValueError("Choisissez le bien concerné.") from exc
-    _member_property(session, property_id, user_id)
+    _editable_property(session, property_id, user_id)
     return property_id
 
 
@@ -619,6 +796,56 @@ def agenda_ics(request: Request, session: Session = Depends(get_session)):
 # ------------------------------------------------------ landlord address
 
 
+@router.post("/settings/account/profile")
+async def save_profile(request: Request, session: Session = Depends(get_session)):
+    """Name, address, phone and e-mail printed on the documents sent to tenants."""
+    user = _require_user(request, session)
+    form = await request.form()
+    limits = {"first_name": 100, "last_name": 100, "phone": 50, "email": 254, "postal_address": 300}
+    values = {key: str(form.get(key, "")).strip() for key in limits}
+    for key, limit in limits.items():
+        if len(values[key]) > limit:
+            raise HTTPException(status_code=400, detail=f"Champ trop long ({limit} caractères au plus).")
+    if values["email"] and "@" not in values["email"]:
+        raise HTTPException(status_code=400, detail="Adresse e-mail invalide.")
+    for key, value in values.items():
+        setattr(user, key, value or None)
+    session.add(user)
+    session.commit()
+    return RedirectResponse(_safe_next(form.get("next"), "/settings/account?profile=1#profile-title"), status_code=303)
+
+
+@router.post("/settings/account/signature")
+async def save_signature(request: Request, session: Session = Depends(get_session)):
+    """Scanned signature printed on receipts, notices, leases and letters."""
+    user = _require_user(request, session)
+    form = await request.form()
+    upload = form.get("signature")
+    raw = await upload.read() if hasattr(upload, "read") else b""
+    try:
+        signature_svc.save(session, user.id, raw)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return RedirectResponse("/settings/account?signature=1#signature-title", status_code=303)
+
+
+@router.post("/settings/account/signature/delete")
+def delete_signature(request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    signature_svc.delete(session, user.id)
+    return RedirectResponse("/settings/account#signature-title", status_code=303)
+
+
+@router.get("/settings/account/signature.jpg")
+def signature_image(request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    row = signature_svc.get(session, user.id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Aucune signature enregistrée.")
+    return Response(row.jpeg, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+# Older form (address only), kept for links and bookmarks.
 @router.post("/settings/account/address")
 async def save_landlord_address(request: Request, session: Session = Depends(get_session)):
     user = _require_user(request, session)
@@ -629,6 +856,456 @@ async def save_landlord_address(request: Request, session: Session = Depends(get
     user.postal_address = address or None
     session.add(user)
     session.commit()
-    return RedirectResponse(
-        _safe_next(form.get("next"), "/settings/account#landlord-title"), status_code=303
+    return RedirectResponse(_safe_next(form.get("next"), "/settings/account#profile-title"), status_code=303)
+
+
+# ------------------------------------------------------ lease and amendments
+
+
+def _lease_pdf_response(request, session, property_, user, pdf: bytes, filename: str, form):
+    """Download the PDF, or keep a copy in the property's documents (« Enregistrer »)."""
+    import re
+
+    from app.services.text import normalize
+
+    filename = re.sub(r"[^a-z0-9.]+", "-", normalize(filename)).strip("-")
+    if form.get("action") != "save":
+        return Response(pdf, media_type="application/pdf",
+                        headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+    import io
+
+    from app.models import DocumentCategory
+    from app.services.documents import upload_document
+    from app.services.folders import ensure_path
+
+    folder = ensure_path(session, property_.id, "Locataires et baux", default_category=DocumentCategory.LEASE_TENANTS)
+    document, message = upload_document(
+        session, property_.id, user.id, filename, io.BytesIO(pdf), settings.data_dir,
+        settings.max_upload_size_bytes, folder_id=folder.id, library_root=settings.library_path, add_duplicate=True,
     )
+    if document is None:
+        raise HTTPException(status_code=400, detail=message)
+    log_activity(session, property_.id, user.id, "document", f"{filename} généré et enregistré", "document", document.id)
+    return RedirectResponse(f"/properties/{property_.id}/documents?folder={folder.id}", status_code=303)
+
+
+@router.get("/properties/{property_id}/tenants/{tenant_id}/lease", response_class=HTMLResponse)
+def lease_page(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    from app.services import lease_doc, lease_entry, surety_docs
+    from app.services import letters as letters_svc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    standalone = lease_doc.is_standalone(property_)
+    query = request.query_params
+    return _render(
+        request, "lease.html", session, property=property_, tenant=tenant, annexes=lease_doc.ANNEXES,
+        durations=lease_doc.DURATIONS, furnished=bool(property_.is_furnished), error=query.get("error"),
+        standalone=standalone, parking_durations=lease_doc.PARKING_DURATIONS,
+        notices=lease_doc.NOTICES, indexes=lease_doc.INDEXES,
+        opts=None if standalone else lease_doc.load_options(property_, tenant),
+        kinds=lease_doc.KINDS,
+        clause_flags=lease_doc.CLAUSE_FLAGS, mobility_reasons=lease_doc.MOBILITY_REASONS,
+        teom_modes=lease_doc.TEOM_MODES,
+        first=lease_doc.first_period(tenant) if tenant.lease_start else None,
+        entry_steps=[] if standalone else lease_entry.entry_titles(session, property_, tenant),
+        signing=None if standalone or not tenant.lease_start else lease_entry.signing(session, property_, tenant, user),
+        sureties=[] if standalone else surety_docs.sureties(session, tenant, lease_doc.load_options(property_, tenant)),
+        prefill_parts=surety_docs.PREFILL,
+        prefill_saved=query.get("prefill") == "1",
+        kept=query.get("kept") == "1", reset=query.get("reset") == "1",
+        saved_at=bool(not standalone and tenant.lease_options), suggestions=lease_doc.SUGGESTIONS,
+        retained=query.get("retained") == "1", mailed=query.get("mailed"), tasks_created=query.get("tasks"),
+        lease_templates=[] if standalone else letters_svc.templates_for(session, user.id, "lease"),
+        template_done=query.get("template"),
+    )
+
+
+def _lease_mail(user, property_, signing: dict) -> tuple[str, str]:
+    from app.services import candidate_docs
+    from app.services.identity import display_name, gmail_address
+
+    sign = candidate_docs.signature(display_name(user, property_), user.phone, user.email or gmail_address(user))
+    subject = f"Projet de bail — {property_.address}"
+    body = (
+        "Bonjour,\n\n"
+        "Vous trouverez ci-joint le projet de bail du logement, à relire avant la signature. "
+        "N’hésitez pas à me signaler toute erreur ou question.\n\n"
+        "Sont également joints, pré-remplis avec les informations dont je dispose, à vérifier, compléter et signer "
+        "avant la signature du bail : la fiche de renseignements de chaque locataire"
+        + (" ainsi que, pour la caution (" + ", ".join(signing["sureties"]) + "), sa fiche de renseignements et "
+           "l’acte de cautionnement.\n\nIMPORTANT : l’acte de cautionnement doit être SIGNÉ À LA MAIN par la "
+           "caution (signature manuscrite sur papier, pas de signature électronique ni de copie), et l’original "
+           "m’être remis au plus tard le jour de la signature. Il reprend le modèle officiel de "
+           "service-public.gouv.fr : https://www.service-public.gouv.fr/simulateur/calcul/ActeCautionnement\n\n"
+           if signing.get("sureties") else ".\n\n")
+        + "À prévoir pour la signature :\n"
+        + "".join(f"- {item}\n" for item in signing["items"])
+        + "\nDéroulé de la signature :\n"
+        + "".join(f"{number}. {step}\n" for number, step in enumerate(signing["steps"], start=1))
+        + "\n" + sign
+    )
+    return subject, body
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/lease")
+async def lease_generate(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    """« draft »: the draft to send before signing; « mail »: that draft attached to an e-mail
+    saved in the user's drafts; otherwise the lease to sign, downloaded or saved (« save »)."""
+    from app.services import lease_doc, lease_entry, mailer
+    from app.services.cotenants import names as cotenant_names
+    from app.services.guarantees import guarantor_names
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    form = await request.form()
+    back = f"/properties/{property_id}/tenants/{tenant_id}/lease"
+    standalone = lease_doc.is_standalone(property_)
+    action = str(form.get("action", ""))
+    htmx = request.headers.get("HX-Request") == "true"
+    if action == "reset" and not standalone:
+        blank = lease_doc.stored(tenant).get("surety_blank")
+        tenant.lease_options = None
+        if blank:
+            lease_doc.remember(tenant, {"surety_blank": blank})
+        session.add(tenant)
+        session.commit()
+        return RedirectResponse(f"{back}?reset=1", status_code=303)
+    try:
+        options = lease_doc.parse_parking_form(form) if standalone else lease_doc.parse_form(form, property_, tenant)
+    except ValueError as exc:
+        if htmx:
+            return HTMLResponse(f"<span class=\"error\">Non enregistré : {escape(str(exc))}</span>")
+        return RedirectResponse(f"{back}?error={quote(str(exc))}", status_code=303)
+    guarantors, cotenants = guarantor_names(session, tenant), cotenant_names(session, tenant)
+    if standalone:
+        pdf = lease_doc.parking_lease_pdf(user, property_, tenant, options, guarantors, cotenants)
+        filename = f"bail-{tenant.lease_start.isoformat()}-{tenant.name}.pdf"
+        return _lease_pdf_response(request, session, property_, user, pdf, filename, form)
+    lease_doc.remember(tenant, options)
+    session.add(tenant)
+    session.commit()
+    if action == "keep":
+        if htmx:
+            from datetime import datetime
+
+            return HTMLResponse(f"Brouillon enregistré à {datetime.now().strftime('%H:%M')}.")
+        return RedirectResponse(f"{back}?kept=1", status_code=303)
+    draft = action in ("draft", "mail")
+    signing = lease_entry.signing(session, property_, tenant, user) if draft else None
+    pdf = lease_doc.lease_pdf(user, property_, tenant, options, guarantors, cotenants, final=not draft, signing=signing)
+    filename = f"{'projet-bail' if draft else 'bail'}-{tenant.lease_start.isoformat()}-{tenant.name}.pdf"
+    if action != "mail":
+        return _lease_pdf_response(request, session, property_, user, pdf, filename, form)
+    import re
+
+    from app.services.text import normalize
+
+    subject, body = _lease_mail(user, property_, signing)
+    clean = lambda name: re.sub(r"[^a-z0-9.]+", "-", normalize(name)).strip("-")  # noqa: E731
+    attachments = [(clean(filename), pdf), *_signing_forms(session, user, property_, tenant, options, cotenants, clean)]
+    try:
+        url = mailer.save_draft_as_user(session, user, [tenant.email] if tenant.email else [], subject, body,
+                                        attachments)
+    except ValueError as exc:
+        return RedirectResponse(f"{back}?error={quote(str(exc))}", status_code=303)
+    log_activity(session, property_id, user.id, "document", f"Projet de bail préparé en brouillon pour {tenant.name}",
+                 "tenant", tenant.id)
+    return RedirectResponse(f"{back}?mailed={quote(url or 'drafts')}", status_code=303)
+
+
+def _signing_forms(session, user, property_, tenant, options, cotenants, clean) -> list[tuple[str, bytes]]:
+    """The information sheets and each guarantor's deed, prefilled, as (file name, PDF)."""
+    from app.services import surety_docs
+
+    forms = [(clean(f"fiches-renseignements-{tenant.name}.pdf"),
+              surety_docs.info_sheets_pdf(session, user, property_, tenant, options, cotenants))]
+    for surety in surety_docs.sureties(session, tenant, options):
+        forms.append((clean(f"acte-cautionnement-{surety.name}.pdf"),
+                      surety_docs.surety_act_pdf(user, property_, tenant, options, surety, cotenants)))
+    return forms
+
+
+def _housing_lease(session, request, property_id: int, tenant_id: int):
+    from app.services import lease_doc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    if lease_doc.is_standalone(property_):
+        raise HTTPException(status_code=404)
+    return user, property_, tenant, lease_doc.load_options(property_, tenant)
+
+
+def _pdf_download(pdf: bytes, filename: str) -> Response:
+    import re
+
+    from app.services.text import normalize
+
+    filename = re.sub(r"[^a-z0-9.]+", "-", normalize(filename)).strip("-")
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+@router.get("/properties/{property_id}/tenants/{tenant_id}/lease/info-sheets")
+def lease_info_sheets(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    """Information sheets of the tenants and guarantors, prefilled, to fill in and sign."""
+    from app.services import surety_docs
+    from app.services.cotenants import names as cotenant_names
+
+    user, property_, tenant, options = _housing_lease(session, request, property_id, tenant_id)
+    pdf = surety_docs.info_sheets_pdf(session, user, property_, tenant, options, cotenant_names(session, tenant))
+    return _pdf_download(pdf, f"fiches-renseignements-{tenant.name}.pdf")
+
+
+@router.get("/properties/{property_id}/tenants/{tenant_id}/lease/surety/{key}")
+def lease_surety_act(property_id: int, tenant_id: int, key: str, request: Request, session: Session = Depends(get_session)):
+    """A guarantor's deed (acte de cautionnement), prefilled, to be signed by hand."""
+    from app.services import surety_docs
+    from app.services.cotenants import names as cotenant_names
+
+    user, property_, tenant, options = _housing_lease(session, request, property_id, tenant_id)
+    try:
+        surety = surety_docs.find(session, tenant, key, options)
+    except LookupError as exc:
+        raise HTTPException(status_code=404) from exc
+    pdf = surety_docs.surety_act_pdf(user, property_, tenant, options, surety, cotenant_names(session, tenant))
+    return _pdf_download(pdf, f"acte-cautionnement-{surety.name}.pdf")
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/lease/surety/{key}/prefill")
+async def lease_surety_prefill(property_id: int, tenant_id: int, key: str, request: Request,
+                               session: Session = Depends(get_session)):
+    """Choose what is prefilled on a guarantor's sheet and deed; the rest is left blank."""
+    from app.services import lease_doc, surety_docs
+
+    _, property_, tenant, options = _housing_lease(session, request, property_id, tenant_id)
+    try:
+        surety = surety_docs.find(session, tenant, key)
+    except LookupError as exc:
+        raise HTTPException(status_code=404) from exc
+    chosen = [str(part) for part in (await request.form()).getlist("prefill")]
+    lease_doc.remember(tenant, surety_docs.set_prefill(options, surety.name, chosen))
+    session.add(tenant)
+    session.commit()
+    return RedirectResponse(f"/properties/{property_id}/tenants/{tenant_id}/lease?prefill=1#entree", status_code=303)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/lease/entry-tasks")
+def lease_entry_tasks(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    """Add the tasks of the entry (transfer at signing, insurance, electricity, inspection)."""
+    from app.services import lease_entry
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    created = lease_entry.create_entry_tasks(session, property_, tenant, user.id)
+    return RedirectResponse(f"/properties/{property_id}/tenants/{tenant_id}/lease?tasks={created}#entree", status_code=303)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/amendment")
+async def amendment_generate(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    from app.services import lease_doc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    form = await request.form()
+    subject = str(form.get("subject", "")).strip()[:200]
+    text = str(form.get("text", "")).strip()[:5000]
+    raw_date = str(form.get("effective", "")).strip()
+    back = f"/properties/{property_id}/tenants/{tenant_id}/lease"
+    if not subject or not text:
+        return RedirectResponse(f"{back}?error={quote('Indiquez l’objet et le texte de l’avenant.')}#avenant", status_code=303)
+    try:
+        effective = date.fromisoformat(raw_date) if raw_date else None
+    except ValueError:
+        return RedirectResponse(f"{back}?error={quote('Date d’effet invalide.')}#avenant", status_code=303)
+    pdf = lease_doc.amendment_pdf(user, property_, tenant, subject, text, effective)
+    filename = f"avenant-{(effective or date.today()).isoformat()}-{tenant.name}.pdf"
+    return _lease_pdf_response(request, session, property_, user, pdf, filename, form)
+
+
+# ------------------------------------------------------------- guarantees
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/guarantees")
+async def add_guarantee(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    from app.services import guarantees as guarantees_svc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    form = await request.form()
+    try:
+        row = guarantees_svc.add(session, tenant, form)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    log_activity(session, property_id, user.id, "guarantee",
+                 f"{guarantees_svc.KINDS[row.kind]} ajoutée au bail de {tenant.name} : {row.name}", "tenant", tenant.id)
+    if request.headers.get("HX-Request"):
+        return _render_tenant_list_update(request, property_, session, user.id)
+    return RedirectResponse(f"/properties/{property_id}#tenant-{tenant.id}", status_code=303)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/guarantees/{guarantee_id}")
+async def edit_guarantee(
+    property_id: int, tenant_id: int, guarantee_id: int, request: Request, session: Session = Depends(get_session),
+):
+    from app.services import guarantees as guarantees_svc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    try:
+        row = guarantees_svc.update(session, tenant, guarantee_id, await request.form())
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    log_activity(session, property_id, user.id, "guarantee", f"Garantie modifiée sur le bail de {tenant.name} : {row.name}",
+                 "tenant", tenant.id)
+    if request.headers.get("HX-Request"):
+        return _render_tenant_list_update(request, property_, session, user.id)
+    return RedirectResponse(f"/properties/{property_id}#tenant-{tenant.id}", status_code=303)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/guarantees/{guarantee_id}/delete")
+def delete_guarantee(
+    property_id: int, tenant_id: int, guarantee_id: int, request: Request, session: Session = Depends(get_session),
+):
+    from app.services import guarantees as guarantees_svc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    try:
+        row = guarantees_svc.delete(session, tenant, guarantee_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    log_activity(session, property_id, user.id, "guarantee", f"Garantie retirée du bail de {tenant.name} : {row.name}", "tenant", tenant.id)
+    if request.headers.get("HX-Request"):
+        return _render_tenant_list_update(request, property_, session, user.id)
+    return RedirectResponse(f"/properties/{property_id}#tenant-{tenant.id}", status_code=303)
+
+
+# ------------------------------------------------------------ deposit return
+
+
+def _deposit_context(session, tenant, values: dict | None = None) -> dict:
+    from app.services import deposit as deposit_svc
+
+    if values is None:
+        deductions = deposit_svc.saved_deductions(tenant) if tenant.deposit_deductions is not None \
+            else deposit_svc.suggested_deductions(session, tenant)
+        values = {"deductions": deductions, "conform": tenant.deposit_conform,
+                  "keys_returned": tenant.deposit_keys_returned, "returned_on": tenant.deposit_returned_on}
+    data = deposit_svc.statement(tenant, values["deductions"], values["conform"], values["keys_returned"], values["returned_on"])
+    return {"values": values, "data": data, "max_lines": deposit_svc.MAX_LINES}
+
+
+@router.get("/properties/{property_id}/tenants/{tenant_id}/deposit", response_class=HTMLResponse)
+def deposit_page(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    return _render(request, "deposit.html", session, property=property_, tenant=tenant,
+                   saved=request.query_params.get("saved"), error=request.query_params.get("error"),
+                   **_deposit_context(session, tenant))
+
+
+@router.get("/properties/{property_id}/tenants/{tenant_id}/deposit/pdf")
+def deposit_pdf(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    from app.services import deposit as deposit_svc
+
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    data = _deposit_context(session, tenant)["data"]
+    return Response(
+        deposit_svc.statement_pdf(user, property_, tenant, data), media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="depot-de-garantie-{tenant.id}.pdf"'},
+    )
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/deposit")
+async def deposit_save(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    from app.services import deposit as deposit_svc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    form = await request.form()
+    try:
+        values = deposit_svc.parse_form(form)
+    except ValueError as exc:
+        return RedirectResponse(f"/properties/{property_id}/tenants/{tenant_id}/deposit?error={quote(str(exc))}", status_code=303)
+    deposit_svc.save(session, tenant, values)
+    if values["returned_on"]:
+        data = deposit_svc.statement(tenant, values["deductions"], values["conform"], values["keys_returned"], values["returned_on"])
+        log_activity(session, property_id, user.id, "deposit",
+                     f"Dépôt de garantie de {tenant.name} restitué : {euros(data['total_to_pay_cents'])} €", "tenant", tenant.id)
+    return RedirectResponse(f"/properties/{property_id}/tenants/{tenant_id}/deposit?saved=1", status_code=303)
+
+
+# ------------------------------------------------------------- co-tenants
+
+
+def _cotenant_response(request, session, property_, user, tenant):
+    if request.headers.get("HX-Request"):
+        return _render_tenant_list_update(request, property_, session, user.id)
+    return RedirectResponse(f"/properties/{property_.id}#tenant-{tenant.id}", status_code=303)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/cotenants")
+async def add_cotenant(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    from app.services import cotenants as cotenants_svc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    try:
+        row = cotenants_svc.add(session, tenant, await request.form())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    log_activity(session, property_id, user.id, "cotenant", f"Colocataire ajouté au bail de {tenant.name} : {row.name}", "tenant", tenant.id)
+    return _cotenant_response(request, session, property_, user, tenant)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/cotenants/{cotenant_id}/leave")
+async def cotenant_leaves(
+    property_id: int, tenant_id: int, cotenant_id: int, request: Request, session: Session = Depends(get_session),
+):
+    from app.services import cotenants as cotenants_svc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    form = await request.form()
+    try:
+        row = cotenants_svc.get(session, tenant, cotenant_id)
+        left_on = date.fromisoformat(str(form.get("left_on", "")).strip())
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Date de départ invalide.") from exc
+    cotenants_svc.leave(session, row, left_on)
+    log_activity(session, property_id, user.id, "cotenant", f"Départ de {row.name} le {left_on.strftime('%d/%m/%Y')}", "tenant", tenant.id)
+    return _cotenant_response(request, session, property_, user, tenant)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/cotenants/{cotenant_id}/delete")
+def delete_cotenant(
+    property_id: int, tenant_id: int, cotenant_id: int, request: Request, session: Session = Depends(get_session),
+):
+    from app.services import cotenants as cotenants_svc
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    try:
+        cotenants_svc.delete(session, cotenants_svc.get(session, tenant, cotenant_id))
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return _cotenant_response(request, session, property_, user, tenant)

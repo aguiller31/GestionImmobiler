@@ -8,7 +8,7 @@
       <p class="eyebrow">{{ 'Organisation' if contact.kind.value == 'organization' else 'Personne' }}{% if contact.organization_name and contact.kind.value != 'organization' %} · {{ contact.organization_name }}{% endif %}</p>
       <h1>{{ contact.display_name }}</h1>
       {% if property_roles %}
-        <p class="contact-roles">{% for association, property in property_roles %}<a class="badge" href="/properties/{{ property.id }}">{{ role_labels[association.role] }} · {{ property.name }}</a> {% endfor %}</p>
+        <p class="contact-roles">{% for association, property in property_roles %}<a class="badge{% if role_is_former(association) %} muted{% endif %}" href="/properties/{{ property.id }}">{{ role_label(association) }} · {{ property.name }}</a> {% endfor %}</p>
       {% endif %}
     </div>
     <div class="heading-actions">
@@ -17,6 +17,12 @@
     </div>
   </div>
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+  {% if contact.temporary %}
+    <div class="notice info contact-temporary">
+      <p>{{ icon('info') }} Contact temporaire, créé pour un candidat : ses e-mails et appels apparaissent dans « Échanges ». Il sera supprimé avec le candidat (trois mois après un refus), sauf s’il devient locataire.</p>
+      <form method="post" action="/contacts/{{ contact.id }}/keep" class="inline-form"><button type="submit" class="compact secondary outline">Garder ce contact</button></form>
+    </div>
+  {% endif %}
   {% if contact.notes %}<p class="preserve-lines contact-notes">{{ contact.notes }}</p>{% endif %}
 
   <details class="identity-edit"{% if error %} open{% endif %}>
@@ -45,6 +51,7 @@
 
   <section aria-labelledby="exchanges-title">
     <h2 id="exchanges-title">Échanges</h2>
+    <div hx-get="/contacts/{{ contact.id }}/letters" hx-trigger="load" hx-swap="outerHTML"></div>
     <div hx-get="/contacts/{{ contact.id }}/interactions/panel" hx-trigger="load" hx-swap="innerHTML">Chargement…</div>
   </section>
 
@@ -69,13 +76,22 @@
     <ul class="item-list">{% for association, property in property_roles %}
       <li>
         <span><strong><a href="/properties/{{ property.id }}">{{ property.name }}</a></strong>
-        — {{ role_labels[association.role] }}
+        — {{ role_label(association) }}
         {% if association.start_date %} · depuis le {{ association.start_date.strftime('%d/%m/%Y') }}{% endif %}
         {% if association.end_date %} · jusqu’au {{ association.end_date.strftime('%d/%m/%Y') }}{% endif %}
         {% if association.notes %}<br><small class="muted">{{ association.notes }}</small>{% endif %}</span>
-        <form method="post" action="/contacts/{{ contact.id }}/properties/{{ association.id }}/delete">
-          <button type="submit" class="compact secondary outline">Retirer ce rôle</button>
-        </form>
+        <span class="inline-actions">
+          {% if association.role.value not in ('tenant', 'former_tenant') %}
+            {% set former = role_is_former(association) %}
+            <form method="post" action="/contacts/{{ contact.id }}/properties/{{ association.id }}/former">
+              <input type="hidden" name="former" value="{{ '0' if former else '1' }}">
+              <button type="submit" class="compact secondary outline">{{ 'Marquer comme actuel' if former else 'Marquer comme ancien' }}</button>
+            </form>
+          {% endif %}
+          <form method="post" action="/contacts/{{ contact.id }}/properties/{{ association.id }}/delete">
+            <button type="submit" class="compact secondary outline">Retirer ce rôle</button>
+          </form>
+        </span>
       </li>
     {% else %}<li class="muted">Aucun rôle attribué.</li>{% endfor %}</ul>
     <details>
@@ -89,6 +105,7 @@
         </select></label>
         <label>Début <input name="start_date" type="date"></label>
         <label>Fin <input name="end_date" type="date"></label>
+        <label class="wide inline-label"><input type="checkbox" name="former" value="1"> Ancien : n’intervient plus sur ce bien (ex. ancien syndic)</label>
         <label class="wide">Notes <textarea name="notes" rows="2"></textarea></label>
         <button class="wide" type="submit">Associer</button>
       </form>
@@ -167,6 +184,28 @@
       </select></label>
       <button class="compact" type="submit">Lier les documents de la demande</button>
     </form>
+  </details>
+
+  <p><a href="/contacts/{{ contact.id }}/personal-data.json" download>{{ icon('download') }} Ses données (RGPD)</a> <span class="muted">— tout ce que l’application contient sur cette personne, pour répondre à une demande d’accès.</span></p>
+
+  <details id="supprimer"{% if delete_error %} open{% endif %}>
+    <summary>Supprimer ce contact</summary>
+    {% if delete_error %}<p class="notice error" role="alert">{{ delete_error }}</p>{% endif %}
+    {% if deletion_blockers %}
+      <p class="notice warning">{{ icon('alert') }} {{ contact.display_name }} est locataire en cours : la suppression est bloquée tant que le bail n’est pas terminé et le contact passé en ancien locataire.</p>
+      <ul>
+        {% for row in deletion_blockers %}
+          <li><a href="/properties/{{ row.property.id }}">{{ row.property.name }}</a> —
+            {% if row.tenant %}bail du {{ row.tenant.lease_start.strftime('%d/%m/%Y') }}{% if row.tenant.lease_end %}, fin le {{ row.tenant.lease_end.strftime('%d/%m/%Y') }} (supprimable le lendemain){% else %}, sans date de fin : indiquez-la en modifiant le bail{% endif %}
+            {% else %}rôle « locataire » sans bail terminé : terminez le bail ou retirez ce rôle{% endif %}</li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted"><small>Supprime le contact, ses e-mails et téléphones, ses rôles, ses liens vers des documents et l’historique de vos échanges. Les documents et les baux restent : un ancien bail garde le nom et les montants du locataire.</small></p>
+      <form method="post" action="/contacts/{{ contact.id }}/delete">
+        <button type="submit" class="secondary outline" onclick="return confirm('Supprimer définitivement {{ contact.display_name|replace("'", "") }} et l’historique de vos échanges ?')">Supprimer le contact</button>
+      </form>
+    {% endif %}
   </details>
 
   <details>

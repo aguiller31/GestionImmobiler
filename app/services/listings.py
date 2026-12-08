@@ -5,6 +5,8 @@ import tempfile
 import tomllib
 import zipfile
 from datetime import date, datetime
+
+from app.timeutil import utcnow
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -413,7 +415,7 @@ def update_listing(session: Session, listing: Listing, values: dict) -> None:
     if not isinstance(attributes, dict) or len(attributes) > 30:
         raise ValueError("Les critères complémentaires sont invalides.")
     listing.attributes = json.dumps(attributes, ensure_ascii=False)
-    listing.updated_at = datetime.utcnow()
+    listing.updated_at = utcnow()
     session.add(listing)
     session.commit()
 

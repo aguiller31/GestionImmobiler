@@ -57,4 +57,40 @@
     </form>
   </div>
   {% include "partials/inventory_content.html" %}
+  <dialog id="inventory-photo-dialog" class="photo-dialog no-print" aria-labelledby="photo-dialog-title"
+          hx-on::after-swap="if (!this.open) this.showModal()"></dialog>
+  {% if rooms %}
+  {# What is printed: plain text that wraps, large photos; the editable table above is not printed. #}
+  <article class="print-only inventory-print print-document">
+    <header>
+      <h1>Inventaire et état détaillé du mobilier</h1>
+      <p><strong>{{ property.name }}</strong> — {{ property.address }}</p>
+      <p>Établi le ____ / ____ / ______, annexé au bail et signé par les parties.</p>
+    </header>
+    {% for room in rooms %}{% set room_items = items_by_room[room.id] %}{% if room_items %}
+      <section>
+        <h2>{{ room.name }}</h2>
+        <table class="print-table">
+          <colgroup><col style="width:22%"><col style="width:7%"><col style="width:18%"><col style="width:13%"><col style="width:17%"><col style="width:23%"></colgroup>
+          <thead><tr><th>Objet</th><th>Qté</th><th>Catégorie</th><th>État</th><th>Marque / modèle</th><th>Notes</th></tr></thead>
+          <tbody>
+            {% for item in room_items %}
+              <tr><td>{{ item.label }}</td><td>{{ item.quantity }}</td><td>{{ category_labels[item.category] }}</td>
+                <td>{{ condition_labels[item.condition] }}</td><td>{{ item.brand_model or '' }}</td><td class="preserve-lines">{{ item.notes or '' }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% if include_photos %}
+          {% for item in room_items %}{% for photo_id in photos_by_item.get(item.id, []) %}
+            <figure class="print-photo"><img src="/properties/{{ property.id }}/photos/{{ photo_id }}/display" alt="{{ item.label }}"><figcaption>{{ room.name }} — {{ item.label }}</figcaption></figure>
+          {% endfor %}{% endfor %}
+        {% endif %}
+      </section>
+    {% endif %}{% endfor %}
+    <footer class="signature-blocks">
+      <section><h2>Le bailleur</h2><p>Fait à _____________________, le ____ / ____ / ______</p><p>Signature précédée de la mention « lu et approuvé »</p><div></div></section>
+      <section><h2>Le locataire</h2><p>Fait à _____________________, le ____ / ____ / ______</p><p>Signature précédée de la mention « lu et approuvé »</p><div></div></section>
+    </footer>
+  </article>
+  {% endif %}
 {% endblock %}

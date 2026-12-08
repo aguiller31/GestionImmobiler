@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <title>Mon espace locataire — {{ property.name }}</title>
+    <link rel="stylesheet" href="/static/css/app.css?v={{ asset_version }}">
+    <link rel="stylesheet" href="/static/css/design.css?v={{ asset_version }}">
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  </head>
+  <body class="portal">
+    <main class="container portal-main">
+      <header class="page-heading">
+        <div>
+          <p class="eyebrow">{{ property.address }}</p>
+          <h1>Bonjour {{ tenant.name }}</h1>
+        </div>
+      </header>
+      {% if message %}<p class="notice success" role="status">{{ message }}</p>{% endif %}
+      {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+
+      <section class="card">
+        <h2>Mon bail</h2>
+        <dl class="tenant-details">
+          <div><dt>Loyer</dt><dd>{{ tenant.rent_cents|euros }} €</dd></div>
+          <div><dt>Charges</dt><dd>{{ tenant.charges_cents|euros }} €</dd></div>
+          <div><dt>Total mensuel</dt><dd><strong>{{ (tenant.rent_cents + tenant.charges_cents)|euros }} €</strong></dd></div>
+          {% if tenant.rent_due_day %}<div><dt>Échéance</dt><dd>le {{ tenant.rent_due_day }} du mois</dd></div>{% endif %}
+          <div><dt>Depuis le</dt><dd>{{ tenant.lease_start.strftime('%d/%m/%Y') }}</dd></div>
+          {% if tenant.lease_end %}<div><dt>Jusqu’au</dt><dd>{{ tenant.lease_end.strftime('%d/%m/%Y') }}</dd></div>{% endif %}
+        </dl>
+        {% if status.overdue %}
+          <p class="notice warning">Reste à régler : {{ status.overdue_cents|euros }} € ({{ status.overdue|map(attribute='label')|join(', ') }}). Si vous avez déjà payé, signalez-le ci-dessous.</p>
+        {% elif status.tracked %}
+          <p class="notice success">Vous êtes à jour de vos paiements. Merci !</p>
+        {% endif %}
+      </section>
+
+      <section class="card">
+        <h2>Mes quittances</h2>
+        {% if months %}
+          <ul class="portal-receipts">
+            {% for entry in months %}
+              <li><span>{{ entry.label|capitalize }}{% if entry.partial %} <small class="muted">(reçu partiel)</small>{% endif %}</span>
+                <a href="/locataire/{{ token }}/quittances/{{ entry.month }}.pdf">Télécharger (PDF)</a></li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="muted">Aucun paiement enregistré pour l’instant.</p>
+        {% endif %}
+      </section>
+
+      <section class="card">
+        <h2>Signaler un problème</h2>
+        <form method="post" action="/locataire/{{ token }}/signalement">
+          <label>Que se passe-t-il ?
+            <textarea name="text" rows="4" required minlength="5" maxlength="2000" placeholder="ex. Le chauffe-eau ne chauffe plus depuis hier soir."></textarea>
+          </label>
+          <button type="submit">Envoyer</button>
+        </form>
+        <p class="muted"><small>En cas d’urgence (fuite importante, odeur de gaz…), appelez directement{% if landlord and landlord.phone %} le {{ landlord.phone }}{% else %} votre bailleur{% endif %} ou les secours.</small></p>
+      </section>
+
+      {% if landlord %}
+        <section class="card">
+          <h2>Mon bailleur</h2>
+          <p><strong>{{ display_name(landlord, property) }}</strong></p>
+          {% for line in landlord_lines(landlord, property) %}<p class="portal-line">{{ line }}</p>{% endfor %}
+        </section>
+      {% endif %}
+    </main>
+  </body>
+</html>

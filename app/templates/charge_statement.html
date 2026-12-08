@@ -82,7 +82,7 @@
       <a role="button" class="secondary outline" href="/properties/{{ property.id }}/finances?year={{ year }}#regularisation">Retour aux finances</a>
     </div>
     {% if not landlord.postal_address %}
-      <p class="notice warning">Votre adresse n’est pas renseignée. <a href="/settings/account#landlord-title">Ajoutez-la dans Mes réglages</a> pour qu’elle figure sur le décompte.</p>
+      <p class="notice warning">Votre adresse n’est pas renseignée. <a href="/settings/account#profile-title">Ajoutez-la dans Mes réglages</a> pour qu’elle figure sur le décompte.</p>
     {% endif %}
   </div>
 
@@ -94,12 +94,13 @@
     <div class="receipt-parties">
       <section>
         <h2>Bailleur</h2>
-        <p><strong>{{ landlord.name }}</strong><br>
-          {% if landlord.postal_address %}<span class="preserve-lines">{{ landlord.postal_address }}</span>{% else %}<span class="muted no-print">(adresse à compléter)</span>{% endif %}</p>
+        <p><strong>{{ display_name(landlord, property) }}</strong>
+          {% for line in landlord_lines(landlord, property) %}<br>{{ line }}{% endfor %}
+          {% if not landlord.postal_address %}<br><span class="muted no-print">(adresse à compléter)</span>{% endif %}</p>
       </section>
       <section>
         <h2>Locataire</h2>
-        <p><strong>{{ tenant.name }}</strong><br>{{ property.address }}{% if property.lot %} — lot {{ property.lot }}{% endif %}</p>
+        <p><strong>{{ tenant.name }}</strong>{% for line in tenant_address(tenant, property) %}<br>{{ line }}{% endfor %}</p>
       </section>
     </div>
 
@@ -169,7 +170,9 @@
     <footer class="receipt-signature">
       <p>Fait le {{ issued_on.strftime('%d/%m/%Y') }}</p>
       <p>Signature du bailleur :</p>
-      <div class="signature-box" aria-hidden="true"></div>
+      {% set signature_src = signature_url(current_user) %}
+      {% if signature_src %}<img class="signature-image" src="{{ signature_src }}" alt="Signature du bailleur">{% else %}<div class="signature-box" aria-hidden="true"></div>
+        <p class="muted no-print"><small><a href="/settings/account#signature-title">Ajoutez votre signature</a> pour qu’elle soit imprimée ici.</small></p>{% endif %}
     </footer>
   </article>
 {% endblock %}

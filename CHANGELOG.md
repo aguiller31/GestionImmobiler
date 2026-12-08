@@ -1,0 +1,207 @@
+# Changelog
+
+Releases follow [semantic versioning](https://semver.org/). The running version is shown at the
+bottom of the sidebar and on « État du service » (`/status`); it comes from `app/__init__.py`
+unless `APP_VERSION` is set in `.env`.
+
+## Unreleased
+
+Database migrations 33 to 35 run by themselves at start-up; take a backup before upgrading. The
+new `letters` table is created at start-up too.
+
+### Candidates' contacts and more letters
+- Each rental candidate gets a temporary contact (« Candidat » role), so their Gmail e-mails, calls
+  and notes appear in « Échanges ». It is deleted with the candidate (three months after a
+  refusal) unless they become the tenant or you keep it; an existing contact with the same e-mail
+  is used instead.
+- When a candidate becomes the tenant, their guarantors become contacts too (« Garant » role),
+  linked from the lease's guarantees.
+- New letters in « Courriers »: « Proposer une visite » (date, slots, availability or
+  confirmation, meeting place, access, what to prepare) and « Remercier pour les pièces » (read
+  from the documents ticked: received, missing with a deadline, DossierFacile, guarantor or
+  Visale, next step and answer date), plus « Message libre » to anyone, with placeholders, to
+  keep as templates.
+- « Écrire à partir d’un modèle » on a contact's page, with the letters that fit them; a letter
+  marked as sent is added to their exchanges.
+
+### Updating from the interface
+- « Outils → Mise à jour », for the administrator only and off unless `APP_SELF_UPDATE=1`: pick a
+  branch, fetch it, read the new commits and the warnings (dependencies, migrations, systemd unit,
+  settings), then check it out and/or fast-forward it, with a backup first, the dependencies
+  reinstalled when needed, the new code checked before restarting, and a way back to the previous
+  version. Under systemd the service restarts by itself (exit code 75 and `Restart=on-failure`).
+
+### Letters (« Courriers »)
+- A new « Courriers » section writes the acceptance of a candidate, a refusal and the notice to
+  leave (congé) from ticked options, with the text shown as it will be sent and saved as a draft
+  at each change. Tone and closing, signing date or availability, what to bring, payment, reply
+  deadline; neutral refusal reasons only.
+- Notice to leave: the next possible end date is computed from the lease (six months before for a
+  home rented empty, three furnished, the contract's notice for a parking); reprise with its
+  beneficiary and reasons, sale with the offer to the tenant, motif légitime et sérieux with the
+  facts; PDF letter citing article 15 or 25-8, receipt to sign when handed over, a kind
+  accompanying e-mail; checks for late notices, protected tenants, homes bought already let,
+  co-tenants and spouses. A bail mobilité or a student lease gets a reminder of its end instead.
+- Drafts, sent letters, duplicates, text retouched by hand, templates with [prénom], [nom],
+  [bien] and [adresse]; copy, open in the mail program or save in the mailbox drafts with the PDF.
+  Marking a refusal as sent closes the candidate; a notice adds the exit inspection to the tasks.
+- Lease templates: save the ticked clauses of a lease and apply them to another one. Shortcuts
+  from the candidates page and the tenant section.
+
+### Documentation
+- User guide covering every page, developer guide, index of the documentation; the README is now a
+  short English overview linking to them. A test checks every link and anchor of the
+  documentation.
+- « Plus → Exporter en JSON » on a property (owners): the export existed but had no button.
+
+### Inspections and inventory
+- Linking gallery photos to an inventory item: a « Galerie » button on the row opens a dialog with
+  the photos of the item's room first; tick or untick several and save once. Photos whose caption
+  or file name names the item (« fourchette.jpg » for « Fourchettes ») are suggested at the top.
+- The condition chosen for an inspection line is filled, bold and ticked; the others are light.
+- Printed inspection reports and inventories fit A4: wrapping tables, repeated headers, full-size
+  photos; the printed inventory is a plain document with signature blocks.
+
+### Rental management
+- Lease clauses gathered from the standard lease and the example leases: agency fees, main
+  residence, urgent works, smoke detector, dangerous dogs, furniture breakdowns, asbestos file,
+  co-tenants' solidarity and deposit; options for tiles and ventilation, boiler and chimney,
+  garden, co-tenants' insurance, electronic registered letters, mixed use, rent supplement,
+  works increase or decrease, energy savings contribution; annexes for the rental permit and the
+  neighbourhood rents; bail mobilité for a furnished home.
+- Lease form: suggestions to tick next to the free fields (heating, annexes, equipment,
+  furniture, charges, works, clauses…), co-ownership shares printed in figures and in words, more
+  optional clauses (chimney, heat pump, gutters, pool, pavement, sewage, sublet, domiciliation).
+  The form is saved as a draft on each change and can be resumed or reset.
+- Draft lease: « À prévoir pour la signature » on a last page of its own, indispensable items
+  highlighted in yellow, what is completed on the day of the deed (place and date, meter
+  readings, keys) in orange. PDF text widths now follow the Helvetica metrics.
+- Lease option: the furniture described only in the annexed inventory, part of the lease
+  (article 25-5). More suggestions to tick (occupation, rooms, occupants, equipment, furniture,
+  charges, works, clauses, annexes, common equipment).
+- Household waste tax (TEOM): claimed at a date chosen (1st November by default), on receipt of
+  the tax notice, with the charges adjustment, or included in the provisions; lease, entry task
+  and signing steps follow. Furniture: the lease can name part of it, the annexed inventory
+  giving the full detail and prevailing.
+- Lease wording checked against service-public.gouv.fr: a rent supplement is contested within a
+  year (not three months) and refused for a DPE F or G home; a furnished home's smoke detector is
+  kept by the landlord; no solidarity between co-tenants of a bail mobilité; article numbers that
+  could not be checked are no longer printed.
+- Retain a candidate: the lease is created with the agreed terms, a tenant contact, the
+  candidate's guarantors and Visale, and the moving-in tasks.
+- Housing lease rewritten after the standard lease: tenant identity, building and equipment,
+  furniture list for a furnished home, rent and deposit in words, IRL revision on the 3rd quarter,
+  provision for charges with yearly settlement, household waste tax (TEOM) asked every October,
+  prorated first rent and the transfer due at signing.
+- Two versions of the lease: a draft to send before signing (also as a Gmail draft with the PDF
+  attached) and the lease to sign, with numbered pages, initials and signature blocks. The form is
+  saved with the lease.
+- Documents asked of candidates and guarantors dated from today: one box per payslip month
+  (the three months before the current one), per allowance notice and per balance sheet, earliest
+  date for « de moins de 3 mois », years of the tax notice, school year; missing documents name
+  the months.
+- Information sheets (tenants and guarantors) and the guarantor's deed (acte de cautionnement,
+  official model of service-public.gouv.fr), prefilled from the lease and the candidate's file,
+  attached to the draft e-mail and asked before the signing; the deed is to be signed by hand,
+  said in bold.
+- Guarantors can be edited, on the lease (« Garanties ») and in the candidate's file.
+- Choose, for each guarantor, what is prefilled on their sheet and deed (address, contact,
+  relation, income, rent, amount, duration); the rest is left blank to be written by hand.
+- Lease clauses in bold: IRL of the 3rd quarter, yearly settlement of charges on actual
+  expenses, household waste tax paid on top with its proof sent every 1 November, and the four
+  cases of the termination clause with their legal mentions; visits two hours per working day.
+- Third kind of home: unfurnished with some furniture (not a furnished letting under the law);
+  « première location depuis l’acquisition » instead of the previous tenant's rent; DPE class,
+  maximum occupants, works since the last lease, and a signature block per guarantor.
+- « À prévoir pour la signature » and « Déroulé de la signature », the same in the draft lease,
+  its e-mail and the lease page: missing documents of the rental file, home insurance required on
+  the day of the signing, transfer, identity, guarantee deed or Visale, electricity contract.
+- Candidate documents: the current home (rent receipts, previous landlord's or accommodation
+  certificate) is now optional; a section marked « facultatif » in its title is optional.
+- Moving-in steps: transfer at signing, insurance certificate, electricity contract, entry
+  inspection, added once to the tasks.
+
+### Contacts
+- Delete a contact from its page. Deletion is refused while the contact is the tenant of a lease
+  in progress: end the lease first (end date on the property page); the contact then becomes a
+  former tenant. Leases keep the name and amounts; exchanges are deleted.
+- Fix: ending a lease left the « locataire » role next to « ancien locataire ».
+
+### Tooling
+- CI split into static checks (dependencies, compilation, spec traceability), unit tests on
+  Python 3.11 and 3.13, browser tests and the Docker build.
+- English specifications with requirement identifiers linked to tests, and a generated
+  traceability matrix (`docs/specs/`); full English documentation in `docs/`.
+
+## 2.0.0 — 2026-12
+
+Landlord features, security and integrations. Database migrations 9 to 32 run by themselves at
+start-up; take a backup before upgrading.
+
+### Data and security
+- Nightly verified backups, with the database optionally encrypted (`APP_BACKUP_PASSPHRASE`),
+  and a one-click export of all data.
+- Personal data tools: anonymize former tenants, export everything about a person.
+- Optional sign-in: password, authenticator codes, passkeys (WebAuthn), device list.
+- Property sharing with owner, manager and read-only roles; user management reserved to the
+  administrator named in `ADMIN_USERNAME`.
+- Cross-site request protection, per-address rate limiting and security headers.
+
+### Communication
+- A scanned signature per user (Mes réglages → Ma signature), printed on the PDF and printable documents: receipts, notices, reminders, leases, amendments, deposit and charge statements.
+- E-mail through each user's own SMTP account: payment notices and rent receipts as PDF, by hand
+  or automatically; unpaid rent reminders and formal notices.
+- Web push notifications with a daily digest of deadlines; supervision checks with alerts.
+- Tenant portal behind a secret link: payments, receipts, problem reports.
+
+### Rental management
+- Suggestions for documents, read from the file name and the text of a PDF's first pages: category, date, amount, supplier (including the ones you already typed, with their usual category) and a readable name instead of « scan_0042.pdf ». Shown after an upload (« Classement suggéré », one click per file or for all) and in the edit form (« Appliquer » fills the field). Nothing changes without a click; a sensitive document's text is not read.
+- Insurances and subscriptions per property (PNO, unpaid rent, electricity, gas, water…): key details, document, due dates in the agenda, subscriptions taken between two tenants, and payments recorded as expenses. A bill can be linked to a contract payment (when recording it or afterwards), and is then no longer offered as an expense, so it is not counted twice (migration 31).
+- Document categories « Factures courantes » (electricity, water, internet, insurance premiums…), listed with the invoices, and « Attestations ». Expenses get the matching « Factures courantes » category (suggested for such bills, exported to account 606100 in the FEC, left out of form 2044 like « Autre »).
+- Pages follow the kind of property: an open parking space has no inventory, check-in report or short-term rentals (« Box fermé » brings them back); keys, badges and remotes with their holder and return date, flagged when still out after the lease, and editable (migration 28).
+- Rent receipts, payment notices and reminders for a parking space or a cellar name the space (« Emplacement loué », level, lot) and the Code civil instead of the housing law.
+- Candidate situations, which can be combined (fixed-term job + work-study + student…): the documents asked follow each situation (work-study contract, temp missions, France Travail statement…), the Visale visa is listed (optional with a guarantor) and e-mails say, as a suggestion, that a guarantor strengthens the file and that Visale is accepted but weighs less; e-mails name the property by its kind (« mon appartement « … » »). Candidate occupation: the guarantor request explains the reason for that situation, thanks for the visit (to come or done), says what was already received and lists the rest; candidate e-mails end with the landlord's name, phone and e-mail.
+- Candidate guarantors: income, ratio with guarantors, their own document checks, a reasoned request e-mail and a model sworn statement; the default list gives validity periods and covers students and candidates on a parent's tax notice.
+- Contact roles can be marked as former (« Ancien syndic »); former contacts leave the emergency sheet.
+- Rent revision letter as PDF (indices of both years, computation, new rent with charges, signature; parking and cellar wording), and an e-mail with the letter attached saved in the mailbox drafts (IMAP), opened from a Gmail link (migration 29).
+- Rent revision day per tenant when the lease sets one other than its anniversary.
+- Bank statement reconciliation (CSV or OFX).
+- Residential leases and amendments as PDF; Code civil contracts for parkings and cellars.
+- Guarantors, Visale and unpaid-rent insurance; deposit return statement with legal deadline.
+- Candidates with comparison; an editable, copyable list of the documents asked (candidate and guarantor), with per-candidate checkboxes and what is missing; shared tenancy with rent shares.
+- Short-term rentals: stays, calendar and yearly income.
+- Diagnostics with validity and DPE rental bans (the add form shows the energy class only for a DPE, with a hint per diagnostic), editable and linked to their report among the property's documents (migration 30); rent control (reference rents and cap).
+- Maintenance contracts that create their tasks; insurance claims.
+- User profile and postal addresses printed on documents.
+
+### Taxes and finances
+- Unfurnished income (form 2044, micro-foncier or réel) and LMNP (micro-BIC or réel with
+  depreciation).
+- Loan amortization schedule; yearly interest filed as an expense. Computed like a bank's table (checked to the cent against one): insurance as a rate on the remaining or initial capital, first broken period from the release of funds, fees, cumulated interest and yearly totals; a « Prêts » block in each property's Finances; a recorded year is updated when the loan changes (migration 32).
+- Net yield and cash-flow per property; FEC export for an accountant.
+- SCI and indivisions: the entity is the landlord on documents, finances filter by holder.
+
+### Interface
+- Inventory items show their photos on the row, with a camera button to add one (taken with the phone or chosen), and a picker links a photo already in the property's gallery.
+- The property page is split into tabs (Aperçu, À faire et journal, Échanges et contacts, Documents, Prêts et annonces, Historique), kept in the address; exchanges and history load when their tab opens.
+- The desktop sidebar collapses to icons; « Mes biens » unfolds to the list of properties (open on a property page, remembered on the device).
+
+### Integrations and tooling
+- Read-only REST API with keys, and signed webhooks.
+- Docker image and `compose.yaml`; this changelog; version in the interface.
+
+### Fixes
+- The dashboard counted every property as rented (« 2 sur 2 » with one vacant).
+- Gmail links did not open: an e-mail now opens through `?authuser=<address>`, and with a Gmail account every e-mail link (prefilled or not) opens Gmail’s compose window.
+- Searching or filtering with an empty choice (« Tous les biens »…) answered « L’action n’a pas pu être effectuée (422) »: contacts, documents, invoices, imports, inventory, inspections, timeline.
+- E-mails used a tenant's old address after a contact edit.
+- A contact edit did not reach a lease typed or imported without picking the contact; a renamed contact did not rename its leases.
+- The « Mettre à jour » button of the update notice did nothing.
+- Backups held an empty `files` folder.
+
+## 1.x
+
+Properties, documents with full-text search, photos, folders, imports, contacts and their
+exchanges (calls, Gmail), inspections, inventory, listings, loan applications, rent tracking,
+receipts, rent revision, expenses and yearly finances, partial payments, charge regularisation,
+property merge, Nextcloud agenda and tasks, installable app (PWA), the dense design system.

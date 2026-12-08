@@ -238,6 +238,10 @@ def checklist_progress_by_application(
 
 
 def approximate_total_cost(application: LoanApplication) -> int | None:
+    from app.services import loans
+
+    if loans.can_schedule(application):
+        return loans.totals(loans.schedule(application))["cost"]
     if application.monthly_payment_cents is None or application.duration_months is None:
         return None
     insurance = application.insurance_monthly_cents or 0

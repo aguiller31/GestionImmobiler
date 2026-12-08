@@ -135,7 +135,7 @@ def field_conflicts(target: Property, source: Property) -> list[dict]:
 
 
 def _role_rank(role: MemberRole) -> int:
-    return 2 if role == MemberRole.OWNER else 1
+    return {MemberRole.OWNER: 3, MemberRole.MANAGER: 2}.get(MemberRole(role), 1)
 
 
 def _property_tables() -> list[tuple]:

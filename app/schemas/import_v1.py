@@ -52,6 +52,7 @@ class RoleAssignment(ImportModel):
     role: Literal["notary", "seller", "buyer", "tenant", "former_tenant", "syndic", "insurer", "bank", "broker", "agency", "contractor", "diagnostician", "parking_manager", "utility", "family", "other"] = Field(default="other", description="Database contact role value.")
     start_date: Date | None = Field(default=None, description="Role start date (YYYY-MM-DD).")
     end_date: Date | None = Field(default=None, description="Role end date (YYYY-MM-DD).")
+    former: bool = Field(default=False, description="True when the contact no longer holds this role (e.g. a former syndic or parking manager).")
 
     _dates = field_validator("start_date", "end_date", mode="before")(_parse_date)
 
@@ -121,7 +122,7 @@ class DocumentMatch(ImportModel):
 class DocumentData(ImportModel):
     match: DocumentMatch = Field(default_factory=DocumentMatch, description="How to identify an existing document.")
     display_name: str | None = Field(default=None, description="Display name.")
-    category: Literal["Acquisition", "Diagnostics", "Copropriété", "Bail & locataires", "Factures & travaux", "Assurance", "Financement", "Impôts", "Parking", "Autre"] | None = Field(default=None, description="Database document category.")
+    category: Literal["Acquisition", "Diagnostics", "Copropriété", "Bail & locataires", "Factures & travaux", "Factures courantes", "Assurance", "Attestations", "Financement", "Impôts", "Parking", "Autre"] | None = Field(default=None, description="Database document category.")
     folder: str | None = Field(default=None, description="Existing virtual folder path.")
     doc_date: Date | None = Field(default=None, description="Document date (YYYY-MM-DD).")
     supplier: str | None = Field(default=None, description="Supplier or issuer.")
@@ -176,14 +177,19 @@ class LoanApplicationData(ImportModel):
     rate_percent: Decimal | None = Field(default=None, description="Interest rate as a percentage number (3.45 means 3.45%).")
     duration_months: int | None = Field(default=None, description="Loan duration in months.")
     monthly_payment_eur: Decimal | None = Field(default=None, description="Monthly payment in decimal euros.")
-    insurance_monthly_eur: Decimal | None = Field(default=None, description="Monthly insurance in decimal euros.")
+    insurance_monthly_eur: Decimal | None = Field(default=None, description="Fixed monthly insurance in decimal euros (when no insurance rate is given).")
+    insurance_rate_percent: Decimal | None = Field(default=None, description="Yearly borrower insurance rate as a percentage number (0.19 means 0.19%).")
+    insurance_basis: Literal["remaining", "initial"] | None = Field(default=None, description="Insurance rate applied to the remaining capital (decreasing, the usual bank table) or to the initial capital (fixed).")
+    fees_eur: Decimal | None = Field(default=None, description="Application and guarantee fees in decimal euros, paid at the release of funds.")
     applied_on: Date | None = Field(default=None, description="Application date (YYYY-MM-DD).")
     decided_on: Date | None = Field(default=None, description="Decision date (YYYY-MM-DD).")
+    disbursed_on: Date | None = Field(default=None, description="Release of funds (YYYY-MM-DD): start of the first, broken interest period.")
+    first_payment_on: Date | None = Field(default=None, description="Date of the first installment (YYYY-MM-DD).")
     notes: str | None = Field(default=None, description="Additional notes.")
     source: str = Field(default="", description="Evidence: file name, page and short quote.")
     confidence: Literal["high", "medium", "low"] = Field(default="high", description="Extraction confidence.")
 
-    _dates = field_validator("applied_on", "decided_on", mode="before")(_parse_date)
+    _dates = field_validator("applied_on", "decided_on", "disbursed_on", "first_payment_on", mode="before")(_parse_date)
 
 
 class ContactData(ImportModel):

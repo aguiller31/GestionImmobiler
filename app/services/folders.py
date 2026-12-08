@@ -339,7 +339,11 @@ def _ensure_path(
     return folder
 
 
-def apply_template(session: Session, property_: Property) -> int:
+def apply_template(
+    session: Session, property_: Property, *, commit: bool = True, on_create=None
+) -> int:
+    """Creates the kind's filing folders. ``commit=False`` and ``on_create`` let an import
+    run it inside its own transaction and record each folder for undo."""
     with TEMPLATE_PATH.open("rb") as source:
         templates = tomllib.load(source)
     definition = templates.get(property_.kind.value, {"folders": []})
@@ -363,7 +367,7 @@ def apply_template(session: Session, property_: Property) -> int:
                     name=name,
                     name_norm=name_norm,
                     sort_order=len(siblings),
-                    default_category=item.get("category"),
+                    default_category=DocumentCategory(item["category"]) if item.get("category") else None,
                     sensitive_default=bool(item.get("sensitive", False)) and index == len(parts) - 1,
                 )
                 session.add(folder)
@@ -371,8 +375,11 @@ def apply_template(session: Session, property_: Property) -> int:
                 existing.append(folder)
                 by_parent_and_name[key] = folder
                 added += 1
+                if on_create is not None:
+                    on_create(folder)
             parent_id = folder.id
-    session.commit()
+    if commit:
+        session.commit()
     return added
 
 

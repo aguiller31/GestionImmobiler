@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Relevé bancaire — Gestion immobilière{% endblock %}
+{% block content %}
+  <div class="page-heading">
+    <div><p class="eyebrow">Finances</p><h1>Rapprocher un relevé bancaire</h1></div>
+    <div class="heading-actions"><a role="button" class="secondary outline" href="/finances">Retour aux finances</a></div>
+  </div>
+  <p class="page-intro">Exportez le relevé depuis le site de votre banque (format CSV ou OFX), puis importez-le ici. L’application propose, pour chaque virement reçu, le locataire et le mois qu’il paie ; vérifiez, cochez, enregistrez. Un virement déjà enregistré ne l’est jamais deux fois.</p>
+  {% if message %}<p class="notice success" role="status">{{ icon('check') }} {{ message }}</p>{% endif %}
+  {% if error %}<p class="notice error preserve-lines" role="alert">{{ error }}</p>{% endif %}
+
+  {% if credits %}
+    <form method="post" action="/finances/bank/record" class="card">
+      <h2>Virements reçus ({{ credits|length }})</h2>
+      <div class="table-scroll">
+      <table>
+        <thead><tr><th scope="col"><span class="sr-only">Enregistrer</span></th><th scope="col">Date</th><th scope="col">Libellé</th><th scope="col">Montant</th><th scope="col">Locataire</th><th scope="col">Mois payé</th></tr></thead>
+        <tbody>
+          {% for credit in credits %}
+            <tr{% if credit.recorded %} class="muted"{% endif %}>
+              <td>
+                {% if credit.recorded %}
+                  <span class="badge" title="Déjà enregistré">{{ icon('check') }}</span>
+                {% else %}
+                  <input type="checkbox" name="use_{{ loop.index }}" value="1" aria-label="Enregistrer ce virement" {% if credit.tenant_id %}checked{% endif %}>
+                  <input type="hidden" name="line_{{ loop.index }}" value='{{ {"fingerprint": credit.fingerprint, "booked_on": credit.booked_on.isoformat(), "amount_cents": credit.amount_cents, "label": credit.label}|tojson|forceescape }}'>
+                {% endif %}
+              </td>
+              <td>{{ credit.booked_on.strftime('%d/%m/%Y') }}</td>
+              <td>{{ credit.label }}{% if credit.reasons %}<br><small class="muted">Reconnu : {{ credit.reasons|join(', ') }}</small>{% endif %}</td>
+              <td class="num">{{ credit.amount_cents|euros }} €</td>
+              <td>
+                {% if credit.recorded %}déjà enregistré{% else %}
+                <select name="tenant_{{ loop.index }}" aria-label="Locataire">
+                  <option value="">—</option>
+                  {% for tenant, prop in tenants %}<option value="{{ tenant.id }}" {% if tenant.id == credit.tenant_id %}selected{% endif %}>{{ tenant.name }} ({{ prop.name }})</option>{% endfor %}
+                </select>
+                {% endif %}
+              </td>
+              <td>{% if not credit.recorded %}<input type="month" name="month_{{ loop.index }}" value="{{ credit.month }}" aria-label="Mois payé">{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      <button type="submit">{{ icon('check') }} Enregistrer les paiements cochés</button>
+    </form>
+  {% endif %}
+
+  <section class="card">
+    <h2>{{ 'Importer un autre relevé' if credits else 'Importer un relevé' }}</h2>
+    {% if not tenants %}<p class="notice warning">Aucun bail avec un jour d’échéance : renseignez-le sur la fiche du locataire pour suivre ses paiements.</p>{% endif %}
+    <form method="post" action="/finances/bank/preview" enctype="multipart/form-data" class="stack-form">
+      <label for="statement">Relevé (CSV ou OFX)</label>
+      <input id="statement" type="file" name="statement" accept=".csv,.ofx,.qfx,.txt,text/csv" required>
+      <button type="submit">{{ icon('upload') }} Lire le relevé</button>
+    </form>
+  </section>
+
+  {% if recent %}
+    <section class="card">
+      <h2>Derniers virements enregistrés</h2>
+      <table>
+        <thead><tr><th scope="col">Date</th><th scope="col">Libellé</th><th scope="col">Montant</th><th scope="col">Locataire</th><th scope="col">Mois</th></tr></thead>
+        <tbody>
+          {% for row, name in recent %}
+            <tr><td>{{ row.booked_on.strftime('%d/%m/%Y') }}</td><td>{{ row.label }}</td><td class="num">{{ row.amount_cents|euros }} €</td><td>{{ name or '—' }}</td><td>{{ month_label(row.month) }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  {% endif %}
+{% endblock %}

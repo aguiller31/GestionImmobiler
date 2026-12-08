@@ -2991,8 +2991,9 @@ details.dropdown > summary::after {
 /* Areas of a property (documents, photos…): one row of tabs. */
 .property-tabs {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 0.1rem;
   margin: 0 0 0.75rem;
 }
 
@@ -4042,7 +4043,9 @@ form.contact-filters label[for="contact-query"] {
 }
 
 details.tenant-receipts,
-details.tenant-revision {
+details.tenant-revision,
+details.tenant-mail,
+details.tenant-guarantees {
   margin: 0.6rem 0 0;
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--pico-muted-border-color);
@@ -4051,9 +4054,57 @@ details.tenant-revision {
 }
 
 details.tenant-receipts > summary,
-details.tenant-revision > summary {
+details.tenant-revision > summary,
+details.tenant-mail > summary,
+details.tenant-guarantees > summary {
   font-size: 0.95rem;
   font-weight: 600;
+}
+
+.guarantee-list {
+  margin: 0.3rem 0 0.6rem;
+  padding: 0;
+  list-style: none;
+}
+
+.guarantee-list li {
+  margin: 0 0 0.4rem;
+  list-style: none;
+}
+
+.deposit-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8rem;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+}
+
+details.add-more > summary {
+  font-size: 0.9rem;
+  color: var(--primary);
+}
+
+.item-actions,
+.item-actions form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  margin: 0.3rem 0 0;
+}
+
+.item-actions label {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.item-actions input[type="date"] {
+  width: auto;
+  margin: 0;
+}
+
+.guarantee-ended {
+  color: var(--danger);
 }
 
 .receipt-links {
@@ -4080,6 +4131,24 @@ details.tenant-revision > summary {
   margin: 0;
   font-size: 0.9rem;
 }
+
+.revision-letter-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+.revision-letter-actions a,
+.revision-letter-actions .link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+}
+
+.revision-letter-actions svg { width: 1em; height: 1em; }
+.revision-draft.error { color: var(--danger, #b42318); }
 
 /* Rent receipt: reads like a letter, prints on one A4 page. */
 .receipt-toolbar {
@@ -4157,6 +4226,14 @@ details.tenant-revision > summary {
   padding: 0;
   border: 0;
   background: none;
+}
+
+.signature-image {
+  display: block;
+  max-width: 16rem;
+  max-height: 5rem;
+  object-fit: contain;
+  mix-blend-mode: multiply;
 }
 
 .signature-box {
@@ -4704,6 +4781,7 @@ body {
 .offline-page main {
   display: grid;
   place-items: center;
+  width: 100%;
   min-height: 100vh;
 }
 
@@ -4850,3 +4928,228 @@ body {
 }
 
 } /* @layer legacy */
+
+/* Login page: same centered card as the offline page, with a left-aligned form. */
+.login-card {
+  width: min(24rem, 100%);
+}
+
+.login-card form {
+  display: grid;
+  gap: 0.35rem;
+  width: 100%;
+  text-align: start;
+}
+
+.login-card form button {
+  margin-top: 0.5rem;
+}
+
+.login-card .login-help {
+  font-size: 0.85rem;
+}
+
+/* Short vertical forms (security page). */
+.stack-form {
+  display: grid;
+  gap: 0.35rem;
+  max-width: 24rem;
+  margin-block-end: 1rem;
+}
+
+.stack-form button {
+  justify-self: start;
+  margin-top: 0.4rem;
+}
+
+.secret-key {
+  word-break: break-all;
+  user-select: all;
+}
+
+.signed-in {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.login-card .passkey-button {
+  width: 100%;
+}
+
+.card table + .stack-form,
+.card table + .inline-form {
+  margin-block-start: 1rem;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+/* Short-term rentals: month calendar */
+.booking-calendar {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.booking-calendar th,
+.booking-calendar td {
+  height: 3.2rem;
+  padding: 0.25rem;
+  vertical-align: top;
+  border: 1px solid var(--pico-muted-border-color);
+  font-size: 0.85rem;
+}
+
+.booking-calendar td.booked {
+  background: #e6efe9;
+}
+
+.booking-calendar td small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.booking-calendar td.outside {
+  background: transparent;
+  border-color: transparent;
+}
+
+/* DPE energy classes (official scale colours) */
+.badge.dpe-a { background: #009a6e; color: #fff; border-color: transparent; }
+.badge.dpe-b { background: #45b649; color: #fff; border-color: transparent; }
+.badge.dpe-c { background: #a6cd39; color: #1a1a1a; border-color: transparent; }
+.badge.dpe-d { background: #f3e600; color: #1a1a1a; border-color: transparent; }
+.badge.dpe-e { background: #f0b40f; color: #1a1a1a; border-color: transparent; }
+.badge.dpe-f { background: #eb7c25; color: #1a1a1a; border-color: transparent; }
+.badge.dpe-g { background: #d7221f; color: #fff; border-color: transparent; }
+
+/* Tax return helper: two regimes side by side, the lower one highlighted */
+.tax-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.75rem; margin-block: 0.75rem; }
+.tax-compare article { margin: 0; padding: 0.9rem 1rem; border: 1px solid var(--pico-muted-border-color); border-radius: 0.6rem; }
+.tax-compare article.best { border-color: #6bb58a; background: #f0f9f3; }
+.tax-compare h3 { margin: 0 0 0.4rem; font-size: 1rem; }
+.tax-compare p { margin: 0.2rem 0; }
+.tax-lines .amount { text-align: end; white-space: nowrap; }
+
+/* Tenant portal: one narrow column, no app navigation */
+main.container.portal-main { width: min(100% - 2rem, 44rem); margin-inline: auto; padding-block: 1.5rem 3rem; }
+.portal-receipts { list-style: none; padding: 0; margin: 0; }
+.portal-receipts li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.45rem 0; border-bottom: 1px solid var(--pico-muted-border-color); }
+.portal-line { margin: 0; }
+
+/* Candidates: documents asked and checked (two columns on wide screens) */
+.doc-lists { display: grid; gap: 0 1.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); }
+.doc-lists h3 { margin-block: 0.75rem 0.25rem; }
+.doc-lists ul { margin-block: 0 0.5rem; }
+fieldset.doc-section { margin: 0 0 0.5rem; padding: 0; border: 0; }
+fieldset.doc-section > legend { font-weight: 600; margin-bottom: 0.25rem; }
+fieldset.doc-section label { display: flex; gap: 0.5rem; align-items: flex-start; margin-block: 0.25rem; font-weight: normal; }
+fieldset.doc-section input[type="checkbox"] { flex: none; margin-top: 0.2rem; }
+fieldset.doc-section .doc-parts { display: block; margin-block: 0.25rem; }
+fieldset.doc-section .doc-parts > label { margin-inline-start: 1.5rem; }
+#documents .form-actions + details, #documents details + details { margin-top: 0.75rem; }
+p.doc-missing { margin-block: 0.75rem 0.25rem; }
+.inline-actions { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; }
+.badge.muted { opacity: 0.7; }
+.property-grid article.muted { opacity: 0.75; }
+.tenant-contact-link { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.875rem; font-weight: 500; }
+/* Lease form: suggestions to tick next to a free field. */
+#lease-form .picks { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; margin-block: 0.3rem 0.4rem; }
+#lease-form label.pick { display: inline-flex; flex: 0 1 auto; width: auto; max-width: 100%; align-items: center; gap: 0.3rem; margin: 0; padding: 0.15rem 0.55rem;
+  border: 1px solid var(--pico-muted-border-color, #d0d5dd); border-radius: 999px; font-size: 0.85rem; font-weight: 400;
+  cursor: pointer; }
+#lease-form label.pick:has(input:checked) { border-color: var(--pico-primary, #2f5bd3); background: var(--pico-primary-background, #2f5bd3); color: var(--pico-primary-inverse, #fff); }
+#lease-form label.pick input { margin: 0; width: 0.95rem; height: 0.95rem; }
+#lease-form .draft-status { font-size: 0.85rem; }
+#lease-form .lease-field { display: flex; flex-direction: column; gap: 0.15rem; }
+#lease-form .lease-field > label { margin-bottom: 0; }
+
+/* Inspection: the condition chosen for an element stands out (filled, bold, ticked). */
+.condition-segments .condition-button {
+  border: 1px solid var(--line, #d0d5dd);
+  background: var(--surface, #fff);
+  color: var(--ink-2, #344054);
+  box-shadow: none;
+  outline: none;
+}
+.condition-segments .condition-button:hover { border-color: var(--pico-primary, #2f5bd3); }
+.condition-segments .condition-button.selected,
+.condition-segments .condition-button[aria-pressed="true"] {
+  position: relative;
+  border: 2px solid var(--pico-primary, #2f5bd3);
+  background: var(--pico-primary, #2f5bd3);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pico-primary, #2f5bd3) 25%, transparent);
+}
+.condition-segments .condition-button.selected::after {
+  content: "✓";
+  position: absolute;
+  top: -0.55rem;
+  right: -0.45rem;
+  display: grid;
+  place-items: center;
+  width: 1.2rem;
+  height: 1.2rem;
+  border-radius: 50%;
+  background: #12b76a;
+  color: #fff;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+/* Printed inspection reports and inventories: A4, columns that wrap, photos large enough to see
+   the details; as many pages as it takes. */
+@media print {
+  @page { size: A4; margin: 12mm; }
+  .skip-link, .no-print, .report-toolbar, .breadcrumb, .page-heading, .property-bar, nav { display: none !important; }
+  .print-document { font-size: 10pt; color: #000; }
+  .print-document h1 { font-size: 16pt; margin: 0 0 4pt; }
+  .print-document h2 { font-size: 12.5pt; margin: 10pt 0 4pt; break-after: avoid; }
+  .print-document h3 { font-size: 11pt; break-after: avoid; }
+  .print-document section { break-inside: auto; }
+  .print-document table, .print-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 9.5pt;
+  }
+  .print-document thead { display: table-header-group; }
+  .print-document tr { break-inside: avoid; }
+  .print-document th, .print-document td {
+    padding: 3pt 4pt;
+    border: 0.6pt solid #777;
+    vertical-align: top;
+    overflow-wrap: break-word;
+    hyphens: auto;
+    white-space: normal;
+    text-align: left;
+  }
+  .print-document figure.print-photo {
+    display: block;
+    width: 100%;
+    margin: 8pt 0;
+    break-inside: avoid;
+    text-align: center;
+  }
+  .print-document figure.print-photo img {
+    display: block;
+    width: auto;
+    max-width: 100%;
+    max-height: 115mm;
+    margin: 0 auto;
+    object-fit: contain;
+  }
+  .print-document figcaption { font-size: 9pt; margin-top: 2pt; }
+  .print-document .signature-blocks { display: grid; grid-template-columns: 1fr 1fr; gap: 12pt; break-inside: avoid; }
+  .print-document .signature-blocks section > div { height: 30mm; border-bottom: 0.6pt solid #222; }
+  /* The editable inventory is replaced by its print version. */
+  #inventory-content, .inventory-print-option, .inventory-import { display: none !important; }
+}
+.inventory-print .print-photo img { max-width: 100%; }

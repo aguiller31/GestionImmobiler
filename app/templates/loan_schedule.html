@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Tableau d’amortissement — {{ loan.bank_name }}{% endblock %}
+{% block content %}
+  {% set read_only = my_role is defined and my_role and my_role.value == 'viewer' %}
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="/properties/{{ property.id }}">{{ property.name }}</a> <span aria-hidden="true">›</span>
+    <a href="/properties/{{ property.id }}/applications/{{ loan.id }}">{{ loan.bank_name }}</a> <span aria-hidden="true">›</span>
+    <span aria-current="page">Tableau d’amortissement</span>
+  </nav>
+  <div class="page-heading">
+    <div><p class="eyebrow">{{ property.name }} — {{ loan.bank_name }}</p><h1>Tableau d’amortissement</h1></div>
+    <div class="heading-actions">
+      <a role="button" class="secondary outline" href="/properties/{{ property.id }}/applications/{{ loan.id }}/schedule.csv">{{ icon('download') }} Exporter (tableur)</a>
+    </div>
+  </div>
+  <p class="page-intro">
+    Prêt de {{ loan.amount_cents|euros }} € à {{ (loan.rate_bp / 100)|decimal_fr }} % sur {{ loan.duration_months }} mois, à échéances constantes
+    {%- if loan.insurance_rate_mpct %}, assurance {{ (loan.insurance_rate_mpct / 1000)|decimal_fr }} % par an sur {{ 'le capital restant dû' if on_remaining else 'le capital emprunté' }}{% endif %}.
+    {% if loan.disbursed_on %}Fonds débloqués le {{ loan.disbursed_on.strftime('%d/%m/%Y') }}, p{% else %}P{% endif %}remière échéance le {{ totals.first.date.strftime('%d/%m/%Y') }}{% if not loan.first_payment_on %} (à préciser dans la demande){% endif %}.
+  </p>
+
+  <div class="finance-cards">
+    <article><span>Échéance</span><strong>{{ totals.installment|euros }} €</strong>
+      <small>{% if on_remaining %}assurance comprise{% elif loan.insurance_rate_mpct or loan.insurance_monthly_cents %}dont {{ totals.first.insurance|euros }} € d’assurance{% else %}sans assurance{% endif %}{% if totals.first.payment != totals.installment %} ; la première : {{ totals.first.payment|euros }} €{% endif %}</small></article>
+    <article><span>Coût des intérêts</span><strong>{{ totals.interest|euros }} €</strong><small>sur toute la durée</small></article>
+    {% if totals.insurance %}<article><span>Coût de l’assurance</span><strong>{{ totals.insurance|euros }} €</strong><small>&nbsp;</small></article>{% endif %}
+    {% if totals.fees %}<article><span>Frais</span><strong>{{ totals.fees|euros }} €</strong><small>dossier et garantie</small></article>{% endif %}
+    <article><span>Coût total du crédit</span><strong>{{ totals.cost|euros }} €</strong><small>{{ totals.payment|euros }} € remboursés en tout</small></article>
+    <article><span>Dernière échéance</span><strong>{{ totals.end.strftime('%m/%Y') }}</strong><small>{{ totals.months }} échéances</small></article>
+  </div>
+  {% if payment_check %}
+    <p class="notice warning">{{ icon('alert') }} La mensualité indiquée par la banque ({{ payment_check.typed|euros }} €) diffère de celle calculée ({{ payment_check.computed|euros }} €). Vérifiez le taux, la durée et l’assurance (taux et base de calcul) d’après l’offre ou le tableau de la banque.</p>
+  {% endif %}
+
+  <section class="card" aria-labelledby="years-title">
+    <h2 id="years-title">Par année</h2>
+    <p class="muted"><small>Les intérêts, l’assurance emprunteur et les frais de dossier ou de garantie se déduisent des revenus fonciers (ligne 250 de la déclaration 2044) ; le capital remboursé ne se déduit pas.</small></p>
+    <div class="table-scroll">
+      <table class="tax-lines">
+        <thead><tr><th scope="col">Année</th><th scope="col" class="amount">Échéances</th><th scope="col" class="amount">Capital</th><th scope="col" class="amount">Intérêts</th><th scope="col" class="amount">Assurance</th><th scope="col" class="amount">Frais</th><th scope="col" class="amount">Déductible</th><th scope="col" class="amount">Restant dû</th>{% if not read_only %}<th scope="col"><span class="sr-only">Dépense</span></th>{% endif %}</tr></thead>
+        <tbody>
+          {% for y in years %}
+            <tr>
+              <td>{{ y.year }}{% if y.months < 12 %} <small class="muted">({{ y.months }} mois)</small>{% endif %}</td>
+              <td class="amount">{{ y.payment|euros }} €</td>
+              <td class="amount">{{ y.principal|euros }} €</td>
+              <td class="amount">{{ y.interest|euros }} €</td>
+              <td class="amount">{{ y.insurance|euros }} €</td>
+              <td class="amount">{{ y.fees|euros }} €</td>
+              <td class="amount"><strong>{{ y.deductible|euros }} €</strong></td>
+              <td class="amount">{{ y.remaining|euros }} €</td>
+              {% if not read_only %}
+                <td>
+                  {% if y.year in recorded and recorded[y.year] %}<span class="badge success">Dans les dépenses</span>
+                  {% elif y.year in recorded %}
+                    <form method="post" action="/properties/{{ property.id }}/applications/{{ loan.id }}/interest/{{ y.year }}">
+                      <button type="submit" class="link-button" title="La dépense enregistrée ne correspond plus au tableau">Mettre à jour la dépense</button></form>
+                  {% elif y.year <= this_year %}
+                    <form method="post" action="/properties/{{ property.id }}/applications/{{ loan.id }}/interest/{{ y.year }}">
+                      <button type="submit" class="link-button">Ajouter aux dépenses</button></form>
+                  {% endif %}
+                </td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot><tr><th scope="row">Total</th><td class="amount">{{ totals.payment|euros }} €</td><td class="amount">{{ totals.principal|euros }} €</td><td class="amount">{{ totals.interest|euros }} €</td><td class="amount">{{ totals.insurance|euros }} €</td><td class="amount">{{ totals.fees|euros }} €</td><td class="amount">{{ totals.cost|euros }} €</td><td></td>{% if not read_only %}<td></td>{% endif %}</tr></tfoot>
+      </table>
+    </div>
+  </section>
+
+  <details class="card">
+    <summary>Détail des {{ totals.months }} échéances</summary>
+    <div class="table-scroll">
+      <table class="tax-lines loan-table">
+        <thead><tr><th scope="col">N°</th><th scope="col">Date</th><th scope="col" class="amount">Échéance</th><th scope="col" class="amount">Capital amorti</th><th scope="col" class="amount">Intérêts</th><th scope="col" class="amount">Intérêts cumulés</th><th scope="col" class="amount">Assurance</th><th scope="col" class="amount">Frais</th><th scope="col" class="amount">Capital restant dû</th></tr></thead>
+        <tbody>
+          {% for r in table %}
+            {% if r.year_total %}
+              <tr class="year-total"><th scope="row" colspan="2">Total année {{ r.year }}</th><td class="amount">{{ r.payment|euros }}</td><td class="amount">{{ r.principal|euros }}</td><td class="amount">{{ r.interest|euros }}</td><td></td><td class="amount">{{ r.insurance|euros }}</td><td class="amount">{{ r.fees|euros }}</td><td></td></tr>
+            {% else %}
+              <tr{% if r.release %} class="muted"{% endif %}><td>{{ 'Déblocage' if r.release else r.number }}</td><td>{{ r.date.strftime('%d/%m/%Y') }}</td><td class="amount">{{ r.payment|euros }}</td><td class="amount">{{ r.principal|euros }}</td><td class="amount">{{ r.interest|euros }}</td><td class="amount">{{ r.interest_total|euros }}</td><td class="amount">{{ r.insurance|euros }}</td><td class="amount">{{ r.fees|euros }}</td><td class="amount">{{ r.remaining|euros }}</td></tr>
+            {% endif %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted"><small>Montants en euros. Intérêts d’un mois : capital restant dû × taux / 12{% if loan.disbursed_on %} ; première période comptée en jours (/ 365) depuis le déblocage{% endif %}{% if on_remaining %} ; assurance : capital restant dû × taux d’assurance / 12, comprise dans l’échéance constante{% endif %} ; la dernière échéance absorbe les arrondis.</small></p>
+  </details>
+{% endblock %}

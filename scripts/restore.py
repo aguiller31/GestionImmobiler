@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -12,21 +13,39 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from app.config import validate_library_path
-from scripts.snapshot_common import reject_symlinks, verify_database
+from app.services.backups import decrypt_file
+from app.services.snapshots import reject_symlinks, verify_database
 
 
 def restore_snapshot(
     snapshot: Path,
     data_dir: Path,
     library_dir: Path | None = None,
+    passphrase: str | None = None,
 ) -> int:
     snapshot = snapshot.resolve()
-    if not snapshot.is_dir() or not (snapshot / "app.db").is_file():
+    encrypted = snapshot / "app.db.enc"
+    if not snapshot.is_dir() or not ((snapshot / "app.db").is_file() or encrypted.is_file()):
         raise ValueError("Le dossier de sauvegarde est invalide.")
     if not any((snapshot / name).is_dir() for name in ("library", "files")):
         raise ValueError("La sauvegarde ne contient ni bibliothèque ni fichiers historiques.")
     reject_symlinks(snapshot)
-    hash_count = verify_database(snapshot / "app.db", snapshot)
+    clear_db = tempfile.TemporaryDirectory(prefix=".restore-db-")
+    database = snapshot / "app.db"
+    if not database.is_file():
+        passphrase = passphrase or os.getenv("APP_BACKUP_PASSPHRASE", "")
+        if not passphrase:
+            raise ValueError("Sauvegarde chiffrée : indiquez la phrase secrète (APP_BACKUP_PASSPHRASE).")
+        database = Path(clear_db.name) / "app.db"
+        decrypt_file(encrypted, database, passphrase)
+    try:
+        return _restore(snapshot, database, data_dir, library_dir)
+    finally:
+        clear_db.cleanup()
+
+
+def _restore(snapshot: Path, database: Path, data_dir: Path, library_dir: Path | None) -> int:
+    hash_count = verify_database(database, snapshot)
 
     data_dir = data_dir.expanduser().resolve()
     library_dir = Path(library_dir or data_dir / "library").expanduser().resolve()
@@ -53,7 +72,7 @@ def restore_snapshot(
         library_dir.parent.mkdir(parents=True, exist_ok=True)
         library_stage = Path(tempfile.mkdtemp(prefix=".restore-library-", dir=library_dir.parent))
     try:
-        shutil.copy2(snapshot / "app.db", stage / "app.db")
+        shutil.copy2(database, stage / "app.db")
         for directory in ("files", "thumbs", "trash"):
             if (snapshot / directory).is_dir():
                 shutil.copytree(snapshot / directory, stage / directory)

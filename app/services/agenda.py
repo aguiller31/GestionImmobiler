@@ -166,10 +166,11 @@ def upcoming(
                 add(tenant.lease_end, "lease_end", f"Fin du bail de {tenant.name}",
                     tenant.property_id, url, f"lease-end-{tenant.id}",
                     "Prévoir l’état des lieux de sortie et la remise des clés.")
-            deadline = _add_months(tenant.lease_end, DEPOSIT_RETURN_MONTHS)
-            if tenant.lease_end < today <= deadline:
+            keys = tenant.deposit_keys_returned or tenant.lease_end
+            deadline = _add_months(keys, 1 if tenant.deposit_keys_returned and tenant.deposit_conform else DEPOSIT_RETURN_MONTHS)
+            if tenant.deposit_returned_on is None and tenant.deposit_cents and tenant.lease_end < today <= deadline:
                 add(deadline, "deposit", f"Restituer le dépôt de garantie de {tenant.name}",
-                    tenant.property_id, url, f"deposit-{tenant.id}",
+                    tenant.property_id, f"/properties/{tenant.property_id}/tenants/{tenant.id}/deposit", f"deposit-{tenant.id}",
                     "Au plus tard 1 mois après la remise des clés si l’état des lieux de sortie "
                     "est conforme, 2 mois sinon.")
         if tenant.lease_start > today:
@@ -182,6 +183,46 @@ def upcoming(
                 overdue=revision < today)
             items[-1]["skip_url"] = f"/properties/{tenant.property_id}/tenants/{tenant.id}/revision/skip"
 
+    from app.models import LeaseGuarantee
+    from app.services.guarantees import KINDS as GUARANTEE_KINDS
+
+    for guarantee, tenant in session.exec(
+        select(LeaseGuarantee, Tenant).join(Tenant, Tenant.id == LeaseGuarantee.tenant_id).where(
+            Tenant.property_id.in_(property_ids), LeaseGuarantee.ends_on.is_not(None),
+            LeaseGuarantee.ends_on >= today, LeaseGuarantee.ends_on <= limit,
+            (Tenant.lease_end.is_(None)) | (Tenant.lease_end > LeaseGuarantee.ends_on),
+        )
+    ).all():
+        add(guarantee.ends_on, "guarantee", f"Fin de la garantie de {tenant.name}", tenant.property_id,
+            f"/properties/{tenant.property_id}#tenant-{tenant.id}", f"guarantee-{guarantee.id}",
+            f"{GUARANTEE_KINDS.get(guarantee.kind, '')} : {guarantee.name}. À renouveler ou remplacer.")
+
+    from app.models import Diagnostic
+    from app.services import diagnostics as diagnostics_svc
+
+    by_property: dict[int, list[Diagnostic]] = {}
+    for diagnostic in session.exec(select(Diagnostic).where(Diagnostic.property_id.in_(property_ids))).all():
+        by_property.setdefault(diagnostic.property_id, []).append(diagnostic)
+    for property_ in properties:
+        latest = diagnostics_svc.latest_by_kind(by_property.get(property_.id, []))
+        url = f"/properties/{property_.id}/diagnostics"
+        for diagnostic in latest.values():
+            if diagnostic.valid_until is not None and diagnostic.valid_until <= limit:
+                label = diagnostics_svc.KINDS[diagnostic.kind]
+                add(diagnostic.valid_until, "diagnostic", f"Diagnostic à refaire : {label}", property_.id, url,
+                    f"diagnostic-{diagnostic.id}", f"Réalisé le {diagnostic.done_on.strftime('%d/%m/%Y')}, "
+                    "à renouveler avant de signer ou renouveler un bail.", overdue=diagnostic.valid_until < today)
+        ban = diagnostics_svc.rental_ban(property_, latest)
+        if ban is not None and ban[1] <= limit:
+            add(ban[1], "diagnostic", f"Logement classé {ban[0]} : location interdite", property_.id, url,
+                f"dpe-ban-{property_.id}-{ban[0]}", "Plus de nouveau bail ni de renouvellement sans travaux de "
+                "rénovation énergétique et nouveau DPE.", overdue=ban[1] < today)
+
+    from app.services import property_contracts
+
+    for day, title, property_id, url, uid, detail in property_contracts.agenda_items(session, property_ids, today, limit):
+        add(day, "contract", title, property_id, url, uid, detail)
+
     items.sort(key=lambda item: (item["date"], item["property_name"], item["title"]))
     return items
 
@@ -192,6 +233,9 @@ KIND_LABELS = {
     "lease_end": "Fin de bail",
     "deposit": "Dépôt de garantie",
     "revision": "Révision du loyer",
+    "guarantee": "Garantie",
+    "diagnostic": "Diagnostic",
+    "contract": "Contrat",
 }
 
 

@@ -3,6 +3,22 @@
 {% block content %}
   <h1>État du service</h1>
   <p class="page-intro">Informations techniques sur l’installation, utiles en cas de souci ou avant une mise à jour.</p>
+  {% from "partials/icons.html" import icon %}
+  <section class="card">
+    <h2>Surveillance</h2>
+    <p class="muted"><small>Vérifié toutes les heures ; en cas de problème, chaque utilisateur reçoit une notification et un e-mail.</small></p>
+    <table>
+      <tbody>
+        {% for check in health.checks %}
+          <tr>
+            <th scope="row">{{ check.label }}</th>
+            <td>{% if check.ok %}<span class="badge rented">OK</span>{% elif check.ok is none %}<span class="badge">Non configuré</span>{% else %}<span class="badge error">Problème</span>{% endif %}</td>
+            <td>{{ check.detail }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
   <article>
     <dl>
       <dt>Version</dt><dd>{{ health.version }}</dd>

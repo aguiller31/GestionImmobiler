@@ -42,6 +42,34 @@ self.addEventListener("message", (event) => {
   if (data.type === "CLEAR_PAGES") event.waitUntil(clearPages());
 });
 
+// Notifications sent by the server (Web Push): {title, body, url}.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (_error) { data = { body: event.data && event.data.text() }; }
+  event.waitUntil(self.registration.showNotification(data.title || "Gestion immobilière", {
+    body: data.body || "",
+    icon: "/static/pwa/icon-192.png",
+    badge: "/static/pwa/icon-192.png",
+    data: { url: data.url || "/" },
+    lang: "fr",
+  }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || "/", self.location.origin).href;
+  event.waitUntil((async () => {
+    for (const client of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) {
+      if ("focus" in client) {
+        await client.focus();
+        if ("navigate" in client) await client.navigate(target);
+        return;
+      }
+    }
+    await self.clients.openWindow(target);
+  })());
+});
+
 async function setUser(userId) {
   const cache = await caches.open(META_CACHE);
   await cache.put("/__meta/user", new Response(userId));

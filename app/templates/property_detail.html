@@ -2,6 +2,7 @@
 {% block title %}{{ property.name }} — Gestion immobilière{% endblock %}
 {% block content %}
   {% from "partials/icons.html" import icon %}
+  {% set read_only = my_role is defined and my_role and my_role.value == 'viewer' %}
   <nav aria-label="Fil d’Ariane" class="breadcrumb"><a href="/">Mes biens</a> <span aria-hidden="true">›</span> <span aria-current="page">{{ property.name }}</span></nav>
   <div class="page-heading property-heading">
     <div class="property-identity">
@@ -19,8 +20,10 @@
       <details class="dropdown action-menu">
         <summary role="button" class="secondary outline">Plus</summary>
         <div class="dropdown-menu">
+          <a href="/letters?property={{ property.id }}">Courriers</a>
           <a href="/properties/{{ property.id }}/applications/compare">Comparer les prêts</a>
           <a href="/imports?property_id={{ property.id }}&amp;scope=bundle">Import JSON</a>
+          {% if my_role is defined and my_role and my_role.value == 'owner' %}<a href="/properties/{{ property.id }}/export.json" download="{{ property.name }}.json">Exporter en JSON</a>{% endif %}
           <form method="post" action="/properties/{{ property.id }}/folders/apply-template" class="template-action">
             <button class="menu-item" type="submit">Appliquer le modèle de dossiers</button>
           </form>
@@ -29,29 +32,36 @@
       </details>
     </div>
   </div>
-  <nav aria-label="Sections de la page" class="section-nav">
-    <a href="#sec-overview">Aperçu</a>
-    <a href="#sec-tenants">Locataires</a>
-    <a href="#sec-exchanges">Échanges</a>
-    <a href="#sec-contacts">Contacts</a>
-    <a href="#sec-tasks">À faire</a>
-    <a href="#sec-events">Événements</a>
-    <a href="#sec-history">Historique</a>
-    <a href="#sec-inspections">États des lieux</a>
-    <a href="#sec-finance">Prêts &amp; annonces</a>
-    <a href="#sec-documents">Documents</a>
-  </nav>
+  {% set open_tasks = tasks.open|length %}
+  {% set projects_count = loan_application_cards|length + listing_cards|length %}
+  {% set tabs = [
+    ("apercu", "home", "Aperçu", none),
+    ("suivi", "calendar", "À faire et journal", open_tasks or none),
+    ("echanges", "users", "Échanges et contacts", property_contacts|length or none),
+    ("documents", "file", "Documents", none),
+    ("projets", "bank", "Prêts et annonces", projects_count or none),
+    ("historique", "clipboard", "Historique", none),
+  ] %}
   {% if request.query_params.get('merged') %}
     <p class="notice success" role="status">{{ icon('check') }} Fusion terminée : tout le contenu de l’autre bien est maintenant ici. Le détail est dans l’<a href="#sec-history">historique</a>.</p>
   {% endif %}
   {% include "partials/rent_alerts.html" %}
 
+  <div class="property-tabs-panels" data-tabs>
+    <div role="tablist" aria-label="Rubriques du bien" class="section-nav page-tabs" hidden>
+      {% for key, icon_name, label, count in tabs %}
+        <button type="button" role="tab" id="tab-{{ key }}" aria-controls="panel-{{ key }}" data-tab="{{ key }}" aria-selected="{{ 'true' if loop.first else 'false' }}"{% if not loop.first %} tabindex="-1"{% endif %}>{{ icon(icon_name) }}<span>{{ label }}</span>{% if count %}<span class="tab-count">{{ count }}</span>{% endif %}</button>
+      {% endfor %}
+    </div>
+
+    <div role="tabpanel" id="panel-apercu" aria-labelledby="tab-apercu" class="tab-panel">
   <div class="property-overview" id="sec-overview">
     {% include "partials/property_info.html" %}
 
     {% include "partials/rental_summary.html" %}
   </div>
 
+      {% if features.access_first %}{% include "partials/access_items.html" %}{% endif %}
   <div class="property-columns" id="sec-tenants">
     <section aria-labelledby="key-info-title" class="key-info-section">
       <h2 id="key-info-title">Informations pratiques</h2>
@@ -61,13 +71,36 @@
     </section>
 
     <section aria-labelledby="tenants-title" class="tenant-section">
-      <h2 id="tenants-title">Locataires et historique</h2>
+      <div class="card-title-row">
+        <h2 id="tenants-title">Locataires et historique</h2>
+        {% if features.bookings %}<a class="compact secondary outline" role="button" href="/properties/{{ property.id }}/bookings">Locations courtes</a>{% endif %}
+      </div>
       <div id="tenant-list">{% include "partials/tenant_list.html" %}</div>
     </section>
   </div>
+      {% if not features.access_first %}{% include "partials/access_items.html" %}{% endif %}
+    </div>
 
-  <div id="sec-exchanges" hx-get="/properties/{{ property.id }}/interactions/recent" hx-trigger="load" hx-swap="innerHTML"></div>
+    <div role="tabpanel" id="panel-suivi" aria-labelledby="tab-suivi" class="tab-panel">
+  <section id="sec-tasks" aria-labelledby="tasks-title" class="event-section">
+    <div class="card-title-row">
+      <h2 id="tasks-title">À faire</h2>
+      <a class="compact secondary outline" role="button" href="/properties/{{ property.id }}/maintenance">Contrats d’entretien</a>
+    </div>
+    <div id="task-list">
+      {% include "partials/task_list.html" %}
+    </div>
+  </section>
+  <section id="sec-events" aria-labelledby="events-title" class="event-section">
+    <h2 id="events-title">Journal des événements</h2>
+    <div id="event-list">
+      {% include "partials/event_list.html" %}
+    </div>
+  </section>
+    </div>
 
+    <div role="tabpanel" id="panel-echanges" aria-labelledby="tab-echanges" class="tab-panel">
+  <div id="sec-exchanges" hx-get="/properties/{{ property.id }}/interactions/recent" hx-trigger="intersect once" hx-swap="innerHTML"><p class="muted">Chargement des échanges…</p></div>
   <section id="sec-contacts" aria-labelledby="property-contacts-title">
     <div class="card-title-row">
       <h2 id="property-contacts-title">Contacts</h2>
@@ -76,9 +109,9 @@
     {% if property_contacts %}
       <div class="property-grid">
         {% for association, contact in property_contacts %}
-          <article>
+          <article{% if role_is_former(association) %} class="muted"{% endif %}>
             <h3><a href="/contacts/{{ contact.id }}">{{ contact.display_name }}</a></h3>
-            <span class="badge">{{ contact_role_labels[association.role] }}</span>
+            <span class="badge">{{ role_label(association) }}</span>
             {% if contact.phone %}<p><a href="tel:{{ contact.phone|replace(' ', '') }}">{{ contact.phone }}</a></p>{% else %}<p><a class="muted" href="/contacts/{{ contact.id }}#points-title">+ Ajouter un téléphone</a></p>{% endif %}
             {% if contact.email %}<p><a href="mailto:{{ contact.email }}">{{ contact.email }}</a></p>{% endif %}
           </article>
@@ -88,28 +121,34 @@
       <p class="muted">Aucun contact associé à ce bien.</p>
     {% endif %}
   </section>
-
-  <section id="sec-tasks" aria-labelledby="tasks-title" class="event-section">
-    <h2 id="tasks-title">À faire</h2>
-    <div id="task-list">
-      {% include "partials/task_list.html" %}
     </div>
-  </section>
 
-  <section id="sec-events" aria-labelledby="events-title" class="event-section">
-    <h2 id="events-title">Journal des événements</h2>
-    <div id="event-list">
-      {% include "partials/event_list.html" %}
-    </div>
-  </section>
-
-  <section id="sec-history" aria-labelledby="timeline-title">
-    <h2 id="timeline-title">Historique du bien</h2>
-    <div id="property-timeline" hx-get="/properties/{{ property.id }}/timeline" hx-trigger="load" hx-swap="innerHTML">
-      <p class="muted">Chargement de l’historique…</p>
-    </div>
-  </section>
-
+    <div role="tabpanel" id="panel-documents" aria-labelledby="tab-documents" class="tab-panel">
+  <div class="property-columns recent-content" id="sec-documents">
+    <section aria-labelledby="documents-title">
+      <div class="card-title-row">
+        <h2 id="documents-title">Derniers documents</h2>
+        <a href="/properties/{{ property.id }}/documents">Tout voir</a>
+      </div>
+      <ul class="recent-list">
+        {% for document in recent_documents %}
+          <li><a href="/properties/{{ property.id }}/documents/{{ document.id }}/preview">{{ document.display_name }}</a><small>{{ document.doc_date.strftime('%d/%m/%Y') if document.doc_date else 'Date non renseignée' }}</small></li>
+        {% else %}<li class="muted">Aucun document.</li>{% endfor %}
+      </ul>
+    </section>
+    <section aria-labelledby="invoices-title">
+      <div class="card-title-row">
+        <h2 id="invoices-title">Dernières factures</h2>
+        <a href="/properties/{{ property.id }}/invoices">Tout voir</a>
+      </div>
+      <ul class="recent-list">
+        {% for document in recent_invoices %}
+          <li><a href="/properties/{{ property.id }}/documents/{{ document.id }}/preview">{{ document.display_name }}</a><small>{% if document.amount_cents is not none %}{{ document.amount_cents|euros }} € · {% endif %}{{ document.doc_date.strftime('%d/%m/%Y') if document.doc_date else 'Date non renseignée' }}</small></li>
+        {% else %}<li class="muted">Aucune facture enregistrée.</li>{% endfor %}
+      </ul>
+    </section>
+  </div>
+  {% if features.inspections %}
   <section id="sec-inspections" class="inspection-property-summary" aria-labelledby="inspections-summary-title">
     <div class="card-title-row">
       <h2 id="inspections-summary-title">États des lieux</h2>
@@ -127,7 +166,10 @@
       </p>
     </div>
   </section>
+  {% endif %}
+    </div>
 
+    <div role="tabpanel" id="panel-projets" aria-labelledby="tab-projets" class="tab-panel">
   <section id="sec-finance" aria-labelledby="loan-applications-title">
     <div class="card-title-row">
       <h2 id="loan-applications-title">Demandes de prêt</h2>
@@ -153,7 +195,6 @@
       <p class="muted">Aucune demande de prêt.</p>
     {% endif %}
   </section>
-
   <section aria-labelledby="listings-title">
     <div class="card-title-row">
       <h2 id="listings-title">Annonces</h2>
@@ -181,29 +222,15 @@
       <p class="muted">Aucune annonce enregistrée.</p>
     {% endif %}
   </section>
+    </div>
 
-  <div class="property-columns recent-content" id="sec-documents">
-    <section aria-labelledby="documents-title">
-      <div class="card-title-row">
-        <h2 id="documents-title">Derniers documents</h2>
-        <a href="/properties/{{ property.id }}/documents">Tout voir</a>
-      </div>
-      <ul class="recent-list">
-        {% for document in recent_documents %}
-          <li><a href="/properties/{{ property.id }}/documents/{{ document.id }}/preview">{{ document.display_name }}</a><small>{{ document.doc_date.strftime('%d/%m/%Y') if document.doc_date else 'Date non renseignée' }}</small></li>
-        {% else %}<li class="muted">Aucun document.</li>{% endfor %}
-      </ul>
-    </section>
-    <section aria-labelledby="invoices-title">
-      <div class="card-title-row">
-        <h2 id="invoices-title">Dernières factures</h2>
-        <a href="/properties/{{ property.id }}/invoices">Tout voir</a>
-      </div>
-      <ul class="recent-list">
-        {% for document in recent_invoices %}
-          <li><a href="/properties/{{ property.id }}/documents/{{ document.id }}/preview">{{ document.display_name }}</a><small>{% if document.amount_cents is not none %}{{ document.amount_cents|euros }} € · {% endif %}{{ document.doc_date.strftime('%d/%m/%Y') if document.doc_date else 'Date non renseignée' }}</small></li>
-        {% else %}<li class="muted">Aucune facture enregistrée.</li>{% endfor %}
-      </ul>
-    </section>
+    <div role="tabpanel" id="panel-historique" aria-labelledby="tab-historique" class="tab-panel">
+  <section id="sec-history" aria-labelledby="timeline-title">
+    <h2 id="timeline-title">Historique du bien</h2>
+    <div id="property-timeline" hx-get="/properties/{{ property.id }}/timeline" hx-trigger="intersect once" hx-swap="innerHTML">
+      <p class="muted">Chargement de l’historique…</p>
+    </div>
+  </section>
+    </div>
   </div>
 {% endblock %}

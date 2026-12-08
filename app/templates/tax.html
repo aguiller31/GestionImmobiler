@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Déclaration {{ year }} — Gestion immobilière{% endblock %}
+{% block content %}
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="/finances?year={{ year }}{{ entity_query }}">Finances</a> <span aria-hidden="true">›</span>
+    <span aria-current="page">Déclaration</span>
+  </nav>
+  <div class="page-heading">
+    <div>
+      <p class="eyebrow">Revenus {{ year }}, à déclarer en {{ year + 1 }}</p>
+      <h1>Déclaration des revenus locatifs</h1>
+    </div>
+    <div class="heading-actions">
+      <form method="get" class="inline-form year-picker" data-autosubmit>
+        <label for="year">Année</label>
+        <select id="year" name="year">
+          {% for item in years %}<option value="{{ item }}" {% if item == year %}selected{% endif %}>{{ item }}</option>{% endfor %}
+        </select>
+        {% if entities %}
+        <label for="entity">Détenteur</label>
+        <select id="entity" name="entity">
+          <option value="">Tous</option>
+          <option value="perso" {% if entity == 'perso' %}selected{% endif %}>En nom propre</option>
+          {% for item in entities %}<option value="{{ item.id }}" {% if entity == item.id|string %}selected{% endif %}>{{ item.name }}</option>{% endfor %}
+        </select>
+        {% endif %}
+        <noscript><button type="submit">Afficher</button></noscript>
+      </form>
+    </div>
+  </div>
+  <p class="page-intro">Les montants viennent des loyers encaissés et des dépenses saisies dans Finances. En location nue, les charges récupérables sont écartées des deux côtés ; en meublé, elles comptent dans les recettes et les dépenses. Vérifiez-les avant de les reporter : cette page prépare la déclaration, elle ne remplace pas les formulaires officiels ni un comptable.</p>
+
+  {% if entity_obj and entity_obj.kind == 'sci_ir' %}
+    <p class="notice info">{{ icon('info') }} {{ entity_obj.name }} est une SCI à l’impôt sur le revenu : elle dépose la déclaration <strong>2072</strong> (mêmes règles que ci-dessous, au régime réel). Chaque associé reporte ensuite sa quote-part du résultat sur sa propre 2044 (ligne 440).</p>
+  {% elif entity_obj and entity_obj.kind == 'sci_is' %}
+    <p class="notice warning">{{ icon('alert') }} {{ entity_obj.name }} est une SCI à l’impôt sur les sociétés : ces calculs ne s’appliquent pas (liasse 2065 et comptabilité commerciale). Donnez le <a href="/finances/fec?year={{ year }}{{ entity_query }}">fichier des écritures (FEC)</a> à votre expert-comptable.</p>
+  {% elif entities and not entity %}
+    <p class="notice info">{{ icon('info') }} Certains biens sont détenus par une SCI ou une indivision : choisissez le détenteur ci-dessus pour des montants à déclarer séparément.</p>
+  {% endif %}
+
+  {% set f = foncier %}
+  <section class="card" aria-labelledby="foncier-title">
+    <h2 id="foncier-title">Location nue : revenus fonciers</h2>
+    {% if not f.properties %}
+      <p class="muted">Aucun bien loué nu.</p>
+    {% else %}
+      <p class="muted"><small>{{ f.properties|map(attribute='name')|join(', ') }}</small></p>
+      <div class="tax-compare">
+        <article class="{{ 'best' if f.best == 'micro' else '' }}">
+          <h3>Micro-foncier</h3>
+          {% if f.micro_allowed %}
+            <p>Revenu imposable : <strong>{{ f.micro_taxable|euros }} €</strong></p>
+            <p class="muted"><small>{{ f.gross|euros }} € de loyers bruts − 30 % d’abattement. À reporter case 4BE de la déclaration 2042, sans formulaire 2044.</small></p>
+          {% else %}
+            <p class="muted">Impossible : les loyers bruts dépassent {{ limits.MICRO_FONCIER_LIMIT|euros }} €.</p>
+          {% endif %}
+        </article>
+        <article class="{{ 'best' if f.best == 'reel' else '' }}">
+          <h3>Régime réel (2044)</h3>
+          {% if f.net >= 0 %}
+            <p>Revenu foncier net : <strong>{{ f.net|euros }} €</strong></p>
+          {% else %}
+            <p>Déficit foncier : <strong>{{ f.deficit|euros }} €</strong></p>
+            <p class="muted"><small>Dont {{ f.deficit_global|euros }} € imputables sur le revenu global (case 4BC) et {{ f.deficit_carried|euros }} € reportables sur les revenus fonciers des 10 années suivantes (case 4BB).</small></p>
+          {% endif %}
+          <p class="muted"><small>Option pour 3 ans au moins.</small></p>
+        </article>
+      </div>
+      <p class="notice info">{{ icon('info') }} {% if f.best == 'micro' %}Le micro-foncier donne le revenu imposable le plus bas.{% else %}Le régime réel donne le revenu imposable le plus bas.{% endif %} Le plafond de 15 000 € s’apprécie pour tout le foyer fiscal, y compris les biens gérés ailleurs.</p>
+
+      <h3>Lignes du formulaire 2044</h3>
+      <div class="table-scroll">
+        <table class="tax-lines">
+          <thead><tr><th scope="col">Ligne</th><th scope="col">Libellé</th><th scope="col" class="amount">Montant</th></tr></thead>
+          <tbody>
+            {% for line in f.lines %}<tr><td>{{ line.code }}</td><td>{{ line.label }}</td><td class="amount">{{ line.cents|euros }} €</td></tr>{% endfor %}
+            {% for line in f.deductions %}<tr><td>{{ line.code }}</td><td>{{ line.label }}</td><td class="amount">{{ line.cents|euros }} €</td></tr>{% endfor %}
+            <tr><td></td><th scope="row">Total des frais et charges</th><td class="amount">{{ f.total_deductions|euros }} €</td></tr>
+            <tr><td>420</td><th scope="row">Résultat foncier</th><td class="amount"><strong>{{ f.net|euros }} €</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+      {% if f.unclassified %}
+        <p class="notice warning">{{ icon('alert') }} {{ f.unclassified|euros }} € de dépenses sont classées « Autre » ou « Factures courantes » et ne sont pas comptées : choisissez leur catégorie dans Finances si elles sont déductibles.</p>
+      {% endif %}
+    {% endif %}
+  </section>
+
+  {% set m = lmnp %}
+  <section class="card" aria-labelledby="lmnp-title">
+    <h2 id="lmnp-title">Location meublée : LMNP (bénéfices industriels et commerciaux)</h2>
+    {% if not m.properties %}
+      <p class="muted">Aucun bien loué meublé ni location courte.</p>
+    {% else %}
+      <p class="muted"><small>{{ m.properties|map(attribute='name')|join(', ') }}</small></p>
+      <div class="tax-compare">
+        <article class="{{ 'best' if m.best == 'micro' else '' }}">
+          <h3>Micro-BIC</h3>
+          {% if m.micro_allowed %}
+            <p>Revenu imposable : <strong>{{ m.micro_taxable|euros }} €</strong></p>
+            <p class="muted"><small>Recettes de {{ m.receipts|euros }} € : abattement de 50 % sur la location meublée{% if m.stays %} et de 30 % sur les locations courtes (meublé de tourisme non classé){% endif %}. Recettes à reporter case 5ND (5NG pour le tourisme) de la déclaration 2042-C-PRO.</small></p>
+          {% else %}
+            <p class="muted">Impossible : recettes au-dessus des plafonds ({{ limits.MICRO_BIC_LIMIT|euros }} €, {{ limits.MICRO_BIC_TOURISM_LIMIT|euros }} € pour les locations courtes).</p>
+          {% endif %}
+        </article>
+        <article class="{{ 'best' if m.best == 'reel' else '' }}">
+          <h3>Régime réel</h3>
+          <p>Résultat : <strong>{{ m.reel|euros }} €</strong></p>
+          <p class="muted"><small>Liasse 2031 et 2033, en général via un expert-comptable ou un service en ligne. Donnez-lui le <a href="/finances/fec?year={{ year }}{{ entity_query }}">fichier des écritures (FEC) {{ year }}</a>.</small></p>
+        </article>
+      </div>
+      <div class="table-scroll">
+        <table class="tax-lines">
+          <tbody>
+            <tr><td>Loyers et charges encaissés (meublé)</td><td class="amount">{{ m.long_term|euros }} €</td></tr>
+            {% if m.stays %}<tr><td>Locations courtes (montants payés par les voyageurs)</td><td class="amount">{{ m.stays|euros }} €</td></tr>{% endif %}
+            <tr><td>Charges déductibles (dépenses saisies, commissions)</td><td class="amount">− {{ m.expenses|euros }} €</td></tr>
+            <tr><th scope="row">Résultat avant amortissement</th><td class="amount">{{ m.before_depreciation|euros }} €</td></tr>
+            <tr><td>Amortissement du bâti déduit <small class="muted">(prix d’achat − 15 % de terrain, sur 30 ans)</small></td><td class="amount">− {{ m.depreciation_used|euros }} €</td></tr>
+            <tr><th scope="row">Résultat imposable au réel</th><td class="amount"><strong>{{ m.reel|euros }} €</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+      {% if m.depreciation_carried %}
+        <p class="muted"><small>{{ m.depreciation_carried|euros }} € d’amortissement ne peuvent pas créer de déficit : ils se reportent sans limite de durée sur les bénéfices suivants.</small></p>
+      {% endif %}
+      {% if m.missing_price %}
+        <p class="notice warning">{{ icon('alert') }} Prix ou date d’achat manquant pour {{ m.missing_price|join(', ') }} : leur amortissement n’est pas compté. Renseignez-les dans les informations du bien.</p>
+      {% endif %}
+      <p class="muted"><small>Seul le bâti est amorti ici ; le mobilier (5 à 10 ans), les travaux et les frais d’acquisition peuvent l’être aussi. Depuis 2025, les amortissements déduits sont réintégrés dans la plus-value en cas de vente. Le statut reste non professionnel tant que les recettes meublées sont inférieures à 23 000 € ou aux autres revenus d’activité du foyer.</small></p>
+    {% endif %}
+  </section>
+{% endblock %}

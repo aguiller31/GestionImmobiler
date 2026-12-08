@@ -323,6 +323,122 @@ def _migration_expense_company(connection) -> None:
     _add_column(connection, "expenses", "notes", "TEXT")
 
 
+def _migration_imported_contact_points(connection) -> None:
+    """Contacts created by the JSON import had Contact.email/phone but no rows in
+    the multi-value tables, so « Coordonnées » showed nothing: copy them again."""
+    _migration_add_interactions(connection)
+
+
+def _migration_sign_in(connection) -> None:
+    """Optional password and authenticator secret per user; sessions come from create_all."""
+    _add_column(connection, "users", "password_hash", "VARCHAR(300)")
+    _add_column(connection, "users", "totp_secret", "VARCHAR(64)")
+
+
+def _migration_smtp_host(connection) -> None:
+    """Optional sending server per mail account (empty: derived from the IMAP server)."""
+    _add_column(connection, "mail_accounts", "smtp_host", "VARCHAR(255)")
+
+
+def _migration_rent_mail(connection) -> None:
+    """Automatic e-mails per lease; the rent_mailings table comes from create_all."""
+    _add_column(connection, "tenants", "auto_notice", "BOOLEAN NOT NULL DEFAULT 0")
+    _add_column(connection, "tenants", "auto_receipt", "BOOLEAN NOT NULL DEFAULT 0")
+
+
+def _migration_deposit_return(connection) -> None:
+    _add_column(connection, "tenants", "deposit_deductions", "TEXT")
+    _add_column(connection, "tenants", "deposit_conform", "BOOLEAN NOT NULL DEFAULT 1")
+    _add_column(connection, "tenants", "deposit_keys_returned", "DATE")
+    _add_column(connection, "tenants", "deposit_returned_on", "DATE")
+
+
+def _migration_user_profile(connection) -> None:
+    for column in ("first_name", "last_name", "phone", "email"):
+        _add_column(connection, "users", column, "VARCHAR")
+
+
+def _migration_rent_control(connection) -> None:
+    for column in ("rent_reference_cents", "rent_reference_max_cents"):
+        _add_column(connection, "properties", column, "INTEGER")
+
+
+def _migration_loan_schedule(connection) -> None:
+    _add_column(connection, "loan_applications", "first_payment_on", "DATE")
+
+
+def _migration_tenant_portal(connection) -> None:
+    _add_column(connection, "tenants", "portal_token_hash", "VARCHAR(64)")
+    connection.exec_driver_sql(
+        "CREATE INDEX IF NOT EXISTS ix_tenants_portal_token_hash ON tenants (portal_token_hash)"
+    )
+
+
+def _migration_entities(connection) -> None:
+    _add_column(connection, "properties", "entity_id", "INTEGER REFERENCES entities(id) ON DELETE SET NULL")
+
+
+def _migration_candidate_docs(connection) -> None:
+    _add_column(connection, "users", "candidate_docs_tenant", "TEXT")
+    _add_column(connection, "users", "candidate_docs_guarantor", "TEXT")
+
+
+def _migration_revision_date(connection) -> None:
+    _add_column(connection, "tenants", "revision_date", "DATE")
+
+
+def _migration_former_roles(connection) -> None:
+    _add_column(connection, "contact_properties", "former", "BOOLEAN NOT NULL DEFAULT 0")
+
+
+def _migration_candidate_occupation(connection) -> None:
+    _add_column(connection, "candidates", "occupation", "VARCHAR(12)")
+
+
+def _migration_property_enclosed(connection) -> None:
+    _add_column(connection, "properties", "enclosed", "BOOLEAN NOT NULL DEFAULT 0")
+
+
+def _migration_revision_letter(connection) -> None:
+    _add_column(connection, "rent_revisions", "irl_quarter", "INTEGER")
+    _add_column(connection, "rent_revisions", "irl_year", "INTEGER")
+    _add_column(connection, "rent_revisions", "charges_cents", "INTEGER")
+
+
+def _migration_diagnostic_document(connection) -> None:
+    _add_column(connection, "diagnostics", "document_id", "INTEGER REFERENCES documents(id) ON DELETE SET NULL")
+
+
+def _migration_expense_contract(connection) -> None:
+    _add_column(connection, "expenses", "contract_id", "INTEGER REFERENCES property_contracts(id) ON DELETE SET NULL")
+
+
+def _migration_loan_details(connection) -> None:
+    _add_column(connection, "loan_applications", "insurance_rate_mpct", "INTEGER")
+    _add_column(connection, "loan_applications", "insurance_on_remaining", "BOOLEAN NOT NULL DEFAULT 1")
+    _add_column(connection, "loan_applications", "disbursed_on", "DATE")
+    _add_column(connection, "loan_applications", "fees_cents", "INTEGER")
+
+
+def _migration_lease_from_candidate(connection) -> None:
+    # The lease form's values (JSON), so that the draft and the lease to sign say the same thing.
+    _add_column(connection, "tenants", "lease_options", "TEXT")
+    _add_column(connection, "candidates", "tenant_id", "INTEGER REFERENCES tenants(id) ON DELETE SET NULL")
+
+
+def _migration_candidate_contacts(connection) -> None:
+    # Each candidate gets a contact (temporary until they become a tenant), and letters can be
+    # written to any contact.
+    _add_column(connection, "contacts", "temporary", "BOOLEAN NOT NULL DEFAULT 0")
+    _add_column(connection, "candidates", "contact_id", "INTEGER REFERENCES contacts(id) ON DELETE SET NULL")
+    _add_column(connection, "letters", "contact_id", "INTEGER REFERENCES contacts(id) ON DELETE CASCADE")
+
+
+def _migration_guarantor_contacts(connection) -> None:
+    # A guarantor taken over from a candidate becomes a contact, linked to the guarantee.
+    _add_column(connection, "lease_guarantees", "contact_id", "INTEGER REFERENCES contacts(id) ON DELETE SET NULL")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -337,6 +453,28 @@ MIGRATIONS = [
     (11, _migration_calendar_insecure_tls),
     (12, _migration_revision_skip),
     (13, _migration_expense_company),
+    (14, _migration_imported_contact_points),
+    (15, _migration_sign_in),
+    (16, _migration_smtp_host),
+    (17, _migration_rent_mail),
+    (18, _migration_deposit_return),
+    (19, _migration_user_profile),
+    (20, _migration_rent_control),
+    (21, _migration_loan_schedule),
+    (22, _migration_tenant_portal),
+    (23, _migration_entities),
+    (24, _migration_candidate_docs),
+    (25, _migration_revision_date),
+    (26, _migration_former_roles),
+    (27, _migration_candidate_occupation),
+    (28, _migration_property_enclosed),
+    (29, _migration_revision_letter),
+    (30, _migration_diagnostic_document),
+    (31, _migration_expense_contract),
+    (32, _migration_loan_details),
+    (33, _migration_lease_from_candidate),
+    (34, _migration_candidate_contacts),
+    (35, _migration_guarantor_contacts),
 ]
 
 

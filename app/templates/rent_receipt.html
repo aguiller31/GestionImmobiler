@@ -12,7 +12,7 @@
     <a role="button" class="secondary outline" href="/properties/{{ property.id }}#tenant-{{ tenant.id }}">Retour au bien</a>
     {% if not landlord.postal_address %}
       <p class="notice warning">Votre adresse n’est pas renseignée : elle doit figurer sur la quittance.
-        <a href="/settings/account#landlord-title">Ajoutez-la dans Mes réglages</a>.</p>
+        <a href="/settings/account#profile-title">Ajoutez-la dans Mes réglages</a>.</p>
     {% endif %}
     {% if partial %}
       <p class="notice warning">Le loyer de ce mois n’est pas entièrement payé (reste {{ remaining_cents|euros }} €) : la loi prévoit dans ce cas un <strong>reçu</strong>, pas une quittance. La quittance sera disponible une fois le mois soldé.</p>
@@ -28,21 +28,22 @@
     <div class="receipt-parties">
       <section>
         <h2>Bailleur</h2>
-        <p><strong>{{ landlord.name }}</strong><br>
-          {% if landlord.postal_address %}<span class="preserve-lines">{{ landlord.postal_address }}</span>{% else %}<span class="muted no-print">(adresse à compléter)</span>{% endif %}</p>
+        <p><strong>{{ display_name(landlord, property) }}</strong>
+          {% for line in landlord_lines(landlord, property) %}<br>{{ line }}{% endfor %}
+          {% if not landlord.postal_address %}<br><span class="muted no-print">(adresse à compléter)</span>{% endif %}</p>
       </section>
       <section>
         <h2>Locataire</h2>
-        <p><strong>{{ tenant.name }}</strong><br>{{ property.address }}</p>
+        <p><strong>{{ tenant.name }}</strong>{% for line in tenant_address(tenant, property) %}<br>{{ line }}{% endfor %}</p>
       </section>
     </div>
     <section>
-      <h2>Logement loué</h2>
-      <p>{{ property.address }}{% if property.lot %} — lot {{ property.lot }}{% endif %}</p>
+      <h2>{{ words.heading }}</h2>
+      <p>{{ premises_line }}</p>
     </section>
     <table class="receipt-amounts">
       <tbody>
-        <tr><th scope="row">Loyer hors charges</th><td>{{ rent_cents|euros }} €</td></tr>
+        <tr><th scope="row">{{ words.rent_label }}</th><td>{{ rent_cents|euros }} €</td></tr>
         <tr><th scope="row">Provision pour charges</th><td>{{ charges_cents|euros }} €</td></tr>
       </tbody>
       <tfoot>
@@ -53,18 +54,20 @@
         {% endif %}
       </tfoot>
     </table>
-    <p>Je soussigné(e) <strong>{{ landlord.name }}</strong>, bailleur du logement désigné ci-dessus,
+    <p>Je soussigné(e) <strong>{{ display_name(landlord, property) }}</strong>, bailleur {{ words.of_it }},
       déclare avoir reçu de <strong>{{ tenant.name }}</strong> la somme de
-      <strong>{{ (rent_cents + charges_cents)|euros }} €</strong> au titre du loyer et des charges
+      <strong>{{ (rent_cents + charges_cents)|euros }} €</strong> {{ words.for_what }}
       pour la période du {{ first_day.strftime('%d/%m/%Y') }} au {{ last_day.strftime('%d/%m/%Y') }}{% if partial %}, à valoir sur le loyer et les charges de cette période, dont le montant total est de {{ due_cents|euros }} €.
       Il reste à payer {{ remaining_cents|euros }} €.</p>
     <p class="receipt-legal">Ce reçu constate un paiement partiel ; il ne vaut pas quittance. Une quittance sera délivrée lorsque le terme aura été entièrement payé.</p>{% else %},
       et lui en donne quittance, sous réserve de tous mes droits.</p>
-    <p class="receipt-legal">Cette quittance annule tous les reçus qui auraient pu être établis précédemment en cas de paiement partiel du montant du présent terme. Elle est à conserver par le locataire.</p>{% endif %}
+    <p class="receipt-legal">Cette quittance annule tous les reçus qui auraient pu être établis précédemment en cas de paiement partiel du montant du présent terme. {{ words.legal }} Elle est à conserver par le locataire.</p>{% endif %}
     <footer class="receipt-signature">
       <p>Fait le {{ issued_on.strftime('%d/%m/%Y') }}</p>
       <p>Signature du bailleur :</p>
-      <div class="signature-box" aria-hidden="true"></div>
+      {% set signature_src = signature_url(current_user) %}
+      {% if signature_src %}<img class="signature-image" src="{{ signature_src }}" alt="Signature du bailleur">{% else %}<div class="signature-box" aria-hidden="true"></div>
+        <p class="muted no-print"><small><a href="/settings/account#signature-title">Ajoutez votre signature</a> pour qu’elle soit imprimée ici.</small></p>{% endif %}
     </footer>
   </article>
 {% endblock %}

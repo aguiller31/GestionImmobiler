@@ -7,6 +7,7 @@ properties, tenants, months or expenses.
 """
 
 import csv
+import re
 import io
 from datetime import date
 
@@ -15,6 +16,8 @@ from sqlmodel import Session, select
 from pathlib import PurePath
 
 from app.models import (
+    INVOICE_CATEGORIES,
+    PropertyContract,
     Contact,
     ContactKind,
     Document,
@@ -37,6 +40,7 @@ CATEGORY_LABELS = {
     ExpenseCategory.CONDO_FEES: "Charges de copropriété",
     ExpenseCategory.PROPERTY_TAX: "Taxe foncière",
     ExpenseCategory.INSURANCE: "Assurance (PNO, loyers impayés…)",
+    ExpenseCategory.UTILITIES: "Factures courantes (électricité, eau, internet…)",
     ExpenseCategory.LOAN_INTEREST: "Intérêts d’emprunt",
     ExpenseCategory.MANAGEMENT: "Frais de gestion / agence",
     ExpenseCategory.OTHER: "Autre",
@@ -171,17 +175,19 @@ _CATEGORY_KEYWORDS = [
     (ExpenseCategory.PROPERTY_TAX, ("taxe fonciere", "impots fonciers", "avis d imposition")),
     (ExpenseCategory.CONDO_FEES, ("copropriete", "syndic", "appel de fonds", "charges de copro")),
     (ExpenseCategory.INSURANCE, ("assurance", "pno ", "loyers impayes")),
+    (ExpenseCategory.UTILITIES, ("electricite", "edf ", "engie", "gaz ", "eau ", "internet", "box ",
+                                 "energie", "d'eau", "veolia")),
     (ExpenseCategory.LOAN_INTEREST, ("interets", "emprunt", "echeancier", "pret immobilier")),
     (ExpenseCategory.MANAGEMENT, ("agence", "gestion locative", "honoraires", "frais de gestion")),
 ]
 
 
-def suggest_category(*texts: str | None) -> ExpenseCategory:
+def suggest_category(*texts: str | None, default: ExpenseCategory = ExpenseCategory.WORKS) -> ExpenseCategory:
     words = " " + " ".join(normalize(text or "") for text in texts) + " "
     for category, keywords in _CATEGORY_KEYWORDS:
         if any(f" {keyword}" in words for keyword in keywords):  # word start
             return category
-    return ExpenseCategory.WORKS
+    return default
 
 
 def _invoice_label(document: Document) -> str:
@@ -213,15 +219,20 @@ def invoice_candidates(session: Session, property_id: int, year: int) -> list[di
     added_ever = select(Expense.document_id).where(
         Expense.property_id == property_id, Expense.document_id.is_not(None)
     )
+    # A bill linked to the payment of a contract is already counted, whatever the year.
+    paid_by_contract = select(Expense.document_id).where(
+        Expense.property_id == property_id, Expense.document_id.is_not(None), Expense.contract_id.is_not(None)
+    )
     query = select(Document).where(
         Document.property_id == property_id,
         Document.trashed_at.is_(None),
-        Document.category == DocumentCategory.INVOICES_WORKS,
+        Document.category.in_(INVOICE_CATEGORIES),
         (
             (Document.doc_date >= start) & (Document.doc_date <= end)
             & Document.id.not_in(added_this_year)
         )
         | (Document.doc_date.is_(None) & Document.id.not_in(added_ever)),
+        Document.id.not_in(paid_by_contract),
     )
     if excluded_tags:
         query = query.where(
@@ -233,15 +244,33 @@ def invoice_candidates(session: Session, property_id: int, year: int) -> list[di
         query.order_by(Document.doc_date.is_(None), Document.doc_date, Document.id)
         .limit(MAX_INVOICE_CANDIDATES)
     ).all()
+    contracts = session.exec(select(PropertyContract).where(
+        PropertyContract.property_id == property_id, PropertyContract.paid_by == "landlord")).all() if documents else []
     return [
         {
             "document": document,
             "label": _invoice_label(document),
             "company": (document.supplier or "").strip(),
-            "category": suggest_category(document.display_name, document.supplier, document.notes),
+            "category": suggest_category(
+                document.display_name, document.supplier, document.notes,
+                default=(ExpenseCategory.UTILITIES if document.category == DocumentCategory.UTILITY_BILLS
+                         else ExpenseCategory.WORKS),
+            ),
+            "contract": _matching_contract(document, contracts),
         }
         for document in documents
     ]
+
+
+def _matching_contract(document: Document, contracts) -> "PropertyContract | None":
+    """The contract whose provider the bill names (« EDF » in « Facture EDF mars »): its payments
+    are recorded on the contract, so the bill should be linked there, not added again."""
+    text = normalize(" ".join(filter(None, (document.display_name, document.supplier))))
+    for contract in contracts:
+        provider = normalize(contract.provider or "")
+        if len(provider) >= 3 and re.search(rf"\b{re.escape(provider)}\b", text):
+            return contract
+    return None
 
 
 def add_expenses_from_invoices(
@@ -317,6 +346,8 @@ def yearly_summary(session: Session, properties: list[Property], year: int) -> d
             "property": item,
             "rent": 0,
             "charges": 0,
+            "stays": 0,
+            "stays_fees": 0,
             "months_paid": 0,
             "expenses": 0,
             "recoverable": 0,
@@ -362,13 +393,18 @@ def yearly_summary(session: Session, properties: list[Property], year: int) -> d
             row["by_category"][expense.category] = (
                 row["by_category"].get(expense.category, 0) + expense.amount_cents
             )
-    totals = {"rent": 0, "charges": 0, "income": 0, "expenses": 0, "result": 0, "by_category": {}}
+        from app.services.bookings import net_by_property
+
+        for property_id, (net, fees) in net_by_property(session, property_ids, year).items():
+            rows[property_id]["stays"] = net
+            rows[property_id]["stays_fees"] = fees
+    totals = {"rent": 0, "charges": 0, "stays": 0, "income": 0, "expenses": 0, "result": 0, "by_category": {}}
     for row in rows.values():
-        row["income"] = row["rent"] + row["charges"]
+        row["income"] = row["rent"] + row["charges"] + row["stays"]
         row["result"] = row["income"] - row["expenses"]
         price = row["property"].purchase_price_cents
         row["gross_yield"] = round(row["rent"] * 100 / price, 2) if price else None
-        for key in ("rent", "charges", "income", "expenses", "result"):
+        for key in ("rent", "charges", "stays", "income", "expenses", "result"):
             totals[key] += row[key]
         for category, amount in row["by_category"].items():
             totals["by_category"][category] = totals["by_category"].get(category, 0) + amount

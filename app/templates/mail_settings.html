@@ -6,14 +6,50 @@
   {% if message %}<p class="notice success" role="status">{{ message }}</p>{% endif %}
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
 
-  <section aria-labelledby="landlord-title" id="landlord">
-    <h2 id="landlord-title">Vos coordonnées de bailleur</h2>
-    <p class="muted">Imprimées sur les quittances de loyer, qui doivent mentionner le nom et l’adresse du bailleur.</p>
-    <form method="post" action="/settings/account/address" class="form-grid">
+  <section aria-labelledby="notifications-title" id="notifications" data-push data-key="{{ push_key }}">
+    <h2 id="notifications-title">Notifications</h2>
+    <p class="muted">Sur votre téléphone ou votre ordinateur : {% if notify_hour >= 0 %}chaque matin à {{ notify_hour }} h, les échéances du jour et les loyers en retard ; {% endif %}et les alertes du serveur (sauvegarde en échec, disque presque plein).</p>
+    <p data-push-status role="status">…</p>
+    <div class="row-actions">
+      <button type="button" class="compact" data-push-on hidden>Activer sur cet appareil</button>
+      <button type="button" class="compact secondary outline" data-push-test hidden>Envoyer une notification de test</button>
+      <button type="button" class="compact secondary outline" data-push-off hidden>Désactiver sur cet appareil</button>
+    </div>
+    {% if push_devices %}
+      <p class="muted"><small>Appareils : {% for device in push_devices %}{{ device.device or 'appareil' }}{% if not loop.last %}, {% endif %}{% endfor %}.</small></p>
+    {% endif %}
+  </section>
+  <script type="module" src="{{ url_for('static', path='js/notifications.js') }}?v={{ asset_version }}"></script>
+
+  <section aria-labelledby="profile-title" id="profile">
+    <h2 id="profile-title">Mon profil</h2>
+    <p class="muted">Ces coordonnées figurent sur les documents envoyés aux locataires (quittances, avis d’échéance, baux, relances). Une quittance doit mentionner le nom et l’adresse du bailleur.</p>
+    {% if request.query_params.get('profile') %}<p class="notice success" role="status">Profil enregistré.</p>{% endif %}
+    <form method="post" action="/settings/account/profile" class="form-grid">
+      <label>Prénom<input name="first_name" maxlength="100" autocomplete="given-name" value="{{ current_user.first_name or '' }}"></label>
+      <label>Nom<input name="last_name" maxlength="100" autocomplete="family-name" value="{{ current_user.last_name or '' }}"></label>
+      <label>Téléphone<input name="phone" type="tel" maxlength="50" autocomplete="tel" value="{{ current_user.phone or '' }}"></label>
+      <label>E-mail<input name="email" type="email" maxlength="254" autocomplete="email" value="{{ current_user.email or '' }}"></label>
       <label class="wide">Adresse postale
-        <textarea name="postal_address" rows="3" maxlength="300" placeholder="Ex. : 4 avenue des Pins&#10;31000 Toulouse">{{ current_user.postal_address or '' }}</textarea>
+        <textarea name="postal_address" rows="3" maxlength="300" autocomplete="street-address" placeholder="Ex. : 4 avenue des Pins&#10;31000 Toulouse">{{ current_user.postal_address or '' }}</textarea>
       </label>
-      <div class="form-actions wide"><button type="submit" class="compact">Enregistrer l’adresse</button></div>
+      <p class="muted wide"><small>Sur les documents : « {{ display_name(current_user) }} ». Sans prénom ni nom, c’est le nom d’utilisateur qui est utilisé.</small></p>
+      <div class="form-actions wide"><button type="submit" class="compact">Enregistrer le profil</button></div>
+    </form>
+  </section>
+
+  <section aria-labelledby="signature-title" id="signature">
+    <h2 id="signature-title">Ma signature</h2>
+    <p class="muted">Imprimée sur les quittances, avis d’échéance, relances, baux, avenants et décomptes que vous générez. Signez sur une feuille blanche, prenez-la en photo ou scannez-la : le fond est recadré automatiquement. L’image reste sur ce serveur.</p>
+    {% if request.query_params.get('signature') %}<p class="notice success" role="status">Signature enregistrée.</p>{% endif %}
+    {% set signature_src = signature_url(current_user) %}
+    {% if signature_src %}<p><img class="signature-image" src="{{ signature_src }}" alt="Votre signature"></p>{% endif %}
+    <form method="post" action="/settings/account/signature" enctype="multipart/form-data" class="form-grid">
+      <label class="wide">{{ 'Remplacer l’image' if signature_src else 'Image de la signature' }} (PNG ou JPEG)
+        <input type="file" name="signature" accept="image/png,image/jpeg,image/webp" required>
+      </label>
+      <div class="form-actions wide"><button type="submit" class="compact">Enregistrer la signature</button>
+        {% if signature_src %}<button type="submit" class="compact secondary outline" formaction="/settings/account/signature/delete" formnovalidate formenctype="application/x-www-form-urlencoded">Supprimer</button>{% endif %}</div>
     </form>
   </section>
 
@@ -86,7 +122,7 @@
 
   <section aria-labelledby="mail-accounts-title">
     <h2 id="mail-accounts-title">Comptes Gmail</h2>
-    <p class="muted">Lecture seule : l’application n’envoie ni ne modifie aucun message et ne stocke que les en-têtes (date, sens, objet, pièce jointe).
+    <p class="muted">L’application relève les en-têtes de vos échanges (date, sens, objet, pièce jointe) sans modifier aucun message. Elle n’envoie un e-mail que lorsque vous le demandez (avis d’échéance, quittance, relance), avec votre premier compte : il part de votre adresse et apparaît dans vos messages envoyés.
       {% if auto_interval %}Les comptes cochés « Synchronisation automatique » sont relevés toutes les {{ auto_interval }} minutes.{% else %}La synchronisation automatique est désactivée sur ce serveur (<code>MAIL_SYNC_INTERVAL_MIN=0</code>).{% endif %}</p>
     <details><summary>Comment obtenir un mot de passe d’application ?</summary>
       <p>Activez la validation en deux étapes sur votre compte Google, puis créez un « mot de passe d’application » (myaccount.google.com → Sécurité → Mots de passe des applications). Activez aussi IMAP dans Gmail (Paramètres → Transfert et POP/IMAP). Le mot de passe est enregistré dans la base locale et n’est jamais réaffiché.</p>
@@ -111,6 +147,7 @@
             <summary>Options avancées</summary>
             <div class="form-grid">
               <label>Serveur IMAP <input name="imap_host" maxlength="255" value="{{ account.imap_host }}"></label>
+              <label>Serveur d’envoi (SMTP) <input name="smtp_host" maxlength="255" value="{{ account.smtp_host or '' }}" placeholder="automatique (smtp.gmail.com:465)"></label>
               <label>Dossier <input name="folder" maxlength="255" value="{{ account.folder }}"></label>
               <label>Variable d’environnement (facultatif) <input name="password_env" maxlength="100" value="{{ account.password_env or '' }}" placeholder="GMAIL_APP_PASSWORD"></label>
               {% if account.app_password %}<label class="inline-label"><input type="checkbox" name="clear_password" value="1"> Effacer le mot de passe enregistré</label>{% endif %}
@@ -123,6 +160,7 @@
         <div class="row-actions">
           <form method="post" action="/settings/mail/{{ account.id }}/sync"><button class="compact" type="submit">Synchroniser maintenant</button></form>
           <form method="post" action="/settings/mail/{{ account.id }}/test"><button class="compact secondary" type="submit">Tester la connexion</button></form>
+          <form method="post" action="/settings/mail/{{ account.id }}/send-test"><button class="compact secondary" type="submit">M’envoyer un e-mail de test</button></form>
           <form method="post" action="/settings/mail/{{ account.id }}/delete" onsubmit="return confirm('Supprimer ce compte ?')"><button class="compact secondary outline" type="submit">Supprimer</button></form>
         </div>
         {% if account.last_sync_at %}<small class="muted">Dernière synchronisation : {{ account.last_sync_at.strftime('%d/%m/%Y %H:%M') }} (UTC)</small>{% endif %}
@@ -140,6 +178,7 @@
         <summary>Options avancées</summary>
         <div class="form-grid">
           <label>Serveur IMAP <input name="imap_host" maxlength="255" value="imap.gmail.com"></label>
+          <label>Serveur d’envoi (SMTP) <input name="smtp_host" maxlength="255" placeholder="automatique (smtp.gmail.com:465)"></label>
           <label>Dossier <input name="folder" maxlength="255" value="[Gmail]/All Mail"></label>
           <label>Ou variable d’environnement du mot de passe <input name="password_env" maxlength="100" placeholder="GMAIL_APP_PASSWORD"></label>
         </div>

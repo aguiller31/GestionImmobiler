@@ -8,12 +8,20 @@
   ("/photos", "image", "Photos"),
   ("/invoices", "receipt", "Factures"),
   ("/finances", "euro", "Finances"),
+  ("/contracts", "key", "Contrats"),
   ("/inventory", "box", "Inventaire"),
   ("/inspections", "clipboard", "États des lieux"),
+  ("/candidates", "users", "Candidats"),
   ("/emergency", "alert", "Fiche d’urgence"),
+  ("/sharing", "users", "Partage"),
 ] %}
+{% set kind_features = property_features(property) %}
+{% set areas = areas|reject("in", [] if kind_features.inventory else [("/inventory", "box", "Inventaire")])|reject("in", [] if kind_features.inspections else [("/inspections", "clipboard", "États des lieux")])|list %}
 <div class="property-bar no-print">
   <a class="property-bar-name" href="{{ base_url }}">{{ property.name }}</a>
+  {% if my_role is defined and my_role and my_role.value == "viewer" %}
+    <span class="badge" title="Vous pouvez consulter ce bien, pas le modifier">Lecture seule</span>
+  {% endif %}
   <nav aria-label="Espaces du bien {{ property.name }}" class="property-tabs">
     {% for suffix, name, label in areas %}
       {% set active = (rest == suffix) if not suffix else rest.startswith(suffix) %}

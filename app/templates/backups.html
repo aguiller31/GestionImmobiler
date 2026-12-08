@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Sauvegardes et export — Gestion immobilière{% endblock %}
+{% block content %}
+  <div class="page-heading">
+    <div><p class="eyebrow">Outils</p><h1>Sauvegardes et export</h1></div>
+    {% if backup.configured %}
+      <div class="heading-actions">
+        <form method="post" action="/settings/backups/run" class="inline-form">
+          <button type="submit" {% if backup.running %}disabled aria-disabled="true"{% endif %}>{{ icon('download') }} Sauvegarder maintenant</button>
+        </form>
+      </div>
+    {% endif %}
+  </div>
+  <p class="page-intro">Chaque sauvegarde contient la base et tous les fichiers. Les fichiers inchangés ne sont pas recopiés : une sauvegarde par nuit prend peu de place. Chaque sauvegarde est vérifiée (intégrité de la base et empreinte de chaque fichier) avant que les plus anciennes soient supprimées.</p>
+
+  {% if request.query_params.get('started') or backup.running %}
+    <p class="notice" role="status">{{ icon('info') }} Sauvegarde en cours… Rechargez la page dans un instant.</p>
+  {% endif %}
+
+  <section class="card" id="export">
+    <h2>Exporter toutes les données</h2>
+    <p>Un fichier ZIP avec la base complète et tous les documents et photos, rangés par bien avec leurs noms d’origine. Il se lit sans l’application : pratique pour garder une copie ailleurs ou changer d’outil.</p>
+    <form method="post" action="/settings/export" class="inline-form">
+      <button type="submit" class="secondary outline">{{ icon('download') }} Télécharger l’export (.zip)</button>
+    </form>
+  </section>
+
+  {% if not backup.configured %}
+    <section class="card">
+      <h2>Activer les sauvegardes</h2>
+      <p>Indiquez un dossier de sauvegarde dans le fichier <code>.env</code>, idéalement hors de la carte SD (disque USB ou dossier synchronisé par Nextcloud), puis redémarrez le service :</p>
+      <pre><code>APP_BACKUP_DIR=/home/pi/Nextcloud/gestion-locative-backups
+APP_BACKUP_PASSPHRASE=une phrase longue que vous notez ailleurs</code></pre>
+    </section>
+  {% else %}
+    {% set status = backup.status %}
+    {% if status.last_error %}
+      <p class="notice error" role="alert">{{ icon('alert') }} La dernière sauvegarde a échoué : {{ status.last_error }}</p>
+    {% endif %}
+    <section class="card">
+      <h2>Réglages</h2>
+      <dl class="details-grid">
+        <div><dt>Dossier</dt><dd><code>{{ backup.directory }}</code></dd></div>
+        <div><dt>Sauvegarde automatique</dt><dd>{% if backup.hour >= 0 %}chaque nuit à partir de {{ backup.hour }} h{% else %}désactivée (BACKUP_HOUR=-1){% endif %}</dd></div>
+        <div><dt>Conservation</dt><dd>les {{ backup.retain }} dernières</dd></div>
+        <div><dt>Chiffrement de la base</dt><dd>{% if backup.encrypted %}{{ icon('check') }} activé{% else %}non (définissez APP_BACKUP_PASSPHRASE){% endif %}</dd></div>
+      </dl>
+    </section>
+    <section class="card">
+      <h2>{{ backup.snapshots|length }} sauvegarde{{ 's' if backup.snapshots|length > 1 }}</h2>
+      {% if backup.snapshots %}
+        <table>
+          <thead><tr><th scope="col">Date</th><th scope="col">Base</th><th scope="col">Dossier</th></tr></thead>
+          <tbody>
+            {% for snapshot in backup.snapshots %}
+              <tr>
+                <td>{{ snapshot.at.astimezone().strftime('%d/%m/%Y à %H:%M') }}</td>
+                <td>{{ 'Chiffrée' if snapshot.encrypted else 'En clair' }}</td>
+                <td><code>{{ snapshot.name }}</code></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="muted">Aucune sauvegarde pour l’instant.</p>
+      {% endif %}
+    </section>
+    <section class="card">
+      <h2>Restaurer</h2>
+      <p>Arrêtez le service, puis restaurez une sauvegarde dans un dossier de données vide (la phrase secrète est lue dans <code>APP_BACKUP_PASSPHRASE</code>) :</p>
+      <pre><code>python scripts/restore.py {{ backup.directory }}/&lt;dossier&gt; --data-dir &lt;nouveau dossier&gt;</code></pre>
+    </section>
+  {% endif %}
+{% endblock %}

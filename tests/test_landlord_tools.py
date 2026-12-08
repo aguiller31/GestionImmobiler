@@ -214,6 +214,22 @@ def test_revision_dates_and_amounts():
             revisions.parse_index(bad, "Indice")
 
 
+def test_revision_day_set_in_the_lease():
+    tenant = Tenant(property_id=1, name="T", rent_cents=80000, charges_cents=0, deposit_cents=0,
+                    lease_start=date(2025, 9, 15), revision_date=date(2000, 1, 1))
+    # First 1st of January after the lease start, then every year on that day.
+    assert revisions.next_revision_date(tenant, date(2025, 10, 1)) == date(2026, 1, 1)
+    assert revisions.next_revision_date(tenant, date(2026, 12, 5)) == date(2026, 1, 1)
+    tenant.last_rent_revision = date(2026, 1, 1)
+    assert revisions.next_revision_date(tenant, date(2026, 12, 5)) == date(2027, 1, 1)
+    tenant.revision_date = None
+    assert revisions.next_revision_date(tenant, date(2026, 12, 5)) == date(2026, 9, 15)
+    # A revision day equal to the lease start is not used on the first day.
+    tenant = Tenant(property_id=1, name="T", rent_cents=1, charges_cents=0, deposit_cents=0,
+                    lease_start=date(2025, 3, 1), revision_date=date(2025, 3, 1))
+    assert revisions.next_revision_date(tenant, date(2025, 3, 2)) == date(2026, 3, 1)
+
+
 def test_revision_route_updates_rent_and_history(session, client):
     user = create_user(session, "Alice")
     home = _property(session, user, "Appart")
@@ -316,7 +332,7 @@ def test_expense_form_validation(session):
             finances.parse_expense_form({**base, **broken}, session, home.id)
 
 
-def test_yearly_summary_in_two_queries(session, database_engine):
+def test_yearly_summary_in_three_queries(session, database_engine):
     user = create_user(session, "Alice")
     home = _property(session, user, "Appart", purchase_price="200000")
     garage = _property(session, user, "Parking")
@@ -337,7 +353,7 @@ def test_yearly_summary_in_two_queries(session, database_engine):
         session.refresh(item)
 
     summary, queries = _count_queries(database_engine, lambda: finances.yearly_summary(session, properties, 2026))
-    assert queries == 2
+    assert queries == 3  # payments, expenses, short stays
     rows = {row["property"].name: row for row in summary["rows"]}
     assert rows["Appart"]["rent"] == 100000 and rows["Appart"]["charges"] == 10000
     assert rows["Appart"]["expenses"] == 120000 and rows["Appart"]["recoverable"] == 30000
@@ -412,7 +428,7 @@ def test_task_routes(session, client):
     assert session.exec(select(Task)).first() is None
 
 
-def test_upcoming_gathers_every_deadline_in_three_queries(session, database_engine):
+def test_upcoming_gathers_every_deadline_in_six_queries(session, database_engine):
     user = create_user(session, "Alice")
     home = _property(session, user, "Appart")
     today = date(2026, 12, 5)
@@ -430,7 +446,7 @@ def test_upcoming_gathers_every_deadline_in_three_queries(session, database_engi
     session.refresh(home)
 
     items, queries = _count_queries(database_engine, lambda: agenda.upcoming(session, [home], today))
-    assert queries == 3
+    assert queries == 6  # events, tasks, leases, guarantees, diagnostics, contracts
     found = [(item["kind"], item["title"], item["date"], item["overdue"]) for item in items]
     assert found == [
         ("task", "Relancer le syndic", date(2026, 12, 1), True),
@@ -556,3 +572,61 @@ def test_charge_settlement_routes(session, client):
     client.cookies.set("current_user_id", str(bob.id))
     assert client.get(url).status_code == 404
     assert client.post(url, data={"share": "1"}).status_code == 404
+
+
+def test_revision_letter_pdf_and_draft_with_the_letter(session, client):
+    from app.models import MailAccount
+    from app.services import mailer, revision_letter
+
+    user = create_user(session, "Alice")
+    user.postal_address = "13 port Saint-Étienne\n31000 Toulouse"
+    home = _property(session, user, "Parking 76", kind="parking", address="17 avenue Jean Rieux, 31500 Toulouse")
+    tenant = _tenant(session, home.id, rent_cents=5374, charges_cents=500, lease_start=date(2024, 2, 8),
+                     email="locataire@example.org")
+    client.cookies.set("current_user_id", str(user.id))
+    client.post(f"/properties/{home.id}/tenants/{tenant.id}/revision",
+                data={"irl_old": "145,77", "irl_new": "148,06", "irl_quarter": "3", "irl_year": "2026",
+                      "effective_date": date.today().isoformat()})
+    revision = session.exec(select(RentRevision)).one()
+    assert (revision.new_rent_cents, revision.irl_quarter, revision.irl_year, revision.charges_cents) == (5458, 3, 2026, 500)
+    data = revision_letter.letter_data(home, tenant, revision, user, date(2026, 12, 10))
+    assert data["old_label"] == "IRL du 3e trimestre 2025" and data["new_label"] == "IRL du 3e trimestre 2026"
+    assert data["what"] == "de l’emplacement de stationnement" and data["total_cents"] == 5958
+    assert revision_letter.city_of(user) == "Toulouse"
+    assert revision_letter.long_date(date(2027, 1, 1)) == "1er janvier 2027"
+    page = client.get(f"/properties/{home.id}").text
+    assert "prévenez le locataire par courrier" in page and f"/revisions/{revision.id}/letter.pdf" in page
+    pdf = client.get(f"/properties/{home.id}/tenants/{tenant.id}/revisions/{revision.id}/letter.pdf")
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+    assert client.get(f"/properties/{home.id}/tenants/{tenant.id}/revisions/999/letter.pdf").status_code == 404
+    subject, body = revision_letter.mail_text(home, tenant, revision, user)
+    assert "54,58 € hors charges, soit 59,58 € charges comprises" in body and "Parking 76" in subject
+
+    # No mail account: said in place.
+    answer = client.post(f"/properties/{home.id}/tenants/{tenant.id}/revisions/{revision.id}/draft")
+    assert "Ajoutez d’abord votre compte e-mail" in answer.text
+
+    class Drafts:
+        appended = []
+
+        def login(self, user, password):
+            return "OK", [b""]
+
+        def list(self):
+            return "OK", [b'(\\HasNoChildren \\Drafts) "/" "[Gmail]/Brouillons"']
+
+        def append(self, folder, flags, when, raw):
+            Drafts.appended.append((folder, flags, raw))
+            return "OK", [b""]
+
+        def logout(self):
+            return "BYE", [b""]
+
+    session.add(MailAccount(user_id=user.id, label="Perso", username="alice@gmail.com", app_password="pw"))
+    session.commit()
+    url = revision_letter.save_draft(session, user, home, tenant, revision, imap_factory=lambda host, timeout: Drafts())
+    assert url == "https://mail.google.com/mail/?authuser=alice%40gmail.com#drafts"
+    folder, flags, raw = Drafts.appended[0]
+    assert folder == '"[Gmail]/Brouillons"' and "\\Draft" in flags
+    assert b"locataire@example.org" in raw and b"revision-loyer-" in raw and b"application/pdf" in raw
+    assert mailer.drafts_url(MailAccount(user_id=1, label="x", username="a@ovh.fr", imap_host="ssl0.ovh.net")) is None

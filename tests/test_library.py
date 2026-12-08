@@ -358,7 +358,9 @@ def test_trash_hides_document_and_restore_brings_it_back(session, tmp_path):
 
 
 def test_purge_trash_only_removes_old_items(session, tmp_path):
-    from datetime import datetime, timedelta
+    from datetime import timedelta
+
+    from app.timeutil import utcnow
 
     user, property_ = _property(session)
     data_dir = tmp_path / "data"
@@ -373,7 +375,7 @@ def test_purge_trash_only_removes_old_items(session, tmp_path):
     )
     delete_document(session, old, data_dir, root)
     delete_document(session, recent, data_dir, root)
-    old.trashed_at = datetime.utcnow() - timedelta(days=45)
+    old.trashed_at = utcnow() - timedelta(days=45)
     session.add(old)
     session.commit()
     old_trash = data_dir / old.trash_rel_path

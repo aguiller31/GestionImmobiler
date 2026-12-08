@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}{{ letter.title }} — Courriers{% endblock %}
+{% macro is_shown(opt) -%}
+  {%- if not opt.show -%}1{%- else -%}
+    {%- set name, wanted = opt.show.split('=') -%}
+    {%- set current = values.get(name) -%}
+    {%- set current = ('1' if current else '') if current is sameas true or current is sameas false else current -%}
+    {%- if current in wanted.split(',') -%}1{%- endif -%}
+  {%- endif -%}
+{%- endmacro %}
+{% macro field(opt) %}
+  {% set value = values.get(opt.key) %}
+  {% set id = 'opt-' ~ opt.key %}
+  <div class="letter-field letter-field-{{ opt.type }}"{% if opt.show %} data-show="{{ opt.show }}"{% endif %}{% if not is_shown(opt) %} hidden{% endif %}>
+    {% if opt.type in ('choice', 'multi') %}
+      <span class="letter-label" id="{{ id }}">{{ opt.label }}</span>
+      <span class="picks" role="{{ 'group' if opt.type == 'multi' else 'radiogroup' }}" aria-labelledby="{{ id }}">
+        {% for key, label in opt.choices %}
+          <label class="pick"><input type="{{ 'checkbox' if opt.type == 'multi' else 'radio' }}" name="{{ opt.key }}" value="{{ key }}"
+            {% if (opt.type == 'multi' and key in value) or (opt.type == 'choice' and key == value) %}checked{% endif %}> {{ label }}</label>
+        {% endfor %}
+      </span>
+    {% elif opt.type == 'flag' %}
+      <label class="letter-flag"><input type="checkbox" name="{{ opt.key }}" value="1" {% if value %}checked{% endif %}> {{ opt.label }}</label>
+    {% elif opt.type == 'longtext' %}
+      <label for="{{ id }}">{{ opt.label }}</label>
+      <textarea id="{{ id }}" name="{{ opt.key }}" rows="{{ 12 if opt.limit > 1000 else 4 if opt.limit > 600 else 2 }}" maxlength="{{ opt.limit }}">{{ value }}</textarea>
+    {% elif opt.type == 'date' %}
+      <label for="{{ id }}">{{ opt.label }}</label>
+      <input id="{{ id }}" type="date" name="{{ opt.key }}" value="{{ value.isoformat() if value else '' }}">
+    {% elif opt.type == 'amount' %}
+      <label for="{{ id }}">{{ opt.label }} (€)</label>
+      <input id="{{ id }}" name="{{ opt.key }}" inputmode="decimal" value="{{ value|euros if value else '' }}">
+    {% else %}
+      <label for="{{ id }}">{{ opt.label }}</label>
+      <input id="{{ id }}" name="{{ opt.key }}" maxlength="{{ opt.limit }}" value="{{ value }}">
+    {% endif %}
+    {% if opt.hint %}<small class="muted">{{ opt.hint }}</small>{% endif %}
+  </div>
+{% endmacro %}
+{% block content %}
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="/letters">Courriers</a> <span aria-hidden="true">›</span>
+    <span aria-current="page">{{ letter.title }}</span>
+  </nav>
+  <div class="page-heading">
+    <div>
+      <p class="eyebrow">{{ 'Modèle — ' if letter.is_template }}{{ kinds[letter.kind] }}{% if property %} · {{ property.name }}{% endif %}</p>
+      <h1>{{ letter.title }}</h1>
+    </div>
+    <div class="page-actions">
+      {% if not letter.is_template %}
+        <span class="badge{{ ' success' if letter.status == 'sent' else '' }}">{{ statuses[letter.status] }}{% if letter.sent_on %} le {{ letter.sent_on.strftime('%d/%m/%Y') }}{% endif %}</span>
+      {% endif %}
+      <form method="post" action="/letters/{{ letter.id }}/duplicate" class="inline-form"><button type="submit" class="secondary outline">Dupliquer</button></form>
+      {% if not letter.is_template %}
+        <details class="dropdown-form">
+          <summary role="button" class="secondary outline">Enregistrer comme modèle</summary>
+          <form method="post" action="/letters/{{ letter.id }}/template">
+            <label>Nom du modèle<input name="name" maxlength="150" required value="{{ kinds[letter.kind] }}{% if property %} — {{ 'parking' if ctx.standalone else 'logement' }}{% endif %}"></label>
+            <small class="muted">Les options et le texte retouché sont gardés ; les noms, dates et montants propres à ce courrier ne le sont pas.</small>
+            <button type="submit">Créer le modèle</button>
+          </form>
+        </details>
+      {% endif %}
+      <form method="post" action="/letters/{{ letter.id }}/delete" class="inline-form" onsubmit="return confirm('Supprimer ce {{ 'modèle' if letter.is_template else 'courrier' }} ?')">
+        <button type="submit" class="secondary outline" aria-label="Supprimer">{{ icon('trash') }}</button>
+      </form>
+    </div>
+  </div>
+  {% if letter.is_template %}<p class="notice info">Modèle : les nouveaux courriers de ce type peuvent partir de ces options. Dans le texte retouché, [prénom], [nom], [bien] et [adresse] sont remplacés pour chaque destinataire.</p>{% endif %}
+  {% if mailed %}<p class="notice success" role="status">{{ icon('check') }} Brouillon enregistré dans votre messagerie{% if output.letter %}, avec la lettre en pièce jointe{% endif %}.
+    {% if mailed.startswith('https://mail.google.com/') %}<a href="{{ mailed }}" target="_blank" rel="noopener">Ouvrir le brouillon dans Gmail</a>{% else %}Ouvrez le dossier « Brouillons » pour le relire et l’envoyer.{% endif %}</p>{% endif %}
+
+  <div class="letter-editor">
+    <form id="letter-form" class="letter-options card" method="post" action="/letters/{{ letter.id }}" data-letter-form
+          hx-post="/letters/{{ letter.id }}" hx-trigger="change, input delay:700ms, input delay:700ms from:#letter-manual"
+          hx-target="#letter-preview" hx-swap="outerHTML" hx-sync="this:replace">
+      <div class="letter-field">
+        <label for="letter-title">Nom du {{ 'modèle' if letter.is_template else 'courrier' }}</label>
+        <input id="letter-title" name="title" maxlength="150" value="{{ letter.title }}">
+      </div>
+      {% if not letter.is_template %}
+      <div class="letter-field">
+        <label for="letter-recipient">{{ 'Locataire' if letter.kind == 'notice' else 'Destinataire' if letter.kind == 'free' else 'Candidat' }}</label>
+        <select id="letter-recipient" name="recipient">
+          <option value="">Choisir…</option>
+          {% for item in recipients %}<option value="{{ item.value }}"{% if item.value == recipient %} selected{% endif %}>{{ item.label }}</option>{% endfor %}
+        </select>
+        {% if not recipients %}<small class="muted">{{ 'Aucun bail en cours.' if letter.kind == 'notice' else 'Aucun contact.' if letter.kind == 'free' else 'Aucun candidat : ajoutez-en depuis l’onglet « Candidats » d’un bien.' }}</small>{% endif %}
+        {% if contact_id %}<small><a href="/contacts/{{ contact_id }}#exchanges-title">{{ icon('chat') }} Voir les échanges avec {{ ctx.recipient_name }}</a></small>{% endif %}
+      </div>
+      {% endif %}
+      {% for title, items in groups %}
+        <fieldset class="letter-group">
+          {% if title %}<legend>{{ title }}</legend>{% endif %}
+          {% for opt in items %}{{ field(opt) }}{% endfor %}
+        </fieldset>
+      {% endfor %}
+      {% if letter.body %}<input type="hidden" name="manual" value="1">{% endif %}
+      <noscript><button type="submit">Enregistrer</button></noscript>
+    </form>
+
+    <div class="letter-output">
+      {% if letter.body %}
+      <section class="card letter-manual" id="letter-manual">
+        <div class="card-title-row">
+          <h2 id="texte">E-mail retouché</h2>
+          <form method="post" action="/letters/{{ letter.id }}/generated" onsubmit="return confirm('Revenir au texte généré ? Vos retouches seront perdues.')">
+            <button type="submit" class="compact secondary outline">Revenir au texte généré</button>
+          </form>
+        </div>
+        <p class="muted"><small>Les cases ne modifient plus ce texte. [prénom], [nom], [bien] et [adresse] sont remplacés automatiquement.</small></p>
+        <label for="manual-subject">Objet</label>
+        <input id="manual-subject" name="subject" form="letter-form" maxlength="200" value="{{ letter.subject or '' }}">
+        <label for="manual-body">Message</label>
+        <textarea id="manual-body" name="body" form="letter-form" rows="18">{{ letter.body }}</textarea>
+      </section>
+      {% endif %}
+      {% include "partials/letter_preview.html" %}
+    </div>
+  </div>
+  <script defer src="{{ url_for('static', path='js/letters.js') }}?v={{ asset_version }}"></script>
+{% endblock %}

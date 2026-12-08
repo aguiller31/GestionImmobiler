@@ -1,4 +1,6 @@
 from datetime import date, datetime
+
+from app.timeutil import utcnow
 from decimal import Decimal
 
 from sqlmodel import Session, select
@@ -310,7 +312,7 @@ def finalize(
     if unchecked is not None and not ignore_unchecked:
         raise ValueError("Vérifiez tous les éléments ou confirmez l’ignorance des éléments non vérifiés.")
     inspection.status = InspectionStatus.FINALIZED
-    inspection.finalized_at = datetime.utcnow()
+    inspection.finalized_at = utcnow()
     session.add(inspection)
     session.commit()
     session.refresh(inspection)

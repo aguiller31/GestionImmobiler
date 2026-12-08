@@ -1,10 +1,22 @@
+{% from "partials/icons.html" import icon %}
 {% set status = rent.get(tenant.id) if rent is defined else none %}
 {% set revision_date = revision_dates.get(tenant.id) if revision_dates is defined else none %}
 {% set revision_history = revisions.get(tenant.id, []) if revisions is defined else [] %}
 {% set tenant_active = is_tenant_current(tenant) %}
+{% set tenant_mailings = mailings.get(tenant.id, []) if mailings is defined else [] %}
+{% macro revision_letter(revision) -%}
+  {% set base = "/properties/" ~ property.id ~ "/tenants/" ~ tenant.id ~ "/revisions/" ~ revision.id %}
+  <span class="revision-letter-actions">
+    <a href="{{ base }}/letter.pdf" target="_blank" rel="noopener">{{ icon('file') }} Lettre PDF</a>
+    <button type="button" class="link-button" hx-post="{{ base }}/draft" hx-target="next .revision-draft-slot" hx-swap="innerHTML" title="Enregistre l’e-mail, lettre jointe, dans les brouillons de votre messagerie">{{ icon('mail') }} Préparer l’e-mail avec la lettre</button>
+    <span class="revision-draft-slot" aria-live="polite"></span>
+  </span>
+{%- endmacro %}
 <article class="tenant-row{% if status and status.overdue %} tenant-overdue{% endif %}" id="tenant-{{ tenant.id }}">
   <div class="card-title-row">
     <strong>{% if tenant.contact_id %}<a href="/contacts/{{ tenant.contact_id }}">{{ tenant.name }}</a>{% else %}{{ tenant.name }}{% endif %}</strong>
+    {% if tenant.contact_id %}<a class="tenant-contact-link" href="/contacts/{{ tenant.contact_id }}" title="Coordonnées, échanges et documents de {{ tenant.name }}">{{ icon('users') }} Fiche contact</a>
+    {% else %}<button type="button" class="link-button tenant-contact-link" hx-get="/properties/{{ property.id }}/tenants/{{ tenant.id }}/edit" hx-target="#tenant-{{ tenant.id }}" hx-swap="outerHTML" title="Choisissez ou créez le contact dans « Modifier »">{{ icon('users') }} Lier à un contact</button>{% endif %}
     {% if is_tenant_current(tenant) %}<span class="badge rented">Loué actuellement</span>{% else %}<span class="badge">Ancien bail</span>{% endif %}
     {% if tenant_active and revision_date and today is defined and revision_date <= today %}<span class="badge info" title="Possible depuis le {{ revision_date.strftime('%d/%m/%Y') }}">Révision du loyer possible</span>{% endif %}
     {% if status and status.overdue %}<span class="badge error" title="{{ status.overdue|map(attribute='label')|join(', ') }}">Loyer en retard{% if status.overdue|length > 1 %} ({{ status.overdue|length }} mois){% endif %}</span>{% endif %}
@@ -21,6 +33,29 @@
     {% if tenant.notice_date %}<div><dt>Préavis</dt><dd>{{ tenant.notice_date.strftime('%d/%m/%Y') }}</dd></div>{% endif %}
     <div><dt>Échéance</dt><dd>{% if tenant.rent_due_day %}le {{ tenant.rent_due_day }} du mois{% else %}<span class="muted">non suivie</span>{% endif %}</dd></div>
   </dl>
+  {% set over_cap = rent_excess(property, tenant) if tenant_active else 0 %}
+  {% if over_cap %}
+    <p class="notice warning">Encadrement des loyers : le loyer hors charges dépasse de {{ over_cap|euros }} € le plafond de {{ rent_cap(property)|euros }} € (loyer de référence majoré × {{ property.surface_m2|decimal_fr(1) }} m²). Au-delà, un complément de loyer doit être justifié par des caractéristiques exceptionnelles du logement.</p>
+  {% endif %}
+  {% if status and status.overdue %}
+    {% set reminders = tenant_mailings|selectattr('kind', 'in', ['reminder', 'formal'])|list %}
+    <div class="notice warning tenant-unpaid">
+      <p><strong>{{ status.overdue_cents|euros }} € impayés</strong> ({{ status.overdue|map(attribute='label')|join(', ') }}).
+        {% if reminders %}Dernière relance : {{ reminders[0].sent_at.strftime('%d/%m/%Y') }}{% if reminders[0].kind == 'formal' %} (mise en demeure){% endif %}.{% endif %}</p>
+      <div class="row-actions">
+        {% if tenant.email %}
+          <button type="button" class="compact secondary outline" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/reminders/reminder/send" hx-swap="outerHTML"
+                  hx-confirm="Envoyer un rappel amiable à {{ tenant.email }} ?">Relance amiable par e-mail</button>
+        {% endif %}
+        <a role="button" class="compact secondary outline" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/reminders/reminder/pdf" target="_blank" rel="noopener">Rappel (PDF)</a>
+        <a role="button" class="compact secondary outline" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/reminders/formal/pdf" target="_blank" rel="noopener">Mise en demeure (PDF, à envoyer en recommandé)</a>
+        {% if tenant.email %}
+          <button type="button" class="compact secondary outline" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/reminders/formal/send" hx-swap="outerHTML"
+                  hx-confirm="Envoyer la mise en demeure par e-mail à {{ tenant.email }} ? (Envoyez-la aussi en recommandé avec accusé de réception.)">Mise en demeure par e-mail</button>
+        {% endif %}
+      </div>
+    </div>
+  {% endif %}
   {% if status and status.tracked %}
     {% include "partials/rent_payments.html" %}
     {% set paid_months = status.months|selectattr('received_cents')|list %}
@@ -30,11 +65,48 @@
         <p class="muted"><small>Une quittance pour chaque mois entièrement payé ; un reçu pour un mois payé en partie.</small></p>
         <ul class="receipt-links">
           {% for entry in paid_months[:24] %}
-            <li><a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/receipts/{{ entry.month }}" target="_blank" rel="noopener">{{ entry.label|capitalize }}</a>{% if entry.partial %} <small class="muted">(reçu partiel)</small>{% endif %}</li>
+            <li>
+              <a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/receipts/{{ entry.month }}" target="_blank" rel="noopener">{{ entry.label|capitalize }}</a>{% if entry.partial %} <small class="muted">(reçu partiel)</small>{% endif %}
+              · <a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/receipts/{{ entry.month }}/pdf" target="_blank" rel="noopener">PDF</a>
+              {% if tenant.email %}
+                {% set sent = tenant_mailings|selectattr('kind', 'equalto', 'receipt')|selectattr('month', 'equalto', entry.month)|list %}
+                · <button type="button" class="link-button" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/receipts/{{ entry.month }}/send" hx-swap="outerHTML"
+                    {% if sent %}hx-confirm="Déjà envoyée le {{ sent[0].sent_at.strftime('%d/%m/%Y') }}. Renvoyer ?"{% endif %}>{{ 'Renvoyer' if sent else 'Envoyer' }} par e-mail</button>
+              {% endif %}
+            </li>
           {% endfor %}
         </ul>
       </details>
     {% endif %}
+  {% endif %}
+  {% if tenant_active and tenant.rent_due_day %}
+    <details class="tenant-mail">
+      <summary>Avis d’échéance et e-mails{% if tenant.auto_notice or tenant.auto_receipt %} <small class="muted">— envoi automatique activé</small>{% endif %}</summary>
+      {% if tenant.email %}
+        <p class="muted"><small>
+          Avis d’échéance automatique : {{ 'oui, une semaine avant l’échéance' if tenant.auto_notice else 'non' }}.
+          Quittance automatique : {{ 'oui, dès que le mois est payé' if tenant.auto_receipt else 'non' }}.
+          (À changer avec « Modifier ».)
+        </small></p>
+        <button type="button" class="compact secondary outline" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/notice/send" hx-swap="outerHTML"
+                hx-confirm="Envoyer l’avis d’échéance du prochain mois à {{ tenant.email }} ?">Envoyer l’avis d’échéance</button>
+      {% else %}
+        <p class="muted"><small>Ajoutez l’adresse e-mail du locataire (« Modifier ») pour lui envoyer avis d’échéance et quittances.</small></p>
+      {% endif %}
+      {% if tenant_mailings %}
+        <p><strong>Envoyés</strong></p>
+        <ul class="revision-history">
+          {% for row in tenant_mailings[:12] %}
+            <li>{{ row.sent_at.strftime('%d/%m/%Y') }} : {{ {'notice': 'avis d’échéance', 'receipt': 'quittance', 'reminder': 'relance amiable', 'formal': 'mise en demeure'}.get(row.kind, row.kind) }} {{ row.month[5:] }}/{{ row.month[:4] }} à {{ row.recipient }}{% if row.automatic %} <small class="muted">(automatique)</small>{% endif %}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </details>
+  {% endif %}
+  {% set latest = revision_history[0] if revision_history else none %}
+  {% set just = (just_revised is defined and just_revised == tenant.id) or request.query_params.get('revised') == tenant.id|string %}
+  {% if tenant_active and latest and (just or (today is defined and (today - latest.effective_date).days <= 30)) %}
+    <p class="notice info revision-letter">{{ icon('info') }} Loyer révisé au {{ latest.effective_date.strftime('%d/%m/%Y') }} ({{ latest.old_rent_cents|euros }} € → {{ latest.new_rent_cents|euros }} €) : prévenez le locataire par courrier. {{ revision_letter(latest) }}</p>
   {% endif %}
   {% if tenant_active %}
     <details class="tenant-revision">
@@ -47,6 +119,10 @@
             class="form-grid" data-irl-form data-rent-cents="{{ tenant.rent_cents }}">
         <label>Ancien indice IRL <input name="irl_old" inputmode="decimal" required placeholder="Ex. : 142,06"></label>
         <label>Nouvel indice IRL <input name="irl_new" inputmode="decimal" required placeholder="Ex. : 145,47"></label>
+        {% set last_quarter = (revision_history|selectattr('irl_quarter')|map(attribute='irl_quarter')|first) if revision_history|selectattr('irl_quarter')|list else none %}
+        <label>Trimestre de l’indice <small class="muted">(pour la lettre)</small>
+          <select name="irl_quarter"><option value="">—</option>{% for q in range(1, 5) %}<option value="{{ q }}"{% if q == last_quarter %} selected{% endif %}>{{ '1er' if q == 1 else q ~ 'e' }} trimestre</option>{% endfor %}</select></label>
+        <label>Année du nouvel indice <input name="irl_year" inputmode="numeric" maxlength="4" placeholder="Ex. : {{ (today.year - 1) if today is defined else '' }}"></label>
         <label>Appliqué à partir du <input type="date" name="effective_date" value="{{ (revision_date if revision_date and today is defined and revision_date <= today else today).isoformat() if today is defined else '' }}"></label>
         <p class="wide irl-preview" aria-live="polite">Loyer actuel : {{ tenant.rent_cents|euros }} € hors charges.</p>
         <div class="form-actions wide"><button type="submit" class="compact">Appliquer la révision</button></div>
@@ -74,15 +150,34 @@
         <p><strong>Historique</strong></p>
         <ul class="revision-history">
           {% for revision in revision_history %}
-            <li>{{ revision.effective_date.strftime('%d/%m/%Y') }} : {{ revision.old_rent_cents|euros }} € → {{ revision.new_rent_cents|euros }} €{% if revision.irl_old %} <small class="muted">(IRL {{ revision.irl_old }} → {{ revision.irl_new }})</small>{% endif %}</li>
+            <li>{{ revision.effective_date.strftime('%d/%m/%Y') }} : {{ revision.old_rent_cents|euros }} € → {{ revision.new_rent_cents|euros }} €{% if revision.irl_old %} <small class="muted">(IRL {{ revision.irl_old }} → {{ revision.irl_new }})</small>{% endif %} {{ revision_letter(revision) }}</li>
           {% endfor %}
         </ul>
       {% endif %}
     </details>
   {% endif %}
+  {% include "partials/cotenants.html" %}
+  {% include "partials/guarantees.html" %}
   {% if tenant.notes %}<p class="preserve-lines">{{ tenant.notes }}</p>{% endif %}
   <div class="row-actions">
     <a role="button" class="secondary compact" href="/properties/{{ property.id }}/inspections?tenant_id={{ tenant.id }}">États des lieux</a>
+    {% if not (my_role is defined and my_role and my_role.value == 'viewer') %}<a role="button" class="secondary compact" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease">Bail et avenants</a>{% endif %}
+    {% if tenant_active and not (my_role is defined and my_role and my_role.value == 'viewer') %}
+      <form method="post" action="/letters" class="inline-form">
+        <input type="hidden" name="kind" value="notice"><input type="hidden" name="recipient" value="t{{ tenant.id }}">
+        <button type="submit" class="secondary compact">Donner congé</button>
+      </form>
+      <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/portal" class="inline-form"
+            {% if tenant.portal_token_hash %}onsubmit="return confirm('Créer un nouveau lien ? L’ancien ne fonctionnera plus.')"{% endif %}>
+        <button type="submit" class="secondary compact">{{ 'Nouveau lien espace locataire' if tenant.portal_token_hash else 'Espace locataire' }}</button>
+      </form>
+      {% if tenant.portal_token_hash %}
+        <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/portal/revoke" class="inline-form" onsubmit="return confirm('Désactiver le lien de l’espace locataire ?')">
+          <button type="submit" class="secondary compact outline">Désactiver l’espace locataire</button>
+        </form>
+      {% endif %}
+    {% endif %}
+    {% if tenant.lease_end and tenant.deposit_cents %}<a role="button" class="secondary compact" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/deposit">Dépôt de garantie{% if tenant.deposit_returned_on %} (restitué){% endif %}</a>{% endif %}
     <button class="secondary compact" type="button" hx-get="/properties/{{ property.id }}/tenants/{{ tenant.id }}/edit" hx-target="#tenant-{{ tenant.id }}" hx-swap="outerHTML">{% if tenant.phone %}Modifier{% else %}Modifier / ajouter un téléphone{% endif %}</button>
     <button class="secondary compact" type="button" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/delete" hx-target="#tenant-{{ tenant.id }}" hx-swap="outerHTML" hx-confirm="Supprimer ce bail ?">Supprimer</button>
   </div>
