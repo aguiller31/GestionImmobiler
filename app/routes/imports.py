@@ -56,6 +56,7 @@ from app.services.json_import import (
     percent_to_basis_points,
 )
 from app.services.folders import apply_template, effective_defaults
+from app.services.formatting import plural
 from app.services.library import allocate_property_directory
 from app.services import inventory_import
 from app.services.text import normalize
@@ -202,7 +203,7 @@ def record_batch(session: Session, user: User, property_id: int | None, scope: s
                  changes: list[dict], summary: str | None = None) -> ImportBatch:
     batch = ImportBatch(
         user_id=user.id, property_id=property_id, scope=scope, raw_json=raw,
-        summary=summary or f"{len(changes)} changement(s)", changes=json.dumps(changes, ensure_ascii=False),
+        summary=summary or plural(len(changes), "changement"), changes=json.dumps(changes, ensure_ascii=False),
     )
     session.add(batch)
     return batch

@@ -266,7 +266,7 @@ def readiness(session: Session, listing: Listing) -> dict:
         ("Description dans la limite", bool(listing.description.strip()) and len(listing.description) <= config["description_max_length"]),
         ("Loyer renseigné", listing.rent_cents is not None),
         (
-            f"Au moins {config.get('minimum_photos', 1)} photo(s)",
+            f"Au moins {plural(config.get('minimum_photos', 1), 'photo')}",
             len(photo_count) >= config.get("minimum_photos", 1),
         ),
         ("Classe énergie renseignée", bool(listing.energy_class)),

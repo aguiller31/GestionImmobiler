@@ -102,6 +102,7 @@ imports.
 
 **Verified by:**
 - `tests/test_json_import.py::test_preview_apply_and_undo_are_atomic_and_round_money`
+- `tests/test_json_import.py::test_import_history_shows_property_names_and_french_labels`
 - `tests/test_json_import.py::test_viewer_cannot_preview_imports`
 
 ### IMP-013 Conflicts

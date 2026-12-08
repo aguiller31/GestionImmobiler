@@ -25,6 +25,9 @@ new `letters` table is created at start-up too.
 - Listings: a new description no longer shows « · pièce(s) · chambre(s) » or « Disponible le . »
   when a value is missing, and writes « 28 m² » rather than « 28.0 »; the publication page and the
   text export show French numbers and dates, and « Copier » no longer copies leading spaces.
+- « Importer des données »: the history shows the property's name, « Tout » and « 3 changements »
+  instead of an id, « bundle », « applied » and « changement(s) »; an undone import is marked
+  « annulé ». Listing readiness reads « Au moins 1 photo ».
 - The unused `/docs` and `/redoc` pages, which loaded Swagger from a CDN, are turned off; nothing
   is loaded from another site any more (PLAT-040).
 
