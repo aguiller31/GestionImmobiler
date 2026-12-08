@@ -14,7 +14,7 @@
     <div class="notice error" role="alert">
       <p><strong>Le fichier ne peut pas être importé :</strong></p>
       <ul>{% for error in errors[:30] %}<li>{{ error }}</li>{% endfor %}</ul>
-      {% if errors|length > 30 %}<p>… et {{ errors|length - 30 }} autre(s) erreur(s).</p>{% endif %}
+      {% if errors|length > 30 %}<p>… et {{ (errors|length - 30)|plural("autre erreur", "autres erreurs") }}.</p>{% endif %}
     </div>
     <a role="button" class="secondary" href="/properties/{{ property.id }}/inventory#inventory-import">Choisir un autre fichier</a>
   {% else %}
@@ -31,9 +31,9 @@
     </form>
 
     {% if mode == 'replace' and (plan.removed_rooms or plan.removed_items) %}
-      <p class="notice warning"><strong>{{ plan.removed_rooms }} pièce(s) et {{ plan.removed_items }} objet(s) actuels seront supprimés</strong>{% if plan.removed_photo_links %}, ainsi que {{ plan.removed_photo_links }} lien(s) vers des photos (les photos elles-mêmes restent dans le bien){% endif %}. L’import pourra être annulé.</p>
+      <p class="notice warning"><strong>{{ plan.removed_rooms|plural("pièce") }} et {{ plan.removed_items|plural("objet") }} actuels seront supprimés</strong>{% if plan.removed_photo_links %}, ainsi que {{ plan.removed_photo_links|plural("lien") }} vers des photos (les photos elles-mêmes restent dans le bien){% endif %}. L’import pourra être annulé.</p>
     {% endif %}
-    <p class="inventory-import-totals"><strong>{{ plan.added_items }} objet(s) à ajouter</strong> · {{ plan.updated_items }} à mettre à jour{% if plan.new_rooms %} · {{ plan.new_rooms }} nouvelle(s) pièce(s){% endif %}</p>
+    <p class="inventory-import-totals"><strong>{{ plan.added_items|plural("objet") }} à ajouter</strong> · {{ plan.updated_items }} à mettre à jour{% if plan.new_rooms %} · {{ plan.new_rooms|plural("nouvelle pièce", "nouvelles pièces") }}{% endif %}</p>
 
     {% for entry in plan.rooms %}
       <section class="inventory-import-room">
@@ -47,7 +47,7 @@
             <ul>{% for change in update['display'] %}<li>{{ change.field }} : {{ change.before }} → <strong>{{ change.after }}</strong></li>{% endfor %}</ul>
           </details>
         {% endfor %}
-        {% if entry.unchanged %}<p class="muted">{{ entry.unchanged }} objet(s) déjà identique(s).</p>{% endif %}
+        {% if entry.unchanged %}<p class="muted">{{ entry.unchanged|plural("objet déjà identique", "objets déjà identiques") }}.</p>{% endif %}
       </section>
     {% endfor %}
 

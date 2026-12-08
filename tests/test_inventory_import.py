@@ -202,7 +202,7 @@ def test_inventory_page_imports_the_exported_csv_into_another_property(session, 
                           data={"mode": "complete"},
                           files={"file": ("inventaire.csv", csv_bytes, "text/csv")})
     assert preview.status_code == 200
-    assert "2 objet(s) à ajouter" in preview.text
+    assert "2 objets à ajouter" in preview.text
     applied = client.post(f"/properties/{other.id}/inventory/import/apply",
                           data={"mode": "complete", "content": _content(preview.text)})
     assert applied.status_code == 303

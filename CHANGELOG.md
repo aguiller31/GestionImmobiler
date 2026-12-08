@@ -108,6 +108,11 @@ new `letters` table is created at start-up too.
 - « Informations pratiques »: the add form is folded once there is something to show (open after
   an addition, to add another one), like the keys and badges.
 
+### Contacts
+- The contacts list is a dense table: name, roles, phone and e-mail, last exchange; on phones
+  each contact is a compact block and the filters sit side by side. « 0 document(s) » is gone, and
+  counts across the application use real French plurals (« 1 fichier », « 3 fichiers »).
+
 ### Candidates
 - One panel per candidate, opened by clicking their name (or their documents count) in the
   comparison: documents to tick, letters, « Retenir et préparer le bail », guarantors and the edit

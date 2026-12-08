@@ -123,12 +123,12 @@
 
   <section aria-labelledby="appears-in">
     <h2 id="appears-in">Apparaît dans</h2>
-    {% if linked is not none %}<p class="notice">{{ linked }} document(s) lié(s).</p>{% endif %}
+    {% if linked is not none %}<p class="notice">{{ linked|plural("document lié", "documents liés") }}.</p>{% endif %}
     {% if text_search_enabled %}
       <form method="post" action="/contacts/{{ contact.id }}/search-documents">
         <button type="submit" class="secondary">{{ icon('search') }} Chercher ce contact dans les documents</button>
       </form>
-      {% if scan_duration_ms is not none %}<p class="muted">{{ suggested }} suggestion(s) ajoutée(s) · recherche terminée en {{ scan_duration_ms }} ms.</p>{% endif %}
+      {% if scan_duration_ms is not none %}<p class="muted">{{ suggested|plural("suggestion ajoutée", "suggestions ajoutées") }} · recherche terminée en {{ scan_duration_ms }} ms.</p>{% endif %}
     {% endif %}
     {% for group in document_groups %}
       <h3>{{ group.property.name }}</h3>

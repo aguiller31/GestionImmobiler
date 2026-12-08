@@ -199,7 +199,7 @@
                 <button type="submit">Chercher</button>
               </form>
               {% if text_query %}
-                <h3>{{ text_results|length }} résultat(s) pour « {{ text_query }} »</h3>
+                <h3>{{ text_results|length|plural("résultat") }} pour « {{ text_query }} »</h3>
                 <ul>
                   {% for result in text_results %}
                     <li>

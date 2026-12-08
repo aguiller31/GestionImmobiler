@@ -5,7 +5,7 @@
   {% elif sync.error %}
     <p class="error">{{ sync.error }}</p>
   {% elif sync.summary %}
-    <p>Terminé : {{ sync.summary.new }} nouveau(x) message(s), {{ sync.summary.duplicates }} déjà connu(s), {{ sync.summary.unmatched }} écarté(s) (aucun contact correspondant) sur {{ sync.summary.found }} trouvé(s), pour {{ sync.summary.contacts }} contact(s){% if sync.summary.sent_folder %}, dossier « Messages envoyés » compris{% endif %}.
+    <p>Terminé : {{ sync.summary.new|plural("nouveau message", "nouveaux messages") }}, {{ sync.summary.duplicates|plural("déjà connu", "déjà connus") }}, {{ sync.summary.unmatched|plural("écarté") }} (aucun contact correspondant) sur {{ sync.summary.found|plural("trouvé") }}, pour {{ sync.summary.contacts|plural("contact") }}{% if sync.summary.sent_folder %}, dossier « Messages envoyés » compris{% endif %}.
       <a href="">Actualiser la page</a></p>
   {% endif %}
 </div>

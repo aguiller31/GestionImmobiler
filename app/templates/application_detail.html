@@ -88,7 +88,7 @@
 
 <form method="post" action="/properties/{{ property.id }}/applications/{{ application.id }}/export">
   <label class="inline-label"><input type="checkbox" name="include_sensitive" checked> Inclure les documents sensibles</label>
-  <p class="notice">L'archive peut inclure les fichiers sensibles cochés. {{ sensitive_count }} document(s) sensible(s) sont liés à cette demande.</p>
+  <p class="notice">L'archive peut inclure les fichiers sensibles cochés. {{ sensitive_count }} document{{ "s" if sensitive_count > 1 }} sensible{{ "s" if sensitive_count > 1 }} {{ "sont liés" if sensitive_count > 1 else "est lié" }} à cette demande.</p>
   <button type="submit">Télécharger le ZIP</button>
 </form>
 {% endblock %}

@@ -2393,3 +2393,36 @@ html:not(.js) dialog.side-panel { position: static; display: block; width: auto;
 .icon-link { display: inline-flex; vertical-align: middle; margin-left: 0.25rem; color: var(--muted); }
 .icon-link:hover { color: var(--primary); }
 @media (max-width: 640px) { dialog.side-panel { padding: 1rem 1rem 2rem; } .side-panel-head { margin: -1rem -1rem 1rem; padding: 0.85rem 1rem 0.6rem; top: -1rem; } }
+
+/* Contacts: one dense line per contact; stacked on phones. */
+#contacts-results.contact-list { display: block; }
+.contact-count { margin: 0 0 .25rem; font-size: .85rem; }
+.contact-list .contact-table { width: 100%; margin: 0; font-size: .9rem; }
+.contact-table th, .contact-table td { padding: .45rem .6rem; vertical-align: top; }
+.contact-table thead th { font-size: .78rem; color: var(--pico-muted-color); font-weight: 500; }
+.contact-table .contact-name { font-weight: 600; width: 32%; }
+.contact-table td.contact-roles { display: table-cell; }
+.contact-table .contact-roles .badge { display: inline-flex; }
+.contact-table .contact-name a { margin-right: .35rem; }
+.contact-table .contact-name small { display: block; font-weight: 400; font-size: .78rem; }
+.contact-table .contact-name .badge, .contact-table .contact-roles .badge { font-size: .72rem; margin: 0 .25rem .15rem 0; }
+.contact-table .contact-ways a { display: block; max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.contact-table .nowrap, .contact-table .contact-last { white-space: nowrap; }
+@media (max-width: 720px) {
+  .contact-table thead { display: none; }
+  .contact-table, .contact-table tbody, .contact-table tr { display: block; }
+  .contact-table tr {
+    display: grid; grid-template-columns: 1fr auto; gap: .1rem .75rem;
+    padding: .6rem .25rem; border-bottom: 1px solid var(--line);
+  }
+  .contact-table th, .contact-table td { display: block; padding: 0; border: 0; }
+  .contact-table .contact-name { grid-column: 1; }
+  .contact-table .contact-last { grid-column: 2; grid-row: 1; font-size: .78rem; text-align: right; }
+  .contact-table .contact-roles, .contact-table .contact-ways { grid-column: 1 / -1; }
+  .contact-table .contact-ways { display: flex; flex-wrap: wrap; gap: .1rem .9rem; }
+  .contact-table .contact-ways a { max-width: 100%; }
+  .contact-table td.contact-roles { display: block; }
+  .contact-table .contact-roles:empty { display: none; }
+  .contact-filters .filter-grid { grid-template-columns: 1fr 1fr; gap: .5rem; }
+  .contact-filters > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}

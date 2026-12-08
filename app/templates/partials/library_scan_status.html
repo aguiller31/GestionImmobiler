@@ -1,7 +1,7 @@
 <div id="library-scan-status"
      {% if scan_status.running %}hx-get="/settings/library/scan-status" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
   {% if scan_status.running %}
-    <p role="status">Analyse de la bibliothèque… {{ scan_status.processed }} / {{ scan_status.total }} fichier(s)</p>
+    <p role="status">Analyse de la bibliothèque… {{ scan_status.processed }} / {{ scan_status.total|plural("fichier") }}</p>
     <progress value="{{ scan_status.processed }}" max="{{ scan_status.total or 1 }}"></progress>
   {% elif scan_status.error %}
     <p class="notice error" role="alert">Échec du scan : {{ scan_status.error }}</p>

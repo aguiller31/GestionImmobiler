@@ -333,6 +333,10 @@ def test_contacts_pages_show_member_contacts_and_emergency_numbers(session):
         emergency = client.get(f"/properties/{property_.id}/emergency")
         assert contact_list.status_code == contact_detail.status_code == 200
         assert "Syndic" in contact_list.text
+        # Dense list: one table row per contact, no "0 document(s)" noise.
+        assert 'class="contact-table"' in contact_list.text
+        assert "document(s)" not in contact_list.text and "0 document" not in contact_list.text
+        assert "1 contact<" in contact_list.text
         assert "Apparaît dans" in contact_detail.text
         assert "Contacts" in property_page.text
         assert "Fournisseur" not in emergency.text
@@ -506,3 +510,12 @@ def test_contact_list_and_detail_query_counts_do_not_scale_with_documents(sessio
         event.remove(connection, "before_cursor_execute", count_query)
     assert list_count <= 10
     assert detail_count <= 15
+
+
+def test_plural_filter_follows_french_rules():
+    from app.services.formatting import plural
+
+    assert plural(0, "document") == "0 document"
+    assert plural(1, "document lié", "documents liés") == "1 document lié"
+    assert plural(3, "nouveau message", "nouveaux messages") == "3 nouveaux messages"
+    assert plural(2, "fichier") == "2 fichiers"

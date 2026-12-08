@@ -27,10 +27,18 @@ def number_fr(value: float | int | None) -> str:
     return text.replace(",", "\u202f").replace(".", ",")
 
 
+def plural(count: int | None, singular: str, plural_form: str | None = None) -> str:
+    """3 -> "3 documents", 1 -> "1 document": French plural (0 and 1 take the singular)."""
+    count = count or 0
+    word = singular if abs(count) < 2 else (plural_form or singular + "s")
+    return f"{count} {word}"
+
+
 def register_filters(env: Environment) -> None:
     env.filters["euros"] = euros
     env.filters["decimal_fr"] = decimal_fr
     env.filters["number_fr"] = number_fr
+    env.filters["plural"] = plural
     from app.config import settings
 
     env.globals["app_version"] = settings.version

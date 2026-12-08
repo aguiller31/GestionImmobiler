@@ -28,8 +28,8 @@
       <dd>
         {% if health.index_status.enabled %}
           Activée · {{ health.index_status.indexed }} PDF avec texte ·
-          {{ health.index_status.no_text }} sans texte · {{ health.index_status.skipped }} ignoré(s) ·
-          {{ health.index_status.pending }} en attente · {{ health.index_status.errors }} erreur(s)
+          {{ health.index_status.no_text }} sans texte · {{ health.index_status.skipped|plural("ignoré") }} ·
+          {{ health.index_status.pending }} en attente · {{ health.index_status.errors|plural("erreur") }}
         {% else %}
           Désactivée ou non disponible (SQLite FTS5 absent)
         {% endif %}

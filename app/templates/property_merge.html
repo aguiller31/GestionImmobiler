@@ -85,7 +85,7 @@
           <li><strong>Dossiers :</strong> {% if p.merged_folders %}les dossiers portant le même nom sont réunis ({{ p.merged_folders|length }} en commun, dont {{ p.merged_top_folders|join(', ') }}){% else %}aucun dossier en commun ; ceux de « {{ source.name }} » sont ajoutés tels quels{% endif %}.</li>
           <li><strong>Fichiers :</strong> chaque fichier garde sa place ; si un nom est déjà pris, il est suffixé « (2) ». Les fichiers ajoutés directement dans le dossier du disque sont déplacés aussi.</li>
           {% if p.duplicate_count %}
-            <li class="merge-warning"><strong>{{ p.duplicate_count }} fichier(s) identique(s)</strong> existent dans les deux biens ({{ p.duplicates|join(', ') }}{% if p.duplicate_count > p.duplicates|length %}…{% endif %}). Ils sont tous conservés : vous pourrez supprimer les doublons ensuite.</li>
+            <li class="merge-warning"><strong>{{ p.duplicate_count|plural("fichier identique", "fichiers identiques") }}</strong> existent dans les deux biens ({{ p.duplicates|join(', ') }}{% if p.duplicate_count > p.duplicates|length %}…{% endif %}). Ils sont tous conservés : vous pourrez supprimer les doublons ensuite.</li>
           {% endif %}
           {% if p.merged_rooms %}<li><strong>Inventaire :</strong> les pièces de même nom sont réunies ({{ p.merged_rooms|join(', ') }}).</li>{% endif %}
           <li><strong>Contacts et informations clés :</strong> un contact lié aux deux biens avec le même rôle, ou une information identique (même libellé, même valeur), n’apparaît qu’une fois.</li>

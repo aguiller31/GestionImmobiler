@@ -12,7 +12,7 @@
     </section>
   {% endif %}
   {% if warnings %}
-    <details><summary>{{ warnings|length }} avertissement(s)</summary><ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul></details>
+    <details><summary>{{ warnings|length|plural("avertissement") }}</summary><ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul></details>
   {% endif %}
   <form action="/imports/apply" method="post">
     <textarea hidden name="raw_json">{{ raw_json }}</textarea>

@@ -10,9 +10,12 @@ interactions imported from Gmail (IMAP) and phone call logs, the timeline, outgo
 **Statement.** The contacts pages SHALL list the user's contacts with their roles on properties
 and, for each property, the contacts of all its members and the emergency numbers. The list and
 detail pages SHALL use a number of queries that does not grow with the number of documents.
+The list SHALL show one dense line per contact (name, roles, phone and e-mail, last exchange),
+stacked on phones, and counts SHALL use French plurals rather than « (s) ».
 
 **Verified by:**
 - `tests/test_contacts.py::test_contacts_pages_show_member_contacts_and_emergency_numbers`
+- `tests/test_contacts.py::test_plural_filter_follows_french_rules`
 - `tests/test_contacts.py::test_contact_list_and_detail_query_counts_do_not_scale_with_documents`
 
 ### CON-002 Links to documents, folders, applications and leases

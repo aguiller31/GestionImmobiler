@@ -7,16 +7,16 @@
   {% if result %}
     <article>
       {% if result.files is defined %}
-        <p>{{ result.files }} fichier(s) traité(s) : {{ result.new }} appel(s) ajouté(s), {{ result.duplicates }} déjà connu(s), {{ result.unmatched }} ignoré(s) (numéro inconnu) ; {{ result.deleted }} fichier(s) supprimé(s), {{ result.kept }} conservé(s).</p>
+        <p>{{ result.files|plural("fichier traité", "fichiers traités") }} : {{ result.new|plural("appel ajouté", "appels ajoutés") }}, {{ result.duplicates|plural("déjà connu", "déjà connus") }}, {{ result.unmatched|plural("ignoré") }} (numéro inconnu) ; {{ result.deleted|plural("fichier supprimé", "fichiers supprimés") }}, {{ result.kept|plural("conservé") }}.</p>
       {% else %}
-        <p>Import terminé : {{ result.new }} appel(s) ajouté(s), {{ result.duplicates }} déjà connu(s), {{ result.unmatched }} ignoré(s) (numéro inconnu).</p>
+        <p>Import terminé : {{ result.new|plural("appel ajouté", "appels ajoutés") }}, {{ result.duplicates|plural("déjà connu", "déjà connus") }}, {{ result.unmatched|plural("ignoré") }} (numéro inconnu).</p>
       {% endif %}
     </article>
   {% endif %}
   {% if preview %}
     <article>
       <h2>Aperçu</h2>
-      <p>{{ preview.total }} appel(s) lus : <strong>{{ preview.new }}</strong> à ajouter, {{ preview.duplicates }} déjà connus, {{ preview.unmatched }} sans contact (non enregistrés).</p>
+      <p>{{ preview.total|plural("appel") }} lus : <strong>{{ preview.new }}</strong> à ajouter, {{ preview.duplicates }} déjà connus, {{ preview.unmatched }} sans contact (non enregistrés).</p>
       <ul>{% for name, count in preview.contacts %}<li>{{ name }} : {{ count }}</li>{% endfor %}</ul>
       <form method="post" action="/settings/calls/confirm" style="display:inline">
         <input type="hidden" name="token" value="{{ token }}"><button type="submit">Confirmer l’import</button>

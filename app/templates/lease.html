@@ -344,7 +344,7 @@
       <h3>Vos tâches</h3>
     {% endif %}
     <ol>{% for title, due in entry_steps %}<li>{{ title }}{% if due %} <small class="muted">— {{ due.strftime('%d/%m/%Y') }}</small>{% endif %}</li>{% endfor %}</ol>
-    {% if tasks_created is not none %}<p class="notice success" role="status">{{ tasks_created }} tâche(s) ajoutée(s).</p>{% endif %}
+    {% if tasks_created is not none %}<p class="notice success" role="status">{{ tasks_created|plural("tâche ajoutée", "tâches ajoutées") }}.</p>{% endif %}
     <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/entry-tasks">
       <button type="submit" class="secondary outline">Ajouter ces étapes aux tâches</button>
     </form>
