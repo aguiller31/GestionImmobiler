@@ -92,6 +92,15 @@ the first month.
 - `tests/test_bank.py::test_transfer_at_signing_goes_to_the_first_month`
 - `tests/test_rent_mail.py::test_reminders_list_overdue_months_and_are_sent`
 
+### RENT-014 Last month in proportion
+
+**Statement.** When a lease ends before the last day of a month, the rent and charges due for that
+month SHALL be in proportion to the days of the lease in it (from its start when it begins the same
+month), rounded to the cent, and frozen with the payment like any month; the month SHALL say so.
+
+**Verified by:**
+- `tests/test_rent.py::test_last_month_of_a_lease_is_prorated_to_its_end`
+
 ## Receipts, notices and reminders
 
 ### RENT-010 Receipts

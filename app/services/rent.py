@@ -88,6 +88,34 @@ def first_period(tenant: Tenant) -> dict:
     return lease_first_period(tenant)
 
 
+def last_period(tenant: Tenant) -> dict | None:
+    """The last month of a lease ending before the end of a month: rent and charges in proportion
+    to the days of the lease in it (from its start when it begins the same month). None when the
+    lease has no end date or ends on the last day of a month."""
+    end = tenant.lease_end
+    if end is None:
+        return None
+    days_in_month = calendar.monthrange(end.year, end.month)[1]
+    first_day = tenant.lease_start.day if _first_day(tenant.lease_start) == _first_day(end) else 1
+    days = end.day - first_day + 1
+    if days >= days_in_month or days <= 0:
+        return None
+
+    def share(cents: int) -> int:
+        return (cents * days * 2 + days_in_month) // (days_in_month * 2)  # rounded half up
+
+    rent, charges = share(tenant.rent_cents), share(tenant.charges_cents or 0)
+    return {"month": month_key(_first_day(end)), "days": days, "days_in_month": days_in_month,
+            "end": end, "rent": rent, "charges": charges, "total": rent + charges}
+
+
+def is_last_month(tenant: Tenant, month: date | str) -> bool:
+    """The month a lease ends in before its last day (paid in proportion)."""
+    period = last_period(tenant)
+    key = month if isinstance(month, str) else month_key(month)
+    return period is not None and period["month"] == key
+
+
 def tracked_months(tenant: Tenant, today: date) -> list[date]:
     """First days of the months to pay, oldest first (empty when not tracked). The first month
     of a lease starting later is listed already: it is paid at signing."""
@@ -137,6 +165,9 @@ def due_amounts(row: RentPayment | None, tenant: Tenant, month: str | None = Non
     if _frozen(row):
         return row.rent_cents, row.charges_cents
     month = row.month if row is not None else month
+    if month and is_last_month(tenant, month):  # also covers a lease starting and ending that month
+        last = last_period(tenant)
+        return last["rent"], last["charges"]
     if month and is_first_month(tenant, month):
         first = first_period(tenant)
         return first["rent"], first["charges"]
@@ -206,6 +237,7 @@ def _tenant_status(tenant: Tenant, payments: dict[str, RentPayment], today: date
             "due_today": not paid and today == due,
             "future": month > _first_day(today),
             "first": first,
+            "last": last_period(tenant) if is_last_month(tenant, key) else None,
             "deposit_cents": deposit_due(row, tenant, key) if first else 0,
             "rent_due_cents": sum(due_amounts(row, tenant, key)),
         })

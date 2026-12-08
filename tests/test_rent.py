@@ -311,3 +311,27 @@ def test_first_month_of_a_lease_starting_on_the_first_is_whole(session):
                     deposit_cents=90000)
     status = rent.rent_status_for_tenants(session, [older], date(2026, 12, 8))[older.id]
     assert status["first"] is None and all(entry["deposit_cents"] == 0 for entry in status["months"])
+
+
+def test_last_month_of_a_lease_is_prorated_to_its_end(session):
+    from app.services import finances
+
+    user = create_user(session, "Claire")
+    home = _property(session, user, "T3")
+    # Lease ending on 10 March 2026: 10 days of 31.
+    tenant = _tenant(session, home.id, lease_end=date(2026, 3, 10))
+    status = rent.rent_status_for_tenants(session, [tenant], date(2026, 4, 20))[tenant.id]
+    march = next(entry for entry in status["months"] if entry["month"] == "2026-03")
+    # 50 000 × 10/31 = 16 129 and 5 000 × 10/31 = 1 613.
+    assert march["due_cents"] == 17742 and march["last"]["days"] == 10 and march["last"]["days_in_month"] == 31
+    february = next(entry for entry in status["months"] if entry["month"] == "2026-02")
+    assert february["due_cents"] == 55000 and february["last"] is None
+    row = rent.set_payment(session, tenant, "2026-03", True, user.id, today=date(2026, 4, 20))
+    assert row.received_cents == 17742 and rent.paid_amounts(row, tenant) == (16129, 1613)
+    assert finances.yearly_summary(session, [home], 2026)["rows"][0]["rent"] == 16129
+    # Ending on the last day of the month: the whole month.
+    assert rent.last_period(_tenant(session, home.id, lease_end=date(2026, 4, 30))) is None
+    # Starting and ending the same month: only those days (5 to 24 June, 20 days of 30).
+    short = _tenant(session, home.id, lease_start=date(2026, 6, 5), lease_end=date(2026, 6, 24),
+                    rent_tracking_since=None, deposit_cents=0)
+    assert rent.due_amounts(None, short, "2026-06") == (33333, 3333)

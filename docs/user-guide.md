@@ -364,6 +364,8 @@ The dashboard lists overdue months with « Marquer payé »; the property page s
   after. A lease prepared ahead already shows this first payment. The deposit is never counted as
   rent in « Finances » (RENT-009). Months checked as paid are counted in « Finances » (rent and
   charges received).
+- **Last month**: when the lease ends before the end of a month, that month asks only the rent and
+  charges of the days until the end of the lease (RENT-014).
 - **Partial payments**: « J’ai reçu un montant » adds an amount; the month shows what remains and
   turns paid when the total is reached (RENT-008).
 - **Amounts of the time**: a paid month keeps the rent and charges in force when it was paid; a

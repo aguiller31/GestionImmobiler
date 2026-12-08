@@ -38,6 +38,8 @@ new `letters` table is created at start-up too.
   day, and it turns late the day after. A lease prepared ahead already shows this payment. The
   notice and the bank statement matching follow; the deposit is not counted as rent in
   « Finances ».
+- The last month of a lease ending before the end of a month asks only the rent and charges of
+  its days.
 - Surfaces are shown the French way (« 28 m² », « 96,5 m² » instead of « 28.0 m² »).
 
 ### Candidates' contacts and more letters
