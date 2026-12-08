@@ -2095,7 +2095,30 @@ li.step-done strong { color: var(--muted); text-decoration: line-through; text-d
 
 .property-bar-name:hover { color: var(--ink); text-decoration: underline; }
 
-.property-bar .property-tabs { margin: 0; border-bottom: 0; }
+.property-bar .property-tabs {
+  margin: 0; border-bottom: 0; min-width: 0; flex: 1 1 auto;
+  /* fades out on the right: more tabs when scrolled */
+  mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
+}
+.property-bar .property-tabs > :last-child { margin-right: 1.25rem; }
+/* One bar: the areas, then « Autres » (outside the scrolling row so its menu is not clipped). */
+.property-bar-row { display: flex; align-items: flex-end; gap: 0.25rem; }
+.property-more { position: relative; flex: none; margin: 0; }
+.property-bar details.dropdown.property-more > summary:not([role]) {
+  display: inline-flex; align-items: center; margin: 0 0 -1px; padding: 0.55rem 0.55rem;
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none;
+  color: var(--muted); font-size: var(--text-sm); font-weight: 560; white-space: nowrap; cursor: pointer; list-style: none; box-shadow: none; height: auto; width: auto; line-height: inherit;
+}
+.property-bar details.dropdown.property-more > summary:not([role])::-webkit-details-marker { display: none; }
+.property-bar details.dropdown.property-more > summary:not([role]):hover { color: var(--ink); }
+.property-bar details.dropdown.property-more > summary:not([role])[aria-current] { color: var(--ink); border-bottom-color: var(--primary); }
+.property-more .dropdown-menu { min-width: 13rem; }
+.property-more .dropdown-menu a { display: flex; align-items: center; gap: 0.5rem; }
+.property-more .dropdown-menu a[aria-current="page"] { background: var(--surface-sunken); font-weight: 600; }
+.property-tabs .tab-count { margin-left: 0.1rem; }
+.property-bar details.dropdown.property-more > summary:not([role])::after { content: " ▾"; display: inline; float: none; width: auto; height: auto; margin: 0 0 0 0.2rem; background: none; transform: none; }
+.property-bar.on-overview .property-bar-name { display: none; }
+
 
 .page-heading .document-nav {
   justify-content: flex-start;

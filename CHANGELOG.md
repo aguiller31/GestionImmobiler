@@ -101,6 +101,13 @@ new `letters` table is created at start-up too.
 - « Taux d’encaissement »: what was received for the months already due that year over what was
   due, with the amount still awaited (shown in red below 95 %).
 
+### Property page
+- One tab bar instead of two: the parts of the overview (À faire, Échanges, Prêts et annonces,
+  Historique) sit with the property's other pages; the least used ones are under « Autres ». The
+  latest documents and invoices are on « Aperçu ».
+- « Informations pratiques »: the add form is folded once there is something to show (open after
+  an addition, to add another one), like the keys and badges.
+
 ### Agenda
 - Late deadlines are listed apart (« En retard », with their count) above the coming ones, on the
   agenda and on the dashboard; the dashboard no longer hides coming deadlines behind late ones.

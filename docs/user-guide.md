@@ -55,10 +55,11 @@ sidebar. Setting a password turns sign-in on for everybody (see [security.md](se
 - **Phone**: a top bar and a bottom tab bar (Mes biens, Documents, Agenda, Finances, Plus);
   « Plus » opens the other pages.
 - **Search** (top of the sidebar): documents, contacts and properties (UI-013).
-- **Property pages** have a tab bar: Documents, Photos, Factures, Finances, Contrats, Inventaire,
-  États des lieux, Candidats, Fiche d’urgence, Partage. The property's own page is split into
-  tabs too (Aperçu, À faire et journal, Échanges et contacts, Documents, Prêts et annonces,
-  Historique); the tab is kept in the address.
+- **Property pages** have one tab bar: Aperçu, À faire, Échanges, Documents, Photos, Finances,
+  Contrats, Inventaire, États des lieux, Candidats, and under « Autres » Factures, Prêts et
+  annonces, Historique, Fiche d’urgence, Partage. Aperçu, À faire, Échanges, Prêts et annonces and
+  Historique are parts of the property's own page, shown without reloading; the part is kept in
+  the address. The forms to add key information are folded once the list has something.
 - **Actions without reload**: most changes (inventory, check-in report, lease form) are saved in
   place; a toast confirms them and the page keeps its scroll position and open panels.
 - **Installable app**: on HTTPS the browser offers to install the application (button in the

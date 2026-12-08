@@ -1,5 +1,4 @@
 <div class="key-info-list">
-  <p><a role="button" class="secondary compact" href="/imports?property_id={{ property.id }}&amp;scope=key_infos">Import JSON des informations</a></p>
   {% for group, items in key_info_groups %}
     <section class="key-info-group" aria-label="{{ group }}">
       <h3>{{ group }}</h3>
@@ -11,6 +10,9 @@
     <p class="empty-key-info">Aucune information pratique.</p>
   {% endfor %}
 </div>
+{# Folded once there is something to show, so the list comes first. #}
+<details class="key-info-add-wrap"{% if not key_infos or key_info_adding %} open{% endif %}>
+<summary>Ajouter une information</summary>
 <form class="key-info-add" action="/properties/{{ property.id }}/key-info" method="post" hx-post="/properties/{{ property.id }}/key-info" hx-target="#key-info-list" hx-swap="innerHTML">
   <label for="key-label">Libellé</label>
   <input id="key-label" name="label" list="key-info-suggestions" placeholder="Ex. Syndic" maxlength="100" required>
@@ -27,3 +29,5 @@
   <input id="key-value" name="value" placeholder="Nom, numéro ou code" maxlength="500" required>
   <button type="submit">Ajouter</button>
 </form>
+<p class="muted"><small>Plusieurs d’un coup : <a href="/imports?property_id={{ property.id }}&amp;scope=key_infos">import JSON des informations</a>.</small></p>
+</details>

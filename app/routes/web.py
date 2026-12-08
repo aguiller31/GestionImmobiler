@@ -496,7 +496,7 @@ def _form_values(form) -> dict[str, str]:
 
 
 def _render_key_info_list(
-    request: Request, property_: Property, session: Session
+    request: Request, property_: Property, session: Session, adding: bool = False
 ) -> HTMLResponse:
     key_infos = list_key_infos(session, property_.id)
     return templates.TemplateResponse(
@@ -506,6 +506,7 @@ def _render_key_info_list(
             "property": property_,
             "key_infos": key_infos,
             "key_info_groups": _group_key_infos(key_infos),
+            "key_info_adding": adding,  # keep the add form open to add another one
         },
     )
 
@@ -1679,7 +1680,7 @@ async def add_key_info(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     log_activity(session, property_id, user.id, "key_info",
                  f"Info clé ajoutée : {str(form.get('label', '')).strip()}")
-    return _render_key_info_list(request, property_, session)
+    return _render_key_info_list(request, property_, session, adding=True)
 
 
 @router.get(

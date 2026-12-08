@@ -10,7 +10,9 @@ and signature, property merge.
 **Statement.** A property SHALL be an apartment (or house), a parking space, a cellar or another kind; a parking
 MAY be enclosed (box). The kind SHALL decide which features apply: an open parking space SHALL
 have no inventory and SHALL list its access items (badges, remotes, keys) instead; a box and a
-flat SHALL keep the inventory and every tab.
+flat SHALL keep the inventory and every tab. A property SHALL have one tab bar: the parts of its
+overview (to do, exchanges, loans and listings, history) and its other pages, the least used under
+« Autres ». The add forms of the key information SHALL be folded once there is something to show.
 
 **Verified by:**
 - `tests/test_property_kinds.py::test_features_follow_the_kind`

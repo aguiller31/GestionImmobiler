@@ -461,54 +461,60 @@
   });
 })();
 
-// In-page tabs ([data-tabs]): without script every panel shows, one after the other. With it,
-// one panel at a time; the tab is kept in the address (#tab-key) and a link to an element of
-// another panel (#sec-history, #tenant-3…) opens that panel first.
+// Parts of a property's overview ([data-tabs] panels, shown by the links [data-tab-link] of the
+// property's tab bar): without script every part shows, one after the other. With it, one part at a
+// time; the part is kept in the address (#tab-key) and a link to an element of another part
+// (#sec-history, #tenant-3…) opens that part first.
 (() => {
   document.querySelectorAll("[data-tabs]").forEach((root) => {
-    const list = root.querySelector("[role='tablist']");
-    const tabs = [...list.querySelectorAll("[role='tab']")];
-    const panels = tabs.map((tab) => document.getElementById(tab.getAttribute("aria-controls")));
-    const select = (index, { focus = false, remember = true } = {}) => {
-      tabs.forEach((tab, i) => {
-        const on = i === index;
-        tab.setAttribute("aria-selected", String(on));
-        tab.tabIndex = on ? 0 : -1;
-        panels[i].hidden = !on;
+    const panels = [...root.querySelectorAll(":scope > [data-panel]")];
+    const keys = panels.map((panel) => panel.dataset.panel);
+    const links = [...document.querySelectorAll("a[data-tab-link]")];
+    const more = document.querySelector("[data-property-more]");
+    const select = (index, { remember = true } = {}) => {
+      panels.forEach((panel, i) => { panel.hidden = i !== index; });
+      links.forEach((link) => {
+        if (link.dataset.tabLink === keys[index]) link.setAttribute("aria-current", "page");
+        else link.removeAttribute("aria-current");
       });
-      if (focus) tabs[index].focus();
-      if (remember) history.replaceState(null, "", `#tab-${tabs[index].dataset.tab}`);
+      if (more) {
+        // A part listed under « Autres » names the menu while it is shown.
+        const inMenu = links.find((link) => more.contains(link) && link.dataset.tabLink === keys[index]);
+        const summary = more.querySelector("summary");
+        summary.textContent = inMenu ? inMenu.textContent.trim() : "Autres";
+        summary.toggleAttribute("aria-current", Boolean(inMenu));
+        more.open = false;
+      }
+      if (remember) history.replaceState(null, "", index ? `#tab-${keys[index]}` : location.pathname + location.search);
     };
     const fromHash = () => {
       const id = decodeURIComponent(location.hash.slice(1));
       if (!id) return -1;
-      if (id.startsWith("tab-")) return tabs.findIndex((tab) => tab.dataset.tab === id.slice(4));
+      if (id.startsWith("tab-")) return keys.indexOf(id.slice(4));
       const target = document.getElementById(id);
       return target ? panels.findIndex((panel) => panel.contains(target)) : -1;
     };
-    list.hidden = false;
     root.classList.add("tabs-ready");
     const start = fromHash();
     select(Math.max(start, 0), { remember: false });
     if (start >= 0 && !location.hash.startsWith("#tab-")) {
       document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+    } else if (start > 0) {
+      window.scrollTo(0, 0);
     }
-    tabs.forEach((tab, index) => tab.addEventListener("click", () => select(index)));
-    list.addEventListener("keydown", (event) => {
-      const current = tabs.indexOf(document.activeElement);
-      if (current < 0) return;
-      const moves = { ArrowRight: 1, ArrowLeft: -1, Home: -current, End: tabs.length - 1 - current };
-      if (!(event.key in moves)) return;
+    links.forEach((link) => link.addEventListener("click", (event) => {
+      const index = keys.indexOf(link.dataset.tabLink);
+      if (index < 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
       event.preventDefault();
-      select((current + moves[event.key] + tabs.length) % tabs.length, { focus: true });
-    });
+      select(index);
+    }));
     window.addEventListener("hashchange", () => {
       const index = fromHash();
       if (index >= 0) select(index, { remember: false });
     });
     document.addEventListener("click", (event) => {
       const link = event.target.closest("a[href^='#']");
-      if (!link || link.closest("[role='tablist']")) return;
+      if (!link || link.hasAttribute("data-tab-link")) return;
       const target = document.getElementById(decodeURIComponent(link.hash.slice(1)));
       const index = target ? panels.findIndex((panel) => panel.contains(target)) : -1;
       if (index >= 0 && panels[index].hidden) select(index, { remember: false });
