@@ -226,6 +226,33 @@ def test_finalize_blocks_unchecked_and_locks_edits_until_confirmed_reopen(sessio
     assert session.get(Inspection, inspection.id).status == InspectionStatus.FINALIZED
 
 
+def test_finalize_route_redirects_both_plain_and_htmx_submissions(session, database_engine):
+    user, property_ = create_inspection_property(session)
+    add_inventory(session, property_, "Cuisine", "Four", 1, InventoryCondition.GOOD)
+    first = create_entry(session, property_.id, None, date.today(), user.id)
+    app = FastAPI()
+    app.include_router(router)
+    app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+
+    def override_session():
+        with Session(database_engine) as route_session:
+            yield route_session
+
+    app.dependency_overrides[get_session] = override_session
+    target = f"/properties/{property_.id}/inspections/{first.id}"
+    with TestClient(app) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        htmx = client.post(f"{target}/finalize", data={"ignore_unchecked": "on"},
+                           headers={"HX-Request": "true"}, follow_redirects=False)
+        assert htmx.status_code == 204
+        assert htmx.headers["HX-Redirect"] == target
+        client.post(f"{target}/reopen", data={"confirmed": "yes"}, follow_redirects=False)
+        plain = client.post(f"{target}/finalize", data={"ignore_unchecked": "on"},
+                            follow_redirects=False)
+    assert plain.status_code == 303
+    assert plain.headers["location"] == target
+
+
 def test_apply_inventory_preview_and_changes_are_opt_in(session):
     user, property_ = create_inspection_property(session)
     existing = add_inventory(

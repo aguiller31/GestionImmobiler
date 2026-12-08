@@ -145,6 +145,7 @@ SHALL be read-only until it is reopened with a confirmation.
 
 **Verified by:**
 - `tests/test_inspections.py::test_finalize_blocks_unchecked_and_locks_edits_until_confirmed_reopen`
+- `tests/test_inspections.py::test_finalize_route_redirects_both_plain_and_htmx_submissions`
 
 ### INS-004 Applying to the inventory
 

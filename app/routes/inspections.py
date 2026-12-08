@@ -824,18 +824,11 @@ async def finalize_inspection(
         )
     except (ValueError, LookupError) as exc:
         raise _service_error(exc) from exc
+    target = f"/properties/{property_id}/inspections/{inspection_id}"
     if request.headers.get("HX-Request"):
-        return templates.TemplateResponse(
-            request=request,
-            name="partials/inspection_photo.html",
-            context={
-                "property": property_,
-                "photo": photo,
-                "link": link,
-                "caption": link.caption if link else "",
-            },
-        )
-    return RedirectResponse(f"/properties/{property_id}/inspections/{inspection_id}", status_code=303)
+        # Background (HTMX) submission: let the browser load the finalized report.
+        return Response(status_code=204, headers={"HX-Redirect": target})
+    return RedirectResponse(target, status_code=303)
 
 
 @router.post(
