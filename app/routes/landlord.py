@@ -1234,8 +1234,8 @@ async def lease_generate(property_id: int, tenant_id: int, request: Request, ses
         return RedirectResponse(f"{back}?kept=1", status_code=303)
     draft = action in ("draft", "mail")
     signing = lease_entry.signing(session, property_, tenant, user) if draft else None
-    pdf = lease_doc.lease_pdf(user, property_, tenant, user_templates.without_obsolete(options, user), guarantors,
-                              cotenants, final=not draft, signing=signing)
+    pdf = lease_doc.lease_pdf(user, property_, tenant, options, guarantors, cotenants, final=not draft,
+                              signing=signing)
     filename = f"{'projet-bail' if draft else 'bail'}-{tenant.lease_start.isoformat()}-{tenant.name}.pdf"
     if action != "mail":
         return _lease_pdf_response(request, session, property_, user, pdf, filename, form)
@@ -1284,10 +1284,7 @@ async def lease_bundle_generate(property_id: int, tenant_id: int, request: Reque
     session.commit()
     if form.get("action") == "keep":
         return RedirectResponse(f"{back}?bundle=kept#dossier", status_code=303)
-    from app.services import user_templates
-
-    lease = lease_doc.lease_pdf(user, property_, tenant, user_templates.without_obsolete(options, user),
-                                guarantor_names(session, tenant),
+    lease = lease_doc.lease_pdf(user, property_, tenant, options, guarantor_names(session, tenant),
                                 cotenant_names(session, tenant), final=True)
     pdf, problems = lease_bundle.build(session, property_, pieces, lease, settings.library_path)
     if problems:

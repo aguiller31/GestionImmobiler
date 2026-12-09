@@ -891,11 +891,10 @@ text printed in « Clauses particulières » when the box is ticked on a lease, 
 ticked for a new lease. A lease filled before does not get it by itself.
 
 **Obsolete elements** (LTR-018): tick « Obsolète » next to an optional clause, under « Marquer
-obsolète » in a suggestion field, on one of your clauses or on one of your phrases. It is no longer
-offered nor ticked for a new lease or letter. A lease or letter where it is still ticked keeps it,
-with an « obsolète, non imprimée » badge and a notice before generating; it is not printed in the
-draft, the lease to sign or the lease dossier, nor written in the letter. Untick it there to remove
-the notice.
+obsolète » in a suggestion field, on one of your clauses or on one of your phrases. Nothing changes
+in the documents: the element stays offered and printed. It is only flagged « obsolète » in the
+lease form and the letter editor, and a notice lists those ticked, so you can check they are still
+right.
 
 **Sharing** (LTR-019): under « Partager », choose a user (or all of them), the parts to send (Bail,
 a kind of letter, Pièces à demander) and a word. A copy is sent: your later changes are not, and

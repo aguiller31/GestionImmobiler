@@ -193,11 +193,11 @@
         <legend>Clauses optionnelles</legend>
         <div class="form-grid">
           {% for key, (label, _) in clause_flags.items() %}
-            <label class="wide"><input type="hidden" name="{{ key }}" value="0"><input type="checkbox" name="{{ key }}" value="1" {% if opts[key] %}checked{% endif %}> {{ label }}{% if key in obsolete.flags %} <span class="badge warning">obsolète, non imprimée</span>{% endif %}</label>
+            <label class="wide"><input type="hidden" name="{{ key }}" value="0"><input type="checkbox" name="{{ key }}" value="1" {% if opts[key] %}checked{% endif %}> {{ label }}{% if key in obsolete.flags %} <span class="badge warning">obsolète</span>{% endif %}</label>
           {% endfor %}
           <input type="hidden" name="own_clauses_sent" value="1">
           {% for item in own_clauses %}
-            <label class="wide"><input type="checkbox" name="own__{{ item.key }}" value="1" {% if item.key in (opts.own_clauses or {}) %}checked{% endif %}> {{ item.label }} <span class="badge">à vous</span>{% if item.obsolete %} <span class="badge warning">obsolète, non imprimée</span>{% endif %}</label>
+            <label class="wide"><input type="checkbox" name="own__{{ item.key }}" value="1" {% if item.key in (opts.own_clauses or {}) %}checked{% endif %}> {{ item.label }} <span class="badge">à vous</span>{% if item.obsolete %} <span class="badge warning">obsolète</span>{% endif %}</label>
           {% endfor %}
           <p class="wide muted"><small>Vos propres clauses facultatives se créent dans <a href="/settings/templates#clauses-facultatives">Mes modèles</a>.</small></p>
           {{ text('rent_complement', 'Complément de loyer (encadrement)', 'ex. 50 € : terrasse de 20 m² avec vue dégagée', 500, wide=True) }}
@@ -217,7 +217,7 @@
         <input name="signed_at" value="{{ opts.signed_at }}" placeholder="à Toulouse, le 01/09/2026" maxlength="100">
       </label>
       {% if obsolete_ticked %}
-        <p class="notice wide" role="status">{{ icon('alert') }} Marqués obsolètes dans <a href="/settings/templates#bail">Mes modèles</a>, cochés sur ce bail mais <strong>non imprimés</strong> : {% for label in obsolete_ticked %}« {{ label }} »{% if not loop.last %}, {% endif %}{% endfor %}. Décochez-les pour ne plus voir ce message.</p>
+        <p class="notice wide" role="status">{{ icon('alert') }} Cochés sur ce bail mais marqués <strong>obsolètes</strong> dans <a href="/settings/templates#bail">Mes modèles</a> : {% for label in obsolete_ticked %}« {{ label }} »{% if not loop.last %}, {% endif %}{% endfor %}. Ils seront imprimés : vérifiez qu’ils sont toujours d’actualité, ou décochez-les.</p>
       {% endif %}
       <div class="form-actions wide">
         <button type="submit" name="action" value="draft" class="secondary">Projet à envoyer (PDF)</button>

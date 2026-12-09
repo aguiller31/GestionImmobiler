@@ -24,9 +24,9 @@ new `letters` and `template_shares` tables are created at start-up too.
 - « Mes modèles » ends with a full guide to variables and conditions, with every variable, an
   example, a condition to test it, complete examples and the error messages; conditions now compare
   dates (`{si date_debut < 01/01/2027}`) and amounts (`{si loyer = 528,17 €}`) correctly (LTR-017).
-- Mark a template element obsolete (an optional clause, a suggestion, your own clause or phrase): no
-  longer offered nor ticked; on a lease or letter where it is still ticked, a notice lists it and
-  it is left out of the generated document (LTR-018).
+- Mark a template element obsolete (an optional clause, a suggestion, your own clause or phrase): it
+  stays offered and printed, but is flagged « obsolète » in the lease form and the letter editor,
+  with a notice listing those ticked, to review them (LTR-018).
 - Share your templates with another user or all of them (« Partager » in « Mes modèles »): they add
   them to theirs, replace theirs or ignore them; a copy is sent, nothing about your properties
   (LTR-019).

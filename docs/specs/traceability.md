@@ -288,7 +288,7 @@ file does not match the specifications and the tests.
 | LTR-015 | Own choices, options and message per kind of letter | [15-letters.md](15-letters.md) | `test_own_choices_options_and_message_with_variables` (test_user_templates.py) |
 | LTR-016 | Own optional lease clauses | [15-letters.md](15-letters.md) | `test_own_optional_lease_clauses` (test_user_templates.py) |
 | LTR-017 | Guide to variables and conditions in the page | [15-letters.md](15-letters.md) | `test_the_page_explains_variables_and_conditions` (test_user_templates.py)<br>`test_conditions_on_dates_and_amounts` (test_user_templates.py) |
-| LTR-018 | Obsolete template elements | [15-letters.md](15-letters.md) | `test_obsolete_elements_are_kept_on_the_lease_but_not_printed` (test_user_templates.py)<br>`test_obsolete_phrases_are_left_out_of_letters_with_a_notice` (test_user_templates.py) |
+| LTR-018 | Obsolete template elements | [15-letters.md](15-letters.md) | `test_obsolete_elements_are_flagged_but_still_offered_and_printed` (test_user_templates.py)<br>`test_obsolete_phrases_are_flagged_in_letters_and_still_written` (test_user_templates.py) |
 | LTR-019 | Templates shared between users | [15-letters.md](15-letters.md) | `test_templates_shared_between_users` (test_user_templates.py)<br>`test_merging_documents_lists_by_section` (test_user_templates.py) |
 | LTR-020 | Date set as a delay after the letter is received | [15-letters.md](15-letters.md) | `test_a_date_can_be_a_delay_after_the_registered_letter_is_received` (test_letters.py) |
 
@@ -852,8 +852,8 @@ file does not match the specifications and the tests.
 | `tests/test_user_templates.py::test_lease_suggestions_and_clauses_follow_the_users_choices` | LTR-013 |
 | `tests/test_user_templates.py::test_letters_take_the_users_defaults_hidden_choices_and_phrases` | LTR-013 |
 | `tests/test_user_templates.py::test_merging_documents_lists_by_section` | LTR-019 |
-| `tests/test_user_templates.py::test_obsolete_elements_are_kept_on_the_lease_but_not_printed` | LTR-018 |
-| `tests/test_user_templates.py::test_obsolete_phrases_are_left_out_of_letters_with_a_notice` | LTR-018 |
+| `tests/test_user_templates.py::test_obsolete_elements_are_flagged_but_still_offered_and_printed` | LTR-018 |
+| `tests/test_user_templates.py::test_obsolete_phrases_are_flagged_in_letters_and_still_written` | LTR-018 |
 | `tests/test_user_templates.py::test_own_choices_options_and_message_with_variables` | LTR-015 |
 | `tests/test_user_templates.py::test_own_optional_lease_clauses` | LTR-016 |
 | `tests/test_user_templates.py::test_templates_shared_between_users` | LTR-019 |

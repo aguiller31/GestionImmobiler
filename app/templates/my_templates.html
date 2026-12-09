@@ -31,7 +31,7 @@
               {% set stale = obsolete.suggest.get(key, ()) %}
               <details class="tpl-obsolete"{% if stale %} open{% endif %}>
                 <summary>Marquer obsolète{% if stale %} <small class="muted">— {{ stale|length }}</small>{% endif %}</summary>
-                <p class="muted"><small>Une suggestion obsolète n’est plus proposée ; déjà cochée sur un bail, elle y reste signalée mais n’est plus imprimée.</small></p>
+                <p class="muted"><small>Une suggestion obsolète reste proposée et imprimée, mais elle est signalée « obsolète » dans le formulaire du bail.</small></p>
                 <fieldset class="picks" aria-label="Suggestions obsolètes : {{ label }}">
                   {% for value in values|list + added %}<label class="pick{% if key == 'clauses' %} pick-wide{% endif %}"><input type="checkbox" name="obs_{{ key }}" value="{{ value }}" {% if value in stale %}checked{% endif %}> {{ value }}</label>{% endfor %}
                 </fieldset>
@@ -45,7 +45,7 @@
       {% endfor %}
 
       <h3 id="clauses-facultatives">Clauses facultatives</h3>
-      <p class="muted"><small>« Proposée » : la case apparaît dans le formulaire du bail. « Cochée d’office » : elle l’est pour un nouveau bail. « Obsolète » : elle n’est plus proposée et, déjà cochée sur un bail, elle y est signalée mais n’est plus imprimée.</small></p>
+      <p class="muted"><small>« Proposée » : la case apparaît dans le formulaire du bail. « Cochée d’office » : elle l’est pour un nouveau bail. « Obsolète » : elle reste proposée et imprimée, mais elle est signalée dans le formulaire du bail pour que vous la revoyiez.</small></p>
       <table class="tpl-flags">
         <thead><tr><th scope="col">Clause</th><th scope="col">Proposée</th><th scope="col">Cochée d’office</th><th scope="col">Obsolète</th></tr></thead>
         <tbody>
@@ -70,7 +70,7 @@
             <label>Texte imprimé dans le bail<textarea name="own_text" rows="3" maxlength="2000" placeholder="{{ 'ex. Le locataire nettoie la terrasse et ses évacuations au moins deux fois par an.' if not item.key else '' }}">{{ item.text }}</textarea></label>
             <div class="tpl-own-checks">
               <label class="inline-label"><input type="checkbox" name="own_on" value="{{ loop.index0 }}" {% if item.on %}checked{% endif %}> Cochée d’office</label>
-              <label class="inline-label" title="Plus proposée ; déjà cochée sur un bail, signalée mais plus imprimée"><input type="checkbox" name="own_obsolete" value="{{ loop.index0 }}" {% if item.obsolete %}checked{% endif %}> Obsolète</label>
+              <label class="inline-label" title="Signalée « obsolète » dans le formulaire du bail ; toujours imprimée"><input type="checkbox" name="own_obsolete" value="{{ loop.index0 }}" {% if item.obsolete %}checked{% endif %}> Obsolète</label>
             </div>
           </div>
         {% endfor %}
@@ -171,7 +171,7 @@
             {% for item in section.phrases %}
               <li><textarea name="phrase_text" rows="2" maxlength="600" aria-label="Phrase {{ loop.index }}" data-tpl-text>{{ item.text }}</textarea>
                 <label class="inline-label"><input type="checkbox" name="phrase_on" value="{{ loop.index0 }}" {% if item.on %}checked{% endif %}> cochée d’office</label>
-                <label class="inline-label" title="Plus cochée d’office ni ajoutée au message ; un courrier où elle est cochée le signale"><input type="checkbox" name="phrase_obsolete" value="{{ loop.index0 }}" {% if item.obsolete %}checked{% endif %}> obsolète</label></li>
+                <label class="inline-label" title="Signalée « obsolète » dans le courrier ; toujours ajoutée si elle est cochée"><input type="checkbox" name="phrase_obsolete" value="{{ loop.index0 }}" {% if item.obsolete %}checked{% endif %}> obsolète</label></li>
             {% endfor %}
             {% for extra in range(2) %}{% set index = section.phrases|length + extra %}
               <li><textarea name="phrase_text" rows="2" maxlength="600" aria-label="Nouvelle phrase" data-tpl-text placeholder="ex. {si situation contient étudiant}Pensez à votre certificat de scolarité.{fin}"></textarea>

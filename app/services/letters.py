@@ -1355,7 +1355,7 @@ def checks(letter: Letter, ctx: Context, v: dict) -> list[tuple[str, str]]:
 
     stale = user_templates.obsolete_phrases(ctx.landlord, letter.kind, v)
     if stale:
-        result.append(("info", "Phrases cochées mais marquées obsolètes dans « Mes modèles », non ajoutées au message : "
+        result.append(("warning", "Phrases marquées obsolètes dans « Mes modèles », toujours ajoutées au message : vérifiez-les : "
                                + " ; ".join(f"« {text[:60]}{'…' if len(text) > 60 else ''} »" for text in stale) + "."))
     if letter.kind == "received" and ctx.docs and not ctx.docs.get("done") and v.get("state") == "auto":
         result.append(("info", "Aucune pièce n’est cochée pour ce candidat : cochez celles reçues dans l’onglet « Candidats » "
