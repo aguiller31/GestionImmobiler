@@ -21,11 +21,13 @@
     <script defer src="{{ url_for('static', path='vendor/htmx.min.js') }}"></script>
     <script defer src="{{ url_for('static', path='js/ui.js') }}?v={{ asset_version }}"></script>
     <script defer src="{{ url_for('static', path='js/picker.js') }}?v={{ asset_version }}"></script>
+    <script defer src="{{ url_for('static', path='js/help.js') }}?v={{ asset_version }}"></script>
     <script type="module" src="{{ url_for('static', path='js/pwa.js') }}?v={{ asset_version }}"></script>
     {% if demo_mode() %}<script defer src="{{ url_for('static', path='js/demo.js') }}?v={{ asset_version }}"></script>{% endif %}
     <script>/* before the first paint: no flash of the full sidebar when it is collapsed */
       document.documentElement.classList.add("js");
       try { var theme = localStorage.getItem("theme") || "auto"; document.documentElement.dataset.theme = theme === "dark" || (theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light"; } catch (e) {}
+      try { if (localStorage.getItem("help") === "open" && matchMedia("(min-width: 75rem)").matches) document.documentElement.dataset.helpOpen = "true"; } catch (e) {}
       try { if (localStorage.getItem("sidebar") === "collapsed") document.documentElement.dataset.sidebar = "collapsed"; if (localStorage.getItem("navProperties") === "open") document.documentElement.dataset.navProperties = "open"; } catch (e) {}
     </script>
     <script type="speculationrules">
@@ -134,10 +136,12 @@
 
     <header class="app-topbar">
       <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span><span>Immobilier</span></a>
+      <button type="button" class="icon-button help-toggle-top" data-help-toggle aria-controls="help-panel" aria-expanded="false" aria-label="Aide de cette page" title="Aide (?)">{{ icon("help") }}</button>
       <button type="button" class="icon-button" popovertarget="nav-sheet" aria-label="Rechercher" data-focus-search>{{ icon("search") }}</button>
     </header>
 
     <main id="main-content" class="app-main">
+      <button type="button" class="help-toggle" data-help-toggle aria-controls="help-panel" aria-expanded="false" title="Aide de cette page (touche ?)">{{ icon("help") }}<span>Aide</span></button>
       {% if demo_mode() %}
         <div class="demo-strip" role="note" aria-label="Mode démo">
           <p><strong>Démo</strong> <span>Données fictives. Rien n’est envoyé ni synchronisé.</span></p>
@@ -202,6 +206,15 @@
       <p class="palette-help"><kbd>↑</kbd><kbd>↓</kbd> choisir · <kbd>Entrée</kbd> ouvrir · <kbd>Échap</kbd> fermer · <kbd data-kbd-mod>Ctrl K</kbd> ou <kbd>/</kbd> depuis n’importe quelle page</p>
     </dialog>
     {% endif %}
+
+    <aside id="help-panel" class="help-panel" aria-labelledby="help-title" hidden>
+      <div class="help-panel-head">
+        <span class="help-panel-label">{{ icon("help") }} Aide</span>
+        <button type="button" class="icon-button" data-help-close aria-label="Fermer l’aide">✕</button>
+      </div>
+      <div id="help-body" class="help-body" aria-live="polite"></div>
+    </aside>
+    <div id="help-tip" class="help-tip" role="tooltip" hidden></div>
 
     <div class="pwa-toast" data-pwa-toast role="status" aria-live="polite" hidden>
       <span data-pwa-toast-text></span>

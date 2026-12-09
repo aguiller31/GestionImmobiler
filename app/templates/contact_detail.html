@@ -59,7 +59,7 @@
   </section>
 
   <section aria-labelledby="exchanges-title">
-    <h2 id="exchanges-title">Échanges</h2>
+    <h2 id="exchanges-title" data-help="Appels, e-mails et courriers avec cette personne, du plus récent au plus ancien.">Échanges</h2>
     <div hx-get="/contacts/{{ contact.id }}/letters" hx-trigger="load" hx-swap="outerHTML"></div>
     <div hx-get="/contacts/{{ contact.id }}/interactions/panel" hx-trigger="load" hx-swap="innerHTML">Chargement…</div>
   </section>
@@ -122,7 +122,7 @@
   </section>
 
   <section aria-labelledby="appears-in">
-    <h2 id="appears-in">Apparaît dans</h2>
+    <h2 id="appears-in" data-help="Les biens et documents où ce contact apparaît. « Lier un document » cherche parmi tous vos documents.">Apparaît dans</h2>
     {% if linked is not none %}<p class="notice">{{ linked|plural("document lié", "documents liés") }}.</p>{% endif %}
     {% if text_search_enabled %}
       <form method="post" action="/contacts/{{ contact.id }}/search-documents">

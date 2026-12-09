@@ -24,7 +24,7 @@
 
   {% if not standalone %}
   <section class="card lease-templates" id="modeles">
-    <div class="card-title-row"><h2>Modèles de bail</h2><a href="/letters#baux">Tous les courriers</a></div>
+    <div class="card-title-row"><h2 data-help="Vos baux enregistrés comme modèles : un nouveau bail repart de leurs clauses et options.">Modèles de bail</h2><a href="/letters#baux">Tous les courriers</a></div>
     {% if template_done == 'saved' %}<p class="notice success" role="status">{{ icon('check') }} Modèle enregistré : il est proposé ici pour vos prochains baux.</p>{% endif %}
     {% if template_done == 'applied' %}<p class="notice success" role="status">{{ icon('check') }} Modèle appliqué : relisez les options ci-dessous.</p>{% endif %}
     <p class="muted"><small>Un modèle garde les clauses et options cochées (type de location, charges, équipements, annexes…), pas ce qui décrit le locataire ou ce logement (identité, surface, lot, DPE).</small></p>
@@ -230,7 +230,7 @@
 
   {% if bundle %}
   <section class="card" id="dossier" aria-labelledby="dossier-title">
-    <h2 id="dossier-title">Dossier du bail</h2>
+    <h2 id="dossier-title" data-help="Un seul PDF : le bail et les annexes cochées, avec un sommaire. Chaque annexe est cherchée parmi les documents du bien ; changez-la si besoin.">Dossier du bail</h2>
     <p class="muted">Le bail à signer et les fichiers des annexes cochées ci-dessus, réunis dans un seul PDF avec un sommaire : à imprimer, à enregistrer ou à envoyer au locataire. Chaque fichier est retrouvé tout seul (document lié au diagnostic, scan signé de l’état des lieux, nom du document) ; changez-le si besoin parmi les PDF et images du bien.</p>
     {% if bundle_kept %}<p class="notice success" role="status">Choix enregistrés.</p>{% endif %}
     <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/bundle" class="lease-bundle">
@@ -261,7 +261,7 @@
 
   {% if mail_pieces is defined %}
   <section class="card" id="envoi" aria-labelledby="envoi-title">
-    <h2 id="envoi-title">Envoi après la signature</h2>
+    <h2 id="envoi-title" data-help="Après la signature : choisissez le bail signé scanné, les actes de cautionnement et les annexes à envoyer, puis les destinataires. Un brouillon d’e-mail est préparé avec les pièces jointes.">Envoi après la signature</h2>
     <p class="muted">Un seul e-mail aux personnes concernées avec le bail signé scanné, l’acte de cautionnement signé de chaque caution et les annexes marquées « Transmise par e-mail » dans le dossier du bail. Chaque fichier est retrouvé tout seul ; changez-le si besoin. L’e-mail est enregistré dans vos brouillons, à relire avant l’envoi.</p>
     {% if after_signing_done == 'kept' %}<p class="notice success" role="status">Choix enregistrés.</p>{% endif %}
     <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/after-signing" class="lease-bundle">

@@ -135,7 +135,7 @@
 
   {% if totals.by_category %}
     <section aria-labelledby="categories-title">
-      <h2 id="categories-title">Dépenses par catégorie</h2>
+      <h2 id="categories-title" data-help="Les dépenses de l’année regroupées par catégorie, pour la déclaration et le suivi.">Dépenses par catégorie</h2>
       <ul class="category-bars">
         {% for category, amount in totals.by_category|dictsort(by='value', reverse=true) %}
           <li>
@@ -287,7 +287,7 @@
 
     {% set reg = regularisation %}
     <section id="regularisation" aria-labelledby="regularisation-title">
-      <h2 id="regularisation-title">Régularisation des charges {{ year }}</h2>
+      <h2 id="regularisation-title" data-help="Chaque année, comparez les charges réelles et les provisions versées par le locataire ; la différence se rembourse ou se réclame.">Régularisation des charges {{ year }}</h2>
       <p class="muted">Chaque année, on compare les <strong>charges réelles récupérables</strong> (dépenses cochées « récupérable » ci-dessus : {{ reg.total_cents|euros }} € en {{ year }}) aux <strong>provisions</strong> payées chaque mois par le locataire. La différence est due par le locataire ou lui est remboursée.</p>
       {% if reg.statements %}
         <div class="table-wrap">

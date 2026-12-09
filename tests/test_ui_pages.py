@@ -161,3 +161,21 @@ def test_python_error_messages_never_reach_the_user(session, client_for):
                          headers=htmx)
     assert folder.status_code == 400 and "invalid literal" not in folder.text
 
+
+
+def test_built_in_help_panel_follows_the_page_and_marks_elements(session, client):
+    user = create_user(session, "Alice")
+    values = parse_property_form({"kind": "apartment", "name": "Appart", "address": "1 rue, Toulouse"}, user, session)
+    home = create_property(session, user.id, values)
+    client.cookies.set("current_user_id", str(user.id))
+
+    page = client.get(f"/properties/{home.id}").text
+    assert "data-help-toggle" in page and 'id="help-panel"' in page and 'id="help-tip"' in page
+    assert page.count("data-help=") >= 3 and "/static/js/help.js" in page
+
+    documents = client.get("/help", params={"path": f"/properties/{home.id}/documents"}).text
+    assert "Documents du bien" in documents and "Aide des autres pages" in documents
+    general = client.get("/help", params={"path": "/nowhere/at/all"}).text
+    assert 'id="help-title"' in general and "Raccourcis" in general
+    agenda = client.get("/help", params={"topic": "agenda"}).text
+    assert ">Agenda<" in agenda

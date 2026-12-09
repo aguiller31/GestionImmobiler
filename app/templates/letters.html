@@ -46,7 +46,7 @@
   {% if error %}<p class="notice error" role="alert">{{ icon('alert') }} {{ error }}</p>{% endif %}
 
   <section aria-labelledby="new-letter">
-    <h2 id="new-letter">Nouveau courrier</h2>
+    <h2 id="new-letter" data-help="Choisissez le type de courrier et le destinataire ; les options et le texte se règlent à l’étape suivante.">Nouveau courrier</h2>
     <div class="letter-kinds">
       {% for kind, label in kinds.items() %}
         <form method="post" action="/letters" class="card letter-kind">
@@ -93,7 +93,7 @@
   {% endif %}
 
   <section aria-labelledby="templates">
-    <h2 id="templates">Modèles</h2>
+    <h2 id="templates" data-help="Vos courriers réutilisables : dupliquez un courrier pour en faire un modèle.">Modèles</h2>
     {% if rows.template %}{{ letter_table(rows.template, templates=true) }}
     {% else %}<p class="muted">Aucun modèle. Depuis un courrier, « Enregistrer comme modèle » garde vos options et votre texte pour la prochaine fois.</p>{% endif %}
   </section>

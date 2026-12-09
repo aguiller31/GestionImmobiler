@@ -9,7 +9,7 @@
     <p><strong>Espace disque libre :</strong> {{ '%.1f'|format(free_bytes / 1073741824) }} Go</p>
     <form method="post" action="/settings/library/scan"
           hx-post="/settings/library/scan" hx-target="#library-scan-status" hx-swap="outerHTML">
-      <button type="submit">Scanner maintenant</button>
+      <button type="submit" data-help="Importe les fichiers déposés directement dans le dossier du serveur. Un fichier illisible est listé avec la raison, sans bloquer les autres.">Scanner maintenant</button>
     </form>
     {% include "partials/library_scan_status.html" %}
   </section>

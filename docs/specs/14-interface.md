@@ -197,3 +197,14 @@ documents never listed), and linking also links the contact to the document's pr
 
 **Verified by:**
 - `tests/test_contacts.py::test_link_one_document_from_the_contact_page_with_a_searchable_picker`
+
+### UI-023 Built-in help
+
+**Statement.** Every page SHALL offer an « Aide » button (and the « ? » key) that opens a side panel
+explaining the current page, chosen from its address (`GET /help?path=`), with links to the help of
+the other pages. While the panel is open, the main elements of the page carrying help SHALL show a
+small « ? » whose explanation appears on hover, focus or touch. Échap closes the panel; whether it is
+open is remembered on the device. The panel needs no other data than the page address.
+
+**Verified by:**
+- `tests/test_ui_pages.py::test_built_in_help_panel_follows_the_page_and_marks_elements`

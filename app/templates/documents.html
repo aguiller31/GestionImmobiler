@@ -37,7 +37,7 @@
 
   {% if invoices_only and invoices_by_year %}
     <section aria-labelledby="year-totals">
-      <h2 id="year-totals">Total par année</h2>
+      <h2 id="year-totals" data-help="Total des factures de chaque année, pour la déclaration des revenus fonciers.">Total par année</h2>
       <ul class="invoice-totals">
         {% for year, amount in invoices_by_year.items() %}
           <li><strong>{{ year }}</strong> — {{ amount|euros }} €</li>
@@ -48,7 +48,7 @@
 
   {% if not invoices_only %}
     <section aria-labelledby="upload-title">
-      <h2 id="upload-title">Ajouter des documents</h2>
+      <h2 id="upload-title" data-help="Glissez des fichiers ici ou choisissez-les ; ils vont dans le dossier sélectionné. Un doublon n’est pas ajouté.">Ajouter des documents</h2>
       <form id="document-upload" action="/properties/{{ property.id }}/documents/upload"
             method="post" enctype="multipart/form-data"
             hx-post="/properties/{{ property.id }}/documents/upload"

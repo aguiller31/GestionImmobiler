@@ -2589,3 +2589,116 @@ dialog.palette::backdrop { background: color-mix(in srgb, var(--shadow-color) 35
 .palette-help { margin: 0; padding: .45rem .9rem; border-top: 1px solid var(--line); background: var(--surface-2); color: var(--muted); font-size: .75rem; }
 .palette-help kbd, .palette kbd { padding: 0 .3rem; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--ink-2); font: 500 .7rem/1.5 var(--font); box-shadow: none; }
 @media (pointer: coarse) { .palette-help { display: none; } dialog.palette { margin-top: 1rem; } }
+
+/* ------------------------------------------------------------- built-in help */
+:root { --help-w: min(23rem, 100vw); }
+.app-main { position: relative; }
+.help-toggle {
+  all: unset;
+  box-sizing: border-box;
+  position: absolute;
+  top: 0.45rem;
+  right: 1rem;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 1.85rem;
+  padding: 0 0.7rem 0 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.help-toggle:hover { border-color: var(--line-strong); color: var(--ink); }
+.help-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.help-toggle[aria-expanded="true"] { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
+@media (min-width: 64rem) { .app-main { padding-top: 2.6rem; } }
+@media (max-width: 63.99rem) {
+  .help-toggle { display: none; }
+  .help-toggle-top { margin-left: auto; }
+  .help-toggle-top[aria-expanded="true"] { color: var(--primary); background: var(--primary-soft); }
+}
+
+.help-panel {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 40;
+  width: var(--help-w);
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+.help-panel[hidden] { display: none; }
+.help-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 0.75rem 0.6rem 1.1rem;
+  border-bottom: 1px solid var(--line);
+}
+.help-panel-label { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
+.help-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 1rem 1.1rem 2rem; }
+.help-body h2 { margin: 0 0 0.4rem; font-size: var(--text-lg); }
+.help-intro { color: var(--ink-2); }
+.help-section { margin: 0 0 0.9rem; }
+.help-section h3 { margin: 0 0 0.2rem; font-size: var(--text-sm); font-weight: 650; }
+.help-section p { margin: 0; font-size: var(--text-sm); color: var(--ink-2); line-height: 1.5; }
+.help-markers-hint {
+  display: flex; gap: 0.5rem; align-items: baseline;
+  margin: 1rem 0; padding: 0.6rem 0.75rem;
+  border-radius: var(--r-md); background: var(--surface-2);
+  font-size: var(--text-sm); color: var(--ink-2);
+}
+.help-topics { margin-top: 1.25rem; font-size: var(--text-sm); }
+.help-topics ul { margin: 0.5rem 0 0; padding: 0; list-style: none; columns: 2; column-gap: 1rem; }
+.help-topics li { margin: 0 0 0.3rem; list-style: none; break-inside: avoid; }
+@media (min-width: 75rem) {
+  html[data-help-open] body { padding-inline-end: var(--help-w); }
+  .help-panel { box-shadow: none; }
+}
+
+.help-marker,
+.help-marker-sample {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-inline: 0.3rem;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: 0.1em;
+  cursor: help;
+}
+.help-marker { animation: help-pop 180ms ease-out; }
+.help-marker:hover, .help-marker:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 30%, transparent); }
+@keyframes help-pop { from { transform: scale(0.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .help-marker { animation: none; } }
+
+.help-tip {
+  position: fixed;
+  z-index: 60;
+  max-width: min(20rem, calc(100vw - 1rem));
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--r-md);
+  background: var(--ink);
+  color: var(--bg);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  box-shadow: var(--shadow-pop);
+  pointer-events: none;
+}
+.help-tip[hidden] { display: none; }
+@media print { .help-toggle, .help-panel, .help-tip, .help-marker { display: none !important; } }
+

@@ -8,7 +8,7 @@
     <label>À quelle heure <input type="time" name="due_time" value="{{ item.due_time or '' if item else '' }}"></label>
   {% endif %}
   <label>Lieu <input name="location" maxlength="200" value="{{ item.location or '' if item else '' }}" placeholder="Adresse, étage, bureau du syndic…"></label>
-  <label class="wide">Personnes <input name="people" maxlength="300" value="{{ item.people or '' if item else '' }}" placeholder="Ex. : Léa Martin (locataire), Plomberie Martin"></label>
+  <label class="wide" data-help="Les participants, séparés par des virgules. Ils figurent dans l’agenda et dans l’invitation envoyée au calendrier.">Personnes <input name="people" maxlength="300" value="{{ item.people or '' if item else '' }}" placeholder="Ex. : Léa Martin (locataire), Plomberie Martin"></label>
   {% if kind == 'task' %}
     <label class="wide">Notes <textarea name="notes" rows="2" maxlength="2000" placeholder="Ce qu’il faut apporter, le code d’accès, le numéro de dossier…">{{ item.notes or '' if item else '' }}</textarea></label>
   {% endif %}

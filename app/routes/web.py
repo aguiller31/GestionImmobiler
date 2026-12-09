@@ -165,6 +165,7 @@ from app.services.text_index import (
 from app.services.listings import property_listing_cards
 from app.services.activity import log_activity
 from app.services import agenda as agenda_svc
+from app.services import help as help_svc
 from app.services import onboarding as onboarding_svc
 from app.services import rent as rent_svc
 from app.services import pwa as pwa_svc
@@ -765,6 +766,16 @@ def all_documents_page(
         columns=column_filters,
         file_types=FILE_TYPES,
         query_base=urlencode({key: value for key, value in filters.items() if value}),
+    )
+
+
+@router.get("/help", response_class=HTMLResponse)
+def help_panel(request: Request, path: str = "/", topic: str = ""):
+    """The « ? » side panel: the help of the page at ``path`` (or the topic chosen in its list)."""
+    chosen = help_svc.BY_KEY.get(topic) or help_svc.topic_for(path)
+    return templates.TemplateResponse(
+        request=request, name="partials/help_panel.html",
+        context={"topic": chosen, "topics": help_svc.TOPICS, "general": help_svc.GENERAL, "path": path},
     )
 
 

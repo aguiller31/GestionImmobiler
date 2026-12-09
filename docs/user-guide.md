@@ -75,6 +75,10 @@ sidebar. Setting a password turns sign-in on for everybody (see [security.md](se
   fields: type a few letters of the name, accents and case ignored, then ↑ ↓ and Entrée, or a
   click. On a contact page, « Lier un document » searches all your documents the same way
   (UI-022).
+- **Built-in help**: the « Aide » button at the top right of each page (or the « ? » key) opens a
+  panel on the right explaining the page, with the help of the other pages at the bottom. While it
+  is open, small « ? » appear next to the main elements: hover or touch them for an explanation.
+  Échap closes it; on a large screen it stays open from page to page if you leave it open (UI-023).
 - **Themes**: light or dark, following the system by default; the « Thème » button under the
   tools (or in « Plus » on a phone) switches between automatique, sombre and clair, remembered on
   the device (UI-012).

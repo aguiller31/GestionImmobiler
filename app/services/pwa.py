@@ -36,7 +36,7 @@ PRECACHE = [
     "/static/pwa/icon-192.png",
 ]
 # Fingerprinted with the asset version: the worker caches them by version.
-VERSIONED = ["/static/css/app.css", "/static/css/design.css", "/static/js/ui.js", "/static/js/picker.js",
+VERSIONED = ["/static/css/app.css", "/static/css/design.css", "/static/js/ui.js", "/static/js/picker.js", "/static/js/help.js",
              "/static/js/pwa.js"]
 
 

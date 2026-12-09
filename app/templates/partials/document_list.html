@@ -76,7 +76,7 @@
             {% endif %}
           </td>
           <td>
-            <div class="column-filter-actions">
+            <div class="column-filter-actions" data-help="Filtres de colonnes : nom et type, catégorie, période, tag. Ils s’appliquent dès qu’un choix change ; Entrée valide un texte, ✕ efface tout.">
               <button type="submit" form="doc-filters" class="icon-action" title="Appliquer les filtres des colonnes">{{ icon('search') }}<span class="sr-only">Filtrer</span></button>
               {% if columns or category_filter or tag_filter %}
                 <a class="icon-action" href="{{ list_path }}{% if folder_filter %}?folder={{ folder_filter|urlencode }}{% endif %}" title="Effacer les filtres">✕<span class="sr-only">Effacer les filtres</span></a>

@@ -71,7 +71,7 @@
   {% if error %}<p class="notice error" role="alert">{{ icon('alert') }} {{ error }}</p>{% endif %}
 
   <section class="card">
-    <h2>Comparaison</h2>
+    <h2 data-help="Revenus, taux d’effort (loyer charges comprises ÷ revenus) avec et sans garants, pour départager les dossiers.">Comparaison</h2>
     {% if rows %}
       <div class="table-scroll">
         <table>
@@ -121,7 +121,7 @@
   </section>
 
   <section class="card" id="documents">
-    <h2>Pièces à demander</h2>
+    <h2 data-help="La liste s’adapte à la situation du candidat et de ses garants. Les pièces ne sont pas conservées : seule la réception est notée.">Pièces à demander</h2>
     <p class="muted">La liste à envoyer aux candidats. Cochez ensuite, pour chacun, les pièces reçues : seules les cases sont enregistrées, jamais les documents.</p>
     <textarea id="docs-text" class="sr-only" readonly tabindex="-1" aria-hidden="true">{{ docs_text }}</textarea>
     <div class="form-actions">

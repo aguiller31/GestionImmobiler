@@ -48,7 +48,7 @@
       {% if features.access_first %}{% include "partials/access_items.html" %}{% endif %}
   <div class="property-columns" id="sec-tenants">
     <section aria-labelledby="key-info-title" class="key-info-section">
-      <h2 id="key-info-title">Informations pratiques</h2>
+      <h2 id="key-info-title" data-help="Codes, compteurs, local poubelles, contacts du syndic : ce qu’il faut avoir sous la main. Imprimable dans la fiche d’urgence.">Informations pratiques</h2>
       <div id="key-info-list">
         {% include "partials/key_info_list.html" %}
       </div>
@@ -56,7 +56,7 @@
 
     <section aria-labelledby="tenants-title" class="tenant-section">
       <div class="card-title-row">
-        <h2 id="tenants-title">Locataires et historique</h2>
+        <h2 id="tenants-title" data-help="Le bail en cours et les anciens locataires : loyers, quittances, révision, dépôt de garantie.">Locataires et historique</h2>
         {% if features.bookings %}<a class="compact secondary outline" role="button" href="/properties/{{ property.id }}/bookings">Locations courtes</a>{% endif %}
       </div>
       <div id="tenant-list">{% include "partials/tenant_list.html" %}</div>
@@ -111,7 +111,7 @@
     <div id="panel-suivi" class="tab-panel" data-panel="suivi">
   <section id="sec-tasks" aria-labelledby="tasks-title" class="event-section">
     <div class="card-title-row">
-      <h2 id="tasks-title">À faire</h2>
+      <h2 id="tasks-title" data-help="Ce qu’il ne faut pas oublier pour ce bien. Une tâche datée apparaît dans l’agenda ; le crayon ajoute heure, lieu, personnes et notes.">À faire</h2>
       <a class="compact secondary outline" role="button" href="/properties/{{ property.id }}/maintenance">Contrats d’entretien</a>
     </div>
     <div id="task-list">
@@ -119,7 +119,7 @@
     </div>
   </section>
   <section id="sec-events" aria-labelledby="events-title" class="event-section">
-    <h2 id="events-title">Journal des événements</h2>
+    <h2 id="events-title" data-help="Assemblées générales, travaux, passages d’artisans… avec heure, lieu et participants. Les événements à venir vont dans l’agenda.">Journal des événements</h2>
     <div id="event-list">
       {% include "partials/event_list.html" %}
     </div>
@@ -130,7 +130,7 @@
   <div id="sec-exchanges" hx-get="/properties/{{ property.id }}/interactions/recent" hx-trigger="intersect once" hx-swap="innerHTML"><p class="muted">Chargement des échanges…</p></div>
   <section id="sec-contacts" aria-labelledby="property-contacts-title">
     <div class="card-title-row">
-      <h2 id="property-contacts-title">Contacts</h2>
+      <h2 id="property-contacts-title" data-help="Les personnes liées au bien et leur rôle : locataire, syndic, artisan, agence…">Contacts</h2>
       <a href="/contacts?property_id={{ property.id }}">Gérer les contacts</a>
     </div>
     {% if property_contacts %}
@@ -178,7 +178,7 @@
   </section>
   <section aria-labelledby="listings-title">
     <div class="card-title-row">
-      <h2 id="listings-title">Annonces</h2>
+      <h2 id="listings-title" data-help="Le texte de l’annonce de location, à copier sur les sites d’annonces.">Annonces</h2>
       <form method="post" action="/properties/{{ property.id }}/listings/new">
         <button type="submit" class="compact">Nouvelle annonce</button>
       </form>

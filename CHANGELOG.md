@@ -6,8 +6,12 @@ unless `APP_VERSION` is set in `.env`.
 
 ## Unreleased
 
-Database migrations 33 to 42 run by themselves at start-up; take a backup before upgrading. The
+Database migrations 33 to 43 run by themselves at start-up; take a backup before upgrading. The
 new `letters` table is created at start-up too.
+
+### Built-in help
+- An « Aide » button on every page (or the « ? » key) opens a side panel explaining the page, with
+  the help of the other pages; small « ? » next to the main elements explain them on hover or touch.
 
 ### Signed lease and annexes by e-mail
 - « Dossier du bail »: an annex can be set to « Transmise par e-mail après la signature »; it is left

@@ -48,7 +48,7 @@
     {% endif %}
     {% if rent_alerts %}
       <article class="rent-alert" role="alert" aria-labelledby="rent-alerts-title">
-        <h2 id="rent-alerts-title">{{ icon('alert') }} Loyers en retard ({{ rent_alerts|length }})</h2>
+        <h2 id="rent-alerts-title" data-help="Loyers dont la date est passée sans paiement complet. Enregistrez un paiement ou envoyez une relance depuis le bien.">{{ icon('alert') }} Loyers en retard ({{ rent_alerts|length }})</h2>
         <ul class="rent-alert-list">
           {% for alert in rent_alerts %}
             <li>
@@ -115,7 +115,7 @@
     {% if upcoming %}
         <section class="dashboard-upcoming panel-section" aria-labelledby="upcoming-title">
           <div class="card-title-row">
-            <h2 id="upcoming-title">Échéances</h2>
+            <h2 id="upcoming-title" data-help="Tâches datées, fins de bail, révisions de loyer, diagnostics et contrats des 30 prochains jours ; les retards d’abord.">Échéances</h2>
             <a href="/agenda">Tout l’agenda</a>
           </div>
           {% with items=upcoming, compact=true %}{% include "partials/agenda_list.html" %}{% endwith %}
