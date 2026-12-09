@@ -56,8 +56,9 @@
       </form>
       <form method="get" action="/properties/{{ property.id }}/inspections/blank-form" class="card">
         <h3>{{ icon('file') }} Imprimer un état des lieux à remplir à la main</h3>
-        <p class="muted">Une feuille avec les pièces, les objets et les quantités de l’<a href="/properties/{{ property.id }}/inventory">inventaire</a>, une case à cocher par état, et de la place pour vos notes.</p>
+        <p class="muted">Une feuille avec les pièces, les objets et les quantités de l’<a href="/properties/{{ property.id }}/inventory">inventaire</a>, une case à cocher par état, ou l’état relevé par le bailleur avec une colonne pour le locataire et un constat final en cas de désaccord, et de la place pour vos notes.</p>
         <label>Type <select name="kind"><option value="">À cocher sur la feuille</option><option value="entry">Entrée</option><option value="exit">Sortie</option></select></label>
+        <label>Présentation <select name="layout"><option value="boxes">Une case par état</option><option value="contradictory">Bailleur (état de l’inventaire), locataire, constat final</option></select></label>
         <label>Locataire <select name="tenant_id"><option value="">À écrire sur la feuille</option>{% for tenant in tenants %}<option value="{{ tenant.id }}" {% if selected_tenant_id == tenant.id %}selected{% endif %}>{{ tenant.name }}</option>{% endfor %}</select></label>
         <button type="submit" class="secondary">Préparer la feuille</button>
       </form>

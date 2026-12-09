@@ -652,7 +652,14 @@ doubt, ask an ADIL (free legal advice on housing).
 9. **On paper**: « Imprimer un état des lieux à remplir à la main » prints the inventory's rooms,
    items and quantities with a box per condition to tick, observations, free lines and notes per
    room, meters, keys and signatures. Choose the kind and the tenant or leave them to write by
-   hand; untick the standard surfaces (floor, walls…) if you do not want them (INS-009).
+   hand; untick the standard surfaces (floor, walls…) if you do not want them (INS-009). The
+   header carries the landlord, a representative line and, for an exit, the tenant's new address
+   and the entry report's date, as décret n° 2016-382 requires.
+   « Présentation : Bailleur, locataire, constat final » prints instead the condition you state
+   (from the inventory) in a « Bailleur » column, a « Locataire » column the tenant fills only if
+   they disagree, and a « Constat final » column agreed together in case of disagreement; quantity,
+   observations (the inventory's notes) and room notes stay (INS-018). If you cannot agree, the
+   law provides a report by a commissaire de justice at shared cost.
 
 ## Listings and short stays
 

@@ -27,6 +27,14 @@ new `letters` table is created at start-up too.
 - The documents asked of candidates can depend on their case: end a line with `[si étudiant]`,
   `[si Visale]`, `[si sans garant]`… (LET-017).
 
+### Paper inspection report
+- New layout « Bailleur, locataire, constat final »: the landlord's condition from the inventory,
+  a tenant column filled only in case of disagreement, a final finding, with quantity,
+  observations and room notes kept (INS-018).
+- The paper report's header now has the landlord, a representative line and, on exit, the
+  tenant's new address and the entry report's date (décret n° 2016-382); printed tables no longer
+  show their headings at the bottom of the PDF.
+
 ### Built-in help
 - An « Aide » button on every page (or the « ? » key) opens a side panel explaining the page, with
   the help of the other pages; small « ? » next to the main elements explain them on hover or touch.

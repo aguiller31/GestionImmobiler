@@ -720,7 +720,8 @@ def test_blank_paper_form_lists_inventory_rooms_items_quantities_and_condition_b
     labels = [item["label"] for item in rooms[0]["items"]]
     # The inventory's own « Murs » replaces the standard line; removed items are left out.
     assert labels.count("Murs") == 1 and "Vieux grille-pain" not in labels
-    assert labels[0] == "Sol" and {"label": "Verres", "quantity": 6} in rooms[0]["items"]
+    assert labels[0] == "Sol" and {"label": "Verres", "quantity": 6, "condition": InventoryCondition.GOOD,
+                                   "notes": ""} in rooms[0]["items"]
     assert [item["label"] for item in blank_form(session, property_.id, surfaces=False)[0]["items"]] == ["Verres", "Murs"]
 
     app = FastAPI()
@@ -745,5 +746,45 @@ def test_blank_paper_form_lists_inventory_rooms_items_quantities_and_condition_b
     assert "d’entrée <span class=\"paper-box\"></span> de sortie" in page
     assert "Notes sur la pièce" in page and "Observations générales" in page
     assert "État des lieux de sortie" in named and "Locataire Fictif" in named
+    # Décret n° 2016-382: the landlord, a representative if any; on exit the tenant's new address
+    # and the entry report's date; the 10 days to complete it only on entry.
+    assert "<dt>Bailleur</dt>" in page and "Mandataire" in page
+    assert "nouvelle adresse du locataire" in named and "date de l’état des lieux d’entrée" in named
+    assert "dans les 10 jours" in page and "dans les 10 jours" not in named
     assert named.count('<span class="paper-box" aria-hidden="true"></span>') == (2 + 1) * 6
     assert f'action="/properties/{property_.id}/inspections/blank-form"' in listing
+    assert 'value="contradictory"' in listing
+
+
+def test_contradictory_paper_form_states_the_landlords_conditions(session, database_engine):
+    user, property_ = create_inspection_property(session)
+    add_inventory(session, property_, "Séjour", "Canapé", 1, InventoryCondition.WORN)
+    lamp = add_inventory(session, property_, "Séjour", "Lampe", 2, InventoryCondition.BROKEN)
+    lamp.notes = "Interrupteur cassé"
+    session.add(lamp)
+    session.commit()
+
+    app = FastAPI()
+    app.include_router(router)
+    app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+
+    def override_session():
+        with Session(database_engine) as route_session:
+            yield route_session
+
+    app.dependency_overrides[get_session] = override_session
+    with TestClient(app) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        page = client.get(f"/properties/{property_.id}/inspections/blank-form",
+                          params={"layout": "contradictory", "extra_lines": 1}).text
+        boxes = client.get(f"/properties/{property_.id}/inspections/blank-form", params={"layout": "other"}).text
+    assert 'class="blank-items blank-contradictory"' in page and '<span class="paper-box" aria-hidden="true">' not in page
+    assert "<th class=\"center\">Bailleur</th><th class=\"center\">Locataire</th><th class=\"center\">Constat final</th><th>Observations</th>" in page
+    # The landlord's column holds the inventory's condition; the tenant's and the final one are empty.
+    assert '<td>Canapé</td><td class="center">1</td>\n                <td class="center blank-landlord">Usage</td><td></td><td></td>' in page
+    assert '<td class="center blank-landlord">HS</td><td></td><td></td>\n                <td class="blank-obs">Interrupteur cassé</td>' in page
+    # The standard surfaces have no condition yet: the landlord writes it.
+    assert '<td>Murs</td><td class="center"></td>\n                <td class="center blank-landlord"></td>' in page
+    assert "ne rien écrire si vous êtes d’accord" in page and "Notes sur la pièce" in page
+    assert "commissaire de justice" in page and "art. 3-2" in page and "commissaire de justice" not in boxes
+    assert 'class="blank-items blank-contradictory"' not in boxes and '<span class="paper-box" aria-hidden="true">' in boxes

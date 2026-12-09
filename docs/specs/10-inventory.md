@@ -208,8 +208,28 @@ and signature boxes. By default each room SHALL start with floor, walls, ceiling
 sockets, unless the inventory already has an item of that name; this can be switched off. Two
 queries SHALL read the inventory whatever its size.
 
+The header SHALL hold what décret n° 2016-382 requires: the landlord's name and address (from the
+profile), a line for a representative, and for an exit report (or a kind left to tick) the
+tenant's new address and the date of the entry report; the right to have the report completed
+within 10 days SHALL be stated only for an entry report. Printed tables SHALL keep their headings
+at the top (no sticky headings in the PDF).
+
 **Verified by:**
 - `tests/test_inspections.py::test_blank_paper_form_lists_inventory_rooms_items_quantities_and_condition_boxes`
+
+### INS-018 Contradictory paper report
+
+**Statement.** The paper report SHALL offer a second layout, « Bailleur, locataire, constat final »:
+for each line, the element, its quantity, the condition the landlord states (the inventory's
+condition, short name; empty for the standard surfaces, written by hand), an empty « Locataire »
+column filled only when the tenant disagrees, an empty « Constat final » column for the condition
+agreed in case of disagreement, and the observations, prefilled with the inventory item's notes.
+Room notes, free lines and general observations SHALL be kept. The legend SHALL say that an empty
+tenant column means agreement, and that if the parties do not agree the report is drawn up by a
+commissaire de justice at shared cost (loi n° 89-462, art. 3-2).
+
+**Verified by:**
+- `tests/test_inspections.py::test_contradictory_paper_form_states_the_landlords_conditions`
 
 ### INS-010 Signing on screen and the signed copy
 

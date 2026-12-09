@@ -420,23 +420,39 @@ def inspection_blank_form(
     tenant_id: int | None = None,
     surfaces: bool = True,
     extra_lines: int = 2,
+    layout: str = "boxes",
     session: Session = Depends(get_session),
 ):
     """A paper report to print and fill by hand: the inventory's rooms, items and quantities,
-    one box per condition, observations and notes, meters, keys and signatures."""
+    observations and notes, meters, keys and signatures. ``layout`` « boxes »: one box per
+    condition; « contradictory »: the landlord's condition from the inventory, a column for the
+    tenant (left empty when they agree) and one for the final finding if they disagree."""
     property_ = _property(request, session, property_id)
     tenant = session.get(Tenant, tenant_id) if tenant_id is not None else None
     if tenant is not None and tenant.property_id != property_id:
         tenant = None
     context = _context(request, session, property_)
+    from app.services.identity import display_name, landlord_lines  # noqa: PLC0415
+
+    landlord = _current_user(request, session)
+    address = [line for line in landlord_lines(landlord, property_)
+               if not line.startswith(("Tél.", "SIREN")) and "@" not in line]
     context.update(
+        landlord_name=display_name(landlord, property_), landlord_address=", ".join(address),
         rooms=blank_form(session, property_id, surfaces=surfaces),
         kind=kind if kind in ("entry", "exit") else "",
         tenant=tenant,
         surfaces=surfaces,
         extra_lines=max(0, min(extra_lines, 6)),
+        layout="contradictory" if layout == "contradictory" else "boxes",
+        short_conditions=BLANK_SHORT_CONDITIONS,
     )
     return templates.TemplateResponse(request=request, name="inspection_blank_form.html", context=context)
+
+
+# Short names of the conditions on the paper form, written by hand in the tenant's and final columns.
+BLANK_SHORT_CONDITIONS = {"new": "Neuf", "good": "Bon", "worn": "Usage", "poor": "Mauvais", "broken": "HS",
+                          "missing": "Absent"}
 
 
 @router.get(

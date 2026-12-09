@@ -1012,8 +1012,10 @@ BLANK_FORM_SURFACES = ("Sol", "Murs", "Plafond", "Portes", "Fenêtres", "Prises 
 def blank_form(session: Session, property_id: int, surfaces: bool = True) -> list[dict]:
     """The rooms of a paper report to fill by hand, from the property's inventory.
 
-    One entry per inventory room, in its order: ``{"name", "items": [{"label", "quantity"}]}``.
-    The items are the active inventory items with their quantity; with ``surfaces``, the room's
+    One entry per inventory room, in its order: ``{"name", "items": [{"label", "quantity",
+    "condition", "notes"}]}``. The items are the active inventory items with their quantity, their
+    condition and notes in the inventory (what the landlord states on the contradictory form;
+    ``None`` for the standard surfaces); with ``surfaces``, the room's
     floor, walls, ceiling… come first unless the inventory already has an item of that name.
     Two queries whatever the size of the inventory.
     """
@@ -1035,8 +1037,9 @@ def blank_form(session: Session, property_id: int, surfaces: bool = True) -> lis
         known = {item.label_norm for item in room_items}
         entries = []
         if surfaces:
-            entries = [{"label": label, "quantity": None} for label in BLANK_FORM_SURFACES
+            entries = [{"label": label, "quantity": None, "condition": None, "notes": ""} for label in BLANK_FORM_SURFACES
                        if normalize(label) not in known]
-        entries += [{"label": item.label, "quantity": item.quantity} for item in room_items]
+        entries += [{"label": item.label, "quantity": item.quantity, "condition": item.condition,
+                     "notes": (item.notes or "").strip()} for item in room_items]
         result.append({"name": room.name, "items": entries})
     return result
