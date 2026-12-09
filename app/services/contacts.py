@@ -579,7 +579,10 @@ def create_contact(
     phone: str | None = None,
     address: str | None = None,
     notes: str | None = None,
+    gender: str | None = None,
 ) -> Contact:
+    from app.services.civility import clean as clean_gender  # noqa: PLC0415
+
     try:
         kind = ContactKind(kind)
     except ValueError as exc:
@@ -613,6 +616,7 @@ def create_contact(
         display_name=display_name,
         first_name=first_name,
         last_name=last_name,
+        gender=clean_gender(gender),
         organization_name=organization_name,
         email=email or None,
         phone=phone or None,

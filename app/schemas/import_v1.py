@@ -201,6 +201,8 @@ class ContactData(ImportModel):
     email: str | None = Field(default=None, description="Email address.")
     phone: str | None = Field(default=None, description="Phone number.")
     address: str | None = Field(default=None, description="Postal address.")
+    gender: Literal["female", "male", "other", "unknown"] | None = Field(
+        default=None, description="Gender, for « Madame » / « Monsieur » in letters: female, male, other or unknown.")
     aliases: list[str] = Field(default_factory=list, description="Name variants.")
     roles: list[RoleAssignment] = Field(default_factory=list, description="Roles associated with this property.")
     appears_in: list[AppearsIn] = Field(default_factory=list, description="Documents where this contact appears.")

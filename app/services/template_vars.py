@@ -102,6 +102,18 @@ def _ratio(ctx) -> Raw | None:
     return Raw(f"{ratio:.1f}".replace(".", ","), round(ratio, 2))
 
 
+def _civility(ctx) -> str:
+    from app.services.civility import title  # noqa: PLC0415
+
+    return title(ctx.gender)
+
+
+def _gender(ctx) -> str:
+    from app.services.civility import label  # noqa: PLC0415
+
+    return label(ctx.gender).lower()
+
+
 def _landlord_name(ctx) -> str:
     from app.services.identity import display_name  # noqa: PLC0415
 
@@ -130,6 +142,12 @@ LETTER_VARS: tuple[Var, ...] = (
         lambda c, v: c.first_name, "Léa"),
     Var("nom", "Nom complet du destinataire", "Destinataire", lambda c, v: c.recipient_name, "Léa Martin"),
     Var("email", "E-mail du destinataire", "Destinataire", lambda c, v: c.email or "", "lea@example.org"),
+    Var("civilité", "« Madame » ou « Monsieur » selon le genre du contact (vide s’il n’est pas renseigné ou « Autre »)",
+        "Destinataire", lambda c, v: _civility(c), "Madame"),
+    Var("nom_civilité", "« Madame Martin », ou le nom seul si le genre n’est pas renseigné", "Destinataire",
+        lambda c, v: c.called, "Madame Martin"),
+    Var("genre", "Genre du contact : femme, homme, autre ou non renseigné", "Destinataire",
+        lambda c, v: _gender(c), "femme"),
     Var("destinataire", "Qui reçoit le courrier : candidat, locataire, contact, autre", "Destinataire",
         lambda c, v: _recipient(c), "candidat"),
     Var("statut", "Où en est le candidat : Nouveau, Visite prévue, Visité, Dossier complet, Retenu, Non retenu, Désisté",
@@ -180,6 +198,8 @@ LETTER_VARS: tuple[Var, ...] = (
 TESTS = {
     "prénom": "{si prénom}Bonjour {prénom},{sinon}Bonjour,{fin}",
     "destinataire": "{si destinataire = locataire}…{fin}",
+    "civilité": "{si civilité}Bonjour {nom_civilité},{sinon}Madame, Monsieur,{fin}",
+    "genre": "{si genre = femme}née{sinon}{si genre = homme}né{sinon}né(e){fin}{fin}",
     "statut": "{si statut = Visité}…{fin}",
     "situation": "{si situation contient étudiant}…{fin}",
     "garantie": "{si garantie = Visale}…{fin}",
@@ -267,6 +287,10 @@ def letter_values(ctx, values: dict, options: list) -> dict:
 
 LEASE_VARS: tuple[Var, ...] = (
     Var("locataire", "Nom du locataire", "Bail", lambda t, o, p: t.name, "Léa Martin"),
+    Var("civilité", "« Madame » ou « Monsieur » selon le genre du contact du locataire (vide sinon)", "Bail",
+        lambda t, o, p: _tenant_civility(t), "Madame"),
+    Var("genre", "Genre du locataire : femme, homme, autre ou non renseigné", "Bail",
+        lambda t, o, p: _tenant_gender(t), "femme"),
     Var("bien", "Nom du bien", "Bail", lambda t, o, p: p.name, "Studio Capitole"),
     Var("type_bien", "Logement, Parking, Cave ou Autre", "Bail", lambda t, o, p: _kind(p), "Logement"),
     Var("meuble", "Location meublée (oui / non)", "Bail", lambda t, o, p: bool(o.get("furnished")), "oui"),
@@ -279,6 +303,18 @@ LEASE_VARS: tuple[Var, ...] = (
         lambda t, o, p: Raw(f"{number_fr(o.get('surface'))} m²", o.get("surface")) if o.get("surface") else None, "28 m²"),
     Var("zone_tendue", "Logement en zone tendue (oui / non)", "Bail", lambda t, o, p: bool(o.get("tense_zone")), "non"),
 )
+
+
+def _tenant_civility(tenant) -> str:
+    from app.services.civility import gender_of, title  # noqa: PLC0415
+
+    return title(gender_of(tenant))
+
+
+def _tenant_gender(tenant) -> str:
+    from app.services.civility import gender_of, label  # noqa: PLC0415
+
+    return label(gender_of(tenant)).lower()
 
 
 def _duration(options: dict) -> str:

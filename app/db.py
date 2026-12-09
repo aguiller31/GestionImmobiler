@@ -545,6 +545,11 @@ def _migration_default_document_date(connection) -> None:
         )
 
 
+def _migration_contact_gender(connection) -> None:
+    # « Madame », « Monsieur » or « Madame, Monsieur » in letters and e-mails (services/civility.py).
+    _add_column(connection, "contacts", "gender", "VARCHAR(10) NOT NULL DEFAULT 'unknown'")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -592,6 +597,7 @@ MIGRATIONS = [
     (44, _migration_user_template_prefs),
     (45, _migration_candidate_reply_days),
     (46, _migration_default_document_date),
+    (47, _migration_contact_gender),
 ]
 
 

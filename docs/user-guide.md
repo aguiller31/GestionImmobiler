@@ -844,6 +844,12 @@ or changed so that it now matches (a category or a tag set after the upload), is
 Several searches can be saved per contact; they are listed in words with « Voir » and « Ne plus
 lier », which keeps the links already made (CON-012).
 
+« Genre » on a contact's form (Femme, Homme, Autre, Non renseigné) decides how the letters and
+e-mails address the tenant, candidate or guarantor linked to it: « Bonjour Madame Martin, »,
+« Madame, », « née le … » in the lease and the surety deed. « Autre » and « Non renseigné » keep
+« Madame, Monsieur » and the name alone. In your own texts, `{civilité}`, `{nom_civilité}` and
+`{genre}` give the same (CON-013).
+
 ### Exchanges
 
 Each contact has a timeline « Échanges », also shown on the property page: e-mails, calls, visits

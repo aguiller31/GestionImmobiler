@@ -51,7 +51,7 @@ from app.services.contacts import (
     suggest_document_links,
 )
 from app.services import contact_roles as roles_svc
-from app.services import contact_rules
+from app.services import civility, contact_rules
 from app.services.text import normalize
 from app.services.contact_points import normalize_phone
 from urllib.parse import quote
@@ -272,6 +272,7 @@ async def quick_add_contact(
             organization_name=str(form.get("organization_name", "")),
             email=str(form.get("email", "")),
             phone=str(form.get("phone", "")),
+            gender=str(form.get("gender", "")),
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -531,6 +532,8 @@ async def edit_contact(
     contact.display_name = display_name
     contact.first_name = fields["first_name"] or None
     contact.last_name = fields["last_name"] or None
+    if "gender" in form:
+        contact.gender = civility.clean(str(form.get("gender", "")))
     contact.organization_name = fields["organization_name"] or None
     contact.email = email
     contact.phone = phone
@@ -709,6 +712,7 @@ async def add_document_contact(
                 organization_name=str(form.get("organization_name", "")),
                 email=str(form.get("email", "")),
                 phone=str(form.get("phone", "")),
+                gender=str(form.get("gender", "")),
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

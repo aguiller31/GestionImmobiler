@@ -6,7 +6,7 @@ unless `APP_VERSION` is set in `.env`.
 
 ## Unreleased
 
-Database migrations 33 to 46 run by themselves at start-up; take a backup before upgrading. The
+Database migrations 33 to 47 run by themselves at start-up; take a backup before upgrading. The
 new `letters`, `template_shares`, `bank_accounts`, `checklists`, `checklist_runs` and `contact_document_rules` tables are created
 at start-up too.
 
@@ -105,6 +105,10 @@ at start-up too.
 - Saved searches on a contact: « Garder cette recherche » links the documents added or changed
   later that the search finds; several per contact, listed with « Voir » and « Ne plus lier »
   (CON-012). New table `contact_document_rules`, created at start-up.
+- A contact has a gender (Femme, Homme, Autre, Non renseigné): letters, rent e-mails, the revision
+  letter, the lease and the surety deed say « Madame Martin », « Monsieur, », « née »…, and keep
+  « Madame, Monsieur » when it is not known; variables `{civilité}`, `{nom_civilité}`, `{genre}`
+  (CON-013, migration 47).
 - A document's name opens its preview page instead of downloading it; « Télécharger » stays in the
   actions and on the preview page. Files the browser cannot show (Word, CSV…) get the same page
   with a message instead of an error.

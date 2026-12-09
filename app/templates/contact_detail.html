@@ -44,6 +44,12 @@
       </select></label>
       <label>Prénom <input name="first_name" maxlength="100" value="{{ contact.first_name or '' }}"></label>
       <label>Nom de famille <input name="last_name" maxlength="100" value="{{ contact.last_name or '' }}"></label>
+      <label>Genre <small class="muted">— « Madame », « Monsieur » dans les courriers</small> <select name="gender">
+        <option value="unknown" {% if contact.gender == "unknown" %}selected{% endif %}>Non renseigné</option>
+        <option value="female" {% if contact.gender == "female" %}selected{% endif %}>Femme</option>
+        <option value="male" {% if contact.gender == "male" %}selected{% endif %}>Homme</option>
+        <option value="other" {% if contact.gender == "other" %}selected{% endif %}>Autre</option>
+      </select></label>
       <label>Organisation <input name="organization_name" maxlength="200" value="{{ contact.organization_name or '' }}"></label>
       <label>E-mail <input name="email" type="email" maxlength="254" value="{{ contact.email or '' }}"></label>
       <label>Téléphone <input name="phone" maxlength="50" value="{{ contact.phone or '' }}"></label>

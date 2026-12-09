@@ -362,7 +362,7 @@ def _export_property(session: Session, property_: Property) -> dict:
         contacts.append({
             "kind": contact.kind.value, "display_name": contact.display_name,
             "first_name": contact.first_name, "last_name": contact.last_name,
-            "organization_name": contact.organization_name, "email": contact.email,
+            "organization_name": contact.organization_name, "gender": contact.gender if contact.gender != "unknown" else None, "email": contact.email,
             "phone": contact.phone, "address": contact.address, "aliases": aliases,
             "roles": [{"role": role.role.value, "start_date": role.start_date, "end_date": role.end_date, "former": role.former} for role in roles],
             "appears_in": appears, "notes": contact.notes, "source": "", "confidence": "high",
@@ -480,7 +480,7 @@ def _preview_differences(session: Session, section: str, item: dict, record, pro
         },
         "contacts": {
             "kind": "kind", "display_name": "display_name", "first_name": "first_name",
-            "last_name": "last_name", "organization_name": "organization_name",
+            "last_name": "last_name", "organization_name": "organization_name", "gender": "gender",
             "email": "email", "phone": "phone", "address": "address", "notes": "notes",
         },
     }.get(section, {})
@@ -515,6 +515,8 @@ def _preview_differences(session: Session, section: str, item: dict, record, pro
         if incoming is None or incoming == "" or incoming == []:
             continue
         current = getattr(record, model_field)
+        if comparable(current) == incoming:
+            continue
         if _default_date(record, model_field):
             current = None
         if current is None or current == "":
@@ -829,7 +831,9 @@ def _invalid_preview_rows(errors: list[str]) -> list[dict]:
 
 
 def _default_date(record, field: str) -> bool:
-    """A document date that is only its import date counts as not given."""
+    """A document date that is only its import date, or a contact's unknown gender, counts as not given."""
+    if field == "gender":
+        return getattr(record, "gender", None) == "unknown"
     return field == "doc_date" and bool(getattr(record, "date_is_default", False))
 
 
@@ -849,7 +853,7 @@ def _assign_nonempty(record, values: dict, fields: dict, policy: str, changes: l
             value = type(current)(value)
         if current != value:
             setattr(record, target, value)
-        if _default_date(record, target):
+        if target == "doc_date" and _default_date(record, target):
             record.date_is_default = False
     if _snapshot(record) != before:
         key = f"{record.__tablename__}:{_record_identity(record)}"
@@ -1091,11 +1095,12 @@ def _apply_data(session: Session, data: dict, selected: set[str], property_id: i
                         kind=ContactKind(item.get("kind", "person")), display_name=item["display_name"],
                         first_name=item.get("first_name"), last_name=item.get("last_name"),
                         organization_name=item.get("organization_name"), email=item.get("email"),
+                        gender=item.get("gender") or "unknown",
                         phone=item.get("phone"), address=item.get("address"), notes=item.get("notes"),
                         user_id=user.id, created_by=user.id,
                     )
                 else:
-                    values = {key: item.get(key) for key in ("display_name", "first_name", "last_name", "organization_name", "email", "phone", "address", "notes")}
+                    values = {key: item.get(key) for key in ("display_name", "first_name", "last_name", "organization_name", "gender", "email", "phone", "address", "notes")}
                     _assign_nonempty(record, values, {key: key for key in values}, policy, changes)
                 if created:
                     _save(session, record, changes, created=True)

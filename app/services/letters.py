@@ -181,6 +181,28 @@ class Context:
         return person.email if person else None
 
     @property
+    def person(self):
+        """The record whose contact gives the recipient's gender (none for a recipient typed by hand)."""
+        if self.by_hand:
+            return None
+        if self.contact is not None and self.candidate is None and self.tenant is None:
+            return self.contact
+        return self.candidate or self.tenant
+
+    @property
+    def gender(self) -> str:
+        from app.services import civility  # noqa: PLC0415
+
+        return civility.gender_of(self.person)
+
+    @property
+    def called(self) -> str:
+        """« Madame Martin », or the name alone when the gender is not known."""
+        from app.services import civility  # noqa: PLC0415
+
+        return civility.called(self.person, self.recipient_name) if self.person is not None else self.recipient_name
+
+    @property
     def has_recipient(self) -> bool:
         return (self.candidate is not None or self.tenant is not None or self.contact is not None
                 or bool(self.recipient_name))
@@ -730,7 +752,7 @@ def _address(ctx: Context) -> str:
 
 
 def _greeting(ctx: Context, values_: dict) -> str:
-    name = ctx.first_name if values_.get("tone") == "warm" else ctx.recipient_name
+    name = ctx.first_name if values_.get("tone") == "warm" else ctx.called
     return f"Bonjour {name}," if name else "Bonjour,"
 
 
@@ -1482,6 +1504,7 @@ def _not_a_term(ctx: Context, end: date) -> bool:
 
 
 def letter_pdf(letter: Letter, ctx: Context, output: Output) -> bytes:
+    from app.services import civility  # noqa: PLC0415
     from app.services import signature as signature_svc  # noqa: PLC0415
     from app.services.identity import display_name, landlord_lines, tenant_address  # noqa: PLC0415
     from app.services.revision_letter import city_of  # noqa: PLC0415
@@ -1494,7 +1517,9 @@ def letter_pdf(letter: Letter, ctx: Context, output: Output) -> bytes:
     v = values(letter, ctx)
     delivery = {"lrar": "Lettre recommandée avec accusé de réception", "bailiff": "Acte remis par commissaire de justice",
                 "hand": "Remise en main propre contre émargement"}.get(v.get("delivery", ""), "")
-    recipients = [tenant.name, *ctx.cotenants] if tenant else [ctx.recipient_name] if ctx.recipient_name else []
+    gender = ctx.gender if not ctx.cotenants else civility.UNKNOWN  # several tenants: « Madame, Monsieur »
+    recipients = ([civility.addressed(tenant.name, gender), *ctx.cotenants] if tenant
+                  else [civility.addressed(ctx.recipient_name, gender)] if ctx.recipient_name else [])
     if ctx.by_hand and ctx.other.get("address"):
         to_lines = ctx.other["address"].split("\n")
     else:
@@ -1509,9 +1534,10 @@ def letter_pdf(letter: Letter, ctx: Context, output: Output) -> bytes:
         *([Line(delivery, align="right", space_before=8)] if delivery else []),
         Line(f"Objet : {output.letter_title}", bold=True, space_before=24),
         *([Line(f"Adresse de la location : {premises}")] if premises else []),
-        Line("Madame, Monsieur,", space_before=16),
+        Line(civility.salutation(gender), space_before=16),
         *[Line(paragraph, space_before=8) for paragraph in output.letter],
-        Line("Je vous prie d’agréer, Madame, Monsieur, l’expression de mes salutations distinguées.", space_before=10),
+        Line(f"Je vous prie d’agréer, {civility.closing_address(gender)}, l’expression de mes salutations distinguées.",
+             space_before=10),
         Line("", space_before=8),
         *signature_svc.pdf_lines(landlord),
         Line(sender, bold=True),

@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from sqlmodel import Session, select
 
 from app.models import Candidate, CandidateGuarantor, Contact, LeaseGuarantee, Property, Tenant, User
-from app.services import lease_doc
+from app.services import civility, lease_doc
 from app.services.identity import display_name, landlord_lines
 from app.services.simple_pdf import Line, render
 from app.services.text import normalize
@@ -56,6 +56,7 @@ class Surety:
     relation: str | None = None
     limit_cents: int | None = None
     ends_on: object = None
+    gender: str = "unknown"  # of the linked contact (services/civility.py)
     # What is left blank on the forms, to be written by hand (see PREFILL).
     blank: set = field(default_factory=set)
 
@@ -96,6 +97,10 @@ def candidate_of(session: Session, tenant: Tenant) -> Candidate | None:
     return session.exec(select(Candidate).where(Candidate.tenant_id == tenant.id)).first()
 
 
+def _gender(person) -> str:
+    return civility.gender_of(person)
+
+
 def sureties(session: Session, tenant: Tenant, options: dict | None = None) -> list[Surety]:
     """The guarantors of the lease (« Garanties » of the lease), completed by those given in the
     retained candidate's file (same name), and the candidate's guarantors not yet on the lease;
@@ -112,9 +117,11 @@ def sureties(session: Session, tenant: Tenant, options: dict | None = None) -> l
             key=f"g{row.id}", name=row.name, email=row.email or (person.email if person else None),
             phone=row.phone or (person.phone if person else None), address=row.address,
             income_cents=person.income_cents if person else None, relation=person.relation if person else None,
-            limit_cents=row.limit_cents, ends_on=row.ends_on))
+            limit_cents=row.limit_cents, ends_on=row.ends_on,
+            gender=_gender(row) if _gender(row) != civility.UNKNOWN else _gender(person)))
     found += [Surety(key=f"c{person.id}", name=person.name, email=person.email, phone=person.phone,
-                     income_cents=person.income_cents, relation=person.relation) for person in by_name.values()]
+                     income_cents=person.income_cents, relation=person.relation, gender=_gender(person))
+              for person in by_name.values()]
     for surety in found:
         surety.blank = blank_of(options, surety.name)
     return found
@@ -266,7 +273,8 @@ def surety_act_pdf(landlord: User, property_: Property, tenant: Tenant, options:
         Line(HAND_SIGNED, bold=True, space_before=10),
         Line("L’original signé est remis au bailleur au plus tard le jour de la signature du bail : sans lui, le "
              "bail n’est pas signé.", bold=True),
-        Line(f"Je soussigné(e) {surety.name}, né(e) le {BLANK} à {BLANK}, résidant à l’adresse suivante : "
+        Line(f"Je {civility.agree(surety.gender, 'soussigné', 'soussignée')} {civility.addressed(surety.name, surety.gender)}, "
+             f"{civility.agree(surety.gender, 'né', 'née')} le {BLANK} à {BLANK}, résidant à l’adresse suivante : "
              f"{surety.address if surety.address and show('address') else BLANK}, déclare me porter caution "
              f"solidaire de {debtors} pour les obligations "
              f"résultant du bail qui lui a été consenti par le bailleur {display_name(landlord, property_)}, "

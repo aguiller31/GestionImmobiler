@@ -195,6 +195,8 @@ class Contact(SQLModel, table=True):
     display_name: str = Field(max_length=200, index=True)
     first_name: str | None = Field(default=None, max_length=100)
     last_name: str | None = Field(default=None, max_length=100)
+    # female, male, other or unknown (services/civility.py): « Madame », « Monsieur » in letters.
+    gender: str = Field(default="unknown", sa_column=Column(String(10), nullable=False, server_default="unknown"))
     organization_name: str | None = Field(default=None, max_length=200)
     email: str | None = Field(default=None, max_length=254, index=True)
     phone: str | None = Field(default=None, max_length=50)

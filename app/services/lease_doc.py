@@ -722,9 +722,12 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
               Line(", ".join([display_name(landlord, property_), *landlord_lines(landlord, property_)])
                    + (f" — {landlord.email}" if landlord.email else "")),
               sub("Locataires : " + ", ".join(people) if plural else "Le locataire")]
-    details = [tenant.name]
+    from app.services import civility  # noqa: PLC0415
+
+    gender = civility.gender_of(tenant)
+    details = [civility.addressed(tenant.name, gender)]
     if get("tenant_birth"):
-        details.append(f"né(e) le {get('tenant_birth')}")
+        details.append(f"{civility.agree(gender, 'né', 'née')} le {get('tenant_birth')}")
     for key, label in (("nationality", "nationalité"), ("occupation", "profession"), ("marital", "situation de famille")):
         if get(key):
             details.append(f"{label} : {get(key)}")

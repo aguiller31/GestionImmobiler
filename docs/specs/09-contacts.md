@@ -270,3 +270,18 @@ contact page SHALL list the saved searches in words, each with a link to see its
 
 **Verified by:**
 - `tests/test_contacts.py::test_saved_search_links_the_documents_added_or_changed_later`
+
+### CON-013 Gender of a contact
+
+**Statement.** A contact SHALL have a gender: Femme, Homme, Autre or Non renseigné (the default),
+set on its form and in the JSON import and export. The letters, the rent e-mails, the rent
+revision letter, the lease and the surety deed SHALL address a tenant, candidate or guarantor
+through their contact: « Madame Martin », « Bonjour Madame Martin, », « Madame, » and « née » for a
+woman, « Monsieur », « Monsieur, » and « né » for a man, and « Madame, Monsieur, », the name alone and
+« né(e) » when the gender is other or not known, or when a letter goes to several tenants. Your
+own texts SHALL take the variables `{civilité}`, `{nom_civilité}` and `{genre}`.
+
+**Verified by:**
+- `tests/test_civility.py::test_gender_labels_and_agreement`
+- `tests/test_civility.py::test_contact_gender_addresses_letters_and_e_mails`
+
