@@ -13,7 +13,7 @@
   <label>Entreprise (facultatif) <input name="company" maxlength="200" list="company-list" data-company autocomplete="off" placeholder="Ex. : Plomberie Martin" value="{{ expense.company or '' if expense else '' }}"></label>
   <label>Adresse de l’entreprise (facultatif) <input name="company_address" maxlength="300" data-company-address placeholder="Ex. : 4 rue des Artisans, 31000 Toulouse" value="{{ expense.company_address or '' if expense else '' }}"></label>
   <label class="wide">Justificatif (facultatif)
-    <select name="document_id">
+    <select name="document_id" data-searchable>
       <option value="">Aucun</option>
       {% for document in documents %}<option value="{{ document.id }}" {% if expense and expense.document_id == document.id %}selected{% endif %}>{{ document.display_name }}{% if document.amount_cents %} — {{ document.amount_cents|euros }} €{% endif %}</option>{% endfor %}
     </select>

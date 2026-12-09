@@ -7,7 +7,7 @@
 <form method="post" action="/properties/{{ property.id }}/applications/new">
   <label>Banque <input name="bank_name" maxlength="150" required></label>
   <label>Contact bancaire
-    <select name="bank_contact_id"><option value="">Aucun</option>
+    <select name="bank_contact_id" data-searchable><option value="">Aucun</option>
       {% for contact in contacts %}<option value="{{ contact.id }}">{{ contact.display_name }}</option>{% endfor %}
     </select>
   </label>

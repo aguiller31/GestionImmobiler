@@ -238,7 +238,7 @@
         {% for piece in bundle %}
           <li class="{% if piece.missing %}is-missing{% endif %}">
             <label for="bundle-{{ piece.key }}">{{ piece.label }}</label>
-            <select id="bundle-{{ piece.key }}" name="doc_{{ piece.key }}">
+            <select id="bundle-{{ piece.key }}" name="doc_{{ piece.key }}" data-searchable>
               {% if piece.key == 'lease' %}<option value="generated" {% if piece.generated %}selected{% endif %}>Bail à signer, généré depuis ce formulaire</option>
               {% elif piece.key == 'inventory' %}<option value="generated" {% if piece.generated %}selected{% endif %}>Inventaire imprimé depuis l’inventaire du bien</option>{% endif %}
               <option value="" {% if piece.missing %}selected{% endif %}>{% if piece.key == 'lease' %}Sans le bail{% else %}Remis à part (cité au sommaire){% endif %}</option>
@@ -271,7 +271,7 @@
           {% for piece in mail_pieces %}
             <li class="{% if not piece.document %}is-missing{% endif %}">
               <label class="inline-label"><input type="checkbox" name="send_{{ piece.key }}" {% if piece.send %}checked{% endif %}> {{ piece.label }}</label>
-              <select name="file_{{ piece.key }}" data-ticks="send_{{ piece.key }}" aria-label="Fichier pour « {{ piece.label }} »">
+              <select name="file_{{ piece.key }}" data-searchable data-ticks="send_{{ piece.key }}" aria-label="Fichier pour « {{ piece.label }} »">
                 <option value="" {% if not piece.document %}selected{% endif %}>— Choisir un document du bien —</option>
                 {% for document in mail_documents %}<option value="{{ document.id }}" {% if piece.document and piece.document.id == document.id %}selected{% endif %}>{{ document.display_name }}</option>{% endfor %}
               </select>

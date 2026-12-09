@@ -15,7 +15,7 @@
   <details>
     <summary>{% if calls_enabled %}Noter un appel, une visite ou une note{% else %}Noter une visite ou une note{% endif %}</summary>
     <form method="post" action="/properties/{{ property.id }}/interactions" class="form-grid">
-      <label>Contact <select name="contact_id" required>
+      <label>Contact <select name="contact_id" data-searchable required>
         {% for contact in contacts %}<option value="{{ contact.id }}">{{ contact.display_name }}</option>{% endfor %}
       </select></label>
       <label>Type <select name="kind">

@@ -743,6 +743,26 @@ def all_documents_page(
     )
 
 
+@router.get("/documents/picker")
+def document_picker(request: Request, q: str = "", property_id: int | None = None,
+                    session: Session = Depends(get_session)):
+    """The documents matching a search, for the searchable pickers (js/picker.js): at most 30,
+    newest first, with their property and date as a hint."""
+    user = _require_user(request, session)
+    properties = list_user_properties(session, user.id)
+    ids = [item.id for item in properties]
+    if property_id is not None and property_id not in ids:
+        raise HTTPException(status_code=404, detail="Bien introuvable")
+    rows, _total = list_user_documents(session, ids, property_id=property_id, search=q.strip()[:100],
+                                       sort="recent", page=1, page_size=30)
+    return [
+        {"value": document.id, "label": document.display_name,
+         "hint": " · ".join(part for part in (
+             property_name, document.doc_date.strftime("%d/%m/%Y") if document.doc_date else "") if part)}
+        for document, property_name in rows
+    ]
+
+
 def _dashboard_deadlines(items: list[dict], coming: int = 6) -> list[dict]:
     """Every late deadline (at most ten), then the next ``coming`` ones."""
     late = [item for item in items if item["overdue"]]

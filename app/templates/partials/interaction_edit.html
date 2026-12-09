@@ -25,7 +25,7 @@
   </form>
   {% if documents %}
     <form hx-post="/interactions/{{ item.id }}/documents" hx-target="#interaction-{{ item.id }}" hx-swap="outerHTML">
-      <label>Lier un document <select name="document_id">
+      <label>Lier un document <select name="document_id" data-searchable>
         {% for document in documents %}<option value="{{ document.id }}">{{ document.display_name }}</option>{% endfor %}
       </select></label>
       <button class="compact secondary" type="submit">Lier</button>

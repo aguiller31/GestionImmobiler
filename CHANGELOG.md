@@ -24,6 +24,10 @@ new `letters` table is created at start-up too.
 - The file type takes less room: a small file icon (red for PDF, the extension in its tooltip) or a
   small thumbnail for pictures, and the row actions are compact icon buttons, so the list no longer
   scrolls sideways.
+- Picking a document is a search field everywhere a document is chosen (lease file annexes, files
+  sent after signing, diagnostics, contracts, inventory items, exchanges…): type a few letters,
+  then the arrows and Entrée. The same picker serves the contact lists. A contact page gains
+  « Lier un document », which searches all your documents.
 
 ### Demo mode
 - `python -m scripts.demo` starts the application with five fictitious lets and a guided tour

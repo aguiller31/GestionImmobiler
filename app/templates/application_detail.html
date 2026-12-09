@@ -9,7 +9,7 @@
 {% set status_labels = {'draft':'Brouillon','submitted':'Envoyée','agreement':'Accord de principe','offer':'Offre reçue','accepted':'Acceptée','refused':'Refusée','withdrawn':'Retirée'} %}
 <form method="post" action="/properties/{{ property.id }}/applications/{{ application.id }}/edit" class="loan-header">
   <label>Statut <select name="status">{% for value,label in status_labels.items() %}<option value="{{ value }}" {% if application.status.value == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-  <label>Contact bancaire <select name="bank_contact_id"><option value="">Aucun</option>
+  <label>Contact bancaire <select name="bank_contact_id" data-searchable><option value="">Aucun</option>
     {% for contact in contacts %}<option value="{{ contact.id }}" {% if application.bank_contact_id == contact.id %}selected{% endif %}>{{ contact.display_name }}</option>{% endfor %}
   </select></label>
   <details>

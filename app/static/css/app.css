@@ -5489,3 +5489,27 @@ svg.chart { display: block; width: 100%; height: auto; margin-top: 0.5rem; overf
 .remote-report .report-room ul { padding-left: 1.1rem; }
 .remote-report .remote-photos { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.25rem 0 0.5rem; }
 .remote-report .remote-photos img { width: 5.5rem; height: 5.5rem; object-fit: cover; border-radius: 0.35rem; }
+
+/* Searchable picker (js/picker.js): a text field over a hidden <select> that keeps the value. */
+.picker { position: relative; }
+.picker .picker-input { margin-bottom: 0; }
+.picker .picker-native {
+  position: absolute; left: 0; bottom: 0; width: 100%; height: 1px;
+  margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: none;
+}
+.picker-list {
+  position: absolute; z-index: 40; left: 0; top: calc(100% + 2px);
+  inline-size: max(100%, min(26rem, 90vw));
+  max-height: 18rem; overflow: auto; margin: 0; padding: 0.25rem; list-style: none;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+}
+.picker-list li {
+  display: flex; justify-content: space-between; gap: 0.75rem; align-items: baseline;
+  margin: 0; padding: 0.4rem 0.55rem; border-radius: var(--r-sm); cursor: pointer;
+  font-size: var(--text-sm); list-style: none;
+}
+.picker-list li small { color: var(--muted); white-space: nowrap; flex-shrink: 0; }
+.picker-list li[aria-selected="true"] { background: var(--primary-soft); color: var(--ink); }
+.picker-list li.picker-none { color: var(--muted); font-style: italic; }
+.picker-list li.picker-empty { color: var(--muted); cursor: default; }

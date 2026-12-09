@@ -68,7 +68,7 @@
         <label>Locataire <select name="tenant_id"><option value="">Aucun locataire</option>{% for tenant in tenants %}<option value="{{ tenant.id }}" {% if selected_tenant_id == tenant.id %}selected{% endif %}>{{ tenant.name }}</option>{% endfor %}</select></label>
         <label>Date <input type="date" name="inspection_date" value="{{ today }}" required></label>
         {% set pdfs = documents|selectattr('mime', 'equalto', 'application/pdf')|list %}
-        <label>Document PDF <select name="document_id" required {% if not pdfs %}disabled{% endif %}><option value="">{% if pdfs %}Choisir un document…{% else %}Aucun PDF dans ce bien{% endif %}</option>{% for document in pdfs %}<option value="{{ document.id }}">{{ document.display_name }}</option>{% endfor %}</select></label>
+        <label>Document PDF <select name="document_id" data-searchable required {% if not pdfs %}disabled{% endif %}><option value="">{% if pdfs %}Choisir un document…{% else %}Aucun PDF dans ce bien{% endif %}</option>{% for document in pdfs %}<option value="{{ document.id }}">{{ document.display_name }}</option>{% endfor %}</select></label>
         <button type="submit" class="secondary" {% if not pdfs %}disabled{% endif %}>Associer le PDF</button>
       </form>
     </div>

@@ -521,3 +521,35 @@ def test_plural_filter_follows_french_rules():
     assert plural(1, "document lié", "documents liés") == "1 document lié"
     assert plural(3, "nouveau message", "nouveaux messages") == "3 nouveaux messages"
     assert plural(2, "fichier") == "2 fichiers"
+
+
+def test_link_one_document_from_the_contact_page_with_a_searchable_picker(session, client_for):
+    """« Lier un document » on the contact's page searches the user's documents on the server
+    (name, property) and links the chosen one; another user's documents are never offered."""
+    user = User(name="Alice")
+    other = User(name="Bob")
+    session.add_all([user, other])
+    session.commit()
+    home = _property(session, user, "Studio")
+    elsewhere = _property(session, other, "Ailleurs")
+    lease = _document(session, home, user, "Bail Martin signé.pdf")
+    _document(session, home, user, "Facture chaudière.pdf")
+    _document(session, elsewhere, other, "Bail secret.pdf")
+    contact = create_contact(session, ContactKind.PERSON, "Léa Martin", user.id)
+    client = client_for(user)
+
+    page = client.get(f"/contacts/{contact.id}").text
+    assert 'data-search-url="/documents/picker"' in page and "Lier un document" in page
+    found = client.get("/documents/picker", params={"q": "bail"}).json()
+    assert [item["label"] for item in found] == ["Bail Martin signé.pdf"] and found[0]["hint"].startswith("Studio")
+    assert {item["label"] for item in client.get("/documents/picker").json()} == {
+        "Bail Martin signé.pdf", "Facture chaudière.pdf"}
+    assert client.get("/documents/picker", params={"property_id": elsewhere.id}).status_code == 404
+
+    response = client.post(f"/contacts/{contact.id}/documents", data={"document_id": str(lease.id), "role": ""},
+                           follow_redirects=False)
+    assert response.status_code == 303 and "linked=1" in response.headers["location"]
+    assert "Bail Martin signé.pdf" in client.get(f"/contacts/{contact.id}").text
+    secret = session.exec(select(Document).where(Document.display_name == "Bail secret.pdf")).one()
+    assert client.post(f"/contacts/{contact.id}/documents", data={"document_id": str(secret.id)}).status_code == 404
+    assert client.post(f"/contacts/{contact.id}/documents", data={"document_id": ""}).status_code == 400

@@ -153,7 +153,7 @@
     {% endif %}
     <form method="post" enctype="multipart/form-data" action="/properties/{{ property.id }}/inspections/{{ inspection.id }}/signed-scan">
       <label>Joindre un nouveau scan signé (PDF) <input type="file" name="document" accept="application/pdf,.pdf"></label>
-      <label>Ou associer un PDF existant <select name="document_id"><option value="">Aucun</option>{% for document in documents %}<option value="{{ document.id }}">{{ document.display_name }}</option>{% endfor %}</select></label>
+      <label>Ou associer un PDF existant <select name="document_id" data-searchable><option value="">Aucun</option>{% for document in documents %}<option value="{{ document.id }}">{{ document.display_name }}</option>{% endfor %}</select></label>
       <button class="secondary" type="submit">Joindre le scan signé</button>
     </form>
     {% if inspection.source_document_id %}<p><a href="/properties/{{ property.id }}/documents/{{ inspection.source_document_id }}/preview">Voir le document associé</a></p>{% endif %}

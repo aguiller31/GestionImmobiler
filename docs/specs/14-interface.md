@@ -185,3 +185,15 @@ asked while the demo is stopped SHALL go through the waiting page and come back.
 - `tests/test_demo.py::test_leaving_the_demo_forgets_every_demo_cookie`
 - `tests/test_demo.py::test_proxy_isolates_cookies_and_restarts_a_stopped_demo`
 - `tests/test_demo.py::test_demo_host_builds_starts_and_restarts_from_the_original_data`
+
+### UI-022 Searchable pickers
+
+**Statement.** Where a document or a contact is chosen from a list, the list SHALL be a search
+field that filters the choices as one types (accents and case ignored), usable with the keyboard
+(↑ ↓ Entrée Échap) and the mouse, while the form still sends the same value. A required field
+SHALL not offer an empty choice. A contact page SHALL offer « Lier un document »: the choices come
+from a search over the user's documents (`GET /documents/picker?q=`, at most 30, other users'
+documents never listed), and linking also links the contact to the document's property.
+
+**Verified by:**
+- `tests/test_contacts.py::test_link_one_document_from_the_contact_page_with_a_searchable_picker`

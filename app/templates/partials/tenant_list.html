@@ -7,7 +7,7 @@
   <label>Téléphone <input name="phone" type="tel" maxlength="50" placeholder="06 12 34 56 78"></label>
   <label>E-mail <input name="email" type="email" maxlength="254"></label>
   <label>Contact associé
-    <select name="contact_id"><option value="">Aucun</option>
+    <select name="contact_id" data-searchable><option value="">Aucun</option>
       {% for contact in contacts %}<option value="{{ contact.id }}">{{ contact.display_name }}</option>{% endfor %}
     </select>
   </label>

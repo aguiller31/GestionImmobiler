@@ -34,7 +34,7 @@
         <summary>Achat et justificatif</summary>
         <div class="item-panel-grid">
           <label class="wide">Facture ou justificatif
-            <select name="purchase_document_id">
+            <select name="purchase_document_id" data-searchable>
               <option value="">Aucun justificatif</option>
               {% for document in documents %}<option value="{{ document.id }}" {% if item.purchase_document_id == document.id %}selected{% endif %}>{{ document.display_name }}</option>{% endfor %}
             </select>

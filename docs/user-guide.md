@@ -70,6 +70,11 @@ sidebar. Setting a password turns sign-in on for everybody (see [security.md](se
   sidebar, instructions for iPhone). Installed, it works offline for the pages already viewed,
   receives files shared from other apps, and shows the number of overdue items on its icon
   (INT-030 to INT-033). See [installation.md](installation.md#https).
+- **Choosing a document or a contact**: the long lists (annexes of the lease file, files to send
+  after signing, document of a diagnostic or of a contract, contact of an exchange…) are search
+  fields: type a few letters of the name, accents and case ignored, then ↑ ↓ and Entrée, or a
+  click. On a contact page, « Lier un document » searches all your documents the same way
+  (UI-022).
 - **Themes**: light or dark, following the system by default; the « Thème » button under the
   tools (or in « Plus » on a phone) switches between automatique, sombre and clair, remembered on
   the device (UI-012).

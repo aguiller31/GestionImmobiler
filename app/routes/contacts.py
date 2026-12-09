@@ -798,6 +798,30 @@ def unlink_contact_document(
     return RedirectResponse(f"/contacts/{contact_id}", status_code=303)
 
 
+@router.post("/contacts/{contact_id}/documents")
+async def link_one_document(contact_id: int, request: Request, session: Session = Depends(get_session)):
+    """« Lier un document » from the contact's page: any document of the user's properties."""
+    user = _require_user(request, session)
+    _member_contact(session, contact_id, user.id)
+    form = await request.form()
+    try:
+        document_id = int(str(form.get("document_id", "")))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Choisissez un document.") from exc
+    document = session.get(Document, document_id)
+    if document is None or document.trashed_at is not None:
+        raise HTTPException(status_code=404, detail="Document introuvable")
+    _member_property(session, document.property_id, user.id)
+    role = _parse_role(str(form.get("role", "")) or None)
+    try:
+        link_document(session, document_id, contact_id, role=role, source=DocumentContactSource.MANUAL,
+                      status=DocumentContactStatus.CONFIRMED)
+        link_property(session, contact_id, document.property_id, role or ContactRole.OTHER)
+    except (ValueError, LookupError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return RedirectResponse(f"/contacts/{contact_id}?linked=1#appears-in", status_code=303)
+
+
 @router.post("/contacts/{contact_id}/link-folder")
 async def bulk_link_folder(
     contact_id: int, request: Request, session: Session = Depends(get_session)

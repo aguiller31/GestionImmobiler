@@ -169,6 +169,18 @@
     {% endfor %}
   </section>
 
+  <details class="bulk-link" id="link-document">
+    <summary>Lier un document</summary>
+    <form method="post" action="/contacts/{{ contact.id }}/documents" class="form-grid">
+      <label>Document <select name="document_id" required data-searchable data-search-url="/documents/picker"
+        data-placeholder="Nom, tag, fournisseur, bien…"><option value="">— Rechercher un document —</option></select></label>
+      <label>Rôle dans le document <select name="role"><option value="">Aucun</option>
+        {% for item in roles %}<option value="{{ item.value }}">{{ role_labels[item] }}</option>{% endfor %}
+      </select></label>
+      <button class="compact" type="submit">Lier</button>
+    </form>
+  </details>
+
   <details class="bulk-link">
     <summary>Lier en une fois tous les documents d’un dossier ou d’une demande de prêt</summary>
     <form method="post" action="/contacts/{{ contact.id }}/link-folder" class="form-grid">

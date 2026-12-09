@@ -1241,6 +1241,8 @@ details:not(.dropdown, .nav-more, .action-menu)::details-content {
 }
 
 details:not(.dropdown, .nav-more, .action-menu)[open]::details-content { block-size: auto; }
+/* An open picker list must spill out of the folded panel it sits in. */
+details[open]:has(.picker-list:not([hidden]))::details-content { overflow: visible; }
 
 @media (prefers-reduced-motion: reduce) {
   details::details-content { transition: none !important; }
