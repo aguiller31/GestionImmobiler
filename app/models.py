@@ -2105,6 +2105,21 @@ class Letter(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=utcnow)
 
 
+class TemplateShare(SQLModel, table=True):
+    """Templates of « Mes modèles » sent by a user to another one (services/template_sharing.py):
+    a copy of the parts chosen when sent (``payload``, JSON), offered to the recipient who adds
+    them to their own, replaces theirs or ignores them; the row goes once answered."""
+
+    __tablename__ = "template_shares"
+
+    id: int | None = Field(default=None, primary_key=True)
+    from_user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    to_user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    payload: str = Field(default="{}", sa_column=Column(Text, nullable=False, server_default="{}"))
+    message: str | None = Field(default=None, max_length=500)
+    created_at: datetime = Field(default_factory=utcnow)
+
+
 class InspectionSignature(SQLModel, table=True):
     """A signature of a check-in/out report, drawn on screen on the day (« on_site ») or from the
     signing link sent to the tenant (« remote »). ``report_hash`` is the SHA-256 of the report's

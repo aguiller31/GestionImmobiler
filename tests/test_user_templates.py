@@ -426,3 +426,86 @@ def test_obsolete_phrases_are_left_out_of_letters_with_a_notice(session, owner, 
     assert first["key"] not in options["phrases"].default
     assert dict(options["phrases"].choices)[first["key"]].startswith("(obsolète")
     assert 'name="phrase_obsolete" value="0" checked' in client.get("/settings/templates").text
+
+
+def test_templates_shared_between_users(session, owner, home, client_for):
+    from app.models import TemplateShare
+    from app.services import template_sharing
+
+    other = create_user(session, "Collègue Fictive")
+    third = create_user(session, "Troisième Fictif")
+    client, theirs = client_for(owner), client_for(other)
+    base = {**{f"show_{key}": list(values) for key, (_, values) in lease_doc.SUGGESTIONS.items()},
+            **{f"flag_show_{key}": "1" for key in lease_doc.CLAUSE_FLAGS}}
+    client.post("/settings/templates/lease", data={**base, "add_clauses": "Le locataire arrose les plantes.",
+                                                   "own_key": [""], "own_label": ["Terrasse"],
+                                                   "own_text": ["Le locataire nettoie la terrasse."], "own_on": ["0"]})
+    client.post("/settings/templates/letters/refuse", data={"phrase_text": ["Bonne continuation."], "phrase_on": ["0"]})
+    client.post("/settings/templates/documents", data={"tenant": "# Identité\nPièce d’identité\nPermis de conduire",
+                                                       "guarantor": "# Garant\nPièce d’identité du garant"})
+    # The recipient has their own settings already.
+    theirs.post("/settings/templates/lease", data={**base, "own_key": [""], "own_label": ["Jardin"],
+                                                   "own_text": ["Le locataire tond la pelouse."], "own_on": ["0"]})
+    theirs.post("/settings/templates/letters/refuse", data={"phrase_text": ["Au plaisir."], "phrase_on": ["0"],
+                                                            "d_tone": "sober"})
+    session.refresh(owner)
+    session.refresh(other)
+    assert [part for part, _ in template_sharing.available_parts(owner)] == ["lease", "letters:refuse", "documents"]
+    page = client.get("/settings/templates").text
+    assert 'id="partage"' in page and 'value="letters:refuse"' in page and "Collègue Fictive" in page
+
+    # Nothing chosen, or an unknown recipient, is refused.
+    assert "error=" in client.post("/settings/templates/share", data={"to": "all"},
+                                   follow_redirects=False).headers["location"]
+    assert "error=" in client.post("/settings/templates/share", data={"to": "9999", "part": ["lease"]},
+                                   follow_redirects=False).headers["location"]
+    response = client.post("/settings/templates/share", data={"to": "all", "part": ["lease", "letters:refuse", "documents"],
+                                                              "message": "Mes réglages"}, follow_redirects=False)
+    assert response.headers["location"].endswith("shared=sent2#partage")
+    # A copy: a later change by the sender is not seen.
+    client.post("/settings/templates/letters/refuse", data={"phrase_text": ["Changée après."], "phrase_on": ["0"]})
+
+    page = theirs.get("/settings/templates").text
+    assert "Bailleur Fictif" in page and "Mes réglages" in page and "1 phrase(s)" in page
+    share = template_sharing.received(session, other)[0]
+    # Another user can neither answer nor withdraw it.
+    assert client_for(third).post(f"/settings/templates/share/{share.row.id}/merge", data={}).status_code == 404
+    assert theirs.post(f"/settings/templates/share/{share.row.id}/withdraw", data={}).status_code == 404
+
+    response = theirs.post(f"/settings/templates/share/{share.row.id}/merge",
+                           data={"part": ["lease", "letters:refuse", "documents"]}, follow_redirects=False)
+    assert response.headers["location"].endswith("shared=merge#partage")
+    session.refresh(other)
+    assert [item["label"] for item in user_templates.own_clauses(other)] == ["Jardin", "Terrasse"]
+    assert "Le locataire arrose les plantes." in user_templates.suggestions(other)["clauses"][1]
+    changes = user_templates.letter_changes(other, "refuse")
+    assert [item["text"] for item in changes["phrases"]] == ["Au plaisir.", "Bonne continuation."]
+    assert changes["defaults"]["tone"] == "sober"  # their own setting kept
+    tenant_docs, guarantor_docs = candidate_docs.texts(other)
+    assert "Permis de conduire" in tenant_docs and tenant_docs.count("# Identité") == 1
+    assert "Pièce d’identité du garant" in guarantor_docs
+    assert session.get(TemplateShare, share.row.id) is None
+
+    # « Remplacer »: the third user takes only the letter, as sent.
+    third_user = session.get(type(owner), third.id)
+    share = template_sharing.received(session, third_user)[0]
+    client_for(third).post(f"/settings/templates/share/{share.row.id}/replace", data={"part": ["letters:refuse"]})
+    session.refresh(third_user)
+    assert [item["text"] for item in user_templates.phrases(third_user, "refuse")] == ["Bonne continuation."]
+    assert user_templates.own_clauses(third_user) == []
+
+    # Withdrawn by the sender before an answer; ignored by the recipient.
+    client.post("/settings/templates/share", data={"to": str(other.id), "part": ["lease"]})
+    assert len(template_sharing.sent(session, owner)) == 1
+    client.post(f"/settings/templates/share/{template_sharing.sent(session, owner)[0].row.id}/withdraw")
+    assert template_sharing.received(session, other) == []
+    client.post("/settings/templates/share", data={"to": str(other.id), "part": ["lease"]})
+    theirs.post(f"/settings/templates/share/{template_sharing.received(session, other)[0].row.id}/ignore")
+    assert template_sharing.received(session, other) == []
+
+
+def test_merging_documents_lists_by_section():
+    from app.services import template_sharing
+
+    merged = template_sharing.merge_list("# A\nun\n# B\ndeux", "# B\ndeux\ntrois\n# C\nquatre")
+    assert merged == "# A\nun\n# B\ndeux\ntrois\n# C\nquatre"

@@ -8,13 +8,13 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from markupsafe import escape
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.db import get_session
 from app.models import User
 from app.routes.web import _render, _require_user
 from app.models import Letter
-from app.services import candidate_docs, lease_doc, template_vars, user_templates
+from app.services import candidate_docs, lease_doc, template_sharing, template_vars, user_templates
 from app.services import letters as letters_svc
 
 router = APIRouter()
@@ -91,7 +91,10 @@ def _page(request: Request, session: Session, user: User, error: str | None = No
         docs_tenant_text=tenant_text, docs_guarantor_text=guarantor_text,
         docs_custom=bool(user.candidate_docs_tenant or user.candidate_docs_guarantor),
         docs_forbidden=candidate_docs.forbidden(tenant_text + "\n" + guarantor_text),
-        error=error, saved=saved,
+        share_parts=template_sharing.available_parts(user),
+        share_users=[other for other in session.exec(select(User).where(User.id != user.id).order_by(User.name)).all()],
+        shares_received=template_sharing.received(session, user), shares_sent=template_sharing.sent(session, user),
+        error=error, saved=saved, shared=request.query_params.get("shared"),
     )
     response.status_code = status_code
     return response
@@ -195,3 +198,38 @@ async def save_documents(request: Request, session: Session = Depends(get_sessio
     session.add(user)
     session.commit()
     return RedirectResponse(f"{BASE}?saved=documents#pieces", status_code=303)
+
+
+@router.post(f"{BASE}/share")
+async def share_templates(request: Request, session: Session = Depends(get_session)):
+    """Sends a copy of parts of the user's templates to another user or to all of them."""
+    user = _require_user(request, session)
+    form = await request.form()
+    try:
+        count = template_sharing.send(session, user, str(form.get("to", "")), [str(v) for v in form.getlist("part")],
+                                      str(form.get("message", "")))
+    except ValueError as exc:
+        return RedirectResponse(f"{BASE}?error={quote(str(exc))}#partage", status_code=303)
+    return RedirectResponse(f"{BASE}?shared=sent{count}#partage", status_code=303)
+
+
+@router.post(f"{BASE}/share/{{share_id}}/{{action}}")
+async def answer_share(share_id: int, action: str, request: Request, session: Session = Depends(get_session)):
+    """« merge » / « replace »: the share is taken into the user's templates; « ignore »: dropped;
+    « withdraw »: the sender takes it back."""
+    user = _require_user(request, session)
+    form = await request.form()
+    try:
+        if action in ("merge", "replace"):
+            template_sharing.accept(session, user, share_id, action, [str(v) for v in form.getlist("part")])
+        elif action == "ignore":
+            template_sharing.ignore(session, user, share_id)
+        elif action == "withdraw":
+            template_sharing.withdraw(session, user, share_id)
+        else:
+            raise HTTPException(status_code=404)
+    except LookupError as exc:
+        raise HTTPException(status_code=404) from exc
+    except ValueError as exc:
+        return RedirectResponse(f"{BASE}?error={quote(str(exc))}#partage", status_code=303)
+    return RedirectResponse(f"{BASE}?shared={action}#partage", status_code=303)

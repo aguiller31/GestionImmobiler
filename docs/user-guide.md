@@ -891,6 +891,13 @@ with an « obsolète, non imprimée » badge and a notice before generating; it 
 draft, the lease to sign or the lease dossier, nor written in the letter. Untick it there to remove
 the notice.
 
+**Sharing** (LTR-019): under « Partager », choose a user (or all of them), the parts to send (Bail,
+a kind of letter, Pièces à demander) and a word. A copy is sent: your later changes are not, and
+nothing about your properties, tenants or candidates is. The recipient sees it at the top of « Mes
+modèles » and chooses, part by part, « Ajouter à mes modèles » (your own suggestions, clauses,
+choices, options, phrases and document lines are added to theirs; their own settings stay),
+« Remplacer les miens » or « Ignorer ». You can withdraw a share not answered yet.
+
 The page ends with « Variables et conditions : mode d’emploi » (LTR-017): every variable with an
 example and a condition to test it, the operators, complete examples and the error messages.
 

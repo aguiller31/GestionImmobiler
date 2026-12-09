@@ -7,7 +7,7 @@ unless `APP_VERSION` is set in `.env`.
 ## Unreleased
 
 Database migrations 33 to 44 run by themselves at start-up; take a backup before upgrading. The
-new `letters` table is created at start-up too.
+new `letters` and `template_shares` tables are created at start-up too.
 
 ### Your own templates (« Mes modèles »)
 - A new page sets, per user, the lease's suggestions (hide built-in ones, add your own, own clauses
@@ -27,6 +27,9 @@ new `letters` table is created at start-up too.
 - Mark a template element obsolete (an optional clause, a suggestion, your own clause or phrase): no
   longer offered nor ticked; on a lease or letter where it is still ticked, a notice lists it and
   it is left out of the generated document (LTR-018).
+- Share your templates with another user or all of them (« Partager » in « Mes modèles »): they add
+  them to theirs, replace theirs or ignore them; a copy is sent, nothing about your properties
+  (LTR-019).
 - The documents asked of candidates can depend on their case: end a line with `[si étudiant]`,
   `[si Visale]`, `[si sans garant]`… (LET-017).
 

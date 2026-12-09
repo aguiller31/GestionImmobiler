@@ -5,10 +5,13 @@
   <h1>Mes modèles</h1>
   <p class="page-intro">Les choix proposés par le bail, les courriers et la liste des pièces demandées aux candidats, à votre goût : retirez ce qui ne vous sert pas, ajoutez vos propres options et choisissez ce qui est coché d’office. Ces réglages sont à vous seul et servent à tous vos biens ; ce qui est déjà coché dans un bail ou un courrier reste tel quel.</p>
   <nav class="tpl-nav" aria-label="Rubriques">
-    <a href="#bail">Bail</a> <a href="#courriers">Courriers</a> <a href="#pieces">Pièces à demander</a> <a href="#mode-emploi">Variables et conditions : mode d’emploi</a>
+    <a href="#bail">Bail</a> <a href="#courriers">Courriers</a> <a href="#pieces">Pièces à demander</a> <a href="#partage">Partager{% if shares_received %} <span class="badge">{{ shares_received|length }}</span>{% endif %}</a> <a href="#mode-emploi">Variables et conditions : mode d’emploi</a>
   </nav>
   {% if error %}<p class="notice error" role="alert">{{ icon('alert') }} {{ error }}</p>{% endif %}
 
+  {% if shares_received %}
+    <p class="notice" role="status">{{ icon('users') }} {{ shares_received|length }} partage{{ 's' if shares_received|length > 1 }} de modèles reçu{{ 's' if shares_received|length > 1 }} : <a href="#partage">voir</a>.</p>
+  {% endif %}
   <section class="card" id="bail" aria-labelledby="bail-title">
     <h2 id="bail-title" data-help="Les cases à cocher proposées à côté des champs du bail (chauffage, équipements, clauses particulières…) et les clauses facultatives.">Bail</h2>
     {% if saved == 'lease' %}<p class="notice success" role="status">{{ icon('check') }} Réglages du bail enregistrés.</p>{% endif %}
@@ -255,6 +258,68 @@
       </div>
     </form>
   </section>
-  {% include "partials/template_guide.html" %}
+    <section class="card" id="partage" aria-labelledby="partage-title">
+    <h2 id="partage-title" data-help="Envoyez une copie de vos modèles à un autre utilisateur de l’application, ou reprenez ceux qu’on vous a envoyés.">Partager</h2>
+    {% if shared %}<p class="notice success" role="status">{{ icon('check') }} {% if shared.startswith('sent') %}Modèles envoyés à {{ shared[4:] }} utilisateur{{ 's' if shared[4:] != '1' }}.{% elif shared == 'merge' %}Modèles ajoutés aux vôtres.{% elif shared == 'replace' %}Vos modèles ont été remplacés.{% elif shared == 'ignore' %}Partage ignoré.{% else %}Partage retiré.{% endif %}</p>{% endif %}
+
+    <h3>Reçus</h3>
+    {% if shares_received %}
+      <ul class="tpl-shares">
+        {% for share in shares_received %}
+          <li class="tpl-share">
+            <p><strong>{{ share.sender }}</strong> <small class="muted">le {{ share.row.created_at.strftime('%d/%m/%Y') }}</small>{% if share.row.message %} — « {{ share.row.message }} »{% endif %}</p>
+            <ul class="muted tpl-share-summary">{% for line in share.summary %}<li><small>{{ line }}</small></li>{% endfor %}</ul>
+            <form method="post" action="/settings/templates/share/{{ share.row.id }}/merge" class="tpl-share-form">
+              <fieldset class="picks" aria-label="Parties à reprendre">
+                {% for part, label in share.parts %}<label class="inline-label"><input type="checkbox" name="part" value="{{ part }}" checked> {{ label }}</label>{% endfor %}
+              </fieldset>
+              <div class="form-actions">
+                <button type="submit">Ajouter à mes modèles</button>
+                <button type="submit" formaction="/settings/templates/share/{{ share.row.id }}/replace" class="secondary outline" onclick="return confirm('Remplacer vos réglages des parties cochées par ceux de {{ share.sender }} ?')">Remplacer les miens</button>
+                <button type="submit" formaction="/settings/templates/share/{{ share.row.id }}/ignore" class="secondary outline">Ignorer</button>
+              </div>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
+      <p class="muted"><small>« Ajouter » reprend ce que l’expéditeur a ajouté (suggestions, clauses, choix, options, phrases, pièces) et son message si vous n’en avez pas ; vos autres réglages ne changent pas. « Remplacer » met ses réglages à la place des vôtres pour les parties cochées.</small></p>
+    {% else %}
+      <p class="muted">Aucun partage en attente.</p>
+    {% endif %}
+
+    <h3>Envoyer mes modèles</h3>
+    {% if not share_users %}
+      <p class="muted">Vous êtes le seul utilisateur de l’application.</p>
+    {% elif not share_parts %}
+      <p class="muted">Vous n’avez encore rien modifié dans vos modèles : il n’y a rien à partager.</p>
+    {% else %}
+      <form method="post" action="/settings/templates/share" class="tpl-share-send">
+        <label>À qui
+          <select name="to" required>
+            <option value="all">Tous les autres utilisateurs</option>
+            {% for other in share_users %}<option value="{{ other.id }}">{{ other.name }}</option>{% endfor %}
+          </select>
+        </label>
+        <fieldset class="picks" aria-label="Parties à partager"><legend>Quoi</legend>
+          {% for part, label in share_parts %}<label class="inline-label"><input type="checkbox" name="part" value="{{ part }}" checked> {{ label }}</label>{% endfor %}
+        </fieldset>
+        <label>Un mot <small class="muted">(facultatif)</small><input type="text" name="message" maxlength="500" placeholder="ex. Mes clauses pour les maisons avec jardin"></label>
+        <p class="muted"><small>Une copie est envoyée : vos changements ultérieurs ne la modifient pas. Rien sur vos biens, locataires ou candidats n’est partagé.</small></p>
+        <div class="form-actions"><button type="submit">Partager</button></div>
+      </form>
+    {% endif %}
+
+    {% if shares_sent %}
+      <h3>Envoyés, en attente</h3>
+      <ul class="tpl-shares">
+        {% for share in shares_sent %}
+          <li class="tpl-share tpl-share-sent"><span>À <strong>{{ share.recipient }}</strong>, le {{ share.row.created_at.strftime('%d/%m/%Y') }} : {{ share.parts|map(attribute=1)|join(', ') }}</span>
+            <form method="post" action="/settings/templates/share/{{ share.row.id }}/withdraw"><button type="submit" class="secondary outline small">Retirer</button></form></li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </section>
+
+{% include "partials/template_guide.html" %}
   <script defer src="{{ url_for('static', path='js/templates.js') }}?v={{ asset_version }}"></script>
 {% endblock %}

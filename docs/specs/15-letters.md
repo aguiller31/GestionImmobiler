@@ -258,3 +258,19 @@ dossier, letter text), the saved lease or letter keeping it ticked.
 **Verified by:**
 - `tests/test_user_templates.py::test_obsolete_elements_are_kept_on_the_lease_but_not_printed`
 - `tests/test_user_templates.py::test_obsolete_phrases_are_left_out_of_letters_with_a_notice`
+
+### LTR-019 Templates shared between users
+
+**Statement.** A user SHALL be able to send, from « Mes modèles », a copy of the parts of their
+templates they changed (the lease part, each kind of letter, the documents asked of candidates) to
+another user or to all the others, with an optional word. The copy SHALL be taken when sent and hold
+no data about properties, tenants or candidates. The recipient SHALL see it in « Mes modèles » and
+choose, for the parts ticked: « Ajouter à mes modèles » (the sender's own suggestions, clauses,
+choices, options, phrases and document lines added to theirs, their message only if they have none,
+their other settings unchanged), « Remplacer les miens », or « Ignorer »; the share then goes. The
+sender SHALL be able to withdraw a share not answered yet. No other user SHALL be able to answer or
+withdraw it.
+
+**Verified by:**
+- `tests/test_user_templates.py::test_templates_shared_between_users`
+- `tests/test_user_templates.py::test_merging_documents_lists_by_section`

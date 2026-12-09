@@ -32,6 +32,7 @@ are made by ordered migrations in `app/db.py`.
 | `ApiToken`, `Webhook` | API keys (hash) and webhook endpoints (URL, secret, last status). |
 | `PushSubscription` | Web Push endpoints and keys per device. |
 | `ActivityLog` | History of actions per property (timeline, webhooks). |
+| `TemplateShare` | A copy of parts of « Mes modèles » (JSON) sent by a user to another, until answered. |
 
 ### Properties
 
