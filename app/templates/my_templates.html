@@ -5,7 +5,7 @@
   <h1>Mes modèles</h1>
   <p class="page-intro">Les choix proposés par le bail, les courriers et la liste des pièces demandées aux candidats, à votre goût : retirez ce qui ne vous sert pas, ajoutez vos propres options et choisissez ce qui est coché d’office. Ces réglages sont à vous seul et servent à tous vos biens ; ce qui est déjà coché dans un bail ou un courrier reste tel quel.</p>
   <nav class="tpl-nav" aria-label="Rubriques">
-    <a href="#bail">Bail</a> <a href="#courriers">Courriers</a> <a href="#pieces">Pièces à demander</a>
+    <a href="#bail">Bail</a> <a href="#courriers">Courriers</a> <a href="#pieces">Pièces à demander</a> <a href="#mode-emploi">Variables et conditions : mode d’emploi</a>
   </nav>
   {% if error %}<p class="notice error" role="alert">{{ icon('alert') }} {{ error }}</p>{% endif %}
 
@@ -24,7 +24,7 @@
               <fieldset class="picks" aria-label="Suggestions proposées : {{ label }}">
                 {% for value in values %}<label class="pick{% if key == 'clauses' %} pick-wide{% endif %}"><input type="checkbox" name="show_{{ key }}" value="{{ value }}" {% if value not in hidden %}checked{% endif %}> {{ value }}</label>{% endfor %}
               </fieldset>
-              {% if key == 'clauses' %}<p class="muted tpl-syntax"><small>Une clause peut utiliser des variables et des conditions, remplies à l’impression du bail : {% for name, label, _ in lease_vars %}<code title="{{ label }}">{{ '{' ~ name ~ '}' }}</code>{% if not loop.last %}, {% endif %}{% endfor %}. Par exemple <code>{si meuble}Le locataire entretient le mobilier.{sinon}…{fin}</code>.</small></p>{% endif %}
+              {% if key == 'clauses' %}<p class="muted tpl-syntax"><small>Une clause peut utiliser des variables et des conditions, remplies à l’impression du bail : {% for name, label, _ in lease_vars %}<code title="{{ label }}">{{ '{' ~ name ~ '}' }}</code>{% if not loop.last %}, {% endif %}{% endfor %}. Par exemple <code>{si meuble}Le locataire entretient le mobilier.{sinon}…{fin}</code> (<a href="#mode-emploi">mode d’emploi</a>).</small></p>{% endif %}
               <label>Vos suggestions <small class="muted">(une par ligne)</small>
                 <textarea name="add_{{ key }}" rows="{{ 4 if key == 'clauses' else 2 }}" placeholder="{{ 'ex. Le locataire entretient le jardinet de devant.' if key == 'clauses' else 'ex. …' }}">{{ added|join('\n') }}</textarea>
               </label>
@@ -33,7 +33,7 @@
         {% endfor %}
       {% endfor %}
 
-      <h3>Clauses facultatives</h3>
+      <h3 id="clauses-facultatives">Clauses facultatives</h3>
       <p class="muted"><small>« Proposée » : la case apparaît dans le formulaire du bail. « Cochée d’office » : elle l’est pour un nouveau bail.</small></p>
       <table class="tpl-flags">
         <thead><tr><th scope="col">Clause</th><th scope="col">Proposée</th><th scope="col">Cochée d’office</th></tr></thead>
@@ -48,6 +48,18 @@
           {% endfor %}
         </tbody>
       </table>
+      <h4 class="tpl-group">Vos clauses facultatives</h4>
+      <p class="muted"><small>Chacune devient une case dans « Clauses optionnelles » du bail ; cochée, son texte est imprimé dans les clauses particulières. Variables et conditions acceptées (<code>{si meuble}…{sinon}…{fin}</code>, <code>{loyer}</code>…). Videz le nom et le texte pour la retirer ; un bail où elle est déjà cochée la garde.</small></p>
+      <div class="tpl-custom">
+        {% for item in own_clauses + [{'key': '', 'label': '', 'text': '', 'on': False}] %}
+          <div class="tpl-custom-row tpl-own-clause">
+            <input type="hidden" name="own_key" value="{{ item.key }}">
+            <label>Nom de la case<input type="text" name="own_label" value="{{ item.label }}" maxlength="80" placeholder="{{ 'ex. Entretien de la terrasse' if not item.key else '' }}"></label>
+            <label>Texte imprimé dans le bail<textarea name="own_text" rows="3" maxlength="2000" placeholder="{{ 'ex. Le locataire nettoie la terrasse et ses évacuations au moins deux fois par an.' if not item.key else '' }}">{{ item.text }}</textarea></label>
+            <label class="inline-label"><input type="checkbox" name="own_on" value="{{ loop.index0 }}" {% if item.on %}checked{% endif %}> Cochée d’office</label>
+          </div>
+        {% endfor %}
+      </div>
       <div class="form-actions">
         <button type="submit">Enregistrer les réglages du bail</button>
         <button type="submit" name="reset" value="1" class="secondary outline" onclick="return confirm('Revenir aux listes de l’application pour le bail ?')">Revenir aux listes d’origine</button>
@@ -57,7 +69,7 @@
 
   <section class="card" id="courriers" aria-labelledby="courriers-title">
     <h2 id="courriers-title" data-help="Pour chaque type de courrier : les choix proposés (renommés, retirés ou ajoutés), ce qui est choisi d’office, vos propres options, vos phrases et, si vous le souhaitez, votre propre message avec des variables et des conditions.">Courriers</h2>
-    <p class="muted">Ce que vous réglez ici est le point de départ de chaque nouveau courrier ; tout reste modifiable dans le courrier lui-même. Les textes acceptent des <strong>variables</strong> (<code>{prénom}</code>, <code>{loyer}</code>, <code>{statut}</code>…) et des <strong>conditions</strong> (<code>{si garant}…{sinon}…{fin}</code>).</p>
+    <p class="muted">Ce que vous réglez ici est le point de départ de chaque nouveau courrier ; tout reste modifiable dans le courrier lui-même. Les textes acceptent des <strong>variables</strong> (<code>{prénom}</code>, <code>{loyer}</code>, <code>{statut}</code>…) et des <strong>conditions</strong> (<code>{si garant}…{sinon}…{fin}</code>) : voir le <a href="#mode-emploi">mode d’emploi</a>.</p>
     {% for section in letter_sections %}
       <details class="tpl-letter" id="courrier-{{ section.kind }}"{% if saved == section.kind %} open{% endif %}>
         <summary>{{ section.title }}{% if section.changed %} <span class="badge">personnalisé</span>{% endif %}{% if section.text.get('on') %} <span class="badge">votre message</span>{% endif %}</summary>
@@ -183,6 +195,7 @@
                   Majuscules et accents ne comptent pas. <code>{{ '{{' }}</code> et <code>{{ '}}' }}</code> écrivent une accolade.
                 </small></div>
                 <button type="button" class="tpl-var" data-insert="{si }{sinon}{fin}">{si …}{sinon}{fin}</button>
+                <p><small><a href="#mode-emploi">Mode d’emploi complet et exemples</a></small></p>
               </details>
             </aside>
           </div>
@@ -229,5 +242,6 @@
       </div>
     </form>
   </section>
+  {% include "partials/template_guide.html" %}
   <script defer src="{{ url_for('static', path='js/templates.js') }}?v={{ asset_version }}"></script>
 {% endblock %}

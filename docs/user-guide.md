@@ -873,6 +873,13 @@ lease or a letter already filled keeps what it holds (LTR-013).
 - **Pièces à demander**: the lists of documents asked of candidates and guarantors, with the
   `[si …]` cases above.
 
+Your own **optional lease clauses** (LTR-016) are added under « Clauses facultatives »: a name, the
+text printed in « Clauses particulières » when the box is ticked on a lease, and whether it is
+ticked for a new lease. A lease filled before does not get it by itself.
+
+The page ends with « Variables et conditions : mode d’emploi » (LTR-017): every variable with an
+example and a condition to test it, the operators, complete examples and the error messages.
+
 Each kind of letter can go further (LTR-015):
 
 - **Options et choix**: rename a choice by typing its new name, untick « Proposé » to hide it, add

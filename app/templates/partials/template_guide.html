@@ -1,0 +1,151 @@
+{# « Mes modèles »: the guide to variables and conditions (services/text_template.py). #}
+<section class="card tpl-guide" id="mode-emploi" aria-labelledby="mode-emploi-title">
+  <h2 id="mode-emploi-title" data-help="Tout ce qu’il faut savoir pour écrire des textes qui s’adaptent à chaque destinataire : variables, conditions, exemples et erreurs fréquentes.">Variables et conditions : mode d’emploi</h2>
+  <p>Un texte de vos modèles peut s’adapter à chaque personne : <strong>une variable</strong> est remplacée par une information (le prénom, le loyer…), <strong>une condition</strong> garde ou retire un passage selon la situation (un étudiant, un garant, un logement meublé…). Cela marche dans :</p>
+  <ul class="tpl-guide-where">
+    <li><a href="#courriers">votre message</a> (objet et texte) de chaque type de courrier ;</li>
+    <li>vos <a href="#courriers">phrases</a> à cocher dans les courriers ;</li>
+    <li>le texte d’un courrier retouché à la main (bouton « Retoucher le texte » d’un courrier) ;</li>
+    <li>vos <a href="#clauses">clauses particulières</a> et vos <a href="#clauses-facultatives">clauses facultatives</a> du bail.</li>
+  </ul>
+  <p class="muted"><small>Rien n’est envoyé tant que vous ne le décidez pas : chaque courrier montre le texte final, modifiable avant l’envoi. « Voir l’aperçu », sous votre message, montre le résultat pour un de vos candidats ou locataires sans rien enregistrer.</small></p>
+
+  <details class="tpl-guide-part" open>
+    <summary>1. Insérer une variable</summary>
+    <p>Écrivez son nom entre accolades. Majuscules, accents, espaces et tirets ne comptent pas : <code>{prénom}</code>, <code>{Prénom}</code> et <code>{prenom}</code> sont la même variable, comme <code>{date début}</code>, <code>{date-debut}</code> et <code>{date_debut}</code>. Dans un courrier, cliquez une variable de la liste à droite du message pour l’insérer là où est le curseur.</p>
+    <table class="tpl-guide-table">
+      <thead><tr><th scope="col">Vous écrivez</th><th scope="col">Le courrier contient</th></tr></thead>
+      <tbody>
+        <tr><td><code>Bonjour {prénom},</code></td><td>Bonjour Léa,</td></tr>
+        <tr><td><code>Le loyer de {bien} est de {loyer} hors charges, {loyer_cc} charges comprises.</code></td><td>Le loyer de Studio Capitole est de 528,17 € hors charges, 568,17 € charges comprises.</td></tr>
+        <tr><td><code>Il manque : {pieces_manquantes}.</code></td><td>Il manque : RIB, avis d’imposition et quittance de loyer.</td></tr>
+        <tr><td><code>Votre dossier est complet : {dossier_complet}.</code></td><td>Votre dossier est complet : non.</td></tr>
+      </tbody>
+    </table>
+    <p>Une liste s’écrit « a, b et c », une case cochée « oui » ou « non », un montant en euros, une date en JJ/MM/AAAA. Une variable sans valeur (pas de garant, pas de date de fin) ne laisse rien : entourez-la d’une condition pour éviter une phrase bancale (<code>{si date_fin}jusqu’au {date_fin}{fin}</code>).</p>
+  </details>
+
+  <details class="tpl-guide-part">
+    <summary>2. Garder un passage sous condition</summary>
+    <p>Un passage entre <code>{si …}</code> et <code>{fin}</code> n’apparaît que si la condition est vraie. <code>{sinon}</code> donne le texte à mettre dans le cas contraire, <code>{sinon si …}</code> un autre cas à essayer : le premier cas vrai est gardé, les autres sont retirés.</p>
+<pre class="tpl-guide-code">{si garant}Merci de joindre les pièces de votre garant.
+{sinon si garantie = Visale}Merci de joindre votre visa Visale.
+{sinon}Une garantie (garant ou Visale) renforcerait votre dossier.
+{fin}</pre>
+    <p>Un bloc peut en contenir d’autres :</p>
+<pre class="tpl-guide-code">{si statut_locataire = en place}
+Je vous rappelle que votre loyer est de {loyer_cc}.
+{si colocataires}Merci de transmettre ce message à {colocataires}.{fin}
+{fin}</pre>
+    <p><strong>Lignes et espaces :</strong> une ligne qui ne contient que <code>{si …}</code>, <code>{sinon}</code> ou <code>{fin}</code> disparaît, de même qu’une ligne vidée par une condition : écrivez une condition par ligne, le texte final n’aura pas de trous. Au plus une ligne vide est gardée entre deux paragraphes.</p>
+  </details>
+
+  <details class="tpl-guide-part">
+    <summary>3. Écrire une condition</summary>
+    <table class="tpl-guide-table">
+      <thead><tr><th scope="col">Condition</th><th scope="col">Vraie quand…</th></tr></thead>
+      <tbody>
+        <tr><td><code>{si garant}</code></td><td>la variable est remplie, cochée, « oui », ou un nombre différent de 0</td></tr>
+        <tr><td><code>{si non meuble}</code></td><td>le contraire : vide, décochée, « non » ou 0</td></tr>
+        <tr><td><code>{si statut = Visité}</code></td><td>la valeur est exactement celle-là</td></tr>
+        <tr><td><code>{si statut != Retenu}</code> ou <code>≠</code></td><td>la valeur est une autre</td></tr>
+        <tr><td><code>{si situation contient étudiant}</code></td><td>une liste contient cet élément, ou un texte contient ce mot</td></tr>
+        <tr><td><code>{si pieces_manquantes ne contient pas RIB}</code></td><td>le contraire</td></tr>
+        <tr><td><code>{si taux &lt; 3}</code>, <code>&gt;</code>, <code>&lt;=</code>, <code>&gt;=</code></td><td>comparaison de nombres ou de montants (<code>{si loyer &gt;= 600}</code>, <code>{si loyer &gt; 528,17}</code>)</td></tr>
+        <tr><td><code>{si date_debut &lt; 01/01/2027}</code></td><td>comparaison de dates, écrites JJ/MM/AAAA</td></tr>
+      </tbody>
+    </table>
+    <p><strong>Combiner :</strong> <code>et</code> demande que tout soit vrai, <code>ou</code> qu’au moins une partie le soit. <code>et</code> passe avant <code>ou</code> : <code>{si garant et taux &gt; 3 ou garantie = Visale}</code> se lit « (garant et taux &gt; 3) ou Visale ». Pour un autre regroupement, utilisez <code>{sinon si …}</code> ou imbriquez deux blocs.</p>
+    <p><strong>Comparer :</strong> majuscules et accents ne comptent pas (<code>{si statut = visite}</code> vaut <code>Visité</code>). Une liste de choix se compare à son nom affiché ou à sa clé : <code>{si ton = Chaleureux}</code> comme <code>{si ton = warm}</code> ; un choix que vous avez ajouté se compare à son nom (<code>{si ton = Amical}</code>), un choix renommé à son nouveau nom. Un montant se compare à un nombre, avec ou sans « € », virgule ou point.</p>
+  </details>
+
+  <details class="tpl-guide-part">
+    <summary>4. Toutes les variables des courriers</summary>
+    <p>Elles valent pour tous les types de courrier ; celles d’un candidat sont vides pour un locataire, et inversement. Les valeurs d’exemple sont fictives.</p>
+    {% for group, rows in guide_letter %}
+      <h3 class="tpl-guide-group">{{ group }}</h3>
+      <table class="tpl-guide-table tpl-guide-vars">
+        <thead><tr><th scope="col">Variable</th><th scope="col">Ce que c’est</th><th scope="col">Exemple</th><th scope="col">Pour la tester</th></tr></thead>
+        <tbody>
+          {% for name, label, example, test in rows %}
+            <tr><td><code>{{ '{' ~ name ~ '}' }}</code></td><td>{{ label }}</td><td>{{ example }}</td><td>{% if test %}<code>{{ test }}</code>{% endif %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endfor %}
+    <h3 class="tpl-guide-group">Le message</h3>
+    <table class="tpl-guide-table tpl-guide-vars">
+      <thead><tr><th scope="col">Variable</th><th scope="col">Ce que c’est</th></tr></thead>
+      <tbody>
+        {% for name, label, _ in guide_message %}<tr><td><code>{{ '{' ~ name ~ '}' }}</code></td><td>{{ label }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    <h3 class="tpl-guide-group">Les options du courrier</h3>
+    <p>Chaque option d’un courrier est aussi une variable, nommée d’après son libellé : « Ton » donne <code>{ton}</code>, « Formule de fin » <code>{formule_de_fin}</code>, vos options aussi (« Relancer plus tard » donne <code>{relancer_plus_tard}</code>). Une case vaut oui / non, une liste le choix fait, plusieurs cases la liste des choix cochés. La liste exacte pour chaque type de courrier est à droite de son message, rubrique « Options du courrier ».</p>
+  </details>
+
+  <details class="tpl-guide-part">
+    <summary>5. Les variables des clauses du bail</summary>
+    <p>Les clauses sont remplies à l’impression du bail, pour le locataire du bail :</p>
+    {% for group, rows in guide_lease %}
+      <table class="tpl-guide-table tpl-guide-vars">
+        <thead><tr><th scope="col">Variable</th><th scope="col">Ce que c’est</th><th scope="col">Exemple</th></tr></thead>
+        <tbody>
+          {% for name, label, example, _ in rows %}<tr><td><code>{{ '{' ~ name ~ '}' }}</code></td><td>{{ label }}</td><td>{{ example }}</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    {% endfor %}
+<pre class="tpl-guide-code">{si meuble}Le locataire entretient le mobilier et signale toute casse.
+{sinon}Le locataire peut meubler le logement à son goût.{fin}
+{si type_bien = Logement et surface &lt; 20}Le logement est prévu pour une personne.{fin}</pre>
+  </details>
+
+  <details class="tpl-guide-part">
+    <summary>6. Exemples complets</summary>
+    <p><strong>Refus d’un dossier</strong>, plus ou moins détaillé selon la situation :</p>
+<pre class="tpl-guide-code">{salutation}
+
+Merci pour l’intérêt que vous portez à {bien}{si statut = Visité} et pour votre visite{fin}.
+{si taux &lt; 3 et non garant}Vos revenus sont un peu justes au regard du loyer de {loyer_cc}, et un garant aurait pu faire la différence.
+{sinon}J’ai retenu un autre dossier, arrivé un peu avant le vôtre.{fin}
+{si situation contient étudiant}La garantie Visale, gratuite pour les étudiants, pourra vous aider pour un prochain logement.{fin}
+
+{phrases}
+
+{signature}</pre>
+    <p><strong>Pièces reçues</strong>, avec ce qui manque encore :</p>
+<pre class="tpl-guide-code">{salutation}
+
+Merci, j’ai bien reçu {pieces_recues}.
+{si dossier_complet}Votre dossier est complet, je reviens vers vous très vite.
+{sinon}Pour compléter votre dossier, il me manque encore : {pieces_manquantes}.{fin}
+
+{signature}</pre>
+    <p><strong>Garder le texte de l’application</strong> et ajouter un passage selon le cas :</p>
+<pre class="tpl-guide-code">{salutation}
+
+{texte_application}
+{si garantie = Visale}N’oubliez pas votre visa Visale le jour de la signature.{fin}
+
+{signature}</pre>
+  </details>
+
+  <details class="tpl-guide-part">
+    <summary>7. Accolades, anciens repères et erreurs</summary>
+    <ul>
+      <li>Pour écrire une accolade dans le texte, doublez-la : <code>{{ '{{' }}</code> donne « { » et <code>{{ '}}' }}</code> donne « } ».</li>
+      <li>Les anciens repères <code>[prénom]</code>, <code>[nom]</code>, <code>[bien]</code> et <code>[adresse]</code> marchent toujours.</li>
+      <li>À l’enregistrement, un texte avec une erreur est refusé et le message dit laquelle et à quelle ligne :
+        <ul>
+          <li>« Variable inconnue : {prenon} » : nom mal tapé, comparez avec les listes ci-dessus ;</li>
+          <li>« {si} sans {fin} » : chaque <code>{si …}</code> se ferme par un <code>{fin}</code> ;</li>
+          <li>« {fin} sans {si} avant », « {sinon} sans {si} avant », « deux {sinon} pour le même {si} » : un mot-clé en trop ou mal placé ;</li>
+          <li>« valeur manquante » ou « condition incomplète » : il manque la valeur après <code>=</code>, <code>&lt;</code>, <code>contient</code>…</li>
+          <li>« accolades vides {} » : pour une accolade seule, doublez-la.</li>
+        </ul>
+      </li>
+      <li>Dans un courrier retouché à la main, une accolade isolée (« { ») est laissée telle quelle.</li>
+      <li>Une variable supprimée depuis (une option à vous retirée) : le courrier reprend le texte de l’application plutôt que d’envoyer un texte faux.</li>
+    </ul>
+  </details>
+</section>

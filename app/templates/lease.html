@@ -195,6 +195,11 @@
           {% for key, (label, _) in clause_flags.items() %}
             <label class="wide"><input type="hidden" name="{{ key }}" value="0"><input type="checkbox" name="{{ key }}" value="1" {% if opts[key] %}checked{% endif %}> {{ label }}</label>
           {% endfor %}
+          <input type="hidden" name="own_clauses_sent" value="1">
+          {% for item in own_clauses %}
+            <label class="wide"><input type="checkbox" name="own__{{ item.key }}" value="1" {% if item.key in (opts.own_clauses or {}) %}checked{% endif %}> {{ item.label }} <span class="badge">à vous</span></label>
+          {% endfor %}
+          <p class="wide muted"><small>Vos propres clauses facultatives se créent dans <a href="/settings/templates#clauses-facultatives">Mes modèles</a>.</small></p>
           {{ text('rent_complement', 'Complément de loyer (encadrement)', 'ex. 50 € : terrasse de 20 m² avec vue dégagée', 500, wide=True) }}
           {{ text('works_increase', 'Majoration du loyer après travaux du bailleur', 'ex. 30 € par mois après remplacement des fenêtres, à compter du …', 500, wide=True) }}
           {{ text('works_decrease', 'Diminution du loyer pour travaux du locataire', 'ex. 50 € par mois pendant 6 mois pour la remise en peinture', 500, wide=True) }}

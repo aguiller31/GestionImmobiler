@@ -216,3 +216,31 @@ typed for itself) SHALL be kept as typed.
 
 **Verified by:**
 - `tests/test_user_templates.py::test_own_choices_options_and_message_with_variables`
+
+### LTR-016 Own optional lease clauses
+
+**Statement.** In « Mes modèles », a user SHALL be able to add their own optional lease clauses: a
+name (the tick box of the lease form, marked « à vous »), the text printed in « Clauses
+particulières » when ticked (variables and conditions of LTR-014, at most 2 000 characters, 30
+clauses) and whether it is ticked for a new lease. A lease filled before SHALL not get a clause by
+itself; a clause ticked on a lease SHALL keep the text it had when ticked and stay on that lease's
+form after being removed from « Mes modèles ». A clause without name or text, or with an invalid
+text, SHALL be refused with a message.
+
+**Verified by:**
+- `tests/test_user_templates.py::test_own_optional_lease_clauses`
+
+### LTR-017 Guide to variables and conditions in the page
+
+**Statement.** « Mes modèles » SHALL include a guide (« Variables et conditions : mode d’emploi »,
+linked from the page's menu and from each editor) explaining where variables and conditions work,
+how to insert a variable, how a passage is kept by a condition (`{si}`, `{sinon si}`, `{sinon}`,
+`{fin}`, nesting, lines removed), every operator with an example, how values are compared (case and
+accents, choices by label or key, lists, amounts, dates written JJ/MM/AAAA), the table of every
+letter and lease variable with an example value and a condition to test it, complete examples and
+the error messages. Comparisons SHALL work on dates (`{si date_debut < 01/01/2027}`) and amounts
+(`{si loyer = 528,17 €}`), a date never compared with a plain number.
+
+**Verified by:**
+- `tests/test_user_templates.py::test_the_page_explains_variables_and_conditions`
+- `tests/test_user_templates.py::test_conditions_on_dates_and_amounts`

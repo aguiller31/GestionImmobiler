@@ -256,23 +256,50 @@ def _number(value) -> float | None:
         return None
 
 
+_DATE = re.compile(r"^\s*(\d{1,2})/(\d{1,2})/(\d{4})\s*$")
+
+
+def _date_number(text: str) -> float | None:
+    """« 01/09/2026 » → its day number, to compare with a date variable."""
+    from datetime import date  # noqa: PLC0415
+
+    match = _DATE.match(text)
+    if not match:
+        return None
+    try:
+        return float(date(int(match.group(3)), int(match.group(2)), int(match.group(1))).toordinal())
+    except ValueError:
+        return None
+
+
+def _equal(value, expected: str) -> bool:
+    if isinstance(value, Raw):
+        if plain(value.text) == plain(expected):
+            return True
+        wanted = _date_number(expected) if _DATE.match(expected) else _number(expected)
+        return wanted is not None and _number(value.value) == wanted
+    return _matches(value, expected)
+
+
 def _test(term, values: dict) -> bool:
     negated, name, operator, expected = term
     value = values.get(name_key(name))
-    if isinstance(value, Raw):
-        value = value.value
     if operator is None:
-        result = _truthy(value)
+        result = _truthy(value.value if isinstance(value, Raw) else value)
     elif operator in ("=", "!="):
-        result = _matches(value, expected) if not isinstance(value, (list, tuple)) else \
-            any(_matches(item, expected) for item in value) and len(value) == 1
+        result = _equal(value, expected) if not isinstance(value, (list, tuple)) else \
+            len(value) == 1 and _equal(value[0], expected)
         result = result if operator == "=" else not result
     elif operator in ("contient", "!contient"):
         items = value if isinstance(value, (list, tuple)) else [value]
-        result = any(_matches(item, expected) or plain(expected) in plain(_as_text(item)) for item in items)
+        result = any(_equal(item, expected) or plain(expected) in plain(_as_text(item)) for item in items)
         result = result if operator == "contient" else not result
     else:
-        left, right = _number(value), _number(expected)
+        is_date = bool(_DATE.match(expected))
+        left = _number(value.value if isinstance(value, Raw) else value)
+        right = _date_number(expected) if is_date else _number(expected)
+        if is_date != (isinstance(value, Raw) and isinstance(value.value, int) and value.value > 100_000):
+            right = None  # a date compared with a number, or the reverse: false
         result = left is not None and right is not None and {
             ">": left > right, "<": left < right, ">=": left >= right, "<=": left <= right}[operator]
     return not result if negated else result

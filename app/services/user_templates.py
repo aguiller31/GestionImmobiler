@@ -39,6 +39,8 @@ MAX_EXTRA = 12      # own choices per option
 MAX_CUSTOM = 12     # own options per letter kind
 LABEL_LIMIT = 80
 TEXT_LIMIT = 8000   # own subject and message
+MAX_OWN_CLAUSES = 30
+OWN_CLAUSE_LIMIT = 2000
 CUSTOM_TYPES = {"flag": "Case à cocher", "choice": "Liste de choix", "text": "Texte libre"}
 # Choices whose key is the text written (« Bien cordialement »): an own choice is written as typed.
 FREE_CHOICES = {"closing"}
@@ -170,11 +172,24 @@ def clause_flags(user: User | None, keep: dict | None = None) -> dict:
     return result
 
 
+def own_clauses(user: User | None, keep: dict | None = None) -> list[dict]:
+    """The user's own optional clauses (name on the form, text printed, ticked by default), and
+    those ticked on a lease (``keep``: lease options) that the user has since removed."""
+    result = [dict(item) for item in (load(user).get("lease") or {}).get("own") or []]
+    known = {item["key"] for item in result}
+    for key, item in ((keep or {}).get("own_clauses") or {}).items():
+        if key not in known and isinstance(item, dict):
+            result.append({"key": key, "label": item.get("label", ""), "text": item.get("text", ""), "on": False})
+    return result
+
+
 def lease_prefs(user: User | None) -> dict:
-    """What lease_doc needs: the suggestions and the defaults of the optional clauses."""
+    """What lease_doc needs: the suggestions, the defaults of the optional clauses and the user's
+    own clauses."""
     offered = clause_flags(user)
     return {"suggestions": suggestions(user),
-            "flag_defaults": {key: offered[key][1] if key in offered else False for key in lease_doc.CLAUSE_FLAGS}}
+            "flag_defaults": {key: offered[key][1] if key in offered else False for key in lease_doc.CLAUSE_FLAGS},
+            "own_clauses": own_clauses(user)}
 
 
 def parse_lease(form) -> dict:
@@ -198,7 +213,32 @@ def parse_lease(form) -> dict:
         on = form.get(f"flag_on_{key}") is not None
         if hide or on != default:
             flags[key] = {**({"hide": True} if hide else {}), **({"on": on} if on != default else {})}
-    return {"suggest": suggest, "flags": flags}
+    return {"suggest": suggest, "flags": flags, "own": _parse_own_clauses(form)}
+
+
+def _parse_own_clauses(form) -> list[dict]:
+    """``own_key`` / ``own_label`` / ``own_text`` row by row, ``own_on`` the indexes ticked by
+    default. A row without a name nor a text is dropped."""
+    result, seen = [], set()
+    ons = set(_getlist(form, "own_on"))
+    for index, (key, label, text) in enumerate(_rows(form, "own_key", "own_label", "own_text")):
+        label = _label(label, "Votre clause")
+        text = str(text or "").replace("\r", "").strip()
+        if not label and not text:
+            continue
+        if not label or not text:
+            raise ValueError("Votre clause facultative : donnez un nom (la case du bail) et le texte imprimé.")
+        if len(text) > OWN_CLAUSE_LIMIT:
+            raise ValueError(f"« {label} » : {OWN_CLAUSE_LIMIT} caractères au plus.")
+        if label in seen:
+            raise ValueError(f"Deux clauses s’appellent « {label} ».")
+        seen.add(label)
+        _check_lease_texts([text])
+        result.append({"key": key if key.startswith("o") and len(key) == 9 else "o" + _key(label)[1:],
+                       "label": label, "text": text, "on": str(index) in ons})
+    if len(result) > MAX_OWN_CLAUSES:
+        raise ValueError(f"{MAX_OWN_CLAUSES} clauses à vous au plus.")
+    return result
 
 
 def _check_lease_texts(texts: list[str]) -> None:

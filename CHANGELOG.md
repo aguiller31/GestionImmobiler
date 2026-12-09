@@ -19,6 +19,11 @@ new `letters` table is created at start-up too.
 - Each kind of letter can have renamed, hidden and own choices (a tone « Amical »), own options
   (tick box, list, text) and your own e-mail message, with a list of variables to click and a
   preview for a chosen recipient (LTR-015).
+- Own optional lease clauses: a name (tick box of the lease form), the text printed when ticked, with
+  variables and conditions, and ticked or not for a new lease (LTR-016).
+- « Mes modèles » ends with a full guide to variables and conditions, with every variable, an
+  example, a condition to test it, complete examples and the error messages; conditions now compare
+  dates (`{si date_debut < 01/01/2027}`) and amounts (`{si loyer = 528,17 €}`) correctly (LTR-017).
 - The documents asked of candidates can depend on their case: end a line with `[si étudiant]`,
   `[si Visale]`, `[si sans garant]`… (LET-017).
 

@@ -255,3 +255,74 @@ def test_lease_clauses_with_variables_and_conditions(session, owner, home, clien
     assert template_vars.lease_text(clause, tenant, {"furnished": False}, property_).startswith("Logement loué vide.")
     assert template_vars.lease_text("Prix {libre", tenant, {}, property_) == "Prix {libre"
     assert "{meuble}" in client.get("/settings/templates").text
+
+
+def test_own_optional_lease_clauses(session, owner, home, client_for):
+    from tests.test_lease_from_candidate import _text
+
+    property_, tenant = home
+    client = client_for(owner)
+    base = {**{f"show_{key}": list(values) for key, (_, values) in lease_doc.SUGGESTIONS.items()},
+            **{f"flag_show_{key}": "1" for key in lease_doc.CLAUSE_FLAGS}}
+    form = {**base, "own_key": ["", ""], "own_label": ["Entretien de la terrasse", "Animaux"],
+            "own_text": ["Le locataire nettoie la terrasse {si meuble}et son salon de jardin{fin} deux fois par an.",
+                         "Les animaux sont acceptés."], "own_on": ["0"]}
+    response = client.post("/settings/templates/lease", data=form, follow_redirects=False)
+    assert response.headers["location"].endswith("saved=lease#bail"), response.headers["location"]
+    session.refresh(owner)
+    own = user_templates.own_clauses(owner)
+    assert [(item["label"], item["on"]) for item in own] == [("Entretien de la terrasse", True), ("Animaux", False)]
+    for bad in ({"own_label": ["Sans texte"], "own_text": [""], "own_key": [""]},
+                {"own_label": ["X"], "own_text": ["{si meuble}sans fin"], "own_key": [""]}):
+        assert "error=" in client.post("/settings/templates/lease", data={**base, **bad},
+                                       follow_redirects=False).headers["location"]
+
+    page = client.get(f"/properties/{property_.id}/tenants/{tenant.id}/lease").text
+    assert f'name="own__{own[0]["key"]}" value="1" checked' in page and "Animaux" in page
+    prefs = user_templates.lease_prefs(owner)
+    options = lease_doc.load_options(property_, tenant, prefs)
+    assert list(options["own_clauses"]) == [own[0]["key"]]
+    options = lease_doc.parse_form({"own_clauses_sent": "1", f"own__{own[1]['key']}": "1", "furnished": "1"},
+                                   property_, tenant, prefs)
+    assert list(options["own_clauses"]) == [own[1]["key"]]
+    options = lease_doc.parse_form({"own_clauses_sent": "1", f"own__{own[0]['key']}": "1", "furnished": "1"},
+                                   property_, tenant, prefs)
+    text = " ".join(_text(lease_doc.lease_pdf(owner, property_, tenant, options)).split())
+    assert "Le locataire nettoie la terrasse et son salon de jardin deux fois par an." in text
+    assert "Les animaux sont acceptés" not in text
+
+    # A lease filled before the clause existed does not get it by itself.
+    tenant.lease_options = json.dumps({"furnished": True})
+    assert lease_doc.load_options(property_, tenant, prefs)["own_clauses"] == {}
+
+    # Removed from « Mes modèles », a clause ticked on a lease stays there and on its form.
+    lease_doc.remember(tenant, options)
+    session.add(tenant)
+    session.commit()
+    client.post("/settings/templates/lease", data=base)
+    session.refresh(owner)
+    assert user_templates.own_clauses(owner) == []
+    page = client.get(f"/properties/{property_.id}/tenants/{tenant.id}/lease").text
+    assert "Entretien de la terrasse" in page
+
+
+def test_conditions_on_dates_and_amounts():
+    from datetime import date as day_
+
+    from app.services.template_vars import day, money
+    from app.services.text_template import render
+
+    values = {"debut": day(day_(2026, 9, 1)), "loyer": money(52817), "nb": 2}
+    for source, expected in (("{si debut = 01/09/2026}A{sinon}B{fin}", "A"), ("{si debut < 01/01/2027}A{sinon}B{fin}", "A"),
+                             ("{si debut > 01/01/2027}A{sinon}B{fin}", "B"), ("{si debut > 5}A{sinon}B{fin}", "B"),
+                             ("{si loyer = 528,17 €}A{sinon}B{fin}", "A"), ("{si loyer >= 528.17}A{sinon}B{fin}", "A"),
+                             ("{si loyer < 500}A{sinon}B{fin}", "B"), ("{si nb = 2}A{sinon}B{fin}", "A")):
+        assert render(source, values) == expected, source
+
+
+def test_the_page_explains_variables_and_conditions(owner, client_for):
+    page = client_for(owner).get("/settings/templates").text
+    assert 'id="mode-emploi"' in page and "Variables et conditions : mode d’emploi" in page
+    for text in ("{si statut = Visité}", "{si date_debut &lt; 01/01/2027}", "{statut_locataire}", "Exemples complets",
+                 "{si meuble}", "Variable inconnue"):
+        assert text in page, text

@@ -176,6 +176,33 @@ LETTER_VARS: tuple[Var, ...] = (
     Var("mon_email", "Votre e-mail", "Vous", lambda c, v: _landlord_email(c), "claire@example.org"),
     Var("aujourdhui", "Date du jour", "Vous", lambda c, v: day(c.today), "09/12/2026"),
 )
+# A condition showing how each variable is tested, for the guide of « Mes modèles ».
+TESTS = {
+    "prénom": "{si prénom}Bonjour {prénom},{sinon}Bonjour,{fin}",
+    "destinataire": "{si destinataire = locataire}…{fin}",
+    "statut": "{si statut = Visité}…{fin}",
+    "situation": "{si situation contient étudiant}…{fin}",
+    "garantie": "{si garantie = Visale}…{fin}",
+    "garant": "{si non garant}…{fin}",
+    "nb_garants": "{si nb_garants >= 2}…{fin}",
+    "revenus": "{si revenus < 1500}…{fin}",
+    "taux": "{si taux < 3}…{fin}",
+    "pieces_manquantes": "{si pieces_manquantes contient RIB}…{fin}",
+    "dossier_complet": "{si dossier_complet}…{sinon}Il manque : {pieces_manquantes}.{fin}",
+    "statut_locataire": "{si statut_locataire = en place}…{fin}",
+    "date_entree": "{si date_entree < 01/01/2025}…{fin}",
+    "date_fin": "{si date_fin}…{fin}",
+    "colocataires": "{si colocataires}et {colocataires}{fin}",
+    "type_bien": "{si type_bien = Parking}…{fin}",
+    "meuble": "{si meuble}…{sinon}…{fin}",
+    "surface": "{si surface < 20}…{fin}",
+    "loyer": "{si loyer > 600}…{fin}",
+    "loyer_cc": "{si loyer_cc >= 700}…{fin}",
+    "depot": "{si non depot}Aucun dépôt de garantie.{fin}",
+    "date_debut": "{si date_debut >= 01/09/2026}…{fin}",
+    "mon_telephone": "{si mon_telephone}Tél. {mon_telephone}{fin}",
+}
+
 # Filled by services/letters.py when the text is written: the opening and the closing lines.
 MESSAGE_VARS = (
     ("salutation", "« Bonjour Léa, » selon le ton", "Message"),
@@ -259,6 +286,16 @@ def _duration(options: dict) -> str:
 
     key = options.get("duration", "")
     return DURATIONS.get(key) or PARKING_DURATIONS.get(key) or ""
+
+
+def guide_rows(variables) -> list[tuple[str, list[tuple[str, str, str, str]]]]:
+    """(group, [(name, description, example, test)]) for the guide of « Mes modèles »."""
+    groups: list[tuple[str, list]] = []
+    for var in variables:
+        if not groups or groups[-1][0] != var.group:
+            groups.append((var.group, []))
+        groups[-1][1].append((var.name, var.label, var.example, TESTS.get(var.name, "")))
+    return groups
 
 
 def lease_catalogue() -> list[tuple[str, str, str]]:

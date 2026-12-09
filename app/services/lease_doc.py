@@ -320,6 +320,10 @@ def defaults(property_: Property, tenant: Tenant, prefs: dict | None = None) -> 
         "picks": {"payment_method": ["virement"], "visit_hours": ["17 h et 19 h"], "teom_date": ["1er novembre"]}, "annexes": [*DEFAULT_ANNEXES, *(("inventory",) if furnished else ())],
         # Guarantor (normalized name) → parts of their forms left blank (services/surety_docs.py).
         "surety_blank": {},
+        # The user's own optional clauses ticked (services/user_templates.own_clauses): key →
+        # {label, text}, the text kept as it was when ticked.
+        "own_clauses": {item["key"]: {"label": item["label"], "text": item["text"]}
+                        for item in (prefs or {}).get("own_clauses") or [] if item.get("on")},
         # « Dossier du bail »: annex → document id, "generated" or "" where it differs from the
         # file found by itself (services/lease_bundle.py).
         "bundle": {},
@@ -338,7 +342,10 @@ def stored(tenant: Tenant) -> dict:
 def load_options(property_: Property, tenant: Tenant, prefs: dict | None = None) -> dict:
     """The defaults, overridden by what was last typed for this lease (draft and final agree)."""
     options = defaults(property_, tenant, prefs)
-    for key, value in stored(tenant).items():
+    saved = stored(tenant)
+    if saved and "own_clauses" not in saved:  # a lease filled before: own clauses not ticked by themselves
+        options["own_clauses"] = {}
+    for key, value in saved.items():
         if key in options and (value is None or type(value) is type(options[key]) or key == "surface"):
             options[key] = value
     # The home's description comes from the property, whatever an older lease kept.
@@ -439,6 +446,13 @@ def parse_form(form, property_: Property, tenant: Tenant, prefs: dict | None = N
             options[key] = str(form.get(key, "")).strip()[:limit]
     for key in FLAGS:
         options[key] = _flag(form, key, base[key])
+    if "own_clauses_sent" in form:
+        before = base.get("own_clauses") or {}
+        offered = {item["key"]: item for item in (prefs or {}).get("own_clauses") or []}
+        options["own_clauses"] = {
+            key: before[key] if key in before else {"label": offered[key]["label"], "text": offered[key]["text"]}
+            for key in [*offered, *(key for key in before if key not in offered)]
+            if form.get(f"own__{key}") and (key in before or key in offered)}
     if "picks_sent" in form:
         picks = {}
         for key, (multi, values) in _allowed(prefs, base.get("picks")).items():
@@ -1064,9 +1078,12 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
                       "indiquée." if flag("electronic_registered") else "")
                    + " Pour l’exécution du bail, le bailleur élit domicile à son adresse "
                    "ci-dessus et le locataire dans les lieux loués.")]
+    own = [template_vars.lease_text(item.get("text", ""), tenant, options, property_)
+           for item in (o.get("own_clauses") or {}).values() if isinstance(item, dict)]
     clauses = template_vars.lease_text(get("clauses"), tenant, options, property_) if get("clauses") else ""
-    if clauses:
-        lines += [h("Clauses particulières"), Line(clauses)]
+    own = [text for text in own if text]
+    if own or clauses:
+        lines += [h("Clauses particulières"), *(Line(text) for text in own), *([Line(clauses)] if clauses else [])]
     lines += [h("Informations du locataire"),
               Line("L’état des risques annexé indique, le cas échéant, les sinistres ayant donné lieu à indemnisation "
                    "au titre des catastrophes naturelles ou technologiques. Les diagnostics annexés sont communiqués à "
