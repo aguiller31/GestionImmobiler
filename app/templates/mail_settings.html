@@ -80,7 +80,7 @@
       <label>Nom du compte<input name="label" maxlength="80" value="{{ a.label if a else '' }}" placeholder="ex. Compte loyers LCL"></label>
       <label>Titulaire<input name="holder" maxlength="150" required value="{{ a.holder if a else '' }}" placeholder="ex. M. et Mme Dupont"></label>
       <label class="wide">IBAN<input name="iban" maxlength="42" required autocomplete="off" spellcheck="false" value="{{ iban_spaced(a.iban) if a else '' }}" placeholder="FR76 …"></label>
-      <label>BIC <small class="muted">(facultatif)</small><input name="bic" maxlength="11" autocomplete="off" spellcheck="false" value="{{ a.bic or '' if a else '' }}"></label>
+      <label>BIC <small class="muted">(facultatif)</small><input name="bic" maxlength="20" placeholder="8 ou 11 caractères" autocomplete="off" spellcheck="false" value="{{ a.bic or '' if a else '' }}"></label>
       <label>Banque <small class="muted">(facultatif)</small><input name="bank" maxlength="120" value="{{ a.bank or '' if a else '' }}"></label>
       <label class="wide">{{ 'Remplacer le RIB de la banque' if a and a.doc else 'RIB fourni par la banque' }} <small class="muted">(PDF, PNG ou JPEG, 5 Mo au plus, facultatif)</small>
         <input type="file" name="doc" accept="application/pdf,image/png,image/jpeg"></label>

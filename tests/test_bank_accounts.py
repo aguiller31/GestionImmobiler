@@ -48,7 +48,7 @@ def _rib_menu(page: str) -> str:
 
 def _add(client, **fields):
     data = {"label": "Compte loyers", "holder": "Paul Fictif", "iban": "fr76 3000 6000 0112 3456 7890 189",
-            "bic": "agrifrpp", "bank": "Banque Fictive", **fields}
+            "bic": "agri fr pp xxx", "bank": "Banque Fictive", **fields}
     files = {"doc": ("rib-banque.pdf", PDF, "application/pdf")} if "nodoc" not in fields else None
     data.pop("nodoc", None)
     return client.post("/settings/bank-accounts", data=data, files=files, follow_redirects=False)
@@ -68,7 +68,7 @@ def test_several_accounts_per_user_with_their_rib(session, owner, client_for):
     response = _add(client)
     assert response.headers["location"].endswith("bank=saved#comptes")
     first = session.exec(select(BankAccount)).one()
-    assert first.iban == IBAN and first.bic == "AGRIFRPP" and first.is_default  # the first one is the default
+    assert first.iban == IBAN and first.bic == "AGRIFRPPXXX" and first.is_default  # the first one is the default
     assert first.doc == PDF and first.doc_name == "rib-banque.pdf" and first.doc_mime == "application/pdf"
     _add(client, label="Compte SCI", iban=OTHER_IBAN, bic="", nodoc="1", is_default="1")
     accounts = bank_accounts.accounts(session, owner.id)
@@ -76,6 +76,9 @@ def test_several_accounts_per_user_with_their_rib(session, owner, client_for):
     assert [account.is_default for account in accounts] == [True, False]
 
     page = client.get("/settings/account").text
+    # The BIC is typed in groups (« AGRI FR PP XXX »): the field leaves room for the spaces.
+    bic_field = page[page.index('name="bic"'):]
+    assert int(bic_field.split('maxlength="')[1].split('"')[0]) >= len("AGRI FR PP XXX")
     assert 'id="comptes"' in page and "FR76 3000 6000 0112 3456 7890 189" in page and "sans RIB joint" in page
     rib = client.get(f"/settings/bank-accounts/{first.id}/rib")
     assert rib.status_code == 200 and rib.content == PDF and rib.headers["content-type"] == "application/pdf"
