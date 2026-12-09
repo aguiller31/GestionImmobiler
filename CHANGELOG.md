@@ -13,6 +13,9 @@ new `letters` table is created at start-up too.
 - A document's name opens its preview page instead of downloading it; « Télécharger » stays in the
   actions and on the preview page. Files the browser cannot show (Word, CSV…) get the same page
   with a message instead of an error.
+- The file type takes less room: a small file icon (red for PDF, the extension in its tooltip) or a
+  small thumbnail for pictures, and the row actions are compact icon buttons, so the list no longer
+  scrolls sideways.
 
 ### Demo mode
 - `python -m scripts.demo` starts the application with five fictitious lets and a guided tour

@@ -1,0 +1,9 @@
+{#- A small marker of the file type in document lists: a thumbnail for pictures, a file icon
+    otherwise (the extension in the tooltip, for screen readers too). -#}
+{% from "partials/icons.html" import icon %}
+{% if document.mime.startswith('image/') %}
+  <img class="document-thumbnail" src="/properties/{{ document.property_id }}/documents/{{ document.id }}/thumbnail" alt="" loading="lazy" width="28" height="28">
+{% else %}
+  {% set ext = document.display_name.rsplit('.', 1)[-1]|upper if '.' in document.display_name else 'Fichier' %}
+  <span class="file-type{% if document.mime == 'application/pdf' %} is-pdf{% endif %}" title="{{ ext }}">{{ icon('file', label=ext) }}</span>
+{% endif %}
