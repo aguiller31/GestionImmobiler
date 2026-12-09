@@ -24,6 +24,7 @@
               <fieldset class="picks" aria-label="Suggestions proposées : {{ label }}">
                 {% for value in values %}<label class="pick{% if key == 'clauses' %} pick-wide{% endif %}"><input type="checkbox" name="show_{{ key }}" value="{{ value }}" {% if value not in hidden %}checked{% endif %}> {{ value }}</label>{% endfor %}
               </fieldset>
+              {% if key == 'clauses' %}<p class="muted tpl-syntax"><small>Une clause peut utiliser des variables et des conditions, remplies à l’impression du bail : {% for name, label, _ in lease_vars %}<code title="{{ label }}">{{ '{' ~ name ~ '}' }}</code>{% if not loop.last %}, {% endif %}{% endfor %}. Par exemple <code>{si meuble}Le locataire entretient le mobilier.{sinon}…{fin}</code>.</small></p>{% endif %}
               <label>Vos suggestions <small class="muted">(une par ligne)</small>
                 <textarea name="add_{{ key }}" rows="{{ 4 if key == 'clauses' else 2 }}" placeholder="{{ 'ex. Le locataire entretient le jardinet de devant.' if key == 'clauses' else 'ex. …' }}">{{ added|join('\n') }}</textarea>
               </label>
@@ -55,38 +56,62 @@
   </section>
 
   <section class="card" id="courriers" aria-labelledby="courriers-title">
-    <h2 id="courriers-title" data-help="Pour chaque type de courrier : ce qui est coché ou choisi d’office, les choix à ne plus proposer et vos propres phrases à ajouter au message.">Courriers</h2>
-    <p class="muted">Ce que vous réglez ici est la valeur de départ de chaque nouveau courrier ; vous pouvez toujours la changer dans le courrier lui-même.</p>
+    <h2 id="courriers-title" data-help="Pour chaque type de courrier : les choix proposés (renommés, retirés ou ajoutés), ce qui est choisi d’office, vos propres options, vos phrases et, si vous le souhaitez, votre propre message avec des variables et des conditions.">Courriers</h2>
+    <p class="muted">Ce que vous réglez ici est le point de départ de chaque nouveau courrier ; tout reste modifiable dans le courrier lui-même. Les textes acceptent des <strong>variables</strong> (<code>{prénom}</code>, <code>{loyer}</code>, <code>{statut}</code>…) et des <strong>conditions</strong> (<code>{si garant}…{sinon}…{fin}</code>).</p>
     {% for section in letter_sections %}
       <details class="tpl-letter" id="courrier-{{ section.kind }}"{% if saved == section.kind %} open{% endif %}>
-        <summary>{{ section.title }}{% if section.changed %} <span class="badge">personnalisé</span>{% endif %}</summary>
+        <summary>{{ section.title }}{% if section.changed %} <span class="badge">personnalisé</span>{% endif %}{% if section.text.get('on') %} <span class="badge">votre message</span>{% endif %}</summary>
         {% if saved == section.kind %}<p class="notice success" role="status">{{ icon('check') }} Enregistré.</p>{% endif %}
-        <form method="post" action="/settings/templates/letters/{{ section.kind }}" class="tpl-letter-form">
+        <form method="post" action="/settings/templates/letters/{{ section.kind }}" class="tpl-letter-form" data-tpl-form>
+          <h3 class="tpl-part">Options et choix</h3>
+          <p class="muted"><small>Renommez un choix en tapant son nouveau nom, décochez « Proposé » pour ne plus le voir, ajoutez les vôtres. Un choix à vous se comporte comme un choix de l’application pour le texte écrit par l’application, et garde son nom dans vos textes (<code>{si ton = Amical}</code>).</small></p>
           {% set ns = namespace(group='') %}
           {% for row in section.rows %}
             {% set opt = row.opt %}
             {% if opt.group != ns.group %}{% set ns.group = opt.group %}<h4 class="tpl-group">{{ opt.group }}</h4>{% endif %}
             {% if opt.type == 'flag' %}
-              <label class="inline-label"><input type="checkbox" name="d_{{ opt.key }}" value="1" {% if row.default %}checked{% endif %}> {{ opt.label }}</label>
-            {% elif opt.type == 'choice' %}
-              <label>{{ opt.label }}
-                <select name="d_{{ opt.key }}">{% for key, label in opt.choices %}<option value="{{ key }}" {% if key == row.default %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
-              </label>
-            {% elif opt.type == 'multi' %}
+              <label class="inline-label"><input type="checkbox" name="d_{{ opt.key }}" value="1" {% if row.default %}checked{% endif %}> {{ opt.label }} <small class="muted">(coché d’office)</small></label>
+            {% elif opt.type in ('choice', 'multi') %}
               <fieldset class="tpl-multi">
                 <legend>{{ opt.label }}</legend>
-                <table class="tpl-flags">
-                  <thead><tr><th scope="col">Choix</th>{% if row.hideable %}<th scope="col">Proposé</th>{% endif %}<th scope="col">Coché d’office</th></tr></thead>
+                {% if opt.type == 'choice' %}<input type="hidden" name="shown_{{ opt.key }}" value="1">{% endif %}
+                <table class="tpl-flags tpl-choices">
+                  <thead><tr><th scope="col">Choix</th>{% if row.hideable %}<th scope="col">Proposé</th>{% endif %}<th scope="col">{{ 'Par défaut' if opt.type == 'choice' else 'Coché d’office' }}</th></tr></thead>
                   <tbody>
                     {% for key, label in opt.choices %}
                       <tr>
-                        <td>{{ label }}</td>
+                        <td><input type="text" name="label_{{ opt.key }}__{{ key }}" value="{{ row.renamed.get(key, '') }}" placeholder="{{ label }}" maxlength="80" aria-label="Nom affiché pour « {{ label }} »"></td>
                         {% if row.hideable %}<td><input type="checkbox" name="show_{{ opt.key }}" value="{{ key }}" aria-label="Proposer : {{ label }}" {% if key not in row.hidden %}checked{% endif %}></td>{% endif %}
-                        <td><input type="checkbox" name="d_{{ opt.key }}" value="{{ key }}" aria-label="Cocher d’office : {{ label }}" {% if key in (row.default or []) %}checked{% endif %}></td>
+                        {% if opt.type == 'choice' %}
+                          <td><input type="radio" name="d_{{ opt.key }}" value="{{ key }}" aria-label="Par défaut : {{ label }}" {% if key == row.default %}checked{% endif %}></td>
+                        {% else %}
+                          <td><input type="checkbox" name="d_{{ opt.key }}" value="{{ key }}" aria-label="Cocher d’office : {{ label }}" {% if key in (row.default or []) %}checked{% endif %}></td>
+                        {% endif %}
                       </tr>
                     {% endfor %}
+                    {% if opt.type == 'choice' %}
+                      {% for item in row.extra + [{'key': '', 'label': '', 'like': ''}] %}
+                        <tr class="tpl-own-choice">
+                          <td>
+                            <input type="hidden" name="extra_{{ opt.key }}_key" value="{{ item.key }}">
+                            <input type="text" name="extra_{{ opt.key }}_label" value="{{ item.label }}" maxlength="80" placeholder="{{ 'Nouveau choix, ex. Amical' if not item.key else '' }}" aria-label="{{ 'Nouveau choix' if not item.key else 'Votre choix' }} : {{ opt.label }}">
+                            {% if row.free %}<input type="hidden" name="extra_{{ opt.key }}_like" value="">
+                            {% else %}
+                              <label class="tpl-like">comme
+                                <select name="extra_{{ opt.key }}_like" aria-label="Se comporte comme">
+                                  {% for key, label in opt.choices %}<option value="{{ key }}" {% if key == item.like %}selected{% endif %}>{{ row.renamed.get(key) or label }}</option>{% endfor %}
+                                </select>
+                              </label>
+                            {% endif %}
+                          </td>
+                          {% if row.hideable %}<td><small class="muted">{{ 'à vous' if item.key else 'nouveau' }}</small></td>{% endif %}
+                          <td>{% if item.key %}<input type="radio" name="d_{{ opt.key }}" value="{{ item.key }}" aria-label="Par défaut : {{ item.label }}" {% if item.key == row.default %}checked{% endif %}>{% endif %}</td>
+                        </tr>
+                      {% endfor %}
+                    {% endif %}
                   </tbody>
                 </table>
+                {% if opt.type == 'choice' %}<small class="muted">Videz le nom d’un choix à vous pour le retirer.</small>{% endif %}
               </fieldset>
             {% else %}
               <label>{{ opt.label }} <small class="muted">(mis dans chaque nouveau courrier)</small>
@@ -94,18 +119,83 @@
               </label>
             {% endif %}
           {% endfor %}
-          <h4 class="tpl-group">Vos phrases</h4>
-          <p class="muted"><small>Ajoutées au message avant la signature, chacune avec sa case dans le courrier. [prénom], [nom], [bien] et [adresse] sont remplacés. Videz une phrase pour la retirer.</small></p>
+
+          <h3 class="tpl-part">Vos options</h3>
+          <p class="muted"><small>Des cases ou des listes à vous, proposées dans chaque courrier de ce type (rubrique « Vos options ») et utilisables dans vos textes : « Relancer plus tard » devient <code>{relancer_plus_tard}</code>. Pour une liste, un choix par ligne ; la valeur par défaut est le nom d’un choix, « oui » pour une case cochée.</small></p>
+          <div class="tpl-custom">
+            {% for item in section.custom + [{'key': '', 'label': '', 'type': 'flag', 'choices': [], 'default': ''}] %}
+              <div class="tpl-custom-row">
+                <input type="hidden" name="custom_key" value="{{ item.key }}">
+                <label>Nom<input type="text" name="custom_label" value="{{ item.label }}" maxlength="80" placeholder="{{ 'ex. Relancer plus tard' if not item.key else '' }}"></label>
+                <label>Type
+                  <select name="custom_type">{% for key, label in custom_types.items() %}<option value="{{ key }}" {% if key == item.type %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+                </label>
+                <label>Choix <small class="muted">(liste)</small><textarea name="custom_choices" rows="2" placeholder="un mois&#10;trois mois">{% for choice in item.choices %}{{ choice.label }}{% if not loop.last %}
+{% endif %}{% endfor %}</textarea></label>
+                {% set default_text = ('oui' if item.default else '') if item.type == 'flag' else ((item.choices|selectattr('key', 'equalto', item.default)|map(attribute='label')|first) if item.type == 'choice' else item.default) %}
+                <label>Par défaut<input type="text" name="custom_default" value="{{ default_text or '' }}" maxlength="300"></label>
+              </div>
+            {% endfor %}
+          </div>
+
+          <h3 class="tpl-part">Vos phrases</h3>
+          <p class="muted"><small>Ajoutées au message avant la signature, chacune avec sa case dans le courrier. Variables et conditions acceptées. Videz une phrase pour la retirer.</small></p>
           <ol class="tpl-phrases">
             {% for item in section.phrases %}
-              <li><textarea name="phrase_text" rows="2" maxlength="600" aria-label="Phrase {{ loop.index }}">{{ item.text }}</textarea>
+              <li><textarea name="phrase_text" rows="2" maxlength="600" aria-label="Phrase {{ loop.index }}" data-tpl-text>{{ item.text }}</textarea>
                 <label class="inline-label"><input type="checkbox" name="phrase_on" value="{{ loop.index0 }}" {% if item.on %}checked{% endif %}> cochée d’office</label></li>
             {% endfor %}
             {% for extra in range(2) %}{% set index = section.phrases|length + extra %}
-              <li><textarea name="phrase_text" rows="2" maxlength="600" aria-label="Nouvelle phrase" placeholder="ex. Pensez à relever les compteurs le jour de l’entrée."></textarea>
+              <li><textarea name="phrase_text" rows="2" maxlength="600" aria-label="Nouvelle phrase" data-tpl-text placeholder="ex. {si situation contient étudiant}Pensez à votre certificat de scolarité.{fin}"></textarea>
                 <label class="inline-label"><input type="checkbox" name="phrase_on" value="{{ index }}" checked> cochée d’office</label></li>
             {% endfor %}
           </ol>
+
+          <h3 class="tpl-part">Votre message</h3>
+          <p class="muted"><small>Écrivez l’e-mail vous-même : il remplace celui de l’application pour ce type de courrier (le courrier officiel en PDF, lui, ne change pas). <code>{texte_application}</code> reprend le texte de l’application, <code>{phrases}</code> vos phrases cochées.</small></p>
+          <label class="inline-label"><input type="checkbox" name="text_on" value="1" {% if section.text.get('on') %}checked{% endif %}> Utiliser mon message</label>
+          <div class="tpl-editor">
+            <div class="tpl-editor-main">
+              <label>Objet<input type="text" name="text_subject" value="{{ section.text.get('subject', '') }}" maxlength="300" placeholder="Laissez vide pour l’objet de l’application" data-tpl-text></label>
+              <label>Message
+                <textarea name="text_body" rows="12" maxlength="8000" class="tpl-code" data-tpl-text data-tpl-body>{{ section.text.get('body', '') }}</textarea>
+              </label>
+              <button type="button" class="secondary outline compact" data-tpl-starter="{{ section.starter }}">Partir du texte de l’application</button>
+            </div>
+            <aside class="tpl-vars" aria-label="Variables">
+              <details open>
+                <summary>Variables <small class="muted">— cliquez pour insérer</small></summary>
+                {% for group, items in section.variables %}
+                  <p class="tpl-vars-group">{{ group }}</p>
+                  <ul class="tpl-vars-list">
+                    {% for name, label in items %}<li><button type="button" class="tpl-var" data-insert="{{ '{' ~ name ~ '}' }}" title="{{ label }}">{{ '{' ~ name ~ '}' }}</button> <small class="muted">{{ label }}</small></li>{% endfor %}
+                  </ul>
+                {% endfor %}
+              </details>
+              <details>
+                <summary>Conditions</summary>
+                <div class="tpl-syntax"><small>
+                  <code>{si garant}…{fin}</code> : seulement si la variable est remplie, cochée ou « oui ».<br>
+                  <code>{si non meuble}</code>, <code>{si statut = Visité}</code>, <code>{si statut != Retenu}</code><br>
+                  <code>{si situation contient étudiant}</code>, <code>{si taux &lt; 3}</code>, <code>{si loyer &gt;= 600}</code><br>
+                  <code>{si garant et taux &gt; 3}</code>, <code>{si garantie = Visale ou garant}</code><br>
+                  <code>{si …}…{sinon si …}…{sinon}…{fin}</code> : un seul cas retenu, les blocs s’imbriquent.<br>
+                  Majuscules et accents ne comptent pas. <code>{{ '{{' }}</code> et <code>{{ '}}' }}</code> écrivent une accolade.
+                </small></div>
+                <button type="button" class="tpl-var" data-insert="{si }{sinon}{fin}">{si …}{sinon}{fin}</button>
+              </details>
+            </aside>
+          </div>
+          <div class="tpl-preview">
+            <label>Aperçu pour
+              <select name="preview_for">
+                <option value="">personne en particulier</option>
+                {% for item in section.recipients %}<option value="{{ item.value }}">{{ item.label }}</option>{% endfor %}
+              </select>
+            </label>
+            <button type="button" class="secondary compact" hx-post="/settings/templates/letters/{{ section.kind }}/preview" hx-include="closest form" hx-target="#apercu-{{ section.kind }}">Voir l’aperçu</button>
+            <div id="apercu-{{ section.kind }}" class="tpl-preview-out" aria-live="polite"><small class="muted">L’aperçu utilise les réglages ci-dessus, même non enregistrés.</small></div>
+          </div>
           <div class="form-actions">
             <button type="submit">Enregistrer « {{ section.title }} »</button>
             {% if section.changed %}<button type="submit" name="reset" value="1" class="secondary outline" onclick="return confirm('Revenir aux réglages de l’application pour ce courrier ?')">Revenir à l’origine</button>{% endif %}
@@ -139,4 +229,5 @@
       </div>
     </form>
   </section>
+  <script defer src="{{ url_for('static', path='js/templates.js') }}?v={{ asset_version }}"></script>
 {% endblock %}

@@ -172,3 +172,47 @@ SHALL be refused with a message.
 **Verified by:**
 - `tests/test_user_templates.py::test_lease_suggestions_and_clauses_follow_the_users_choices`
 - `tests/test_user_templates.py::test_letters_take_the_users_defaults_hidden_choices_and_phrases`
+
+### LTR-014 Variables and conditions in the user's texts
+
+**Statement.** The texts a user writes (own e-mail message per kind of letter, its subject, own
+phrases, text retouched in a letter, own lease clauses) SHALL accept:
+
+- variables in braces, case, accents, spaces and dashes ignored: the recipient (`{prénom}`,
+  `{nom}`, `{email}`, `{destinataire}`), the candidate (`{statut}`, `{situation}`, `{garantie}`,
+  `{garant}`, `{nb_garants}`, `{revenus}`, `{taux}`, `{pieces_manquantes}`, `{dossier_complet}`…),
+  the tenant (`{statut_locataire}`: à venir, en place, parti; `{date_entree}`, `{date_fin}`,
+  `{colocataires}`), the property (`{bien}`, `{adresse}`, `{type_bien}`, `{meuble}`, `{loyer}`,
+  `{charges}`, `{loyer_cc}`, `{depot}`…), the landlord, the date, the message's parts
+  (`{salutation}`, `{texte_application}`, `{phrases}`, `{signature}`) and every option of the letter,
+  own options included, under its label; the lease clauses have their own short list;
+- conditions `{si …}` / `{sinon si …}` / `{sinon}` / `{fin}`, nested, with `=`, `!=`, `contient`,
+  `ne contient pas`, `>`, `<`, `>=`, `<=`, `non`, `et`, `ou`; a choice matches its key or its label;
+  a line holding only a condition tag leaves no blank line;
+- `{{` and `}}` for braces; the former `[prénom]`, `[nom]`, `[bien]`, `[adresse]` keep working.
+
+Nothing SHALL be evaluated as code. Saving a text with an unknown variable or a syntax error SHALL
+be refused with a message naming the line; a retouched text that is not a valid template (a brace
+typed for itself) SHALL be kept as typed.
+
+**Verified by:**
+- `tests/test_user_templates.py::test_text_template_variables_conditions_and_errors`
+- `tests/test_user_templates.py::test_lease_clauses_with_variables_and_conditions`
+
+### LTR-015 Own choices, options and message per kind of letter
+
+**Statement.** In « Mes modèles », for each kind of letter, a user SHALL be able to:
+
+- rename any built-in choice, take away any single choice (not its default) and add their own
+  choices (« Amical » for the tone), each saying which built-in choice it behaves like for the
+  application's text (a closing is written as typed);
+- add their own options (tick box, list of choices, free text), shown in each letter under « Vos
+  options » and usable as variables;
+- write their own e-mail subject and message, switched on or off, that replace the application's
+  e-mail (not the formal letter); the ticked phrases go where `{phrases}` stands, else before the
+  signature;
+- preview the message with the settings on the form, not saved, for one of their candidates or
+  tenants or for nobody.
+
+**Verified by:**
+- `tests/test_user_templates.py::test_own_choices_options_and_message_with_variables`

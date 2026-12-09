@@ -179,8 +179,12 @@ TOPICS: tuple[Topic, ...] = (
         "Vos réglages servent à tous vos biens."), (
         ("Bail", "Décochez une suggestion pour ne plus la voir, ajoutez les vôtres (une par ligne) ; choisissez les "
                  "clauses facultatives proposées et celles cochées pour un nouveau bail."),
-        ("Courriers", "Pour chaque courrier : ce qui est coché ou choisi d’office, les choix à ne plus proposer et vos "
-                      "phrases, ajoutées avant la signature."),
+        ("Courriers", "Pour chaque courrier : renommez, retirez ou ajoutez des choix (un ton « Amical »…), créez vos "
+                      "options, vos phrases et, si vous voulez, votre propre message."),
+        ("Variables", "{prénom}, {statut}, {loyer}… sont remplacés pour chaque destinataire ; cliquez une variable pour "
+                      "l’insérer. « Voir l’aperçu » montre le résultat avant d’enregistrer."),
+        ("Conditions", "{si garant}…{sinon}…{fin} garde un seul cas ; {si statut = Visité}, {si situation contient "
+                       "étudiant}, {si taux < 3}, avec et / ou / non."),
         ("Pièces à demander", "Terminez une ligne par [si étudiant], [si Visale]… pour ne la demander que dans ces cas."),
         ("Revenir à l’origine", "Chaque rubrique peut revenir aux listes de l’application ; un bail ou un courrier déjà "
                                 "rempli garde ce qui y est coché."),

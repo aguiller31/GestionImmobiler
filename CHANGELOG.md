@@ -13,6 +13,12 @@ new `letters` table is created at start-up too.
 - A new page sets, per user, the lease's suggestions (hide built-in ones, add your own, own clauses
   included), the optional clauses offered and ticked by default, each letter's defaults, the wording
   items it offers and your own phrases inserted before the signature (LTR-013, migration 44).
+- Texts take variables and conditions: `{prénom}`, `{statut}`, `{statut_locataire}`, `{loyer}`,
+  `{si garant}…{sinon}…{fin}`, `contient`, `et`/`ou`… in your own message, phrases, retouched
+  letters and lease clauses; mistakes are refused with the line (LTR-014).
+- Each kind of letter can have renamed, hidden and own choices (a tone « Amical »), own options
+  (tick box, list, text) and your own e-mail message, with a list of variables to click and a
+  preview for a chosen recipient (LTR-015).
 - The documents asked of candidates can depend on their case: end a line with `[si étudiant]`,
   `[si Visale]`, `[si sans garant]`… (LET-017).
 

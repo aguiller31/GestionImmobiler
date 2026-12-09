@@ -21,6 +21,7 @@ from app.models import Property, PropertyKind, Tenant, User
 from app.services.bookings import MONTHS
 from app.services.identity import display_name, landlord_lines, tenant_address
 from app.services import signature as signature_svc
+from app.services import template_vars
 from app.services.simple_pdf import Line, mark, render
 from app.services.formatting import s
 
@@ -562,7 +563,7 @@ def parking_lease_pdf(landlord: User, property_: Property, tenant: Tenant, optio
              "et un mois après une mise en demeure restée sans effet, le contrat sera résilié de plein droit."),
     ]
     if options["clauses"]:
-        lines += [h("Clauses particulières"), Line(options["clauses"])]
+        lines += [h("Clauses particulières"), Line(template_vars.lease_text(options["clauses"], tenant, options, property_))]
     lines += [
         Line(f"Fait en deux exemplaires originaux, {options['signed_at'].rstrip('.') or 'à …, le …'}.", space_before=18),
         Line("Le bailleur (« lu et approuvé »)                                        Le locataire (« lu et approuvé »)", space_before=10),
@@ -1063,8 +1064,9 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
                       "indiquée." if flag("electronic_registered") else "")
                    + " Pour l’exécution du bail, le bailleur élit domicile à son adresse "
                    "ci-dessus et le locataire dans les lieux loués.")]
-    if get("clauses"):
-        lines += [h("Clauses particulières"), Line(get("clauses"))]
+    clauses = template_vars.lease_text(get("clauses"), tenant, options, property_) if get("clauses") else ""
+    if clauses:
+        lines += [h("Clauses particulières"), Line(clauses)]
     lines += [h("Informations du locataire"),
               Line("L’état des risques annexé indique, le cas échéant, les sinistres ayant donné lieu à indemnisation "
                    "au titre des catastrophes naturelles ou technologiques. Les diagnostics annexés sont communiqués à "

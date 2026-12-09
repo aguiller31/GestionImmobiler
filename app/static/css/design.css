@@ -2620,8 +2620,49 @@ fieldset.tpl-multi legend { font-weight: 500; }
 .tpl-phrases li { display: grid; gap: .2rem; }
 .tpl-phrases textarea { margin: 0; }
 .tpl-syntax code { white-space: nowrap; }
+.tpl-part { margin: 1.4rem 0 .1rem; padding-top: .9rem; border-top: 1px solid var(--line); font-size: 1rem; }
+.tpl-letter-form > .tpl-part:first-child { margin-top: .4rem; padding-top: 0; border-top: 0; }
+table.tpl-choices td:first-child input[type="text"] { margin: 0; padding-block: .2rem; min-height: 0; font-size: var(--text-sm); }
+table.tpl-choices td:first-child input[type="text"]::placeholder { color: var(--ink-2); opacity: 1; }
+tr.tpl-own-choice td:first-child { display: flex; flex-wrap: wrap; gap: .3rem .5rem; align-items: center; }
+tr.tpl-own-choice td:first-child > input[type="text"] { flex: 1 1 10rem; width: auto; }
+.tpl-like { display: inline-flex; align-items: center; gap: .3rem; margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.tpl-like select { width: auto; margin: 0; padding-block: .15rem; min-height: 0; font-size: var(--text-sm); }
+.tpl-custom { display: grid; gap: .5rem; }
+.tpl-custom-row { display: grid; grid-template-columns: minmax(9rem, 1.3fr) minmax(8rem, .9fr) minmax(9rem, 1.2fr) minmax(7rem, 1fr); gap: .5rem;
+  padding: .5rem .6rem; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.tpl-custom-row label { margin: 0; font-size: var(--text-sm); }
+.tpl-custom-row :is(input, select, textarea) { margin: .15rem 0 0; }
+.tpl-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 19rem); gap: 1rem; align-items: start; }
+.tpl-editor-main { display: grid; gap: .4rem; justify-items: start; }
+.tpl-editor-main > label { width: 100%; margin: 0; }
+textarea.tpl-code { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--text-sm); line-height: 1.5; }
+.tpl-vars { position: sticky; top: 1rem; max-height: 32rem; overflow: auto; padding: .5rem .7rem; border: 1px solid var(--line);
+  border-radius: var(--r-md); background: var(--surface-2); font-size: var(--text-sm); }
+.tpl-vars details { margin: 0; }
+.tpl-vars summary { font-weight: 600; }
+.tpl-vars-group { margin: .6rem 0 .15rem; color: var(--muted); font-weight: 600; }
+.tpl-vars-list { margin: 0; padding: 0; list-style: none; }
+.tpl-vars-list li { margin: 0 0 .3rem; line-height: 1.3; list-style: none; }
+form button.tpl-var, button.tpl-var { display: inline-block; width: auto; min-height: 0; margin: 0 .3rem 0 0; padding: .05rem .35rem; line-height: 1.35; box-shadow: none; border: 1px solid var(--line); border-radius: var(--r-sm, 4px);
+  background: var(--surface); color: var(--primary); font-family: var(--font-mono, ui-monospace, monospace); font-size: .8rem; }
+button.tpl-var:hover { border-color: var(--primary); }
+.tpl-preview { display: flex; flex-wrap: wrap; gap: .5rem .8rem; align-items: end; margin-top: .6rem; }
+.tpl-preview > label { flex: 0 1 20rem; margin: 0; }
+.tpl-preview > label select { margin: .15rem 0 0; }
+.tpl-preview > button { width: auto; margin: 0; }
+.tpl-preview-out { flex: 1 1 100%; }
+.tpl-preview-subject { margin: .3rem 0; }
+pre.tpl-preview-body { margin: 0; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface);
+  white-space: pre-wrap; font-family: inherit; font-size: var(--text-sm); }
+@media (max-width: 60rem) {
+  .tpl-editor { grid-template-columns: 1fr; }
+  .tpl-vars { position: static; max-height: 22rem; }
+  .tpl-custom-row { grid-template-columns: 1fr 1fr; }
+}
 @media (max-width: 40rem) {
   table.tpl-flags th:not(:first-child), table.tpl-flags td:not(:first-child) { width: 4.5rem; }
+  .tpl-custom-row { grid-template-columns: 1fr; }
 }
 
 /* ------------------------------------------------------------- built-in help */

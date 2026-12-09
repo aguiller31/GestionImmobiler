@@ -873,6 +873,34 @@ lease or a letter already filled keeps what it holds (LTR-013).
 - **Pièces à demander**: the lists of documents asked of candidates and guarantors, with the
   `[si …]` cases above.
 
+Each kind of letter can go further (LTR-015):
+
+- **Options et choix**: rename a choice by typing its new name, untick « Proposé » to hide it, add
+  your own (a tone « Amical » that writes like « Chaleureux », a closing « À très vite »).
+- **Vos options**: your own tick boxes, lists or free texts, offered in every letter of the kind
+  under « Vos options » and usable in your texts (« Relancer plus tard » is `{relancer_plus_tard}`).
+- **Votre message**: write the e-mail yourself. « Partir du texte de l’application » starts from
+  `{salutation}`, `{texte_application}`, `{phrases}` and `{signature}`; click a variable on the right
+  to insert it; « Voir l’aperçu » writes it for one of your candidates or tenants before saving.
+
+Texts accept variables and conditions (LTR-014), for example:
+
+```
+{salutation}
+
+{si statut = Visité}Merci d’être venu(e) visiter {bien}.{fin}
+{si situation contient étudiant}Pensez à votre certificat de scolarité.
+{sinon si garantie = Visale}Merci d’ajouter votre visa Visale.
+{sinon si non garant et taux < 3}Un garant renforcerait votre dossier.{fin}
+Le loyer est de {loyer} hors charges ({loyer_cc} charges comprises).
+
+{signature}
+```
+
+Comparisons ignore case and accents; `et`, `ou`, `non`, `contient`, `>`, `<` are available; `{{`
+writes a brace. The same works in your phrases, in a text retouched inside a letter, and in your
+own lease clauses (`{si meuble}…{sinon}…{fin}`, `{loyer}`, `{duree}`…).
+
 ## Sharing, roles and the tenant portal
 
 ### Sharing a property

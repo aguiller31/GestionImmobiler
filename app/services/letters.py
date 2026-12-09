@@ -31,6 +31,7 @@ from datetime import date, datetime, timedelta
 from sqlmodel import Session, select
 
 from app.models import Candidate, Contact, Letter, Property, PropertyKind, PropertyMember, Tenant, User
+from app.services import text_template
 from app.services.charges import parse_amount
 from app.services.formatting import euros
 from app.timeutil import utcnow
@@ -1186,30 +1187,78 @@ def _compose(ctx: Context, v: dict, paragraphs: list[str]) -> str:
 
 
 def generate(letter: Letter, ctx: Context, values_: dict | None = None) -> Output:
+    """The e-mail (and letter) of a courrier. The application writes it from the options; the
+    landlord's own message of « Mes modèles », if they wrote one for this kind, replaces the
+    e-mail's subject and body; a text retouched by hand in the letter replaces both."""
+    from app.services import user_templates  # noqa: PLC0415
+
     v = values_ if values_ is not None else values(letter, ctx)
+    base = user_templates.builtin_values(letter.kind, v, ctx.landlord)
     output = {"accept": _accept, "refuse": _refuse, "notice": _notice, "visit": _visit, "received": _received,
-              "free": _free}[letter.kind](ctx, v)
-    _add_phrases(output, ctx, v, letter.kind)
+              "free": _free}[letter.kind](ctx, base)
+    variables = text_variables(letter.kind, ctx, v, output)
+    own = user_templates.own_text(ctx.landlord, letter.kind)
+    if own.get("on") and own.get("body"):
+        _own_message(output, own, variables)
+    else:
+        _add_phrases(output, ctx, base, variables["phrases"])
     if letter.subject:
-        output.subject = fill(letter.subject, ctx, v)
+        output.subject = fill(letter.subject, ctx, v, variables)
     if letter.body:
-        output.body = fill(letter.body, ctx, v)
+        output.body = fill(letter.body, ctx, v, variables)
     return output
 
 
-def _add_phrases(output: Output, ctx: Context, v: dict, kind: str) -> None:
-    """The landlord's own phrases ticked for this letter, before the e-mail's signature."""
-    from app.services import user_templates  # noqa: PLC0415
+def text_variables(kind: str, ctx: Context, v: dict, output: Output | None = None) -> dict:
+    """The values of the variables a text of « Mes modèles » may use (services/template_vars.py)."""
+    from app.services import template_vars, user_templates  # noqa: PLC0415
 
-    own = [fill(text, ctx, v) for text in user_templates.chosen_phrases(ctx.landlord, kind, v)]
-    if not own:
+    base = user_templates.builtin_values(kind, v, ctx.landlord)
+    result = template_vars.letter_values(ctx, v, opts(kind, ctx))
+    greeting, signature = _greeting(ctx, base), _signature(ctx, base)
+    body = output.body if output is not None else ""
+    if body.startswith(greeting):
+        body = body[len(greeting):]
+    if body.endswith(signature):
+        body = body[: -len(signature)]
+    result.update(salutation=greeting, signature=signature, texte_application=body.strip())
+    phrases = []
+    for text in user_templates.chosen_phrases(ctx.landlord, kind, v):
+        try:
+            phrases.append(text_template.render(text, result))
+        except text_template.TemplateError:
+            phrases.append(text)
+    result["phrases"] = "\n\n".join(phrase for phrase in phrases if phrase)
+    return result
+
+
+def _own_message(output: Output, own: dict, variables: dict) -> None:
+    body = own["body"]
+    try:
+        output.body = text_template.render(body, variables)
+        if "phrases" not in text_template.names(body) and variables["phrases"]:
+            signature = variables["signature"]
+            if output.body.endswith(signature):
+                head = output.body[: -len(signature)].rstrip("\n")
+                output.body = "\n\n".join([head, variables["phrases"], signature])
+            else:
+                output.body = "\n\n".join([output.body, variables["phrases"]])
+        if own.get("subject"):
+            output.subject = text_template.render(own["subject"], variables)
+    except text_template.TemplateError:  # saved before a variable disappeared: the application's text
+        pass
+
+
+def _add_phrases(output: Output, ctx: Context, v: dict, phrases: str) -> None:
+    """The landlord's own phrases ticked for this letter, before the e-mail's signature."""
+    if not phrases:
         return
     signature = _signature(ctx, v)
     if signature and output.body.endswith(signature):
         head = output.body[: -len(signature)].rstrip("\n")
-        output.body = "\n\n".join([head, *own, signature])
+        output.body = "\n\n".join([head, phrases, signature])
     else:
-        output.body = "\n\n".join([output.body, *own])
+        output.body = "\n\n".join([output.body, phrases])
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1221,7 +1270,14 @@ def _placeholder_values(ctx: Context, v: dict) -> dict[str, str]:
             "property_name": ctx.property_.name if ctx.property_ else "", "address": _address(ctx)}
 
 
-def fill(text: str, ctx: Context, v: dict) -> str:
+def fill(text: str, ctx: Context, v: dict, variables: dict | None = None) -> str:
+    """A text retouched by hand: its variables and conditions (« {prénom} », « {si …} »), or, if
+    it is not a valid template (braces typed for themselves), the four placeholders only."""
+    if variables is not None and "{" in text:
+        try:
+            return text_template.render(text, variables)
+        except text_template.TemplateError:
+            pass
     known = _placeholder_values(ctx, v)
     for placeholder, key in PLACEHOLDERS.items():
         if known[key]:

@@ -7,12 +7,14 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from markupsafe import escape
 from sqlmodel import Session
 
 from app.db import get_session
 from app.models import User
 from app.routes.web import _render, _require_user
-from app.services import candidate_docs, lease_doc, user_templates
+from app.models import Letter
+from app.services import candidate_docs, lease_doc, template_vars, user_templates
 from app.services import letters as letters_svc
 
 router = APIRouter()
@@ -24,20 +26,44 @@ def _sample(user: User) -> letters_svc.Context:
     return letters_svc.Context(landlord=user)
 
 
-def _letter_sections(user: User) -> list[dict]:
+STARTER = ("{salutation}\n\n{texte_application}\n\n{phrases}\n\n{signature}")
+
+
+def _variables(rows: list[tuple[str, str, str]]) -> list[tuple[str, list[tuple[str, str]]]]:
+    groups: list[tuple[str, list[tuple[str, str]]]] = []
+    for name, label, group in rows:
+        if not groups or groups[-1][0] != group:
+            groups.append((group, []))
+        groups[-1][1].append((name, label))
+    return groups
+
+
+def _letter_sections(session: Session, user: User) -> list[dict]:
     sections = []
     for kind, title in letters_svc.KINDS.items():
         builtin = letters_svc.builtin_opts(kind, _sample(user))
         changes = user_templates.letter_changes(user, kind)
-        effective = {opt.key: opt for opt in user_templates.apply_letter(kind, builtin, user)}
+        effective_list = user_templates.apply_letter(kind, builtin, user)
+        effective = {opt.key: opt for opt in effective_list}
+        labels = changes.get("labels") or {}
         rows = []
         for opt in builtin:
-            if not user_templates.configurable(kind, opt):
+            if not (user_templates.configurable(kind, opt) or opt.type in ("choice", "multi")):
                 continue
+            renamed = labels.get(opt.key) or {}
             rows.append({"opt": opt, "default": effective[opt.key].default,
-                         "hideable": (kind, opt.key) in user_templates.HIDEABLE,
-                         "hidden": set((changes.get("hide") or {}).get(opt.key) or [])})
+                         "configurable": user_templates.configurable(kind, opt),
+                         "hideable": user_templates.hideable(kind, opt),
+                         "hidden": set((changes.get("hide") or {}).get(opt.key) or []),
+                         "renamed": renamed,
+                         "extra": user_templates.extra_choices(changes, opt.key) if opt.type == "choice" else [],
+                         "free": opt.key in user_templates.FREE_CHOICES})
+        own = user_templates.own_text(user, kind)
         sections.append({"kind": kind, "title": title, "rows": rows,
+                         "custom": user_templates.custom_options(user, kind),
+                         "text": own, "starter": STARTER,
+                         "variables": _variables(template_vars.letter_catalogue(effective_list)),
+                         "recipients": letters_svc.recipients(session, user.id, kind)[:200],
                          "phrases": user_templates.phrases(user, kind), "changed": bool(changes)})
     return sections
 
@@ -55,7 +81,8 @@ def _page(request: Request, session: Session, user: User, error: str | None = No
                            for title, fields in user_templates.SUGGESTION_FIELDS],
         clause_flags=lease_doc.CLAUSE_FLAGS, flag_changes=lease.get("flags") or {},
         my_flags=user_templates.clause_flags(user),
-        letter_sections=_letter_sections(user),
+        letter_sections=_letter_sections(session, user),
+        custom_types=user_templates.CUSTOM_TYPES, lease_vars=template_vars.lease_catalogue(),
         docs_tenant_text=tenant_text, docs_guarantor_text=guarantor_text,
         docs_custom=bool(user.candidate_docs_tenant or user.candidate_docs_guarantor),
         docs_forbidden=candidate_docs.forbidden(tenant_text + "\n" + guarantor_text),
@@ -110,6 +137,40 @@ async def save_letter(kind: str, request: Request, session: Session = Depends(ge
         return RedirectResponse(f"{BASE}?error={quote(str(exc))}#courrier-{kind}", status_code=303)
     _save(session, user, kind, value)
     return RedirectResponse(f"{BASE}?saved={kind}#courrier-{kind}", status_code=303)
+
+
+@router.post(f"{BASE}/letters/{{kind}}/preview", response_class=HTMLResponse)
+async def preview_letter(kind: str, request: Request, session: Session = Depends(get_session)):
+    """The message as it would be written with the settings on the form (not saved yet), for a
+    recipient chosen among the user's candidates or tenants, or for nobody."""
+    user = _require_user(request, session)
+    if kind not in letters_svc.KINDS:
+        raise HTTPException(status_code=404)
+    form = await request.form()
+    try:
+        changes = user_templates.parse_letter(kind, letters_svc.builtin_opts(kind, _sample(user)), form)
+    except ValueError as exc:
+        return HTMLResponse(f'<p class="notice error" role="alert">{escape(str(exc))}</p>')
+    saved = user.template_prefs
+    prefs = user_templates.load(user)
+    text = changes.get("text") or {}
+    prefs["letters"] = {**(prefs.get("letters") or {}),
+                        kind: {**changes, "text": {**text, "on": True}} if text.get("body") else changes}
+    with session.no_autoflush:
+        try:
+            user_templates.store(user, prefs)  # for this preview only: put back below, never committed
+            letter = Letter(owner_id=user.id, kind=kind, title="Aperçu")
+            try:
+                letters_svc.set_recipient(session, letter, user.id, str(form.get("preview_for", "")))
+            except ValueError:
+                pass
+            ctx = letters_svc.context(session, user, letter)
+            output = letters_svc.generate(letter, ctx)
+        finally:
+            user.template_prefs = saved
+    session.rollback()
+    return HTMLResponse(f'<p class="tpl-preview-subject"><strong>Objet :</strong> {escape(output.subject)}</p>'
+                        f'<pre class="tpl-preview-body">{escape(output.body)}</pre>')
 
 
 @router.post(f"{BASE}/documents", response_class=HTMLResponse)

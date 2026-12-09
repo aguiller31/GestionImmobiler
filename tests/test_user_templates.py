@@ -3,6 +3,7 @@ conditional lines of the documents asked of candidates (fictitious people)."""
 
 import json
 from datetime import date
+from urllib.parse import unquote
 
 import pytest
 
@@ -147,3 +148,110 @@ def test_documents_asked_only_in_the_cases_written_in_brackets(session, owner, h
     response = client.post("/settings/templates/documents", data={"tenant": "Pièce d’identité [si chômeur]"})
     assert response.status_code == 400 and "n’est pas compris" in response.text
     assert "chômeur" in response.text  # the draft is kept
+
+
+def test_text_template_variables_conditions_and_errors():
+    from app.services.text_template import Choice, Raw, TemplateError, check, render
+
+    source = ("{salutation}\n\n"
+              "{si situation contient étudiant}Pensez à votre certificat de scolarité.\n"
+              "{sinon si garantie = Visale}Merci d’ajouter votre visa Visale.\n"
+              "{sinon}Merci pour votre dossier.\n{fin}\n"
+              "{si loyer > 500 et non meublé}Le loyer de {loyer} est hors charges.{fin}\n"
+              "Accolades : {{ok}}. Ancien : [prénom].")
+    values = {"salutation": "Bonjour Léa,", "situation": [Choice("student", "Étudiant")], "garantie": Choice("visale", "Visale"),
+              "loyer": Raw("528,17 €", 528.17), "Meublé": False, "prénom": "Léa"}
+    assert render(source, values) == ("Bonjour Léa,\n\nPensez à votre certificat de scolarité.\n"
+                                      "Le loyer de 528,17 € est hors charges.\nAccolades : {ok}. Ancien : Léa.")
+    values.update(situation=[Choice("cdi", "CDI")], loyer=Raw("400,00 €", 400.0))
+    assert render(source, values) == "Bonjour Léa,\n\nMerci d’ajouter votre visa Visale.\nAccolades : {ok}. Ancien : Léa."
+    for broken, message in (("{si x}sans fin", "Ligne 1"), ("{fin}", "Ligne 1"), ("a\n{si x = }b{fin}", "Ligne 2"),
+                            ("{sinon}", "Ligne 1")):
+        with pytest.raises(TemplateError, match=message):
+            render(broken, {})
+    with pytest.raises(TemplateError, match="inconnue : {inconnu}"):
+        check("{prénom} {inconnu}", ["prénom"])
+
+
+def test_own_choices_options_and_message_with_variables(session, owner, home, client_for):
+    property_, _ = home
+    client = client_for(owner)
+    lea = candidates.add(session, property_.id, {"name": "Léa Petit", "status": "visited", "occupation": "student",
+                                                 "guarantee": "visale", "income_cents": 90000})
+    form = {"d_tone": "warm", "d_closing": "auto", "d_reason": "other", "d_thanks": ["visit"],
+            "show_thanks": ["visit", "file"], "d_after": [], "show_after": ["wish", "keep", "data", "visale"],
+            "shown_tone": "1", "show_tone": ["warm", "sober"],
+            "label_tone__sober": "Neutre",
+            "extra_tone_key": [""], "extra_tone_label": ["Amical"], "extra_tone_like": ["warm"],
+            "extra_closing_key": [""], "extra_closing_label": ["À très vite"], "extra_closing_like": [""],
+            "custom_key": ["", ""], "custom_label": ["Relancer plus tard", "Délai"],
+            "custom_type": ["flag", "choice"], "custom_choices": ["", "un mois\ntrois mois"],
+            "custom_default": ["on", "trois mois"],
+            "text_on": "1", "text_subject": "{bien} : votre candidature",
+            "text_body": ("{salutation}\n\nMerci pour votre visite du bien {bien}.\n"
+                          "{si situation contient étudiant}Votre statut d’étudiant n’est pas en cause.{fin}\n"
+                          "{si relancer_plus_tard}Je vous recontacterai dans {delai}.{fin}\n"
+                          "{si ton = amical}À bientôt !{fin}\n\n{phrases}\n\n{signature}"),
+            "phrase_text": ["Bonne continuation {prénom}."], "phrase_on": ["0"]}
+    response = client.post("/settings/templates/letters/refuse", data=form, follow_redirects=False)
+    assert response.headers["location"].endswith("saved=refuse#courrier-refuse"), response.headers["location"]
+    session.refresh(owner)
+    changes = user_templates.letter_changes(owner, "refuse")
+    assert changes["labels"] == {"tone": {"sober": "Neutre"}}
+    assert changes["extra"]["tone"][0]["label"] == "Amical" and changes["extra"]["closing"][0]["like"] == "À très vite"
+    assert [item["type"] for item in changes["custom"]] == ["flag", "choice"]
+
+    letter = letters_svc.create(session, owner, "refuse", f"c{lea.id}")
+    ctx = letters_svc.context(session, owner, letter, date(2026, 3, 2))
+    options = {opt.key: opt for opt in letters_svc.opts("refuse", ctx)}
+    amical = changes["extra"]["tone"][0]["key"]
+    assert (amical, "Amical") in options["tone"].choices and ("sober", "Neutre") in options["tone"].choices
+    letter.options = json.dumps({**letters_svc.stored(letter), "tone": amical,
+                                 "closing": changes["extra"]["closing"][0]["key"]})
+    output = letters_svc.generate(letter, ctx)
+    assert output.subject == "Studio test : votre candidature"
+    assert output.body.startswith("Bonjour Léa,\n\nMerci pour votre visite du bien Studio test.")
+    assert "Votre statut d’étudiant n’est pas en cause." in output.body
+    assert "Je vous recontacterai dans trois mois." in output.body and "À bientôt !" in output.body
+    assert "Bonne continuation Léa." in output.body and "À très vite,\n\nPaul Fictif" in output.body
+
+    # The own message switched off: the application's text, with the phrase before the signature.
+    prefs = json.loads(owner.template_prefs)
+    prefs["letters"]["refuse"]["text"]["on"] = False
+    owner.template_prefs = json.dumps(prefs)
+    output = letters_svc.generate(letter, ctx)
+    assert "Merci pour votre visite du bien" not in output.body and "Bonne continuation Léa." in output.body
+
+    # A text retouched in the letter uses the same variables; braces typed for themselves stay.
+    letter.body = "{si garantie = Visale}Visale noté, {prénom}.{fin} {{rien}}"
+    assert letters_svc.generate(letter, ctx).body == "Visale noté, Léa. {rien}"
+    letter.body = "Un texte avec { une accolade"
+    assert letters_svc.generate(letter, ctx).body == "Un texte avec { une accolade"
+
+    # Mistakes are explained: unknown variable, missing {fin}, own choice without model.
+    for change, message in (({"text_body": "{prenon}"}, "Variable inconnue"), ({"text_body": "{si garant}oui"}, "fin"),
+                            ({"extra_tone_like": ["fâché"]}, "ressemble")):
+        location = client.post("/settings/templates/letters/refuse", data={**form, **change},
+                               follow_redirects=False).headers["location"]
+        assert "error=" in location
+    page = client.get("/settings/templates").text
+    assert "Amical" in page and "Relancer plus tard" in page and "{situation}" in page
+
+
+def test_lease_clauses_with_variables_and_conditions(session, owner, home, client_for):
+    from app.services import template_vars
+
+    property_, tenant = home
+    client = client_for(owner)
+    clause = "{si meuble}Le locataire entretient le mobilier.{sinon}Logement loué vide.{fin} Loyer : {loyer}."
+    form = {**{f"show_{key}": list(values) for key, (_, values) in lease_doc.SUGGESTIONS.items()},
+            **{f"flag_show_{key}": "1" for key in lease_doc.CLAUSE_FLAGS}, "add_clauses": clause}
+    assert client.post("/settings/templates/lease", data=form, follow_redirects=False).headers["location"].endswith("saved=lease#bail")
+    bad = client.post("/settings/templates/lease", data={**form, "add_clauses": "{si meublé}sans fin"},
+                      follow_redirects=False).headers["location"]
+    assert "error=" in bad
+    assert template_vars.lease_text(clause, tenant, {"furnished": True}, property_) == \
+        "Le locataire entretient le mobilier. Loyer : 500,00 €."
+    assert template_vars.lease_text(clause, tenant, {"furnished": False}, property_).startswith("Logement loué vide.")
+    assert template_vars.lease_text("Prix {libre", tenant, {}, property_) == "Prix {libre"
+    assert "{meuble}" in client.get("/settings/templates").text
