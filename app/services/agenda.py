@@ -212,6 +212,7 @@ def upcoming(
         add(event.date, "event", event.title, event.property_id,
             f"/properties/{event.property_id}#sec-events", f"event-{event.id}", event.description,
             time=event.start_time, end_time=event.end_time, location=event.location, people=event.people)
+        items[-1]["event_kind"] = event.kind.value if hasattr(event.kind, "value") else event.kind
 
     for task in session.exec(
         select(Task)
@@ -245,6 +246,10 @@ def upcoming(
                     "Au plus tard 1 mois après la remise des clés si l’état des lieux de sortie "
                     "est conforme, 2 mois sinon.")
         if tenant.lease_start > today:
+            if tenant.lease_start <= limit:
+                add(tenant.lease_start, "lease_start", f"Entrée dans les lieux de {tenant.name}",
+                    tenant.property_id, url, f"lease-start-{tenant.id}",
+                    "État des lieux d’entrée et remise des clés.")
             continue
         insurance_due = tenant_insurance.due_date(tenant, kinds[tenant.property_id], today)
         if insurance_due is not None and insurance_due <= limit:
@@ -298,6 +303,22 @@ def upcoming(
                 f"dpe-ban-{property_.id}-{ban[0]}", "Plus de nouveau bail ni de renouvellement sans travaux de "
                 "rénovation énergétique et nouveau DPE.", overdue=ban[1] < today)
 
+    from app.models import Candidate
+    from app.services.candidates import CLOSED
+
+    for candidate in session.exec(
+        select(Candidate).where(
+            Candidate.property_id.in_(property_ids), Candidate.visit_at.is_not(None),
+            Candidate.visit_at >= datetime.combine(today, time.min),
+            Candidate.visit_at < datetime.combine(limit + timedelta(days=1), time.min),
+            Candidate.status.not_in(CLOSED),
+        ).order_by(Candidate.visit_at)
+    ).all():
+        add(candidate.visit_at.date(), "visit", f"Visite de {candidate.name}", candidate.property_id,
+            f"/properties/{candidate.property_id}/candidates#candidate-{candidate.id}", f"visit-{candidate.id}",
+            time=candidate.visit_at.strftime("%H:%M") if candidate.visit_at.time() != time.min else None,
+            people=candidate.name)
+
     from app.services import property_contracts
 
     for day, title, property_id, url, uid, detail in property_contracts.agenda_items(session, property_ids, today, limit):
@@ -317,6 +338,8 @@ KIND_LABELS = {
     "diagnostic": "Diagnostic",
     "contract": "Contrat",
     "insurance": "Assurance du locataire",
+    "lease_start": "Entrée dans les lieux",
+    "visit": "Visite",
 }
 
 
@@ -369,8 +392,11 @@ def to_ics(items: list[dict], base_url: str = "") -> str:
         "X-WR-CALNAME:Échéances immobilières",
     ]
     for item in items:
+        from app.services import checklists
+
         description = "\n".join(part for part in (
             item["detail"], f"Avec : {item['people']}" if item.get("people") else "",
+            checklists.text(item["checklist"]) if item.get("checklist") else "",
             base_url.rstrip("/") + item["url"] if base_url else "") if part)
         lines += [
             "BEGIN:VEVENT",
@@ -383,6 +409,7 @@ def to_ics(items: list[dict], base_url: str = "") -> str:
             lines.append(f"LOCATION:{_ics_escape(item['location'])}")
         if description:
             lines.append(f"DESCRIPTION:{_ics_escape(description)}")
+        lines += checklists.ics_alarms(item)
         lines.append("END:VEVENT")
     lines.append("END:VCALENDAR")
     return "\r\n".join(_fold(line) for line in lines) + "\r\n"

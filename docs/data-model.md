@@ -33,6 +33,8 @@ are made by ordered migrations in `app/db.py`.
 | `PushSubscription` | Web Push endpoints and keys per device. |
 | `ActivityLog` | History of actions per property (timeline, webhooks). |
 | `BankAccount` | A user's bank account: name, holder, IBAN, BIC, bank, default flag, RIB document of the bank (bytes). |
+| `Checklist` | A user's own list of things to do and bring for one kind of appointment (JSON items). |
+| `ChecklistRun` | Per user and agenda entry (its uid): the items ticked and the list chosen, if not the one guessed. |
 | `TemplateShare` | A copy of parts of « Mes modèles » (JSON) sent by a user to another, until answered. |
 
 ### Properties

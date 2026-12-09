@@ -1,7 +1,8 @@
 {# Upcoming deadlines. Needs `items`, `today`; optional `compact`. #}
 {% from "partials/icons.html" import icon %}
-{% set kind_icons = {'event': 'calendar', 'task': 'check', 'lease_end': 'key', 'deposit': 'euro', 'revision': 'euro', 'insurance': 'file', 'diagnostic': 'clipboard', 'guarantee': 'users', 'contract': 'receipt'} %}
-{% set kind_labels = {'event': 'Événement', 'task': 'Tâche', 'lease_end': 'Fin de bail', 'deposit': 'Dépôt de garantie', 'revision': 'Révision du loyer', 'insurance': 'Assurance du locataire', 'diagnostic': 'Diagnostic', 'guarantee': 'Garantie', 'contract': 'Contrat'} %}
+{% from "partials/checklist.html" import checklist_box %}
+{% set kind_icons = {'event': 'calendar', 'task': 'check', 'lease_end': 'key', 'deposit': 'euro', 'revision': 'euro', 'insurance': 'file', 'diagnostic': 'clipboard', 'guarantee': 'users', 'contract': 'receipt', 'lease_start': 'key', 'visit': 'users'} %}
+{% set kind_labels = {'event': 'Événement', 'task': 'Tâche', 'lease_end': 'Fin de bail', 'deposit': 'Dépôt de garantie', 'revision': 'Révision du loyer', 'insurance': 'Assurance du locataire', 'diagnostic': 'Diagnostic', 'guarantee': 'Garantie', 'contract': 'Contrat', 'lease_start': 'Entrée dans les lieux', 'visit': 'Visite'} %}
 {# Late deadlines first, on their own, so they are not lost among the coming ones. #}
 {% set late_items = items|selectattr('overdue')|list %}
 {% set coming_items = items|rejectattr('overdue')|list %}
@@ -12,7 +13,7 @@
       {% elif late_items %}<h3 class="agenda-group-title">À venir</h3>{% endif %}
   <ul class="agenda-list">
     {% for item in entries %}
-      <li class="agenda-item agenda-{{ item.kind }}{% if item.overdue %} agenda-overdue{% endif %}">
+      <li class="agenda-item agenda-{{ item.kind }}{% if item.overdue %} agenda-overdue{% endif %}" id="{{ item.uid }}">
         <time datetime="{{ item.date.isoformat() }}" class="agenda-date">
           <strong>{{ item.date.strftime('%d/%m') }}</strong>
           <small>{% set days = (item.date - today).days %}{% if days == 0 %}aujourd’hui{% elif days == 1 %}demain{% elif days > 0 %}dans {{ days }} j{% else %}il y a {{ -days }} j{% endif %}</small>
@@ -24,6 +25,9 @@
           {% set where = [('jusqu’à ' ~ item.end_time) if item.end_time else '', item.location or '', ('avec ' ~ item.people) if item.people else '']|select|join(' · ') %}
           {% if where %}<small class="item-details">{{ where }}</small>{% endif %}
           {% if item.detail and not compact %}<small class="agenda-detail">{{ item.detail }}</small>{% endif %}
+          {% if item.checklist and (not compact or (item.date - today).days <= 1) %}
+            {{ checklist_box(item.checklist, request.url.path if request is defined else '/agenda', open=(item.date - today).days <= 1 and not compact) }}
+          {% endif %}
         </div>
         {% if item.task_url %}
           {% set back = request.url.path if request is defined else '/agenda' %}

@@ -204,14 +204,14 @@ with the French chart of accounts.
 ### FIN-031 Agenda of deadlines
 
 **Statement.** The agenda SHALL gather every deadline (rents, revisions, tasks, leases, diagnostics,
-contracts, guarantees, deposits, maintenance) in a constant number of queries (six), and SHALL be
+contracts, guarantees, deposits, maintenance, visits) in a constant number of queries (seven), and SHALL be
 exported as a valid iCalendar file. Late deadlines SHALL be listed apart, above the coming ones, with
 their count; the dashboard SHALL keep every late one (up to ten) and then the next six. A task SHALL
 be marked done or postponed (tomorrow, in a week, in a month, counted from today when it is late)
 from the list itself.
 
 **Verified by:**
-- `tests/test_landlord_tools.py::test_upcoming_gathers_every_deadline_in_six_queries`
+- `tests/test_landlord_tools.py::test_upcoming_gathers_every_deadline_in_seven_queries`
 - `tests/test_landlord_tools.py::test_late_deadlines_are_listed_apart_and_all_kept_on_the_dashboard`
 - `tests/test_landlord_tools.py::test_late_task_is_done_or_postponed_from_the_agenda_list`
 - `tests/test_landlord_tools.py::test_ics_export_is_valid_icalendar`
@@ -227,3 +227,23 @@ default), LOCATION, and the people and notes in the description; an entry withou
 
 **Verified by:**
 - `tests/test_landlord_tools.py::test_events_and_tasks_carry_time_place_people_and_notes`
+
+### FIN-033 Lists of things to do and bring for appointments
+
+**Statement.** Each kind of appointment (lease signing, entry inspection, exit inspection, visit,
+works, general assembly) SHALL have a list of things to do and things to bring proposed by the
+application, which each user MAY rewrite for themselves in « Mes listes » (one item per line, at
+most 40 items of 200 characters) and reset. The agenda SHALL also show the coming candidate visits
+(not refused or withdrawn) and the move-in day of a coming lease. Each agenda entry SHALL get the
+list its kind or title suggests (an inspection event: entry, or exit when its title says « sortie »;
+a works or assembly event; « signature », « bail », « état des lieux », « visite »… in a title; a visit;
+a move-in day: entry; a lease end: exit), which the user MAY replace by another list or none for that
+entry. The items SHALL be ticked on the agenda and the dashboard, saved at once, per user. Reminders:
+the morning notification SHALL list, for the entries of the day and of the next day, what is left to
+bring and to do; the `.ics` export and the Nextcloud calendar SHALL carry the list in the description
+and two alarms, the day before and on the day.
+
+**Verified by:**
+- `tests/test_checklists.py::test_each_user_edits_their_lists_by_kind_of_appointment`
+- `tests/test_checklists.py::test_agenda_appointments_get_the_list_of_their_kind_and_are_ticked`
+- `tests/test_checklists.py::test_reminders_the_day_before_and_on_the_day`

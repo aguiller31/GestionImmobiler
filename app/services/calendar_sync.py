@@ -345,8 +345,11 @@ def _link(account: CalendarAccount, path: str) -> str:
 
 def event_ics(uid: str, day: date, title: str, property_: Property, detail: str | None, link: str,
               start_time: str | None = None, end_time: str | None = None, location: str | None = None,
-              people: str | None = None) -> str:
-    description = "\n".join(part for part in (detail, f"Avec : {people}" if people else "", link) if part)
+              people: str | None = None, checklist: dict | None = None) -> str:
+    from app.services import checklists
+
+    description = "\n".join(part for part in (
+        detail, f"Avec : {people}" if people else "", checklists.text(checklist) if checklist else "", link) if part)
     lines = [
         "BEGIN:VEVENT",
         f"UID:{uid}",
@@ -360,6 +363,7 @@ def event_ics(uid: str, day: date, title: str, property_: Property, detail: str 
     ]
     if description:
         lines.append(f"DESCRIPTION:{_ics_escape(description)}")
+    lines += checklists.ics_alarms({"title": title, "time": start_time, "checklist": checklist})
     lines.append("END:VEVENT")
     return _calendar(lines)
 
@@ -445,23 +449,32 @@ def desired_items(session: Session, account: CalendarAccount, today: date | None
     items: dict[str, dict] = {}
     if not ids:
         return items
+    from app.services import checklists
+
     if account.sync_events:
-        for event in session.exec(
+        events = session.exec(
             select(Event).where(Event.property_id.in_(ids), Event.date >= today - timedelta(days=EVENTS_SINCE_DAYS))
-        ).all():
+        ).all()
+        # The list of things to do and bring (services/checklists.py), only for coming events.
+        lists = {item["uid"]: item["checklist"] for item in checklists.attach(session, account.user_id, [
+            {"uid": f"event-{event.id}", "kind": "event", "title": event.title,
+             "event_kind": getattr(event.kind, "value", event.kind)} for event in events if event.date >= today])}
+        for event in events:
             uid = f"event-{event.id}@gestion-immobiliere"
             items[uid] = {"kind": "event", "source_id": event.id, "ics": event_ics(
                 uid, event.date, event.title, by_id[event.property_id], event.description,
                 _link(account, f"/properties/{event.property_id}#sec-events"),
-                event.start_time, event.end_time, event.location, event.people)}
+                event.start_time, event.end_time, event.location, event.people,
+                checklist=lists.get(f"event-{event.id}"))}
     if account.sync_deadlines:
-        for item in upcoming(session, properties, today, horizon_days=DEADLINE_HORIZON_DAYS):
-            if item["kind"] in {"event", "task"}:
-                continue
+        deadlines = [item for item in upcoming(session, properties, today, horizon_days=DEADLINE_HORIZON_DAYS)
+                     if item["kind"] not in {"event", "task"}]
+        for item in checklists.attach(session, account.user_id, deadlines):
             uid = f"{item['uid']}@gestion-immobiliere"
             items[uid] = {"kind": "deadline", "source_id": None, "ics": event_ics(
                 uid, item["date"], item["title"], by_id[item["property_id"]], item["detail"],
-                _link(account, item["url"]))}
+                _link(account, item["url"]), item.get("time"), item.get("end_time"), item.get("location"),
+                item.get("people"), checklist=item["checklist"])}
     if account.sync_tasks:
         since = _utcnow() - timedelta(days=DONE_TASKS_DAYS)
         for task in session.exec(

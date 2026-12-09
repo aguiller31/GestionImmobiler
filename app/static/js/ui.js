@@ -673,3 +673,12 @@ document.addEventListener("change", (event) => {
   const box = select && select.form?.elements[select.dataset.ticks];
   if (box) box.checked = select.value !== "";
 });
+
+// Agenda lists (partials/checklist.html): keep the « 2/9 » count in step with the boxes.
+document.addEventListener("change", (event) => {
+  const form = event.target.closest(".checklist-form");
+  const count = form?.closest(".checklist-box")?.querySelector("[data-checklist-count]");
+  if (!count) return;
+  const boxes = form.querySelectorAll('input[name="done"]');
+  count.textContent = `${[...boxes].filter((box) => box.checked).length}/${boxes.length}`;
+});

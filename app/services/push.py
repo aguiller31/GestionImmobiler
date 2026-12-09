@@ -226,6 +226,11 @@ def send_digests(session: Session, config, now: datetime | None = None, opener=N
         message = digest(session, user, now.date())
         if message:
             sent += notify_user(session, config, user.id, message[0], message[1], "/agenda", opener)
+        # What to do and bring for today's and tomorrow's appointments (services/checklists.py).
+        from app.services import checklists
+
+        for title, body, url in checklists.reminders(session, user, now.date()):
+            sent += notify_user(session, config, user.id, title, body, url, opener)
     status["digest"] = now.date().isoformat()
     (Path(config.data_dir) / STATUS_FILE).write_text(json.dumps(status), encoding="utf-8")
     return sent

@@ -39,6 +39,7 @@ from app.routes.candidates import router as candidates_router
 from app.routes.letters import router as letters_router
 from app.routes.my_templates import router as my_templates_router
 from app.routes.bank_accounts import router as bank_accounts_router
+from app.routes.checklists import router as checklists_router
 from app.routes.updates import router as updates_router
 from app.routes.bookings import router as bookings_router
 from app.routes.diagnostics import router as diagnostics_router
@@ -165,6 +166,7 @@ app.include_router(candidates_router)
 app.include_router(letters_router)
 app.include_router(my_templates_router)
 app.include_router(bank_accounts_router)
+app.include_router(checklists_router)
 app.include_router(updates_router)
 app.include_router(bookings_router)
 app.include_router(diagnostics_router)

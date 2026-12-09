@@ -7,7 +7,8 @@ unless `APP_VERSION` is set in `.env`.
 ## Unreleased
 
 Database migrations 33 to 44 run by themselves at start-up; take a backup before upgrading. The
-new `letters`, `template_shares` and `bank_accounts` tables are created at start-up too.
+new `letters`, `template_shares`, `bank_accounts`, `checklists` and `checklist_runs` tables are created
+at start-up too.
 
 ### Your own templates (« Mes modèles »)
 - A new page sets, per user, the lease's suggestions (hide built-in ones, add your own, own clauses
@@ -68,6 +69,12 @@ new `letters`, `template_shares` and `bank_accounts` tables are created at start
   drawn on as in the inventory (TEN-029).
 
 ### Agenda
+- « Mes listes »: what to do and bring on the day of a lease signing, an entry or exit inspection, a
+  visit, works or a general assembly (pen, keys, lease copies, meter readings…). Each user rewrites
+  their own lists. Agenda entries get the list of their kind or title (another one or none can be
+  chosen), ticked right on the agenda and the dashboard. The agenda now shows coming candidate
+  visits and move-in days. Reminders the day before and on the day: morning phone notification,
+  and two alarms with the list in the `.ics` export and Nextcloud (FIN-033).
 - Events take a start and end time, a place and the people taking part; tasks take a time, a
   place, people and notes, and can now be edited (pencil). The details show in the lists and the
   agenda, and the calendar export and Nextcloud get timed appointments with their place.

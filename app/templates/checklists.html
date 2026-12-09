@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Mes listes — Gestion immobilière{% endblock %}
+{% block content %}
+  <h1>Mes listes</h1>
+  <p class="page-intro">Ce qu’il faut faire et emporter le jour d’une signature de bail, d’un état des lieux ou d’une visite. Chaque rendez-vous de l’<a href="/agenda">agenda</a> reçoit la liste de son type, que vous cochez au fur et à mesure ; vous pouvez en choisir une autre pour un rendez-vous précis.</p>
+  <p class="notice">{{ icon('info') }} Rappels : la notification du matin (<a href="/settings/account#notifications">à activer sur votre téléphone</a>) rappelle la veille ce qu’il faut préparer, puis le jour même ce qui n’est pas encore coché. Les agendas synchronisés (Nextcloud, fichier .ics) reçoivent aussi deux alarmes, la veille et le jour même, avec la liste.</p>
+  {% if error %}<p class="notice error" role="alert">{{ icon('alert') }} {{ error }}</p>{% endif %}
+
+  {% for kind, label in kinds.items() %}
+    {% set items = lists[kind] %}
+    <section class="card checklist-settings" id="list-{{ kind }}" aria-labelledby="list-{{ kind }}-title">
+      <div class="card-title-row">
+        <h2 id="list-{{ kind }}-title">{{ label }}</h2>
+        {% if kind in customised %}<span class="badge">modifiée</span>{% endif %}
+      </div>
+      {% if saved == kind %}<p class="notice success" role="status">{{ icon('check') }} Liste enregistrée.</p>{% endif %}
+      <form method="post" action="/settings/checklists/{{ kind }}" class="form-grid">
+        <label>À faire <small class="muted">(une chose par ligne)</small>
+          <textarea name="todo" rows="{{ [items|rejectattr('bring')|list|length + 1, 3]|max }}">{% for item in items if not item.bring %}{{ item.text }}
+{% endfor %}</textarea>
+        </label>
+        <label>À prendre <small class="muted">(une chose par ligne)</small>
+          <textarea name="bring" rows="{{ [items|selectattr('bring')|list|length + 1, 3]|max }}">{% for item in items if item.bring %}{{ item.text }}
+{% endfor %}</textarea>
+        </label>
+        <div class="form-actions wide">
+          <button type="submit">Enregistrer la liste</button>
+          {% if kind in customised %}<button type="submit" name="action" value="reset" class="secondary outline"
+                  onclick="return confirm('Revenir à la liste proposée par l’application ? Vos changements seront perdus.')">Revenir à la liste proposée</button>{% endif %}
+        </div>
+      </form>
+    </section>
+  {% endfor %}
+{% endblock %}

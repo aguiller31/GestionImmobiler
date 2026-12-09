@@ -758,6 +758,16 @@ people and notes for a task (« Heure, lieu, personnes, notes » under the new t
 change an existing one). They show under the title, the agenda sorts a day by time, and the
 calendar export and Nextcloud get timed appointments with their place (FIN-032).
 
+**Lists for the day (« Mes listes »)**: what to do and bring for a lease signing, an entry or exit
+inspection, a visit, works or a general assembly. The application proposes a list for each; rewrite
+yours (one item per line, « À faire » and « À prendre ») or go back to the proposed one. Agenda
+entries get the list their kind or title suggests: an « État des lieux » event, a task « Signature du
+bail », a candidate's visit (now shown on the agenda, as is a coming lease's move-in day), a lease end.
+Unfold it under the entry (already open for today and tomorrow) and tick as you go; « Liste » picks
+another list or « Aucune liste » for this entry. Reminders: the morning phone notification gives,
+the day before and on the day, what is left to bring and to do; the `.ics` file and Nextcloud carry
+the list and two alarms, the day before and on the day (FIN-033).
+
 **Nextcloud**: « Mes réglages → Nextcloud : agenda, tâches et contacts » sends deadlines to a Nextcloud
 calendar and keeps tasks in sync both ways (a task ticked on the phone is ticked here; INT-001 to
 INT-005). Use an app password; a self-signed certificate may be accepted explicitly.

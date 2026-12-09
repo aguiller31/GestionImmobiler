@@ -165,6 +165,7 @@ from app.services.text_index import (
 from app.services.listings import property_listing_cards
 from app.services.activity import log_activity
 from app.services import agenda as agenda_svc
+from app.services import checklists as checklists_svc
 from app.services import help as help_svc
 from app.services import onboarding as onboarding_svc
 from app.services import rent as rent_svc
@@ -181,6 +182,7 @@ templates.env.globals["cotenant_share"] = cotenants_svc.share_amount
 templates.env.globals["cotenant_solidarity"] = cotenants_svc.solidarity_ends
 templates.env.globals["property_art"] = illustrations_svc.property_art
 templates.env.globals["details_line"] = agenda_svc.details_line
+templates.env.globals["checklist_kinds"] = lambda: checklists_svc.KINDS
 templates.env.globals["insurance_due_date"] = tenant_insurance_svc.due_date
 templates.env.globals["month_chart"] = finances_month_chart
 
@@ -842,7 +844,8 @@ def dashboard(request: Request, session: Session = Depends(get_session)):
         rent_alerts=rent_svc.overdue_rents(session, [item.id for item in property_cards]),
         today=date.today(),
         upcoming=(
-            _dashboard_deadlines(agenda_svc.upcoming(session, property_cards, horizon_days=30))
+            checklists_svc.attach(session, user.id, _dashboard_deadlines(
+                agenda_svc.upcoming(session, property_cards, horizon_days=30)))
             if user is not None
             else []
         ),

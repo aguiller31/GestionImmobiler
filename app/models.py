@@ -2052,6 +2052,35 @@ class BankAccount(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow)
 
 
+class Checklist(SQLModel, table=True):
+    """A user's own list of things to do and to bring for one kind of appointment (lease signing,
+    inspections, visits…), in place of the application's list (services/checklists.py)."""
+
+    __tablename__ = "checklists"
+    __table_args__ = (UniqueConstraint("user_id", "kind", name="uq_checklist_user_kind"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    kind: str = Field(max_length=20)
+    items: str = Field(sa_column=Column(Text, nullable=False))  # JSON [{"text", "bring"}]
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class ChecklistRun(SQLModel, table=True):
+    """What a user ticked for one appointment of the agenda (``ref``: its uid, « event-12 »),
+    and the list chosen for it when not the one guessed (``kind`` « none »: no list)."""
+
+    __tablename__ = "checklist_runs"
+    __table_args__ = (UniqueConstraint("user_id", "ref", name="uq_checklist_run_user_ref"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    ref: str = Field(max_length=80)
+    kind: str | None = Field(default=None, max_length=20)
+    done: str | None = Field(default=None, sa_column=Column(Text, nullable=True))  # JSON [text]
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
 class AccessItem(SQLModel, table=True):
     """A key, badge or remote of a property, and who holds it (a tenant, or the landlord)."""
 
