@@ -247,9 +247,9 @@
                       <td class="select-col"><input type="checkbox" name="document_ids" value="{{ doc.id }}" id="invoice-{{ doc.id }}" aria-label="Ajouter {{ doc.display_name }}"></td>
                       <td data-label="Facture"><label for="invoice-{{ doc.id }}">{{ doc.display_name }}</label>
                         <a href="/properties/{{ property.id }}/documents/{{ doc.id }}/download" class="muted" target="_blank" rel="noopener"><small>{{ icon('file') }} ouvrir</small></a>
-                        {% if not doc.doc_date %}<br><small class="muted">sans date</small>{% endif %}
+                        {% if not doc.doc_date or doc.date_is_default %}<br><small class="muted">sans date{% if doc.doc_date %} (importée le {{ doc.doc_date.strftime('%d/%m/%Y') }}){% endif %}</small>{% endif %}
                         {% if item.contract %}<br><small class="contract-hint">Payée par le contrat « {{ item.contract.provider }} » ? <a href="/properties/{{ property.id }}/contracts#contract-{{ item.contract.id }}">Liez-la à son paiement</a> plutôt que de l’ajouter ici, pour ne pas la compter deux fois.</small>{% endif %}</td>
-                      <td data-label="Date"><input type="date" name="spent_on_{{ doc.id }}" value="{{ doc.doc_date.isoformat() if doc.doc_date else default_day }}" min="{{ year }}-01-01" max="{{ year }}-12-31" aria-label="Date"></td>
+                      <td data-label="Date"><input type="date" name="spent_on_{{ doc.id }}" value="{{ doc.doc_date.isoformat() if doc.doc_date and not doc.date_is_default else default_day }}" min="{{ year }}-01-01" max="{{ year }}-12-31" aria-label="Date"></td>
                       <td data-label="Libellé"><input name="label_{{ doc.id }}" maxlength="200" value="{{ item.label }}" aria-label="Libellé"></td>
                       <td data-label="Entreprise"><input name="company_{{ doc.id }}" maxlength="200" value="{{ item.company }}" list="company-list" autocomplete="off" aria-label="Entreprise"></td>
                       <td data-label="Montant (€)"><input name="amount_{{ doc.id }}" inputmode="decimal" value="{{ doc.amount_cents|euros if doc.amount_cents else '' }}" placeholder="à saisir" aria-label="Montant en euros"></td>

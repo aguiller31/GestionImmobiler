@@ -322,3 +322,17 @@ offered. An invalid list of documents in the address SHALL be ignored.
 
 **Verified by:**
 - `tests/test_doc_suggest.py::test_documents_just_imported_are_listed_alone_and_stay_after_an_edit`
+
+### DOC-046 Import date by default
+
+**Statement.** A document added without a date (upload, library scan, any other import) SHALL be
+dated by its import day, marked as a default date and shown greyed with « Date d’import » in the
+lists; saving a document with no date SHALL put its import date back. A date typed in, applied
+from a suggestion or imported SHALL replace it and clear the mark; a JSON import that only fills
+empty values SHALL treat a default date as empty, and the finances SHALL keep offering such a
+bill in every year, as an undated one, until it is added. Migration 46 SHALL date the documents
+stored without a date the same way.
+
+**Verified by:**
+- `tests/test_doc_suggest.py::test_document_without_date_takes_its_import_date`
+- `tests/test_json_import.py::test_import_date_put_by_default_counts_as_no_date`

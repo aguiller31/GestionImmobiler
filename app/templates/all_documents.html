@@ -103,7 +103,7 @@
               </td>
               <td><a href="/properties/{{ document.property_id }}/documents">{{ property_name }}</a></td>
               <td>{{ document.category.value }}</td>
-              <td>{% if document.doc_date %}{{ document.doc_date.strftime('%d/%m/%Y') }}{% else %}—{% endif %}</td>
+              <td>{% if document.doc_date %}<span{% if document.date_is_default %} class="muted" title="Date d’import : aucune date renseignée"{% endif %}>{{ document.doc_date.strftime('%d/%m/%Y') }}</span>{% else %}—{% endif %}</td>
               <td>
                 <div class="document-actions">
                   <a class="icon-action" href="/properties/{{ document.property_id }}/documents/{{ document.id }}/download" title="Télécharger">{{ icon('download') }}<span class="sr-only">Télécharger {{ document.display_name }}</span></a>

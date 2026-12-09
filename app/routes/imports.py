@@ -515,6 +515,8 @@ def _preview_differences(session: Session, section: str, item: dict, record, pro
         if incoming is None or incoming == "" or incoming == []:
             continue
         current = getattr(record, model_field)
+        if _default_date(record, model_field):
+            current = None
         if current is None or current == "":
             after = incoming
         else:
@@ -826,6 +828,11 @@ def _invalid_preview_rows(errors: list[str]) -> list[dict]:
     return rows
 
 
+def _default_date(record, field: str) -> bool:
+    """A document date that is only its import date counts as not given."""
+    return field == "doc_date" and bool(getattr(record, "date_is_default", False))
+
+
 def _assign_nonempty(record, values: dict, fields: dict, policy: str, changes: list[dict]):
     before = _snapshot(record)
     for source, target in fields.items():
@@ -833,7 +840,7 @@ def _assign_nonempty(record, values: dict, fields: dict, policy: str, changes: l
         if value is None or value == "":
             continue
         current = getattr(record, target)
-        empty = current is None or current == ""
+        empty = current is None or current == "" or _default_date(record, target)
         if policy == "skip_existing" and not empty:
             continue
         if policy == "fill_empty_only" and not empty:
@@ -842,6 +849,8 @@ def _assign_nonempty(record, values: dict, fields: dict, policy: str, changes: l
             value = type(current)(value)
         if current != value:
             setattr(record, target, value)
+        if _default_date(record, target):
+            record.date_is_default = False
     if _snapshot(record) != before:
         key = f"{record.__tablename__}:{_record_identity(record)}"
         existing = next((change for change in changes if change["key"] == key), None)

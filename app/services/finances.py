@@ -229,9 +229,12 @@ def invoice_candidates(session: Session, property_id: int, year: int) -> list[di
         Document.category.in_(INVOICE_CATEGORIES),
         (
             (Document.doc_date >= start) & (Document.doc_date <= end)
+            & Document.date_is_default.is_(False)
             & Document.id.not_in(added_this_year)
         )
-        | (Document.doc_date.is_(None) & Document.id.not_in(added_ever)),
+        # Undated (or only dated by their import day): proposed until added once.
+        | ((Document.doc_date.is_(None) | Document.date_is_default.is_(True))
+           & Document.id.not_in(added_ever)),
         Document.id.not_in(paid_by_contract),
     )
     if excluded_tags:
@@ -241,7 +244,7 @@ def invoice_candidates(session: Session, property_id: int, year: int) -> list[di
             )
         )
     documents = session.exec(
-        query.order_by(Document.doc_date.is_(None), Document.doc_date, Document.id)
+        query.order_by(Document.date_is_default, Document.doc_date, Document.id)
         .limit(MAX_INVOICE_CANDIDATES)
     ).all()
     contracts = session.exec(select(PropertyContract).where(

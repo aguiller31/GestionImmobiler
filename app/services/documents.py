@@ -605,7 +605,13 @@ def update_document(
         )
     document.display_name = display_name
     document.category = document_category
-    document.doc_date = doc_date
+    if doc_date is None:
+        # No date given: the import date, as for a new document (models.Document).
+        document.doc_date = document.uploaded_at.date() if document.uploaded_at else date.today()
+        document.date_is_default = True
+    else:
+        document.date_is_default = document.date_is_default and doc_date == document.doc_date
+        document.doc_date = doc_date
     document.amount_cents = amount_cents
     document.supplier = supplier
     document.notes = notes

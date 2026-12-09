@@ -16,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    event,
     text,
 )
 from sqlmodel import Field, SQLModel
@@ -1164,6 +1165,8 @@ class Document(SQLModel, table=True):
         )
     )
     doc_date: date | None = Field(default=None)
+    # True while doc_date is only the import date put in by default (no date was given).
+    date_is_default: bool = Field(default=False)
     amount_cents: int | None = Field(default=None)
     supplier: str | None = Field(default=None, max_length=200)
     uploaded_by: int = Field(
@@ -1180,6 +1183,14 @@ class Document(SQLModel, table=True):
     )
     notes: str | None = Field(default=None)
     is_sensitive: bool = Field(default=False)
+
+
+@event.listens_for(Document, "before_insert")
+def _default_document_date(_mapper, _connection, document: Document) -> None:
+    """A document imported without a date is dated by its import day, marked as a default."""
+    if document.doc_date is None:
+        document.doc_date = date.today()
+        document.date_is_default = True
 
 
 class DocumentText(SQLModel, table=True):

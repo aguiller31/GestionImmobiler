@@ -535,6 +535,16 @@ def _migration_user_template_prefs(connection) -> None:
     _add_column(connection, "users", "template_prefs", "TEXT")
 
 
+def _migration_default_document_date(connection) -> None:
+    # A document without a date takes its import date, marked as a default (models.Document).
+    _add_column(connection, "documents", "date_is_default", "BOOLEAN NOT NULL DEFAULT 0")
+    columns = {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(documents)")}
+    if {"doc_date", "uploaded_at"} <= columns:
+        connection.exec_driver_sql(
+            "UPDATE documents SET doc_date = date(uploaded_at), date_is_default = 1 WHERE doc_date IS NULL"
+        )
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -581,6 +591,7 @@ MIGRATIONS = [
     (43, _migration_event_task_details),
     (44, _migration_user_template_prefs),
     (45, _migration_candidate_reply_days),
+    (46, _migration_default_document_date),
 ]
 
 

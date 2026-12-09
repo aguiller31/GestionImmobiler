@@ -150,6 +150,10 @@ the flag only hides them in the application, the export and the text index.
 - **Just imported**: after an upload the list shows only the documents you just added, with a
   notice; edit them one by one, the others stay listed (the address keeps them, even after a
   refresh). « Voir tous les documents » goes back to the whole list (DOC-045).
+- **Date by default**: a document without a date is dated by its import day, shown greyed (hover:
+  « Date d’import »). Type its real date or apply the suggested one to replace it; empty the date
+  to get the import date back. A JSON import that fills empty values only, and « Ajouter depuis
+  les factures » in the finances, still treat it as undated (DOC-046).
 - **Filters**: text, folder, year and several tags (combined with AND) above the list. The total
   of the listed invoices is shown (DOC-005).
 - **Column filters**: under each column title, filter by name, file type (PDF, images, others),

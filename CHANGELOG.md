@@ -6,7 +6,7 @@ unless `APP_VERSION` is set in `.env`.
 
 ## Unreleased
 
-Database migrations 33 to 45 run by themselves at start-up; take a backup before upgrading. The
+Database migrations 33 to 46 run by themselves at start-up; take a backup before upgrading. The
 new `letters`, `template_shares`, `bank_accounts`, `checklists`, `checklist_runs` and `contact_document_rules` tables are created
 at start-up too.
 
@@ -95,6 +95,9 @@ at start-up too.
   of the unfiltered list (DOC-044).
 - After an upload the list shows the documents just imported, alone, with their suggestions; an
   edit of one keeps the others listed, until « Voir tous les documents » (DOC-045).
+- A document added without a date takes its import date, greyed with « Date d’import » in the
+  lists, and gets it back when its date is emptied; a JSON import that fills empty values and the
+  finances still treat it as undated (DOC-046, migration 46 dates the existing ones).
 - On a contact page, « Lier en une fois les documents d'une recherche » replaces the link by
   folder: the search of the Documents page (property, folder with its subfolders, words,
   category, tag, name, type, dates) links every document found; « Voir ces documents » shows them

@@ -129,3 +129,29 @@ def test_documents_just_imported_are_listed_alone_and_stay_after_an_edit(session
         assert "Facture EDF.pdf" in page and "scan 002.pdf" in page and "ancien.pdf" not in page
         assert "ancien.pdf" in client.get(base).text
         assert client.get(f"{base}?imported=abc").status_code == 200
+
+
+def test_document_without_date_takes_its_import_date(session, tmp_path, monkeypatch):
+    """A document imported or saved without a date is dated by its import day, marked as a default;
+    a date read in the file is still suggested, and a date typed in replaces it (DOC-046)."""
+    user = create_user(session, "Alice")
+    property_ = create_property_for(session, user, "Bien")
+    base = f"/properties/{property_.id}/documents"
+    pdf = render([Line("Veolia Eau"), Line("Facture du 03/10/2025")], title="Facture")
+    with _client(session, tmp_path, monkeypatch) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        client.post(f"{base}/upload", files=[("files", ("scan.pdf", pdf, "application/pdf"))])
+        document = session.exec(select(Document)).one()
+        assert (document.doc_date, document.date_is_default) == (date.today(), True)
+        assert "Date d’import : aucune date renseignée" in client.get(base).text
+        assert "03/10/2025" in client.get(f"{base}/{document.id}/suggestions").text
+
+        def edit(day: str):
+            client.post(f"{base}/{document.id}/edit", headers={"HX-Request": "true"},
+                        data={"display_name": "scan.pdf", "category": "Autre", "doc_date": day})
+            session.refresh(document)
+            return document.doc_date, document.date_is_default
+
+        assert edit(date.today().isoformat()) == (date.today(), True)  # the form sent it back unchanged
+        assert edit("2025-10-03") == (date(2025, 10, 3), False)
+        assert edit("") == (document.uploaded_at.date(), True)

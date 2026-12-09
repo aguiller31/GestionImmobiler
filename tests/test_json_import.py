@@ -614,3 +614,38 @@ def test_property_menu_offers_the_json_export_to_owners_only(session, client_for
     assert link not in client_for(viewer).get(f"/properties/{property_.id}").text
     assert client_for(viewer).get(f"/properties/{property_.id}/export.json").status_code == 404
     assert client_for(owner).get(f"/properties/{property_.id}/export.json").json()["schema"] == "gestion-locative/1"
+
+
+def test_import_date_put_by_default_counts_as_no_date(session, database_engine):
+    """A date that is only the import day is filled by a JSON import that keeps existing values, and
+    the bill is still offered in the finances of any year until it is added (DOC-046)."""
+    from datetime import date
+
+    from app.services.finances import invoice_candidates
+
+    user = User(name="Owner")
+    property_ = Property(kind="apartment", name="Bien", address="Toulouse")
+    session.add_all([user, property_])
+    session.commit()
+    session.add(PropertyMember(user_id=user.id, property_id=property_.id, role=MemberRole.OWNER))
+    bill = Document(property_id=property_.id, display_name="Facture", original_name="facture.pdf",
+                    sha256="3" * 64, mime="application/pdf", size_bytes=1,
+                    category=DocumentCategory.INVOICES_WORKS, uploaded_by=user.id)
+    session.add(bill)
+    session.commit()
+    assert (bill.doc_date, bill.date_is_default) == (date.today(), True)
+    last_year = date.today().year - 1
+    assert [item["document"].id for item in invoice_candidates(session, property_.id, last_year)] == [bill.id]
+
+    metadata = {"schema": "gestion-locative/1", "documents": [
+        {"match": {"document_id": bill.id, "file_name": "facture.pdf"}, "doc_date": f"{last_year}-06-01"}]}
+    client = _client(database_engine, session, user)
+    applied = client.post("/imports/apply", data={
+        "scope": "documents", "property_id": str(property_.id), "policy": "fill_empty_only",
+        "selected": "documents:0", "raw_json": json.dumps(metadata)})
+    assert applied.status_code == 303
+    session.expire_all()
+    bill = session.get(Document, bill.id)
+    assert (bill.doc_date, bill.date_is_default) == (date(last_year, 6, 1), False)
+    assert [item["document"].id for item in invoice_candidates(session, property_.id, last_year)] == [bill.id]
+    assert invoice_candidates(session, property_.id, last_year + 1) == []
