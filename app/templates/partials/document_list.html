@@ -5,7 +5,11 @@
   <p class="notice" role="status">{{ message }}</p>
 {% endfor %}
 {% if suggested %}{% with rows=suggested, mode='upload' %}{% include "partials/document_suggestions.html" %}{% endwith %}{% endif %}
-{% set filtering = search or category_filter or year_filter or tag_filters or tag_filter or sensitive_filter or columns %}
+{% if imported %}
+  {% if fragment %}<h2 id="list-title" hx-swap-oob="true">{{ total }} document{{ 's' if total != 1 }} importé{{ 's' if total != 1 }}</h2>{% endif %}
+  <p class="notice imported-notice" role="status">{{ icon('upload') }} {{ total }} document{{ 's' if total > 1 }} que vous venez d’importer : modifiez-les ici, la liste les garde tous. <a href="{{ list_path }}">Voir tous les documents</a></p>
+{% endif %}
+{% set filtering = search or category_filter or year_filter or tag_filters or tag_filter or sensitive_filter or columns or imported %}
 {% if documents or filtering %}
   {% if all_matching_ids|length > documents|length %}
     {% set form_id = 'zip-selection' if invoices_only else 'bulk-selection' %}

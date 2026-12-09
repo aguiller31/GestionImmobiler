@@ -194,6 +194,7 @@ templates.env.globals["asset_version"] = pwa_svc.asset_version()
 
 router = APIRouter()
 MAX_UPLOAD_SUGGESTIONS = 30  # documents read for suggestions after one upload (first PDF pages each)
+MAX_IMPORTED = 200  # documents of one upload listed alone afterwards (« imported=… » in the address)
 
 EVENT_LABELS = {
     EventKind.WORKS.value: "Travaux",
@@ -533,6 +534,7 @@ def _document_list_context(
     tags: list[str] | None = None,
     sensitive: bool = False,
     column_filters: ColumnFilters | None = None,
+    imported: list[int] | None = None,
 ) -> dict:
     column_filters = column_filters or ColumnFilters()
     tree = get_folder_tree(session, property_.id) if not invoices_only else []
@@ -559,6 +561,7 @@ def _document_list_context(
         sensitive_only=sensitive,
         unclassified=folder == "unclassified",
         column_filters=column_filters,
+        document_ids=imported or None,
     )
     documents, total = list_documents(session, property_.id, sort=sort, page=page, **filters)
     # Ids of the matching documents on other pages, for "select all" (one query).
@@ -617,6 +620,7 @@ def _document_list_context(
             [(key, value) for key, value in (
                 ("search", search), ("category", category), ("tag", tag), ("year", year),
                 ("folder", folder), ("sensitive", "true" if sensitive else ""),
+                ("imported", ",".join(str(item) for item in imported or [])),
             ) if value]
             + ([("include_subfolders", "false")] if not include_subfolders else [])
             + [("tags", item) for item in tags or []]
@@ -645,6 +649,8 @@ def _document_list_context(
         "unclassified_count": unclassified_count,
         "tag_filters": tags or ([tag] if tag else []),
         "sensitive_filter": sensitive,
+        "imported": imported or [],
+        "imported_query": ",".join(str(item) for item in imported or []),
     }
 
 
@@ -700,13 +706,19 @@ def _render_document_list(
     **filters,
 ) -> HTMLResponse:
     context = _document_list_context(session, property_, **filters)
-    context.update(messages=messages or [], error=error, suggested=suggested or [], suggest=doc_suggest)
+    context.update(messages=messages or [], error=error, suggested=suggested or [], suggest=doc_suggest,
+                   fragment=True)
     return templates.TemplateResponse(
         request=request,
         name="partials/document_list.html",
         context=context,
         status_code=status_code,
     )
+
+
+def _imported_ids(value: str) -> list[int]:
+    """« imported=3,4,5 »: the documents just added by an upload, shown alone until left."""
+    return [int(item) for item in value.split(",") if item.strip().isdigit()][:MAX_IMPORTED]
 
 
 def _documents_back(form, property_id: int) -> str:
@@ -1876,10 +1888,12 @@ def documents_page(
     include_subfolders: bool = True,
     tags: list[str] | None = None,
     sensitive: bool = False,
+    imported: str = "",
     session: Session = Depends(get_session),
 ):
     user = _require_user(request, session)
     property_ = _member_property(session, property_id, user.id)
+    imported_ids = _imported_ids(imported)
     try:
         context = _document_list_context(
             session,
@@ -1895,14 +1909,20 @@ def documents_page(
             tags=tags,
             sensitive=sensitive,
             column_filters=ColumnFilters.from_query(request.query_params),
+            imported=imported_ids,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    # Back on the documents just imported (after an edit): their suggestions are still offered.
+    suggested = _document_suggestions(session, user.id, context["documents"][:MAX_UPLOAD_SUGGESTIONS]) \
+        if imported_ids else []
     return _render(
         request,
         "documents.html",
         session,
         **context,
+        suggested=suggested,
+        suggest=doc_suggest,
         invoices_by_year={},
         text_query=text_query,
         text_results=search_document_text(
@@ -2012,15 +2032,22 @@ async def upload_documents(
         finally:
             await uploaded.close()
     suggested = _document_suggestions(session, user.id, added[:MAX_UPLOAD_SUGGESTIONS])
-    return _render_document_list(
+    imported = [document.id for document in added][:MAX_IMPORTED]
+    response = _render_document_list(
         request,
         session,
         property_,
         messages=messages,
         error=" ".join(errors) or None,
         suggested=suggested,
-        folder=str(folder_id or ""),
+        imported=imported or None,
+        folder="" if imported else str(folder_id or ""),
     )
+    if imported and request.headers.get("HX-Request"):
+        # The address shows the documents just imported: an edit or a refresh keeps them all listed.
+        response.headers["HX-Push-Url"] = (f"/properties/{property_id}/documents?imported="
+                                           + ",".join(str(item) for item in imported))
+    return response
 
 
 @router.post("/properties/{property_id}/folders/apply-template")

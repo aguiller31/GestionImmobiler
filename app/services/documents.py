@@ -301,6 +301,7 @@ def _documents_query(
     unclassified: bool = False,
     column_filters: ColumnFilters | None = None,
     columns=(Document,),
+    document_ids: list[int] | None = None,
 ):
     query = select(*columns).where(
         Document.property_id == property_id,
@@ -342,6 +343,8 @@ def _documents_query(
         query = query.where(Document.folder_id.in_(folder_ids)) if folder_ids else query.where(False)
     if sensitive_only:
         query = query.where(Document.is_sensitive.is_(True))
+    if document_ids is not None:
+        query = query.where(Document.id.in_(document_ids))
     for condition in (column_filters.conditions() if column_filters else []):
         query = query.where(condition)
     return query
@@ -362,12 +365,13 @@ def list_documents(
     sensitive_only: bool = False,
     unclassified: bool = False,
     column_filters: ColumnFilters | None = None,
+    document_ids: list[int] | None = None,
 ) -> tuple[list[Document], int]:
     if sort not in _SORT_COLUMNS:
         raise ValueError("Tri invalide.")
     query = _documents_query(
         property_id, category, tag, year, search, invoices_only, tags, folder_ids,
-        sensitive_only, unclassified, column_filters,
+        sensitive_only, unclassified, column_filters, document_ids=document_ids,
     )
     total = session.exec(
         select(func.count()).select_from(query.order_by(None).subquery())

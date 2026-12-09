@@ -313,3 +313,12 @@ documents. « Retour aux documents » on a preview SHALL go back to the list as 
 **Verified by:**
 - `tests/test_folders.py::test_actions_on_a_document_go_back_to_the_list_with_its_search`
 
+### DOC-045 Documents just imported
+
+**Statement.** After an upload, the list SHALL show the documents just added, alone, with a notice
+counting them and a link to all the documents; the page address SHALL name them, so an edit, an
+applied suggestion or a refresh keeps every one of them listed, with their suggestions still
+offered. An invalid list of documents in the address SHALL be ignored.
+
+**Verified by:**
+- `tests/test_doc_suggest.py::test_documents_just_imported_are_listed_alone_and_stay_after_an_edit`

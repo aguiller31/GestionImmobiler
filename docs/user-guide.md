@@ -147,6 +147,9 @@ the flag only hides them in the application, the export and the text index.
   supplier and a readable name, read from the file name and the first pages of a PDF. Nothing
   changes until you click « Appliquer » (one suggestion, or all). The same suggestions appear in
   each document's edit form. Sensitive documents are never read (DOC-040 to DOC-043).
+- **Just imported**: after an upload the list shows only the documents you just added, with a
+  notice; edit them one by one, the others stay listed (the address keeps them, even after a
+  refresh). « Voir tous les documents » goes back to the whole list (DOC-045).
 - **Filters**: text, folder, year and several tags (combined with AND) above the list. The total
   of the listed invoices is shown (DOC-005).
 - **Column filters**: under each column title, filter by name, file type (PDF, images, others),

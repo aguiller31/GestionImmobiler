@@ -212,8 +212,8 @@
         <section aria-labelledby="list-title">
           <div class="card-title-row">
             <div>
-              <h2 id="list-title">{{ total }} document{% if total != 1 %}s{% endif %}</h2>
-              {% if selected_folder %}<p class="muted">Dossier : {{ folder_paths[selected_folder.id] }}</p>{% elif folder_filter == 'unclassified' %}<p class="muted">Non classés</p>{% else %}<p class="muted">Tous les dossiers</p>{% endif %}
+              <h2 id="list-title">{{ total }} document{% if total != 1 %}s{% endif %}{% if imported %} importé{% if total != 1 %}s{% endif %}{% endif %}</h2>
+              {% if imported %}<p class="muted">Ajoutés à l’instant</p>{% elif selected_folder %}<p class="muted">Dossier : {{ folder_paths[selected_folder.id] }}</p>{% elif folder_filter == 'unclassified' %}<p class="muted">Non classés</p>{% else %}<p class="muted">Tous les dossiers</p>{% endif %}
             </div>
           </div>
           <form id="bulk-selection" action="/properties/{{ property.id }}/documents/bulk" method="post"
