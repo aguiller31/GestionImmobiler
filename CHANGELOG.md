@@ -67,6 +67,10 @@ at start-up too.
   each file found by itself and changeable; choices and message are kept (TEN-028).
 - The same e-mail can carry the inventory printed by the application with its photos, cropped and
   drawn on as in the inventory (TEN-029).
+- « Liste des charges récupérables » is printed by the application: the annex of the décret
+  n° 87-713 word for word, with a summary of its articles 2 and 3, headed with the property and the
+  tenant. The lease file and the e-mail after the signing use it when no file of the property is
+  found for it; « Aperçu » shows it (TEN-052).
 
 ### Agenda
 - « Mes listes »: what to do and bring on the day of a lease signing, an entry or exit inspection, a

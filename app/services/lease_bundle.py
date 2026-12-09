@@ -68,7 +68,9 @@ NAME_HINTS = {
     "charges_list": [("charges", "recuperables")],
 }
 USABLE_MIMES = ("application/pdf", "image/jpeg", "image/png")
-GENERATED = "generated"  # the choice « printed by the app » (lease, inventory)
+GENERATED = "generated"  # the choice « printed by the app » (lease, inventory, charges list)
+# Annexes the app can print itself, used when no file is found for them.
+PRINTED = ("inventory", "charges_list")
 EMAIL = "email"  # the choice « sent by e-mail after the signing », cited in the contents
 
 
@@ -146,7 +148,7 @@ def plan(session: Session, property_: Property, tenant: Tenant, options: dict | 
             return Piece(key, label, GENERATED, "")
         if found is not None:
             return Piece(key, label, str(found.id), how, found, found, how)
-        if key == "inventory":
+        if key in PRINTED:
             return Piece(key, label, GENERATED, "")
         return Piece(key, label, "", "")
 
@@ -162,7 +164,7 @@ def remember_choices(tenant: Tenant, form, pieces: list[Piece], documents: list[
     for piece in pieces:
         guessed = piece.choice if piece.guess != "saved" else None
         value = str(form.get(f"doc_{piece.key}", piece.choice)).strip()
-        if value == GENERATED and piece.key not in ("lease", "inventory"):
+        if value == GENERATED and piece.key not in ("lease", *PRINTED):
             value = ""
         if value == EMAIL and piece.key == "lease":
             value = ""
@@ -177,6 +179,16 @@ def remember_choices(tenant: Tenant, form, pieces: list[Piece], documents: list[
     stored["bundle"] = choices
     lease_doc.remember(tenant, stored)
     return pieces
+
+
+def printed_pdf(session: Session, property_: Property, key: str, tenant: Tenant | None = None,
+                photos_dir: Path | None = None, library_root: Path | None = None) -> bytes:
+    """An annex printed by the app: the inventory, or the list of recoverable charges."""
+    if key == "charges_list":
+        from app.services import charges_list  # noqa: PLC0415
+
+        return charges_list.pdf(property_, tenant)
+    return inventory_pdf(session, property_, photos_dir, library_root)
 
 
 def inventory_pdf(session: Session, property_: Property, photos_dir: Path | None = None,
@@ -317,7 +329,7 @@ def _read(document: Document, library_root: Path | None) -> bytes:
 
 
 def build(session: Session, property_: Property, pieces: list[Piece], lease_pdf: bytes,
-          library_root: Path | None = None) -> tuple[bytes, list[str]]:
+          library_root: Path | None = None, tenant: Tenant | None = None) -> tuple[bytes, list[str]]:
     """One PDF: a contents page, then each piece. Returns (PDF, problems): a file that cannot be
     read is left out and named in the problems instead of stopping the whole file."""
     from pypdf import PdfReader, PdfWriter  # noqa: PLC0415
@@ -331,7 +343,7 @@ def build(session: Session, property_: Property, pieces: list[Piece], lease_pdf:
             if piece.key == "lease" and piece.generated:
                 raw = lease_pdf
             elif piece.generated:
-                raw = inventory_pdf(session, property_)
+                raw = printed_pdf(session, property_, piece.key, tenant)
             else:
                 raw = _read(piece.document, library_root)
                 if piece.document.mime != "application/pdf":
@@ -383,7 +395,7 @@ class MailPiece:
     document: Document | None
     send: bool
     guess: str           # "name", "diagnostic", "inspection", "file" (the lease file's choice), "saved", ""
-    generated: bool = False  # the inventory with its photos, printed by the app (key "inventory")
+    generated: bool = False  # printed by the app: the inventory with its photos, or the charges list
 
     @property
     def ready(self) -> bool:
@@ -421,7 +433,7 @@ def mail_plan(session: Session, property_: Property, tenant: Tenant, options: di
     by_id = {str(document.id): document for document in documents}
 
     def piece(key: str, label: str, found: Document | None, how: str, send: bool = True) -> MailPiece:
-        if key == "inventory" and chosen.get(key, "" if found else GENERATED) == GENERATED:
+        if key in PRINTED and chosen.get(key, "" if found else GENERATED) == GENERATED:
             ticked = key not in unsent and (send or key in chosen)
             return MailPiece(key, label, None, ticked, "saved" if key in chosen else "", generated=True)
         if key in chosen and (chosen[key] == "" or chosen[key] in by_id):
@@ -461,7 +473,7 @@ def remember_mail_choices(tenant: Tenant, form, pieces: list[MailPiece], documen
     for piece in pieces:
         default = GENERATED if piece.generated else (piece.document.id if piece.document else "")
         value = str(form.get(f"file_{piece.key}", default)).strip()
-        piece.generated = piece.key == "inventory" and value == GENERATED
+        piece.generated = piece.key in PRINTED and value == GENERATED
         if value and not piece.generated and value not in allowed:
             raise ValueError(f"Document invalide pour « {piece.label} ».")
         piece.document = allowed.get(value)

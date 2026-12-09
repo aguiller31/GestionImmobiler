@@ -1149,6 +1149,17 @@ def lease_inventory_pdf(property_id: int, tenant_id: int, request: Request,
                     headers={"Content-Disposition": f'inline; filename="inventaire-{property_id}.pdf"'})
 
 
+@router.get("/properties/{property_id}/tenants/{tenant_id}/lease/charges.pdf")
+def lease_charges_pdf(property_id: int, tenant_id: int, request: Request,
+                      session: Session = Depends(get_session)):
+    """The list of recoverable charges (décret n° 87-713), printed as an annex of the lease."""
+    from app.services import charges_list
+
+    _user, property_, tenant, _options = _housing_lease(session, request, property_id, tenant_id)
+    return Response(charges_list.pdf(property_, tenant), media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="charges-recuperables-{property_id}.pdf"'})
+
+
 @router.post("/properties/{property_id}/tenants/{tenant_id}/lease/after-signing")
 async def lease_after_signing(property_id: int, tenant_id: int, request: Request,
                               session: Session = Depends(get_session)):
@@ -1187,9 +1198,13 @@ async def lease_after_signing(property_id: int, tenant_id: int, request: Request
                                 status_code=303)
     try:
         generated = {}
-        if any(piece.generated and piece.send for piece in pieces):
+        printed = {piece.key for piece in pieces if piece.generated and piece.send}
+        if "inventory" in printed:
             raw = lease_bundle.inventory_pdf(session, property_, settings.data_dir, settings.library_path)
             generated["inventory"] = (f"Inventaire avec photos — {property_.name}.pdf", raw)
+        if "charges_list" in printed:
+            raw = lease_bundle.printed_pdf(session, property_, "charges_list", tenant)
+            generated["charges_list"] = (f"Liste des charges récupérables — {property_.name}.pdf", raw)
         attachments = lease_bundle.mail_attachments(pieces, extras, settings.library_path, generated=generated)
     except ValueError as exc:
         return RedirectResponse(f"{back}?error={quote(str(exc))}#envoi", status_code=303)
@@ -1363,7 +1378,7 @@ async def lease_bundle_generate(property_id: int, tenant_id: int, request: Reque
         return RedirectResponse(f"{back}?bundle=kept#dossier", status_code=303)
     lease = lease_doc.lease_pdf(user, property_, tenant, options, guarantor_names(session, tenant),
                                 cotenant_names(session, tenant), final=True)
-    pdf, problems = lease_bundle.build(session, property_, pieces, lease, settings.library_path)
+    pdf, problems = lease_bundle.build(session, property_, pieces, lease, settings.library_path, tenant)
     if problems:
         return RedirectResponse(f"{back}?error={quote(' '.join(problems))}#dossier", status_code=303)
     filename = f"dossier-bail-{tenant.lease_start.isoformat()}-{tenant.name}.pdf"

@@ -12,7 +12,7 @@ from sqlmodel import select
 from app.inventory_enums import InventoryCategory, InventoryCondition
 from app.models import Diagnostic, Document, InventoryItem, InventoryRoom
 from app.routes import landlord
-from app.services import lease_bundle, lease_doc
+from app.services import charges_list, lease_bundle, lease_doc
 from app.services.documents import upload_document
 from app.services.properties import create_property, parse_property_form
 from app.services.simple_pdf import Line, render
@@ -84,12 +84,14 @@ def test_bundle_finds_each_annex_file_and_joins_them_after_the_lease(client_for,
     reader = PdfReader(io.BytesIO(response.content))
     lease_pages = len(PdfReader(io.BytesIO(lease_doc.lease_pdf(
         owner, property_, tenant, lease_doc.load_options(property_, tenant)))).pages)
-    # Contents + lease + DPE (2 pages) + the notice scan (1 page) + the printed inventory (1 page).
-    assert len(reader.pages) == 1 + lease_pages + 2 + 1 + 1
+    charges_pages = len(PdfReader(io.BytesIO(charges_list.pdf(property_, tenant))).pages)
+    # Contents + lease + DPE (2 pages) + the notice scan (1 page) + the printed inventory and charges list.
+    assert len(reader.pages) == 1 + lease_pages + 2 + 1 + charges_pages + 1
     contents = reader.pages[0].extract_text()
     assert "1. Bail — pages 2 à" in contents and "Diagnostic de performance" in contents
     assert "remises à part" in contents and "État des risques (ERP)" in contents
-    assert "Canapé" in reader.pages[-1].extract_text()
+    assert "Canapé" in reader.pages[-1 - charges_pages].extract_text()
+    assert "Liste des charges récupérables" in reader.pages[-charges_pages].extract_text()
     assert [item.title for item in reader.outline][:2] == ["Bail", "Diagnostic de performance énergétique (DPE)"]
 
     # Another document in place of a guess, the inventory left out: kept for next time.
@@ -258,3 +260,55 @@ def test_inventory_with_photos_in_the_mail_after_signing(client_for, home, sessi
     session.refresh(tenant)
     again = {piece.key: piece for piece in lease_bundle.mail_plan(session, property_, tenant)}
     assert again["inventory"].generated and again["inventory"].send  # the choice is kept
+
+
+def test_list_of_recoverable_charges_printed_for_the_lease(client_for, home, session, monkeypatch):
+    """The list of recoverable charges (annex of the décret n° 87-713) is printed by the app for the
+    lease file and the e-mail after the signing; a document of the property may be chosen instead
+    (TEN-052)."""
+    from app.services import mailer
+
+    owner, property_, tenant, add, settings = home
+    text = "".join(page.extract_text() for page in PdfReader(io.BytesIO(charges_list.pdf(property_, tenant))).pages)
+    for words in ("Liste des charges récupérables", "décret n° 87-713", "I. – Ascenseurs et monte-charge",
+                  "pompes à chaleur", "VIII. – Impositions et redevances", "Taxe de balayage", "75 %",
+                  "Annexe au bail de Locataire Fictif"):
+        assert words in text, words
+
+    pieces = {piece.key: piece for piece in lease_bundle.plan(session, property_, tenant)}
+    assert pieces["charges_list"].generated and not pieces["charges_list"].missing
+    client = client_for(owner)
+    base = f"/properties/{property_.id}/tenants/{tenant.id}/lease"
+    page = client.get(base).text
+    assert "Liste générée par l’application (annexe du décret n° 87-713)" in page and f"{base}/charges.pdf" in page
+    preview = client.get(f"{base}/charges.pdf")
+    assert preview.headers["content-type"] == "application/pdf"
+    response = client.post(f"{base}/bundle", data={"action": "download"})
+    assert any(item.title.startswith("Liste des charges récupérables")
+               for item in PdfReader(io.BytesIO(response.content)).outline)
+
+    # A file of the property named after it is found instead, and « generated » can still be chosen.
+    own = add("Liste charges recuperables.pdf", _pdf("Ma liste"))
+    pieces = {piece.key: piece for piece in lease_bundle.plan(session, property_, tenant)}
+    assert pieces["charges_list"].document.id == own.id and not pieces["charges_list"].generated
+    chosen = lease_bundle.remember_choices(tenant, {"doc_charges_list": "generated"},
+                                           lease_bundle.plan(session, property_, tenant),
+                                           lease_bundle.usable_documents(session, property_.id))
+    assert next(piece for piece in chosen if piece.key == "charges_list").generated
+
+    # Sent by e-mail after the signing, printed by the app.
+    tenant.email = "locataire@example.test"
+    session.add(tenant)
+    session.commit()
+    client.post(f"{base}/bundle", data={"action": "keep", "doc_charges_list": "email"})
+    sent = {}
+    monkeypatch.setattr(mailer, "save_draft_as_user",
+                        lambda _s, _u, to, subject, body, attachments: sent.update(
+                            names=[name for name, _ in attachments], raw=dict(attachments)))
+    response = client.post(f"{base}/after-signing", data={
+        "action": "mail", "to": ["tenant"], "send_charges_list": "1", "file_charges_list": "generated"},
+        follow_redirects=False)
+    assert "after=mailed" in response.headers["location"], response.headers["location"]
+    assert sent["names"] == ["Liste des charges récupérables — Studio test.pdf"]
+    attached = PdfReader(io.BytesIO(sent["raw"][sent["names"][0]])).pages[0].extract_text()
+    assert "Ascenseurs" in attached

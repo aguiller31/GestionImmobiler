@@ -337,6 +337,19 @@ document of the property MAY be chosen instead, and the PDF SHALL be viewable be
 **Verified by:**
 - `tests/test_lease_bundle.py::test_inventory_with_photos_in_the_mail_after_signing`
 
+### TEN-052 List of recoverable charges printed for the lease
+
+**Statement.** The lease annex « Liste des charges récupérables » SHALL be printable by the
+application: the annex of the décret n° 87-713 du 26 août 1987 word for word (sections I to VIII),
+followed by a summary of its articles 2 and 3 (staff costs at 75 %, 40 % or in full, replacement of
+equipment, individual installations), headed with the property and the tenant. When no file of the
+property is found for it, the lease file SHALL use it by default; « Envoi après la signature » SHALL
+offer it the same way when the annex is marked « Transmise par e-mail ». A document of the property
+MAY be chosen instead, and the PDF SHALL be viewable on its own.
+
+**Verified by:**
+- `tests/test_lease_bundle.py::test_list_of_recoverable_charges_printed_for_the_lease`
+
 ### TEN-026 When the household waste tax is claimed
 
 **Statement.** The household waste tax (TEOM), a recoverable charge for which no date is set by
