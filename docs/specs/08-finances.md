@@ -204,7 +204,7 @@ with the French chart of accounts.
 ### FIN-031 Agenda of deadlines
 
 **Statement.** The agenda SHALL gather every deadline (rents, revisions, tasks, leases, diagnostics,
-contracts, guarantees, deposits, maintenance, visits) in a constant number of queries (seven), and SHALL be
+contracts, guarantees, deposits, maintenance, candidates) in a constant number of queries (seven, plus one for the letters when candidates wait for an answer), and SHALL be
 exported as a valid iCalendar file. Late deadlines SHALL be listed apart, above the coming ones, with
 their count; the dashboard SHALL keep every late one (up to ten) and then the next six. A task SHALL
 be marked done or postponed (tomorrow, in a week, in a month, counted from today when it is late)

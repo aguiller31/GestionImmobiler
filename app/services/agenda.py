@@ -21,6 +21,7 @@ from app.services import tenant_insurance
 
 HORIZON_DAYS = 60
 LEASE_END_HORIZON_DAYS = 90
+REPLY_DAYS = 7  # default delay to answer a candidate (User.candidate_reply_days)
 DEPOSIT_RETURN_MONTHS = 2  # legal maximum when the inventories differ
 MAX_TITLE = 200
 DONE_SHOWN = 10
@@ -172,8 +173,10 @@ def upcoming(
     properties: list[Property],
     today: date | None = None,
     horizon_days: int = HORIZON_DAYS,
+    reply_days: int = REPLY_DAYS,
 ) -> list[dict]:
-    """Deadlines from overdue ones up to ``today + horizon_days``, by date.
+    """Deadlines from overdue ones up to ``today + horizon_days``, by date. ``reply_days``: the
+    user's delay to answer a candidate (``User.candidate_reply_days``, 0: no reminder).
 
     Each item: ``{date, kind, title, detail, property_id, property_name, url,
     overdue, uid}``.
@@ -303,21 +306,7 @@ def upcoming(
                 f"dpe-ban-{property_.id}-{ban[0]}", "Plus de nouveau bail ni de renouvellement sans travaux de "
                 "rénovation énergétique et nouveau DPE.", overdue=ban[1] < today)
 
-    from app.models import Candidate
-    from app.services.candidates import CLOSED
-
-    for candidate in session.exec(
-        select(Candidate).where(
-            Candidate.property_id.in_(property_ids), Candidate.visit_at.is_not(None),
-            Candidate.visit_at >= datetime.combine(today, time.min),
-            Candidate.visit_at < datetime.combine(limit + timedelta(days=1), time.min),
-            Candidate.status.not_in(CLOSED),
-        ).order_by(Candidate.visit_at)
-    ).all():
-        add(candidate.visit_at.date(), "visit", f"Visite de {candidate.name}", candidate.property_id,
-            f"/properties/{candidate.property_id}/candidates#candidate-{candidate.id}", f"visit-{candidate.id}",
-            time=candidate.visit_at.strftime("%H:%M") if candidate.visit_at.time() != time.min else None,
-            people=candidate.name)
+    _candidate_items(session, property_ids, today, limit, reply_days, add)
 
     from app.services import property_contracts
 
@@ -326,6 +315,80 @@ def upcoming(
 
     items.sort(key=lambda item: (item["date"], item["time"] or "", item["property_name"], item["title"]))
     return items
+
+
+def reply_days(user) -> int:
+    """The user's delay to answer a candidate (no user: the default)."""
+    value = getattr(user, "candidate_reply_days", None)
+    return REPLY_DAYS if value is None else value
+
+
+def _candidate_items(session: Session, property_ids: list[int], today: date, limit: date, reply_days: int, add) -> None:
+    """Candidates: the coming visits; « Répondre à … » once ``reply_days`` passed since the last
+    news from us (the candidate added or changed, the visit, the last letter sent); and once a
+    candidate is retained, a reminder to send a refusal to those still waiting. Two queries."""
+    from app.models import Candidate, Letter
+    from app.services.candidates import CLOSED
+
+    candidates = session.exec(
+        select(Candidate).where(Candidate.property_id.in_(property_ids), Candidate.status.not_in(CLOSED))
+        .order_by(Candidate.created_at)
+    ).all()
+    if not candidates:
+        return
+    start = datetime.combine(today, time.min)
+    for candidate in candidates:
+        if candidate.status != "accepted" and candidate.visit_at is not None and \
+                start <= candidate.visit_at < datetime.combine(limit + timedelta(days=1), time.min):
+            add(candidate.visit_at.date(), "visit", f"Visite de {candidate.name}", candidate.property_id,
+                f"/properties/{candidate.property_id}/candidates#candidate-{candidate.id}", f"visit-{candidate.id}",
+                time=candidate.visit_at.strftime("%H:%M") if candidate.visit_at.time() != time.min else None,
+                people=candidate.name)
+
+    retained: dict[int, Candidate] = {}
+    for candidate in candidates:
+        if candidate.status == "accepted" and (
+                candidate.property_id not in retained or candidate.updated_at > retained[candidate.property_id].updated_at):
+            retained[candidate.property_id] = candidate
+    waiting = [candidate for candidate in candidates if candidate.status != "accepted"]
+    to_refuse: set[int] = set()
+    for property_id, chosen in retained.items():
+        others = [candidate for candidate in waiting
+                  if candidate.property_id == property_id and candidate.created_at <= chosen.updated_at]
+        to_refuse.update(candidate.id for candidate in others)
+        if others:
+            day = chosen.updated_at.date()
+            names = ", ".join(candidate.name for candidate in others[:4]) + (" …" if len(others) > 4 else "")
+            add(day, "candidate_refusal",
+                f"Envoyer un refus {'aux ' + str(len(others)) + ' autres candidats' if len(others) > 1 else 'à ' + others[0].name}",
+                property_id, f"/properties/{property_id}/candidates", f"refusals-{property_id}-{chosen.id}",
+                f"Le logement est attribué à {chosen.name} : prévenez {names} (« Écrire un refus »).",
+                overdue=day < today)
+    if reply_days <= 0:
+        return
+    pending = [candidate for candidate in waiting if candidate.id not in to_refuse]
+    if not pending:
+        return
+    last_letter: dict[int, date] = {}
+    for candidate_id, sent_on in session.exec(
+        select(Letter.candidate_id, Letter.sent_on).where(
+            Letter.candidate_id.in_([candidate.id for candidate in pending]), Letter.status == "sent",
+            Letter.sent_on.is_not(None))
+    ).all():
+        last_letter[candidate_id] = max(sent_on, last_letter.get(candidate_id, sent_on))
+    for candidate in pending:
+        news = max(candidate.created_at.date(), candidate.updated_at.date(), last_letter.get(candidate.id, date.min))
+        if candidate.visit_at is not None and candidate.visit_at.date() <= today:
+            news = max(news, candidate.visit_at.date())
+        elif candidate.visit_at is not None:
+            continue  # a visit is planned: nothing to answer before it
+        due = news + timedelta(days=reply_days)
+        if due <= limit:
+            add(due, "candidate_reply", f"Répondre à {candidate.name}", candidate.property_id,
+                f"/properties/{candidate.property_id}/candidates#candidate-{candidate.id}",
+                f"reply-{candidate.id}-{due.isoformat()}",
+                f"Candidat sans nouvelle de votre part depuis le {news.strftime('%d/%m/%Y')} : "
+                "proposer une visite, demander les pièces, accepter ou refuser.", overdue=due < today)
 
 
 KIND_LABELS = {
@@ -340,6 +403,8 @@ KIND_LABELS = {
     "insurance": "Assurance du locataire",
     "lease_start": "Entrée dans les lieux",
     "visit": "Visite",
+    "candidate_reply": "Candidat à recontacter",
+    "candidate_refusal": "Refus à envoyer",
 }
 
 

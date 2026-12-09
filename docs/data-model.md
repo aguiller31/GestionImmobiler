@@ -159,6 +159,9 @@ are made by ordered migrations in `app/db.py`.
 | 40 | `letter_other_recipient` | Recipient typed by hand on a letter (`Letter.other_name`, `other_address`, `other_email`) |
 | 41 | `weekly_digest` | Weekly e-mail summary chosen by the user (`User.weekly_digest`) |
 | 42 | `property_lease_details` | Home description for its leases on the property (`Property.lease_details`), copied from the latest lease |
+| 43 | `event_task_details` | Time, place and people of events and tasks |
+| 44 | `user_template_prefs` | « Mes modèles » of each user (`User.template_prefs`) |
+| 45 | `candidate_reply_days` | Days before the agenda reminds to answer a candidate (`User.candidate_reply_days`, 7 by default) |
 
 ### Writing a migration
 

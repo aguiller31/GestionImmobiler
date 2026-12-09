@@ -845,7 +845,7 @@ def dashboard(request: Request, session: Session = Depends(get_session)):
         today=date.today(),
         upcoming=(
             checklists_svc.attach(session, user.id, _dashboard_deadlines(
-                agenda_svc.upcoming(session, property_cards, horizon_days=30)))
+                agenda_svc.upcoming(session, property_cards, horizon_days=30, reply_days=agenda_svc.reply_days(user))))
             if user is not None
             else []
         ),

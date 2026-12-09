@@ -42,7 +42,7 @@ def weekly(session: Session, user: User, today: date) -> tuple[str, str] | None:
 
     properties = [item for item in list_user_properties(session, user.id) if not item.archived]
     unpaid = rent.overdue_rents(session, [item.id for item in properties], today)
-    items = agenda.upcoming(session, properties, today, horizon_days=WEEK_DAYS)
+    items = agenda.upcoming(session, properties, today, horizon_days=WEEK_DAYS, reply_days=agenda.reply_days(user))
     late = [item for item in items if item.get("overdue")]
     week = [item for item in items if not item.get("overdue") and item["date"] <= today + timedelta(days=WEEK_DAYS)]
     if not (unpaid or late or week):

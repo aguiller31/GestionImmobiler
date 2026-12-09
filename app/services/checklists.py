@@ -318,7 +318,7 @@ def reminders(session: Session, user: User, today: date, limit: int = 4) -> list
 
     properties = [item for item in list_user_properties(session, user.id) if not item.archived]
     tomorrow = today + timedelta(days=1)
-    items = [item for item in agenda.upcoming(session, properties, today, horizon_days=1)
+    items = [item for item in agenda.upcoming(session, properties, today, horizon_days=1, reply_days=agenda.reply_days(user))
              if item["date"] in (today, tomorrow) and not item.get("overdue")]
     messages = []
     for item in attach(session, user.id, items):

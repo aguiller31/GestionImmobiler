@@ -41,8 +41,9 @@ from app.models import (
     Property,
     PropertyMember,
     Task,
+    User,
 )
-from app.services.agenda import _fold, _ics_escape, ics_span, upcoming
+from app.services.agenda import _fold, _ics_escape, ics_span, reply_days, upcoming
 from app.services.text import normalize
 from app.services.formatting import s
 
@@ -467,7 +468,8 @@ def desired_items(session: Session, account: CalendarAccount, today: date | None
                 event.start_time, event.end_time, event.location, event.people,
                 checklist=lists.get(f"event-{event.id}"))}
     if account.sync_deadlines:
-        deadlines = [item for item in upcoming(session, properties, today, horizon_days=DEADLINE_HORIZON_DAYS)
+        deadlines = [item for item in upcoming(session, properties, today, horizon_days=DEADLINE_HORIZON_DAYS,
+                                             reply_days=reply_days(session.get(User, account.user_id)))
                      if item["kind"] not in {"event", "task"}]
         for item in checklists.attach(session, account.user_id, deadlines):
             uid = f"{item['uid']}@gestion-immobiliere"

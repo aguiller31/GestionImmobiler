@@ -188,3 +188,19 @@ unique names, and sensitive documents only when the user asks for them.
 
 **Verified by:**
 - `tests/test_applications.py::test_zip_layout_sensitive_toggle_and_collision`
+
+### LET-023 Reminders to answer candidates and to send refusals
+
+**Statement.** Each user SHALL set, on the candidates page, a number of days (0 to 60, 7 by
+default, 0: no reminder) after which the agenda reminds them to answer a candidate still waiting
+(« Répondre à … »), counted from the last news from them: the candidate added or changed, a visit
+held, the last letter sent to them; no reminder SHALL be given while a visit is planned, nor for
+refused or withdrawn candidates. Once a candidate is retained, the agenda SHALL remind to send a
+refusal to the candidates who applied before and are still waiting (« Envoyer un refus aux N autres
+candidats », dated the day of the choice, late afterwards), until they are all refused or withdrawn;
+those SHALL then get no « Répondre à » reminder. Like any agenda entry, these reminders SHALL go to
+the dashboard, the morning notification, the weekly summary, the `.ics` export and Nextcloud.
+
+**Verified by:**
+- `tests/test_candidate_reminders.py::test_a_reminder_to_answer_a_candidate_after_some_days`
+- `tests/test_candidate_reminders.py::test_a_reminder_to_send_refusals_once_a_candidate_is_retained`

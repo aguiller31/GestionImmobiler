@@ -850,7 +850,7 @@ def delete_task(property_id: int, task_id: int, request: Request, session: Sessi
 def agenda_page(request: Request, session: Session = Depends(get_session)):
     user = _require_user(request, session)
     properties = list_user_properties(session, user.id)
-    items = checklists.attach(session, user.id, agenda_svc.upcoming(session, properties, horizon_days=90))
+    items = checklists.attach(session, user.id, agenda_svc.upcoming(session, properties, horizon_days=90, reply_days=agenda_svc.reply_days(user)))
     return _render(
         request, "agenda.html", session,
         items=items, kind_labels=agenda_svc.KIND_LABELS, today=date.today(),
@@ -903,7 +903,8 @@ async def agenda_add_task(request: Request, session: Session = Depends(get_sessi
 @router.get("/agenda.ics")
 def agenda_ics(request: Request, session: Session = Depends(get_session)):
     user = _require_user(request, session)
-    items = agenda_svc.upcoming(session, list_user_properties(session, user.id), horizon_days=365)
+    items = agenda_svc.upcoming(session, list_user_properties(session, user.id), horizon_days=365,
+                                 reply_days=agenda_svc.reply_days(user))
     checklists.attach(session, user.id, items)
     return Response(
         agenda_svc.to_ics(items, str(request.base_url)),

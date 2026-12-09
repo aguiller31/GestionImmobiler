@@ -1,8 +1,8 @@
 {# Upcoming deadlines. Needs `items`, `today`; optional `compact`. #}
 {% from "partials/icons.html" import icon %}
 {% from "partials/checklist.html" import checklist_box %}
-{% set kind_icons = {'event': 'calendar', 'task': 'check', 'lease_end': 'key', 'deposit': 'euro', 'revision': 'euro', 'insurance': 'file', 'diagnostic': 'clipboard', 'guarantee': 'users', 'contract': 'receipt', 'lease_start': 'key', 'visit': 'users'} %}
-{% set kind_labels = {'event': 'Événement', 'task': 'Tâche', 'lease_end': 'Fin de bail', 'deposit': 'Dépôt de garantie', 'revision': 'Révision du loyer', 'insurance': 'Assurance du locataire', 'diagnostic': 'Diagnostic', 'guarantee': 'Garantie', 'contract': 'Contrat', 'lease_start': 'Entrée dans les lieux', 'visit': 'Visite'} %}
+{% set kind_icons = {'event': 'calendar', 'task': 'check', 'lease_end': 'key', 'deposit': 'euro', 'revision': 'euro', 'insurance': 'file', 'diagnostic': 'clipboard', 'guarantee': 'users', 'contract': 'receipt', 'lease_start': 'key', 'visit': 'users', 'candidate_reply': 'mail', 'candidate_refusal': 'mail'} %}
+{% set kind_labels = {'event': 'Événement', 'task': 'Tâche', 'lease_end': 'Fin de bail', 'deposit': 'Dépôt de garantie', 'revision': 'Révision du loyer', 'insurance': 'Assurance du locataire', 'diagnostic': 'Diagnostic', 'guarantee': 'Garantie', 'contract': 'Contrat', 'lease_start': 'Entrée dans les lieux', 'visit': 'Visite', 'candidate_reply': 'Candidat à recontacter', 'candidate_refusal': 'Refus à envoyer'} %}
 {# Late deadlines first, on their own, so they are not lost among the coming ones. #}
 {% set late_items = items|selectattr('overdue')|list %}
 {% set coming_items = items|rejectattr('overdue')|list %}

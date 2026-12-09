@@ -516,7 +516,7 @@ def test_upcoming_gathers_every_deadline_in_seven_queries(session, database_engi
     session.refresh(home)
 
     items, queries = _count_queries(database_engine, lambda: agenda.upcoming(session, [home], today))
-    assert queries == 7  # events, tasks, leases, guarantees, diagnostics, visits, contracts
+    assert queries == 7  # events, tasks, leases, guarantees, diagnostics, candidates, contracts
     found = [(item["kind"], item["title"], item["date"], item["overdue"]) for item in items]
     assert found == [
         ("task", "Relancer le syndic", date(2026, 12, 1), True),

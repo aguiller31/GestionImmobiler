@@ -6,7 +6,7 @@ unless `APP_VERSION` is set in `.env`.
 
 ## Unreleased
 
-Database migrations 33 to 44 run by themselves at start-up; take a backup before upgrading. The
+Database migrations 33 to 45 run by themselves at start-up; take a backup before upgrading. The
 new `letters`, `template_shares`, `bank_accounts`, `checklists` and `checklist_runs` tables are created
 at start-up too.
 
@@ -75,6 +75,9 @@ at start-up too.
   chosen), ticked right on the agenda and the dashboard. The agenda now shows coming candidate
   visits and move-in days. Reminders the day before and on the day: morning phone notification,
   and two alarms with the list in the `.ics` export and Nextcloud (FIN-033).
+- Candidates: the agenda reminds to answer a candidate after a number of days without news from
+  you (7 by default, set on the candidates page, 0 for none), and once a candidate is retained, to
+  send a refusal to the others still waiting (LET-023).
 - Events take a start and end time, a place and the people taking part; tasks take a time, a
   place, people and notes, and can now be edited (pencil). The details show in the lists and the
   agenda, and the calendar export and Nextcloud get timed appointments with their place.

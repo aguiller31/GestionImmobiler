@@ -462,6 +462,11 @@ def _migration_weekly_digest(connection) -> None:
     _add_column(connection, "users", "weekly_digest", "BOOLEAN NOT NULL DEFAULT 0")
 
 
+def _migration_candidate_reply_days(connection) -> None:
+    # Agenda reminder to answer the candidates (services/agenda.py), after 7 days by default.
+    _add_column(connection, "users", "candidate_reply_days", "INTEGER NOT NULL DEFAULT 7")
+
+
 def _migration_property_lease_details(connection) -> None:
     # The home's description for its leases moves from each lease to the property: start from the
     # most recent lease that has one.
@@ -575,6 +580,7 @@ MIGRATIONS = [
     (42, _migration_property_lease_details),
     (43, _migration_event_task_details),
     (44, _migration_user_template_prefs),
+    (45, _migration_candidate_reply_days),
 ]
 
 

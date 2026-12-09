@@ -173,6 +173,8 @@ class User(SQLModel, table=True):
     template_prefs: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     # Weekly e-mail summary (services/digest.py): unpaid rents and the week's deadlines, on Mondays.
     weekly_digest: bool = Field(default=False)
+    # Agenda reminder to answer a candidate after so many days without news from us (0: none).
+    candidate_reply_days: int = Field(default=7)
 
 
 class Contact(SQLModel, table=True):

@@ -68,6 +68,13 @@
   <p class="page-intro">Suivez les candidats à la location et comparez leurs dossiers{% if monthly_cost_cents %} pour un loyer charges comprises de {{ monthly_cost_cents|euros }} €{% endif %}.
     Seules les pièces de la liste légale peuvent être demandées ; le plus simple est de demander le lien de leur dossier <a href="https://www.dossierfacile.logement.gouv.fr/" target="_blank" rel="noopener">DossierFacile</a>.
     Les candidats non retenus ou désistés sont effacés {{ retention_days }} jours après.</p>
+  <form method="post" action="/properties/{{ property.id }}/candidates/reply-days" class="reply-days-form">
+    <label class="inline-label">{{ icon('calendar') }} Me rappeler dans l’agenda de répondre à un candidat au bout de
+      <input type="number" name="days" min="0" max="60" value="{{ current_user.candidate_reply_days }}" aria-describedby="reply-days-help"> jours sans nouvelle de ma part</label>
+    <button type="submit" class="compact secondary outline">Enregistrer</button>
+    {% if request.query_params.get('reply_days') %}<span class="muted" role="status">{{ icon('check') }} Enregistré.</span>{% endif %}
+    <small id="reply-days-help" class="muted">0 : pas de rappel. Dès qu’un candidat est retenu, l’agenda rappelle aussi d’envoyer un refus aux autres.</small>
+  </form>
   {% if error %}<p class="notice error" role="alert">{{ icon('alert') }} {{ error }}</p>{% endif %}
 
   <section class="card">

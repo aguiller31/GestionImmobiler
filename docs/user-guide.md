@@ -507,6 +507,12 @@ them; click a name to open that candidate's panel on the right: documents to tic
   with the same e-mail or name. A guarantor added by hand is added to your contacts too unless you
   untick it (CON-010).
 
+**Reminders.** The agenda reminds you to answer a candidate after a number of days without news
+from you (from when they were added or changed, their visit, or your last letter; none while a
+visit is planned): set it at the top of the candidates page (7 days by default, 0 for none). Once
+you retain a candidate, it reminds you to send a refusal to the others still waiting (« Envoyer un
+refus aux N autres candidats »), until each is refused (LET-023).
+
 ## Letters: visits, documents, acceptance, refusal, notice
 
 « Courriers » (main menu, or « Plus › Courriers » on a property for its letters only) writes the

@@ -196,7 +196,7 @@ def digest(session: Session, user: User, today: date) -> tuple[str, str] | None:
     from app.services.properties import list_user_properties
 
     properties = [item for item in list_user_properties(session, user.id) if not item.archived]
-    items = [item for item in agenda.upcoming(session, properties, today, horizon_days=0) if item["date"] <= today]
+    items = [item for item in agenda.upcoming(session, properties, today, horizon_days=0, reply_days=agenda.reply_days(user)) if item["date"] <= today]
     if not items:
         return None
     late = sum(1 for item in items if item.get("overdue"))
