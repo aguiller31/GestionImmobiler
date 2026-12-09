@@ -28,7 +28,17 @@
       <textarea id="{{ id }}" name="{{ opt.key }}" rows="{{ 12 if opt.limit > 1000 else 4 if opt.limit > 600 else 2 }}" maxlength="{{ opt.limit }}">{{ value }}</textarea>
     {% elif opt.type == 'date' %}
       <label for="{{ id }}">{{ opt.label }}</label>
+      {% if opt.relative %}{% set delay = values.get(opt.key ~ '_after', '') %}
+        <span class="letter-date-after">
+          <select name="{{ opt.key }}_after" aria-label="{{ opt.label }} : quand" data-date-after="{{ id }}">
+            {% for key, label in after_receipt %}<option value="{{ key }}" {% if key == delay %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+          <input id="{{ id }}" type="date" name="{{ opt.key }}" value="{{ value.isoformat() if value and not delay else '' }}"{% if delay %} hidden{% endif %}>
+          {% if delay and value %}<small class="muted">soit vers le {{ value.strftime('%d/%m/%Y') }}</small>{% endif %}
+        </span>
+      {% else %}
       <input id="{{ id }}" type="date" name="{{ opt.key }}" value="{{ value.isoformat() if value else '' }}">
+      {% endif %}
     {% elif opt.type == 'amount' %}
       <label for="{{ id }}">{{ opt.label }} (€)</label>
       <input id="{{ id }}" name="{{ opt.key }}" inputmode="decimal" value="{{ value|euros if value else '' }}">

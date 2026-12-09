@@ -555,6 +555,12 @@ property concerned.
   when it is too late for that date, when a mention is missing, for a protected tenant over 65,
   a home bought already let, co-tenants and spouses. A bail mobilité or a student lease ends by
   itself: you get a reminder of the end date instead.
+
+  **Notice of a parking or cellar** (LTR-020): next to « Fin de la location », choose « à une date
+  précise » or a delay (« 1 mois après réception »…). The letter then writes « un mois après la
+  réception de cette lettre recommandée » (or the hand delivery, or the service by a commissaire de
+  justice); the checks show the estimated date, counting three days of delivery, and warn when the
+  delay is shorter than the notice of the contract.
 - **Send it**: copy the text, open it in your mail program, or save it with the PDF in your
   mailbox drafts (« Enregistrer dans mes brouillons e-mail »). Send the notice itself by
   registered letter with acknowledgement of receipt, by a commissaire de justice or by hand

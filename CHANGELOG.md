@@ -33,6 +33,11 @@ new `letters` and `template_shares` tables are created at start-up too.
 - The documents asked of candidates can depend on their case: end a line with `[si étudiant]`,
   `[si Visale]`, `[si sans garant]`… (LET-017).
 
+### Letters
+- The end of a parking or cellar contract can be « 1 mois après réception » (8 or 15 days, 1 to 6
+  months) instead of a date: the letter writes the delay after the registered letter, hand delivery
+  or service, and the date is estimated for the checks and the exit task (LTR-020).
+
 ### Paper inspection report
 - New layout « Bailleur, locataire, constat final »: the landlord's condition from the inventory,
   a tenant column filled only in case of disagreement, a final finding, with quantity,

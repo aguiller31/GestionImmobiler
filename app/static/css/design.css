@@ -2817,3 +2817,5 @@ pre.tpl-guide-code { margin: .3rem 0 .8rem; padding: .7rem .9rem; border-radius:
 .tpl-share-sent { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; }
 .tpl-share-sent form { margin: 0; }
 main ul.tpl-shares > li { list-style: none; margin: 0; }
+.letter-date-after { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.letter-date-after select, .letter-date-after input { width: auto; margin: 0; }

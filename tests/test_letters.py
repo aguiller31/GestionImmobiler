@@ -379,3 +379,43 @@ def test_free_message_to_any_contact_with_placeholders_and_logged_in_exchanges(s
     lea = candidates.add(session, home.id, {"name": "Léa Petit", "email": "lea@example.org"}, owner.id)
     offered = [item["value"] for item in svc.for_contact(session, owner.id, lea.contact_id)["choices"]]
     assert f"visit|c{lea.id}|" in offered and f"received|c{lea.id}|" in offered and f"refuse|c{lea.id}|" in offered
+
+
+def test_a_date_can_be_a_delay_after_the_registered_letter_is_received(session, owner, client_for):
+    parking = _property(session, owner, kind="parking", name="Place 7")
+    driver = save_tenant(session, parking.id, {"name": "Tom Roux", "rent_cents": 8000, "charges_cents": 0,
+                                                "deposit_cents": 0, "lease_start": date(2025, 1, 1)})
+    letter = _letter(session, owner, "notice", f"t{driver.id}", notice_months="1", end_date_after="1m", delivery="lrar")
+    output, ctx = _text(session, owner, letter)
+    values = svc.values(letter, ctx)
+    # Estimated from today plus the days of delivery, for the checks, the tasks and the variables.
+    assert values["end_date_after"] == "1m" and values["end_date"] == date(2026, 4, 5)
+    assert "prendra fin un mois après la réception de cette lettre recommandée" in output.letter[0]
+    assert "un mois après la réception de cette lettre recommandée" in output.body
+    notes = svc.checks(letter, ctx, values)
+    assert any(level == "info" and "Fin estimée au 05/04/2026" in text for level, text in notes)
+    # Shorter than the notice of the contract: a warning.
+    letter = _letter(session, owner, "notice", f"t{driver.id}", notice_months="2", end_date_after="15d", delivery="hand")
+    output, ctx = _text(session, owner, letter)
+    assert "quinze jours après la remise de cette lettre en main propre" in output.letter[0]
+    assert any(level == "warning" and "plus court que le préavis" in text
+               for level, text in svc.checks(letter, ctx, svc.values(letter, ctx)))
+    # Once sent, the estimate starts from the day sent: the exit task is due then.
+    svc.mark_sent(session, owner, letter, date(2026, 3, 10))
+    assert svc.values(letter, svc.context(session, owner, letter))["end_date"] == date(2026, 3, 28)
+
+    # The editor offers the delays; an unknown one is refused; a template keeps the delay.
+    client = client_for(owner)
+    letter = _letter(session, owner, "notice", f"t{driver.id}")
+    page = client.get(f"/letters/{letter.id}").text
+    assert 'name="end_date_after"' in page and "1 mois après réception" in page
+    response = client.post(f"/letters/{letter.id}", data={"end_date_after": "1m", "notice_months": "1", "tone": "sober",
+                                                           "closing": "auto", "delivery": "lrar"})
+    assert response.status_code in (200, 303)
+    session.refresh(letter)
+    assert svc.stored(letter)["end_date_after"] == "1m"
+    with pytest.raises(ValueError):
+        svc.parse("notice", svc.context(session, owner, letter), {"end_date_after": "1an", "notice_months": "1",
+                                                                  "tone": "sober", "closing": "auto", "delivery": "lrar"})
+    template = svc.save_as_template(session, owner, letter, "Fin de parking — un mois")
+    assert svc.stored(template)["end_date_after"] == "1m"

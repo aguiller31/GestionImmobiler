@@ -12,6 +12,11 @@
       });
       element.hidden = !current.some((value) => wanted.includes(value));
     });
+    // A date « X après réception »: the day is typed only for « à une date précise ».
+    form.querySelectorAll("select[data-date-after]").forEach((select) => {
+      const input = document.getElementById(select.dataset.dateAfter);
+      if (input) input.hidden = select.value !== "";
+    });
   }
   document.addEventListener("change", (event) => {
     const form = event.target.closest && event.target.closest("form[data-letter-form]");

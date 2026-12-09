@@ -94,6 +94,35 @@ def _fr(day: date | None) -> str:
     return day.strftime("%d/%m/%Y") if day else ""
 
 
+# A date may be set « X après la réception de la lettre » instead of a day: the option
+# ``<key>_after`` holds the delay, the date itself is then an estimate (sent on, or today, plus the
+# days of delivery) used for the checks, the tasks and the variables.
+AFTER_RECEIPT = (("", "à une date précise"), ("8d", "8 jours après réception"), ("15d", "15 jours après réception"),
+                 ("1m", "1 mois après réception"), ("2m", "2 mois après réception"), ("3m", "3 mois après réception"),
+                 ("6m", "6 mois après réception"))
+DELIVERY_DAYS = 3  # a registered letter is usually delivered within three days
+_AFTER_WORDS = {"8d": "huit jours", "15d": "quinze jours", "1m": "un mois", "2m": "deux mois", "3m": "trois mois",
+                "6m": "six mois"}
+_RECEIPT = {"lrar": "la réception de cette lettre recommandée", "bailiff": "la signification de cette lettre",
+            "hand": "la remise de cette lettre en main propre"}
+
+
+def after_receipt(start: date, delay: str) -> date:
+    """The day ``delay`` after ``start`` (the day of receipt)."""
+    if delay.endswith("m"):
+        return add_months(start, int(delay[:-1]))
+    return start + timedelta(days=int(delay[:-1]))
+
+
+def when(v: dict, key: str) -> str:
+    """« le 1er mars 2027 » or « un mois après la réception de cette lettre recommandée »."""
+    delay = v.get(f"{key}_after") or ""
+    if delay in _AFTER_WORDS:
+        return f"{_AFTER_WORDS[delay]} après {_RECEIPT.get(v.get('delivery', ''), 'la réception de ce courrier')}"
+    day = v.get(key)
+    return f"le {long_date(day)}" if day else "le …"
+
+
 # ---------------------------------------------------------------------------------------------
 # Context: who writes, to whom, about what
 
@@ -279,6 +308,7 @@ class Opt:
     hint: str | None = None
     limit: int = 300
     group: str = ""
+    relative: bool = False  # a date: may be « X après réception » (AFTER_RECEIPT)
 
 
 def _closing_opts(warm_default: str = "warm") -> list[Opt]:
@@ -509,7 +539,8 @@ def _notice_opts(ctx: Context) -> list[Opt]:
             *_closing_opts("sober"),
             Opt("notice_months", "Préavis prévu au contrat", "choice", (("1", "un mois"), ("2", "deux mois"), ("3", "trois mois")),
                 "1", group="Fin du contrat"),
-            Opt("end_date", "Fin de la location", "date", default=add_months(ctx.today, 1), group="Fin du contrat"),
+            Opt("end_date", "Fin de la location", "date", default=add_months(ctx.today, 1), group="Fin du contrat",
+                relative=True, hint="Une date précise, ou un délai compté à partir de la réception de la lettre."),
             Opt("motive_detail", "Raison, si vous souhaitez la donner (facultatif)", "longtext", limit=600, group="Fin du contrat"),
             *common_mail,
             Opt("mail", "Dans l’e-mail", "multi", (("thank", "remercier pour la location"), ("keys", "rappeler de rendre clés et badges"),
@@ -611,6 +642,12 @@ def values(letter: Letter, ctx: Context) -> dict:
         value = saved.get(opt.key, opt.default)
         if opt.type == "date":
             value = _date_value(value) or _date_value(opt.default)
+            if opt.relative:
+                delay = saved.get(f"{opt.key}_after") or ""
+                delay = delay if delay in dict(AFTER_RECEIPT) else ""
+                result[f"{opt.key}_after"] = delay
+                if delay:
+                    value = after_receipt((letter.sent_on or ctx.today) + timedelta(days=DELIVERY_DAYS), delay)
         elif opt.type == "multi":
             known = {key for key, _ in opt.choices}
             value = [item for item in (value if isinstance(value, list) else []) if item in known]
@@ -642,6 +679,11 @@ def parse(kind: str, ctx: Context, form) -> dict:
             if raw and _date_value(raw) is None:
                 raise ValueError(f"{opt.label} : date invalide.")
             result[opt.key] = raw or None
+            if opt.relative:
+                delay = str(form.get(f"{opt.key}_after", "")).strip()
+                if delay not in dict(AFTER_RECEIPT):
+                    raise ValueError(f"{opt.label} : délai inconnu.")
+                result[f"{opt.key}_after"] = delay
         elif opt.type == "amount":
             raw = str(form.get(opt.key, "")).strip()
             result[opt.key] = parse_amount(raw, opt.label.lower()) if raw else None
@@ -1053,14 +1095,14 @@ def _notice(ctx: Context, v: dict) -> Output:
     if kind == "standalone":
         months = {"1": "un mois", "2": "deux mois", "3": "trois mois"}[v["notice_months"]]
         letter.append(f"Par la présente, je mets fin au contrat de location de {_what(ctx)} situé{'e' if ctx.kind_value == 'cellar' else ''} "
-                      f"{address}, conclu le {start}, en respectant le préavis de {months} prévu au contrat. "
-                      f"La location prendra fin le {end_text}.")
+                      f"{address}, conclu le {start}, en respectant le préavis {'d’' if months.startswith('un') else 'de '}{months} prévu au contrat. "
+                      f"La location prendra fin {when(v, 'end_date')}.")
         if v["motive_detail"]:
             letter.append(v["motive_detail"])
         letter.append("Je vous remercie de libérer les lieux à cette date et de me remettre l’ensemble des clés, badges et "
                       "télécommandes qui vous ont été confiés.")
         paragraphs.append(f"Je vous écris pour vous prévenir que je mets fin à la location de {_what(ctx)} ({address}) : "
-                          f"en respectant le préavis de {months} prévu au contrat, elle prendra fin le {end_text}. "
+                          f"en respectant le préavis {'d’' if months.startswith('un') else 'de '}{months} prévu au contrat, elle prendra fin {when(v, 'end_date')}. "
                           + _delivery_sentence(v["delivery"]))
         if v["motive_detail"]:
             paragraphs.append(v["motive_detail"])
@@ -1339,6 +1381,16 @@ def checks(letter: Letter, ctx: Context, v: dict) -> list[tuple[str, str]]:
     if kind == "standalone":
         result.append(("info", "Contrat du Code civil : le préavis est celui prévu au contrat. Envoyez la lettre en "
                                "recommandé avec accusé de réception ou remettez-la contre signature."))
+        delay = v.get("end_date_after")
+        if delay:
+            short = (delay.endswith("d") or int(delay[:-1]) < int(v.get("notice_months") or 1))
+            result.append(("warning" if short else "info",
+                           (f"Le délai choisi est plus court que le préavis prévu au contrat ({v.get('notice_months')} mois). "
+                            if short else "")
+                           + f"Fin estimée au {_fr(end)}, en comptant {DELIVERY_DAYS} jours d’acheminement : la date "
+                             "exacte dépend du jour où la lettre est reçue (avis de réception)."))
+        elif end and add_months(ctx.today, int(v.get("notice_months") or 1)) > end:
+            result.append(("warning", "La date de fin laisse moins que le préavis prévu au contrat après l’envoi."))
         return result
     due = deadline(ctx, end) if end else None
     if end and due:

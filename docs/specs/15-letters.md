@@ -274,3 +274,17 @@ withdraw it.
 **Verified by:**
 - `tests/test_user_templates.py::test_templates_shared_between_users`
 - `tests/test_user_templates.py::test_merging_documents_lists_by_section`
+
+### LTR-020 Date set as a delay after the letter is received
+
+**Statement.** The end date of a notice ending a contract under the Code civil (parking, cellar) SHALL
+be either a precise date or a delay after the letter is received (8 or 15 days, 1, 2, 3 or 6
+months). With a delay, the letter SHALL write it in words after the way it is delivered (« un mois
+après la réception de cette lettre recommandée », « … la remise de cette lettre en main propre »,
+« … la signification de cette lettre »); the date used by the checks, the exit task and the variables
+SHALL be estimated from the day sent (or today) plus three days of delivery, and the checks SHALL say
+so and warn when the delay is shorter than the notice of the contract. A template SHALL keep the
+delay; an unknown delay SHALL be refused.
+
+**Verified by:**
+- `tests/test_letters.py::test_a_date_can_be_a_delay_after_the_registered_letter_is_received`

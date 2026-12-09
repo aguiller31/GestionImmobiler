@@ -67,6 +67,7 @@ def _editor(request, session, user, letter, error=None, status_code=200, templat
         mailed=request.query_params.get("mailed"),
         contact_id=letters_svc.recipient_contact_id(session, letter) if not letter.is_template else None,
         other=letters_svc.OTHER, own_properties=letters_svc.own_properties(session, user.id),
+        after_receipt=letters_svc.AFTER_RECEIPT,
     )
     response.status_code = status_code
     return response
