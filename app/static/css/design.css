@@ -1901,6 +1901,9 @@ dd { margin: 0 0 0.6rem; }
 .checklist-form input[type="checkbox"] { flex: none; margin: 0.1rem 0 0; }
 .checklist-box .checklist-form label:has(:checked) { color: var(--muted); text-decoration: line-through; }
 .checklist-form noscript, .checklist-form > input[type="hidden"] { grid-column: 1 / -1; }
+/* Contact page: « Lier en une fois les documents d'une recherche ». */
+.bulk-link .full-width { grid-column: 1 / -1; margin: 0; }
+.bulk-link form + form { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 /* « Personnaliser la liste des charges »: one section per line. */
 .charges-list-settings { margin-top: 1rem; }
 .charges-list-settings fieldset label.inline-label {

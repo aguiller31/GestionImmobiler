@@ -95,6 +95,10 @@ at start-up too.
   of the unfiltered list (DOC-044).
 - After an upload the list shows the documents just imported, alone, with their suggestions; an
   edit of one keeps the others listed, until « Voir tous les documents » (DOC-045).
+- On a contact page, « Lier en une fois les documents d'une recherche » replaces the link by
+  folder: the search of the Documents page (property, folder with its subfolders, words,
+  category, tag, name, type, dates) links every document found; « Voir ces documents » shows them
+  first. The page of all documents also takes a folder (CON-011).
 - A document's name opens its preview page instead of downloading it; « Télécharger » stays in the
   actions and on the preview page. Files the browser cannot show (Word, CSV…) get the same page
   with a message instead of an error.

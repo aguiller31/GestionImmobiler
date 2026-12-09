@@ -553,3 +553,60 @@ def test_link_one_document_from_the_contact_page_with_a_searchable_picker(sessio
     secret = session.exec(select(Document).where(Document.display_name == "Bail secret.pdf")).one()
     assert client.post(f"/contacts/{contact.id}/documents", data={"document_id": str(secret.id)}).status_code == 404
     assert client.post(f"/contacts/{contact.id}/documents", data={"document_id": ""}).status_code == 400
+
+
+def test_documents_of_a_search_linked_at_once_from_the_contact(session, client_for):
+    """« Lier en une fois les documents d'une recherche »: the search of the documents page (property,
+    folder and its subfolders, words, category, tag, columns) links every document found, on every
+    page, and the contact to their property; a search without criteria is refused (CON-011)."""
+    from app.models import DocumentContact, DocumentTag, Tag
+
+    user = User(name="Alice")
+    session.add(user)
+    session.commit()
+    property_ = _property(session, user)
+    other = _property(session, user, "Garage")
+    contact = create_contact(session, "organization", "Plombier Fictif", user.id)
+    folder = Folder(property_id=property_.id, name="Travaux", name_norm="travaux")
+    session.add(folder)
+    session.commit()
+    sub = Folder(property_id=property_.id, name="Devis", name_norm="devis", parent_id=folder.id)
+    session.add(sub)
+    session.commit()
+    in_folder = _document(session, property_, user, "Facture plomberie.pdf", folder.id)
+    in_sub = _document(session, property_, user, "Devis plomberie.pdf", sub.id)
+    _document(session, property_, user, "Taxe foncière.pdf")
+    elsewhere = _document(session, other, user, "Facture plomberie garage.pdf")
+    tag = Tag(name="fuite")
+    session.add(tag)
+    session.commit()
+    session.add(DocumentTag(document_id=elsewhere.id, tag_id=tag.id))
+    session.commit()
+    client = client_for(user)
+
+    response = client.post(f"/contacts/{contact.id}/link-search", data={"role": ""}, follow_redirects=False)
+    assert "link_error=" in response.headers["location"]
+    assert "Choisissez au moins un crit" in client.get(response.headers["location"]).text
+
+    response = client.post(f"/contacts/{contact.id}/link-search", data={"folder": str(folder.id), "search": "plomberie"},
+                           follow_redirects=False)
+    assert response.headers["location"].endswith("linked=2")
+    linked = {link.document_id for link in session.exec(
+        select(DocumentContact).where(DocumentContact.contact_id == contact.id)).all()}
+    assert linked == {in_folder.id, in_sub.id}
+    assert session.exec(select(ContactProperty).where(ContactProperty.contact_id == contact.id)).one().property_id == property_.id
+
+    response = client.post(f"/contacts/{contact.id}/link-search", data={"tag": "fuite", "role": "other"},
+                           follow_redirects=False)
+    assert response.headers["location"].endswith("linked=1")
+    assert {link.property_id for link in session.exec(
+        select(ContactProperty).where(ContactProperty.contact_id == contact.id)).all()} == {property_.id, other.id}
+    # Another user's folder or property is refused.
+    response = client.post(f"/contacts/{contact.id}/link-search", data={"folder": "99999"}, follow_redirects=False)
+    assert "link_error=" in response.headers["location"]
+    # « Voir ces documents »: the page of all documents takes the same search, the folder included.
+    page = client.get(f"/documents?folder={folder.id}&search=plomberie").text
+    assert "Facture plomberie.pdf" in page and "Devis plomberie.pdf" in page and "garage" not in page
+    assert "Dossier « Travaux » et ses sous-dossiers" in page
+    detail = client.get(f"/contacts/{contact.id}").text
+    assert 'action="/contacts/' in detail and "link-search" in detail and "link-folder" not in detail

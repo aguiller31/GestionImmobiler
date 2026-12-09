@@ -272,7 +272,9 @@
   document.addEventListener("submit", (event) => {
     if (event.defaultPrevented || event.target.hasAttribute("hx-post") || event.target.hasAttribute("hx-get")) return;
     const button = event.submitter;
-    if (button && button.tagName === "BUTTON") {
+    // A submission into another tab (formtarget="_blank") leaves this page as it is.
+    const target = (button && button.getAttribute("formtarget")) || event.target.getAttribute("target");
+    if (button && button.tagName === "BUTTON" && target !== "_blank") {
       setTimeout(() => button.setAttribute("aria-busy", "true"), 0);
     }
   });

@@ -960,7 +960,13 @@ def link_folder_documents(
             Document.trashed_at.is_(None),
         )
     ).all()
-    for document_id in documents:
+    return link_documents(session, contact_id, list(documents), role=role)
+
+
+def link_documents(session: Session, contact_id: int, document_ids: list[int], *,
+                   role: ContactRole | str | None = None) -> int:
+    """Link these documents to the contact at once, confirmed (a link already there is kept)."""
+    for document_id in document_ids:
         link_document(
             session,
             document_id,
@@ -971,7 +977,7 @@ def link_folder_documents(
             commit=False,
         )
     session.commit()
-    return len(documents)
+    return len(document_ids)
 
 
 def link_application_documents(

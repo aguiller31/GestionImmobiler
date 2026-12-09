@@ -61,6 +61,7 @@ from app.services.documents import (
     ColumnFilters,
     create_zip,
     delete_document as delete_document_service,
+    folder_with_subfolders,
     invoices_by_year,
     list_document_tags,
     list_documents,
@@ -743,6 +744,7 @@ def all_documents_page(
     sort: str = "date_desc",
     page: int = 1,
     tag: str = "",
+    folder: str = "",
     session: Session = Depends(get_session),
 ):
     """Every document of the user's properties in one place (no invoice filter)."""
@@ -750,6 +752,16 @@ def all_documents_page(
     properties = list_user_properties(session, user.id)
     selected_property = int(property_id) if property_id.isdigit() else None
     column_filters = ColumnFilters.from_query(request.query_params)
+    folder_ids = None
+    folder_name = ""
+    if folder.isdigit():
+        try:
+            folder_property, folder_ids = folder_with_subfolders(session, int(folder), [item.id for item in properties])
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        if selected_property is not None and selected_property != folder_property:
+            folder_ids = []
+        folder_name = session.get(Folder, int(folder)).name
     try:
         rows, total = list_user_documents(
             session,
@@ -762,12 +774,14 @@ def all_documents_page(
             page=page,
             tag=tag.strip(),
             column_filters=column_filters,
+            folder_ids=folder_ids,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     page_count = max(1, (total + DOCUMENT_PAGE_SIZE - 1) // DOCUMENT_PAGE_SIZE)
     filters = {
         "property_id": property_id if selected_property else "",
+        "folder": folder if folder_ids is not None else "",
         "category": category,
         "tag": tag.strip(),
         "search": search.strip(),
@@ -792,6 +806,7 @@ def all_documents_page(
         columns=column_filters,
         file_types=FILE_TYPES,
         query_base=urlencode({key: value for key, value in filters.items() if value}),
+        folder_name=folder_name,
     )
 
 

@@ -831,6 +831,12 @@ appear and loan applications (CON-002). Contacts found in documents are suggeste
 contacts can be merged (CON-004). A contact who is the tenant of a lease in progress cannot be
 deleted (CON-007).
 
+« Lier en une fois les documents d'une recherche », on a contact page, takes the search of the
+Documents page (property, folder and its subfolders, words, category, tag, name, file type,
+dates) and links every document it finds to the contact, with a role; « Voir ces documents »
+shows them first in a new tab. Documents of a loan application can still be linked at once
+(CON-011).
+
 ### Exchanges
 
 Each contact has a timeline « Échanges », also shown on the property page: e-mails, calls, visits

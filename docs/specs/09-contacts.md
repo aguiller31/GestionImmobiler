@@ -245,3 +245,15 @@ SHALL be explained.
 - `tests/test_mailer.py::test_smtp_server_is_derived_from_imap_or_given`
 - `tests/test_mailer.py::test_send_as_user_builds_and_sends_with_attachments`
 - `tests/test_mailer.py::test_send_as_user_explains_missing_account_or_address`
+
+### CON-011 Documents of a search linked at once
+
+**Statement.** On a contact page, « Lier en une fois les documents d'une recherche » SHALL take the
+search of the page of all documents (property, folder with its subfolders, words, category, tag,
+name, file type, date range) and link every document it finds, on every page (2,000 at most),
+confirmed, with the chosen role, and link the contact to each property of those documents. A
+search without any criterion SHALL be refused, and a folder or property of someone else SHALL not
+be searched. « Voir ces documents » SHALL open the page of all documents with the same search.
+
+**Verified by:**
+- `tests/test_contacts.py::test_documents_of_a_search_linked_at_once_from_the_contact`

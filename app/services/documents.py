@@ -409,12 +409,46 @@ def list_user_documents(
     tag: str = "",
     page_size: int | None = None,
     column_filters: ColumnFilters | None = None,
+    folder_ids: list[int] | None = None,
 ) -> tuple[list[tuple[Document, str]], int]:
     """Documents of every property the user belongs to, with the property name.
 
     ``origin="email"`` keeps only e-mail attachments (documents linked to an
     interaction). Two queries (count + page), whatever the number of properties.
     """
+    query = _user_documents_query(property_ids, property_id=property_id, category=category, search=search,
+                                  origin=origin, tag=tag, column_filters=column_filters, folder_ids=folder_ids)
+    if query is None:
+        return [], 0
+    sort_columns = {
+        "date_desc": (Document.doc_date.desc(), Document.id.desc()),
+        "date_asc": (Document.doc_date.asc(), Document.id.asc()),
+        "name": (Document.display_name.collate("NOCASE"), Document.id),
+        "name_desc": (Document.display_name.collate("NOCASE").desc(), Document.id.desc()),
+        "property": (Property.name.collate("NOCASE"), Document.doc_date.desc()),
+        "category": (Document.category, Document.display_name.collate("NOCASE")),
+        "recent": (Document.id.desc(),),
+    }
+    if sort not in sort_columns:
+        raise ValueError("Tri invalide.")
+    total = session.exec(
+        select(func.count()).select_from(query.order_by(None).subquery())
+    ).one()
+    page = max(1, page)
+    size = page_size or PAGE_SIZE
+    rows = session.exec(
+        query.order_by(*sort_columns[sort])
+        .offset((page - 1) * size)
+        .limit(size)
+    ).all()
+    return [(document, name) for document, name in rows], total
+
+
+def _user_documents_query(property_ids: list[int], *, property_id: int | None = None, category: str = "",
+                          search: str = "", origin: str = "", tag: str = "",
+                          column_filters: ColumnFilters | None = None, folder_ids: list[int] | None = None):
+    """The search of the page of all documents, as a query on (Document, property name); None when
+    the user has no property. ``folder_ids`` keeps the documents of those folders."""
     from app.models import InteractionDocument
 
     if property_id is not None:
@@ -422,7 +456,7 @@ def list_user_documents(
             raise ValueError("Bien introuvable.")
         property_ids = [property_id]
     if not property_ids:
-        return [], 0
+        return None
     query = (
         select(Document, Property.name)
         .join(Property, Property.id == Document.property_id)
@@ -447,28 +481,36 @@ def list_user_documents(
         raise ValueError("Origine invalide.")
     for condition in (column_filters.conditions() if column_filters else []):
         query = query.where(condition)
-    sort_columns = {
-        "date_desc": (Document.doc_date.desc(), Document.id.desc()),
-        "date_asc": (Document.doc_date.asc(), Document.id.asc()),
-        "name": (Document.display_name.collate("NOCASE"), Document.id),
-        "name_desc": (Document.display_name.collate("NOCASE").desc(), Document.id.desc()),
-        "property": (Property.name.collate("NOCASE"), Document.doc_date.desc()),
-        "category": (Document.category, Document.display_name.collate("NOCASE")),
-        "recent": (Document.id.desc(),),
-    }
-    if sort not in sort_columns:
-        raise ValueError("Tri invalide.")
-    total = session.exec(
-        select(func.count()).select_from(query.order_by(None).subquery())
-    ).one()
-    page = max(1, page)
-    size = page_size or PAGE_SIZE
-    rows = session.exec(
-        query.order_by(*sort_columns[sort])
-        .offset((page - 1) * size)
-        .limit(size)
-    ).all()
-    return [(document, name) for document, name in rows], total
+    if folder_ids is not None:
+        query = query.where(Document.folder_id.in_(folder_ids))
+    return query
+
+
+def matching_user_document_ids(session: Session, property_ids: list[int], **filters) -> list[int]:
+    """Ids of every document the search of all documents finds (all pages, SELECT_ALL_LIMIT at most)."""
+    query = _user_documents_query(property_ids, **filters)
+    if query is None:
+        return []
+    return list(session.execute(
+        query.with_only_columns(Document.id).order_by(Document.id).limit(SELECT_ALL_LIMIT)).scalars().all())
+
+
+def folder_with_subfolders(session: Session, folder_id: int, property_ids: list[int]) -> tuple[int, list[int]]:
+    """(property id, ids of the folder and of every folder under it); LookupError when the folder
+    is not one of these properties'. One query."""
+    folder = session.get(Folder, folder_id)
+    if folder is None or folder.property_id not in property_ids:
+        raise LookupError("Dossier introuvable.")
+    children: dict[int | None, list[int]] = {}
+    for item_id, parent_id in session.exec(
+            select(Folder.id, Folder.parent_id).where(Folder.property_id == folder.property_id)).all():
+        children.setdefault(parent_id, []).append(item_id)
+    found, pending = [], [folder.id]
+    while pending:
+        current = pending.pop()
+        found.append(current)
+        pending.extend(children.get(current, []))
+    return folder.property_id, found
 
 
 def list_user_tags(session: Session, property_ids: list[int]) -> list[str]:

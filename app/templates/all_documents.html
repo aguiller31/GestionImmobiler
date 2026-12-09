@@ -26,10 +26,14 @@
         {% endfor %}
       </select>
     </label>
+    {% if filters.folder %}
+      <input type="hidden" name="folder" value="{{ filters.folder }}">
+      <p class="muted">Dossier « {{ folder_name }} » et ses sous-dossiers <a href="/documents?{{ query_base|replace('folder=' ~ filters.folder, '') }}">✕ Retirer</a></p>
+    {% endif %}
     <button type="submit">Filtrer</button>
   </form>
   <p class="muted column-filter-hint">Filtrez aussi chaque colonne sous son titre ; un clic sur un titre trie la liste.</p>
-  {% set filtering = columns or filters.property_id or filters.category or filters.tag or filters.search or filters.origin %}
+  {% set filtering = columns or filters.folder or filters.property_id or filters.category or filters.tag or filters.search or filters.origin %}
   {% if rows or filtering %}
     <div class="table-wrap">
       <table>
