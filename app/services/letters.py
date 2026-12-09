@@ -1309,6 +1309,12 @@ def checks(letter: Letter, ctx: Context, v: dict) -> list[tuple[str, str]]:
         return result
     if not ctx.email:
         result.append(("warning", f"{ctx.recipient_name} n’a pas d’adresse e-mail : copiez le texte ou imprimez-le."))
+    from app.services import user_templates  # noqa: PLC0415
+
+    stale = user_templates.obsolete_phrases(ctx.landlord, letter.kind, v)
+    if stale:
+        result.append(("info", "Phrases cochées mais marquées obsolètes dans « Mes modèles », non ajoutées au message : "
+                               + " ; ".join(f"« {text[:60]}{'…' if len(text) > 60 else ''} »" for text in stale) + "."))
     if letter.kind == "received" and ctx.docs and not ctx.docs.get("done") and v.get("state") == "auto":
         result.append(("info", "Aucune pièce n’est cochée pour ce candidat : cochez celles reçues dans l’onglet « Candidats » "
                                "du bien pour qu’elles apparaissent ici."))

@@ -884,6 +884,13 @@ Your own **optional lease clauses** (LTR-016) are added under « Clauses faculta
 text printed in « Clauses particulières » when the box is ticked on a lease, and whether it is
 ticked for a new lease. A lease filled before does not get it by itself.
 
+**Obsolete elements** (LTR-018): tick « Obsolète » next to an optional clause, under « Marquer
+obsolète » in a suggestion field, on one of your clauses or on one of your phrases. It is no longer
+offered nor ticked for a new lease or letter. A lease or letter where it is still ticked keeps it,
+with an « obsolète, non imprimée » badge and a notice before generating; it is not printed in the
+draft, the lease to sign or the lease dossier, nor written in the letter. Untick it there to remove
+the notice.
+
 The page ends with « Variables et conditions : mode d’emploi » (LTR-017): every variable with an
 example and a condition to test it, the operators, complete examples and the error messages.
 

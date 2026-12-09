@@ -82,6 +82,7 @@ def _page(request: Request, session: Session, user: User, error: str | None = No
         clause_flags=lease_doc.CLAUSE_FLAGS, flag_changes=lease.get("flags") or {},
         my_flags=user_templates.clause_flags(user),
         own_clauses=lease.get("own") or [],
+        obsolete=user_templates.obsolete(user),
         guide_letter=template_vars.guide_rows(template_vars.LETTER_VARS),
         guide_message=template_vars.MESSAGE_VARS,
         guide_lease=template_vars.guide_rows(template_vars.LEASE_VARS),

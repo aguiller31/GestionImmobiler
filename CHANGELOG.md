@@ -24,6 +24,9 @@ new `letters` table is created at start-up too.
 - « Mes modèles » ends with a full guide to variables and conditions, with every variable, an
   example, a condition to test it, complete examples and the error messages; conditions now compare
   dates (`{si date_debut < 01/01/2027}`) and amounts (`{si loyer = 528,17 €}`) correctly (LTR-017).
+- Mark a template element obsolete (an optional clause, a suggestion, your own clause or phrase): no
+  longer offered nor ticked; on a lease or letter where it is still ticked, a notice lists it and
+  it is left out of the generated document (LTR-018).
 - The documents asked of candidates can depend on their case: end a line with `[si étudiant]`,
   `[si Visale]`, `[si sans garant]`… (LET-017).
 

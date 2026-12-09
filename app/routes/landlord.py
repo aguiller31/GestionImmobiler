@@ -1046,6 +1046,7 @@ def lease_page(property_id: int, tenant_id: int, request: Request, session: Sess
         kinds=lease_doc.KINDS,
         clause_flags=user_templates.clause_flags(user, opts),
         own_clauses=user_templates.own_clauses(user, opts) if opts else [], mobility_reasons=lease_doc.MOBILITY_REASONS,
+        obsolete=user_templates.obsolete(user), obsolete_ticked=user_templates.obsolete_ticked(opts, user) if opts else [],
         teom_modes=lease_doc.TEOM_MODES,
         first=lease_doc.first_period(tenant) if tenant.lease_start else None,
         entry_steps=[] if standalone else lease_entry.entry_titles(session, property_, tenant),
@@ -1233,7 +1234,8 @@ async def lease_generate(property_id: int, tenant_id: int, request: Request, ses
         return RedirectResponse(f"{back}?kept=1", status_code=303)
     draft = action in ("draft", "mail")
     signing = lease_entry.signing(session, property_, tenant, user) if draft else None
-    pdf = lease_doc.lease_pdf(user, property_, tenant, options, guarantors, cotenants, final=not draft, signing=signing)
+    pdf = lease_doc.lease_pdf(user, property_, tenant, user_templates.without_obsolete(options, user), guarantors,
+                              cotenants, final=not draft, signing=signing)
     filename = f"{'projet-bail' if draft else 'bail'}-{tenant.lease_start.isoformat()}-{tenant.name}.pdf"
     if action != "mail":
         return _lease_pdf_response(request, session, property_, user, pdf, filename, form)
@@ -1282,7 +1284,10 @@ async def lease_bundle_generate(property_id: int, tenant_id: int, request: Reque
     session.commit()
     if form.get("action") == "keep":
         return RedirectResponse(f"{back}?bundle=kept#dossier", status_code=303)
-    lease = lease_doc.lease_pdf(user, property_, tenant, options, guarantor_names(session, tenant),
+    from app.services import user_templates
+
+    lease = lease_doc.lease_pdf(user, property_, tenant, user_templates.without_obsolete(options, user),
+                                guarantor_names(session, tenant),
                                 cotenant_names(session, tenant), final=True)
     pdf, problems = lease_bundle.build(session, property_, pieces, lease, settings.library_path)
     if problems:

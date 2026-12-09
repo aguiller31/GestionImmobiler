@@ -25,6 +25,14 @@
                 {% for value in values %}<label class="pick{% if key == 'clauses' %} pick-wide{% endif %}"><input type="checkbox" name="show_{{ key }}" value="{{ value }}" {% if value not in hidden %}checked{% endif %}> {{ value }}</label>{% endfor %}
               </fieldset>
               {% if key == 'clauses' %}<p class="muted tpl-syntax"><small>Une clause peut utiliser des variables et des conditions, remplies à l’impression du bail : {% for name, label, _ in lease_vars %}<code title="{{ label }}">{{ '{' ~ name ~ '}' }}</code>{% if not loop.last %}, {% endif %}{% endfor %}. Par exemple <code>{si meuble}Le locataire entretient le mobilier.{sinon}…{fin}</code> (<a href="#mode-emploi">mode d’emploi</a>).</small></p>{% endif %}
+              {% set stale = obsolete.suggest.get(key, ()) %}
+              <details class="tpl-obsolete"{% if stale %} open{% endif %}>
+                <summary>Marquer obsolète{% if stale %} <small class="muted">— {{ stale|length }}</small>{% endif %}</summary>
+                <p class="muted"><small>Une suggestion obsolète n’est plus proposée ; déjà cochée sur un bail, elle y reste signalée mais n’est plus imprimée.</small></p>
+                <fieldset class="picks" aria-label="Suggestions obsolètes : {{ label }}">
+                  {% for value in values|list + added %}<label class="pick{% if key == 'clauses' %} pick-wide{% endif %}"><input type="checkbox" name="obs_{{ key }}" value="{{ value }}" {% if value in stale %}checked{% endif %}> {{ value }}</label>{% endfor %}
+                </fieldset>
+              </details>
               <label>Vos suggestions <small class="muted">(une par ligne)</small>
                 <textarea name="add_{{ key }}" rows="{{ 4 if key == 'clauses' else 2 }}" placeholder="{{ 'ex. Le locataire entretient le jardinet de devant.' if key == 'clauses' else 'ex. …' }}">{{ added|join('\n') }}</textarea>
               </label>
@@ -34,9 +42,9 @@
       {% endfor %}
 
       <h3 id="clauses-facultatives">Clauses facultatives</h3>
-      <p class="muted"><small>« Proposée » : la case apparaît dans le formulaire du bail. « Cochée d’office » : elle l’est pour un nouveau bail.</small></p>
+      <p class="muted"><small>« Proposée » : la case apparaît dans le formulaire du bail. « Cochée d’office » : elle l’est pour un nouveau bail. « Obsolète » : elle n’est plus proposée et, déjà cochée sur un bail, elle y est signalée mais n’est plus imprimée.</small></p>
       <table class="tpl-flags">
-        <thead><tr><th scope="col">Clause</th><th scope="col">Proposée</th><th scope="col">Cochée d’office</th></tr></thead>
+        <thead><tr><th scope="col">Clause</th><th scope="col">Proposée</th><th scope="col">Cochée d’office</th><th scope="col">Obsolète</th></tr></thead>
         <tbody>
           {% for key, (label, default) in clause_flags.items() %}
             {% set change = flag_changes.get(key, {}) %}
@@ -44,6 +52,7 @@
               <td>{{ label }}</td>
               <td><input type="checkbox" name="flag_show_{{ key }}" value="1" aria-label="Proposer : {{ label }}" {% if not change.get('hide') %}checked{% endif %}></td>
               <td><input type="checkbox" name="flag_on_{{ key }}" value="1" aria-label="Cocher d’office : {{ label }}" {% if change.get('on', default) %}checked{% endif %}></td>
+              <td><input type="checkbox" name="flag_obsolete_{{ key }}" value="1" aria-label="Obsolète : {{ label }}" {% if key in obsolete.flags %}checked{% endif %}></td>
             </tr>
           {% endfor %}
         </tbody>
@@ -56,7 +65,10 @@
             <input type="hidden" name="own_key" value="{{ item.key }}">
             <label>Nom de la case<input type="text" name="own_label" value="{{ item.label }}" maxlength="80" placeholder="{{ 'ex. Entretien de la terrasse' if not item.key else '' }}"></label>
             <label>Texte imprimé dans le bail<textarea name="own_text" rows="3" maxlength="2000" placeholder="{{ 'ex. Le locataire nettoie la terrasse et ses évacuations au moins deux fois par an.' if not item.key else '' }}">{{ item.text }}</textarea></label>
-            <label class="inline-label"><input type="checkbox" name="own_on" value="{{ loop.index0 }}" {% if item.on %}checked{% endif %}> Cochée d’office</label>
+            <div class="tpl-own-checks">
+              <label class="inline-label"><input type="checkbox" name="own_on" value="{{ loop.index0 }}" {% if item.on %}checked{% endif %}> Cochée d’office</label>
+              <label class="inline-label" title="Plus proposée ; déjà cochée sur un bail, signalée mais plus imprimée"><input type="checkbox" name="own_obsolete" value="{{ loop.index0 }}" {% if item.obsolete %}checked{% endif %}> Obsolète</label>
+            </div>
           </div>
         {% endfor %}
       </div>
@@ -155,7 +167,8 @@
           <ol class="tpl-phrases">
             {% for item in section.phrases %}
               <li><textarea name="phrase_text" rows="2" maxlength="600" aria-label="Phrase {{ loop.index }}" data-tpl-text>{{ item.text }}</textarea>
-                <label class="inline-label"><input type="checkbox" name="phrase_on" value="{{ loop.index0 }}" {% if item.on %}checked{% endif %}> cochée d’office</label></li>
+                <label class="inline-label"><input type="checkbox" name="phrase_on" value="{{ loop.index0 }}" {% if item.on %}checked{% endif %}> cochée d’office</label>
+                <label class="inline-label" title="Plus cochée d’office ni ajoutée au message ; un courrier où elle est cochée le signale"><input type="checkbox" name="phrase_obsolete" value="{{ loop.index0 }}" {% if item.obsolete %}checked{% endif %}> obsolète</label></li>
             {% endfor %}
             {% for extra in range(2) %}{% set index = section.phrases|length + extra %}
               <li><textarea name="phrase_text" rows="2" maxlength="600" aria-label="Nouvelle phrase" data-tpl-text placeholder="ex. {si situation contient étudiant}Pensez à votre certificat de scolarité.{fin}"></textarea>

@@ -244,3 +244,17 @@ the error messages. Comparisons SHALL work on dates (`{si date_debut < 01/01/202
 **Verified by:**
 - `tests/test_user_templates.py::test_the_page_explains_variables_and_conditions`
 - `tests/test_user_templates.py::test_conditions_on_dates_and_amounts`
+
+### LTR-018 Obsolete template elements
+
+**Statement.** In « Mes modèles », a user SHALL be able to mark obsolete a built-in optional lease
+clause, a lease suggestion (built-in or own), one of their own lease clauses and one of their own
+letter phrases. An obsolete element SHALL no longer be offered nor ticked for a new lease or letter.
+Where it is still ticked (a lease or letter filled before), it SHALL stay ticked and be shown with an
+« obsolète » badge, a notice SHALL list it before the documents are generated (the lease page, the
+letter's checks), and it SHALL be left out of the generated documents (draft, lease to sign, lease
+dossier, letter text), the saved lease or letter keeping it ticked.
+
+**Verified by:**
+- `tests/test_user_templates.py::test_obsolete_elements_are_kept_on_the_lease_but_not_printed`
+- `tests/test_user_templates.py::test_obsolete_phrases_are_left_out_of_letters_with_a_notice`

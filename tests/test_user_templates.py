@@ -326,3 +326,103 @@ def test_the_page_explains_variables_and_conditions(owner, client_for):
     for text in ("{si statut = Visité}", "{si date_debut &lt; 01/01/2027}", "{statut_locataire}", "Exemples complets",
                  "{si meuble}", "Variable inconnue"):
         assert text in page, text
+
+
+def test_obsolete_elements_are_kept_on_the_lease_but_not_printed(session, owner, home, client_for):
+    from tests.test_lease_from_candidate import _text
+
+    property_, tenant = home
+    client = client_for(owner)
+    stale = lease_doc.SUGGESTIONS["clauses"][1][0]
+    kept = lease_doc.SUGGESTIONS["clauses"][1][1]
+    base = {**{f"show_{key}": list(values) for key, (_, values) in lease_doc.SUGGESTIONS.items()},
+            **{f"flag_show_{key}": "1" for key in lease_doc.CLAUSE_FLAGS},
+            "flag_on_no_drilling": "1", "own_key": ["", ""], "own_label": ["Terrasse", "Barbecue"],
+            "own_text": ["Le locataire nettoie la terrasse.", "Le barbecue est autorisé."], "own_on": ["0", "1"]}
+    client.post("/settings/templates/lease", data=base)
+    session.refresh(owner)
+    own = {item["label"]: item["key"] for item in user_templates.own_clauses(owner)}
+    # A lease made before anything is obsolete: everything ticked.
+    options = lease_doc.parse_form({"own_clauses_sent": "1", f"own__{own['Terrasse']}": "1",
+                                    f"own__{own['Barbecue']}": "1", "garden": "1", "picks_sent": "1",
+                                    "clauses__pick": [stale, kept], "furnished": "1"},
+                                   property_, tenant, user_templates.lease_prefs(owner))
+    lease_doc.remember(tenant, options)
+    session.add(tenant)
+    session.commit()
+
+    form = {**base, "flag_on_no_drilling": "1", "flag_obsolete_garden": "1", "flag_obsolete_no_drilling": "1",
+            "obs_clauses": [stale], "own_obsolete": ["1"]}
+    response = client.post("/settings/templates/lease", data=form, follow_redirects=False)
+    assert response.headers["location"].endswith("saved=lease#bail")
+    session.refresh(owner)
+    marked = user_templates.obsolete(owner)
+    assert marked == {"flags": {"garden", "no_drilling"}, "suggest": {"clauses": {stale}}, "own": {own["Barbecue"]}}
+    barbecue = next(item for item in user_templates.load(owner)["lease"]["own"] if item["label"] == "Barbecue")
+    assert barbecue["obsolete"] and not barbecue["on"]
+
+    # No longer offered nor ticked for a new lease…
+    assert "garden" not in user_templates.clause_flags(owner) and "no_drilling" not in user_templates.clause_flags(owner)
+    assert stale not in user_templates.suggestions(owner)["clauses"][1]
+    assert [item["label"] for item in user_templates.own_clauses(owner)] == ["Terrasse"]
+    prefs = user_templates.lease_prefs(owner)
+    assert prefs["flag_defaults"]["no_drilling"] is False
+
+    # …still ticked on the older lease, flagged, and left out of the PDF.
+    options = lease_doc.load_options(property_, tenant, prefs)
+    assert options["garden"] and own["Barbecue"] in options["own_clauses"] and stale in options["picks"]["clauses"]
+    assert sorted(user_templates.obsolete_ticked(options, owner)) == sorted(
+        [lease_doc.CLAUSE_FLAGS["no_drilling"][0], lease_doc.CLAUSE_FLAGS["garden"][0], "Barbecue", stale])
+    page = client.get(f"/properties/{property_.id}/tenants/{tenant.id}/lease").text
+    assert "non imprimés" in page and "obsolète, non imprimée" in page and "obsolète, non imprimé<" in page
+    printed = user_templates.without_obsolete(options, owner)
+    assert options["garden"] and not printed["garden"]
+    text = " ".join(_text(lease_doc.lease_pdf(owner, property_, tenant, printed)).split())
+    assert "Le locataire nettoie la terrasse." in text and kept in text
+    assert "Le barbecue est autorisé" not in text and stale not in text and "tonte" not in text
+    response = client.post(f"/properties/{property_.id}/tenants/{tenant.id}/lease",
+                           data={"action": "download", "furnished": "1"})
+    assert response.status_code == 200
+    downloaded = " ".join(_text(response.content).split())
+    assert "Le barbecue est autorisé" not in downloaded and stale not in downloaded
+
+    page = client.get("/settings/templates").text
+    assert 'name="flag_obsolete_garden" value="1" aria-label="Obsolète : ' in page
+    assert f'name="obs_clauses" value="{stale}" checked' in page
+
+
+def test_obsolete_phrases_are_left_out_of_letters_with_a_notice(session, owner, home, client_for):
+    property_, _ = home
+    client = client_for(owner)
+    lea = candidates.add(session, property_.id, {"name": "Léa Petit", "status": "visited"})
+    client.post("/settings/templates/letters/refuse",
+                data={"phrase_text": ["Bonne continuation.", "Au plaisir."], "phrase_on": ["0", "1"]})
+    session.refresh(owner)
+    letter = letters_svc.create(session, owner, "refuse", f"c{lea.id}")
+    ctx = letters_svc.context(session, owner, letter, date(2026, 3, 2))
+    assert "Bonne continuation." in letters_svc.generate(letter, ctx).body
+    letter.options = json.dumps({**letters_svc.stored(letter), "phrases": [item["key"] for item in
+                                                                           user_templates.phrases(owner, "refuse")]})
+    session.add(letter)
+    session.commit()
+
+    client.post("/settings/templates/letters/refuse",
+                data={"phrase_text": ["Bonne continuation.", "Au plaisir."], "phrase_on": ["0", "1"],
+                      "phrase_obsolete": ["0"]})
+    session.refresh(owner)
+    first = user_templates.phrases(owner, "refuse")[0]
+    assert first["obsolete"] and not first["on"]
+    # The letter made before still ticks it: it is not written, and the checks say so.
+    ctx = letters_svc.context(session, owner, letter, date(2026, 3, 2))
+    values = letters_svc.values(letter, ctx)
+    assert first["key"] in values["phrases"]
+    body = letters_svc.generate(letter, ctx).body
+    assert "Bonne continuation." not in body and "Au plaisir." in body
+    notes = [text for _, text in letters_svc.checks(letter, ctx, values)]
+    assert any("obsolètes" in text and "Bonne continuation." in text for text in notes)
+    # A new letter does not tick it, and its label says it is obsolete.
+    fresh = letters_svc.create(session, owner, "refuse", f"c{lea.id}")
+    options = {opt.key: opt for opt in letters_svc.opts("refuse", letters_svc.context(session, owner, fresh))}
+    assert first["key"] not in options["phrases"].default
+    assert dict(options["phrases"].choices)[first["key"]].startswith("(obsolète")
+    assert 'name="phrase_obsolete" value="0" checked' in client.get("/settings/templates").text

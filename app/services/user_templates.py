@@ -6,7 +6,9 @@ ticked by default; the changes are kept as JSON on the user (``User.template_pre
 over the built-in lists wherever they are used:
 
     {"lease": {"suggest": {"heating": {"hide": ["fioul"], "add": ["poêle à pellets"]}},
-               "flags": {"boiler": {"hide": false, "on": true}}},
+               "flags": {"boiler": {"hide": false, "on": true}},
+               "own": [{"key": "o1a2b3c4d", "label": "…", "text": "…", "on": true, "obsolete": false}],
+               "obsolete": {"flags": ["pool"], "suggest": {"clauses": ["Le stationnement …"]}}},
      "letters": {"accept": {"defaults": {"reply_within": "une semaine"},
                             "hide": {"bring": ["rib"]},
                             "labels": {"tone": {"warm": "Chaleureux et direct"}},
@@ -14,7 +16,11 @@ over the built-in lists wherever they are used:
                             "custom": [{"key": "c1a2b3c4d", "label": "Avec parking", "type": "flag",
                                         "choices": [], "default": false}],
                             "text": {"on": true, "subject": "…", "body": "{salutation}\n\n…"},
-                            "phrases": [{"key": "u1a2b3c4d", "text": "…", "on": true}]}}}
+                            "phrases": [{"key": "u1a2b3c4d", "text": "…", "on": true, "obsolete": false}]}}}
+
+An element marked obsolete (an optional clause, a suggestion, an own clause or phrase) is no longer
+offered nor ticked by default; where it is still ticked (a lease or letter made before), it is shown
+with a notice and left out of the document generated.
 
 A text (own message, phrases) may use the variables of services/template_vars.py and the
 conditions of services/text_template.py.
@@ -145,13 +151,14 @@ def suggestions(user: User | None, keep: dict | None = None) -> dict:
     """``lease_doc.SUGGESTIONS`` as this user sees them: hidden ones out, their own added. The
     values in ``keep`` (field → values already ticked on a lease) stay valid even if hidden."""
     changes = (load(user).get("lease") or {}).get("suggest") or {}
+    old = obsolete(user)["suggest"]
     keep = keep or {}
     result = {}
     for key, (multi, values) in lease_doc.SUGGESTIONS.items():
         change = changes.get(key) or {}
-        hidden = set(change.get("hide") or [])
+        hidden = set(change.get("hide") or []) | old.get(key, set())
         shown = [value for value in values if value not in hidden or value in keep.get(key, ())]
-        for value in [*(change.get("add") or []), *keep.get(key, ())]:
+        for value in [*(value for value in change.get("add") or [] if value not in hidden), *keep.get(key, ())]:
             if value not in shown:
                 shown.append(value)
         result[key] = (multi, tuple(shown))
@@ -162,24 +169,64 @@ def clause_flags(user: User | None, keep: dict | None = None) -> dict:
     """``lease_doc.CLAUSE_FLAGS`` as this user sees them: hidden ones out (unless ticked on the
     lease, ``keep``), ticked by default as they chose."""
     changes = (load(user).get("lease") or {}).get("flags") or {}
+    old = obsolete(user)["flags"]
     keep = keep or {}
     result = {}
     for key, (label, default) in lease_doc.CLAUSE_FLAGS.items():
         change = changes.get(key) or {}
-        if change.get("hide") and not keep.get(key):
+        if (change.get("hide") or key in old) and not keep.get(key):
             continue
-        result[key] = (label, bool(change["on"]) if "on" in change else default)
+        result[key] = (label, False if key in old else bool(change["on"]) if "on" in change else default)
     return result
 
 
 def own_clauses(user: User | None, keep: dict | None = None) -> list[dict]:
     """The user's own optional clauses (name on the form, text printed, ticked by default), and
     those ticked on a lease (``keep``: lease options) that the user has since removed."""
-    result = [dict(item) for item in (load(user).get("lease") or {}).get("own") or []]
-    known = {item["key"] for item in result}
-    for key, item in ((keep or {}).get("own_clauses") or {}).items():
+    ticked = (keep or {}).get("own_clauses") or {}
+    result = [dict(item, on=False) if item.get("obsolete") else dict(item)
+              for item in (load(user).get("lease") or {}).get("own") or []
+              if not item.get("obsolete") or item.get("key") in ticked]
+    known = {item["key"] for item in (load(user).get("lease") or {}).get("own") or []}
+    for key, item in ticked.items():
         if key not in known and isinstance(item, dict):
             result.append({"key": key, "label": item.get("label", ""), "text": item.get("text", ""), "on": False})
+    return result
+
+
+def obsolete(user: User | None) -> dict:
+    """What the user marked obsolete in the lease part: optional clauses (``flags``), suggestions
+    (``suggest``: field → values) and own clauses (``own``: keys)."""
+    lease = load(user).get("lease") or {}
+    marked = lease.get("obsolete") or {}
+    return {"flags": set(marked.get("flags") or []),
+            "suggest": {key: set(values) for key, values in (marked.get("suggest") or {}).items()},
+            "own": {item["key"] for item in lease.get("own") or [] if item.get("obsolete")}}
+
+
+def obsolete_ticked(options: dict, user: User | None) -> list[str]:
+    """The elements ticked on a lease that the user has since marked obsolete: not printed."""
+    old = obsolete(user)
+    result = [lease_doc.CLAUSE_FLAGS[key][0] for key in lease_doc.CLAUSE_FLAGS if key in old["flags"] and options.get(key)]
+    result += [item.get("label", "") for key, item in (options.get("own_clauses") or {}).items()
+               if key in old["own"] and isinstance(item, dict)]
+    for key, values in (options.get("picks") or {}).items():
+        result += [value for value in values if value in old["suggest"].get(key, set())]
+    return result
+
+
+def without_obsolete(options: dict, user: User | None) -> dict:
+    """The lease options to print: the elements marked obsolete are left out, the lease itself
+    keeps them ticked (``obsolete_ticked`` tells which)."""
+    old = obsolete(user)
+    result = dict(options)
+    for key in old["flags"]:
+        if key in result:
+            result[key] = False
+    result["own_clauses"] = {key: item for key, item in (options.get("own_clauses") or {}).items()
+                             if key not in old["own"]}
+    result["picks"] = {key: [value for value in values if value not in old["suggest"].get(key, set())]
+                       for key, values in (options.get("picks") or {}).items()}
     return result
 
 
@@ -213,14 +260,29 @@ def parse_lease(form) -> dict:
         on = form.get(f"flag_on_{key}") is not None
         if hide or on != default:
             flags[key] = {**({"hide": True} if hide else {}), **({"on": on} if on != default else {})}
-    return {"suggest": suggest, "flags": flags, "own": _parse_own_clauses(form)}
+    return {"suggest": suggest, "flags": flags, "own": _parse_own_clauses(form),
+            "obsolete": _parse_obsolete(form, suggest)}
+
+
+def _parse_obsolete(form, suggest: dict) -> dict:
+    """``flag_obsolete_<key>`` the optional clauses and ``obs_<field>`` the suggestions (built-in
+    or own) marked obsolete."""
+    flags = [key for key in lease_doc.CLAUSE_FLAGS if form.get(f"flag_obsolete_{key}") is not None]
+    marked = {}
+    for key, (_, values) in lease_doc.SUGGESTIONS.items():
+        known = [*values, *((suggest.get(key) or {}).get("add") or [])]
+        picked = set(_getlist(form, f"obs_{key}"))
+        chosen = [value for value in known if value in picked]
+        if chosen:
+            marked[key] = chosen
+    return {key: value for key, value in (("flags", flags), ("suggest", marked)) if value}
 
 
 def _parse_own_clauses(form) -> list[dict]:
     """``own_key`` / ``own_label`` / ``own_text`` row by row, ``own_on`` the indexes ticked by
-    default. A row without a name nor a text is dropped."""
+    default, ``own_obsolete`` those marked obsolete. A row without a name nor a text is dropped."""
     result, seen = [], set()
-    ons = set(_getlist(form, "own_on"))
+    ons, old = set(_getlist(form, "own_on")), set(_getlist(form, "own_obsolete"))
     for index, (key, label, text) in enumerate(_rows(form, "own_key", "own_label", "own_text")):
         label = _label(label, "Votre clause")
         text = str(text or "").replace("\r", "").strip()
@@ -234,8 +296,10 @@ def _parse_own_clauses(form) -> list[dict]:
             raise ValueError(f"Deux clauses s’appellent « {label} ».")
         seen.add(label)
         _check_lease_texts([text])
+        stale = str(index) in old
         result.append({"key": key if key.startswith("o") and len(key) == 9 else "o" + _key(label)[1:],
-                       "label": label, "text": text, "on": str(index) in ons})
+                       "label": label, "text": text, "on": str(index) in ons and not stale,
+                       **({"obsolete": True} if stale else {})})
     if len(result) > MAX_OWN_CLAUSES:
         raise ValueError(f"{MAX_OWN_CLAUSES} clauses à vous au plus.")
     return result
@@ -325,8 +389,10 @@ def _apply(kind: str, options: list, changes: dict) -> list:
     result += [_custom_opt(item) for item in changes.get("custom") or []]
     own = changes.get("phrases") or []
     if own:
-        result.append(Opt("phrases", "À ajouter au message", "multi", tuple((item["key"], item["text"]) for item in own),
-                          [item["key"] for item in own if item.get("on")], group="Vos phrases",
+        result.append(Opt("phrases", "À ajouter au message", "multi",
+                          tuple((item["key"], ("(obsolète, non ajoutée) " if item.get("obsolete") else "") + item["text"])
+                                for item in own),
+                          [item["key"] for item in own if item.get("on") and not item.get("obsolete")], group="Vos phrases",
                           hint="Ajoutées au message avant la signature. Modifiables dans « Mes modèles »."))
     return result
 
@@ -357,7 +423,13 @@ def builtin_values(kind: str, values: dict, user: User | None) -> dict:
 
 def chosen_phrases(user: User | None, kind: str, values: dict) -> list[str]:
     ticked = set(values.get("phrases") or [])
-    return [item["text"] for item in phrases(user, kind) if item["key"] in ticked]
+    return [item["text"] for item in phrases(user, kind) if item["key"] in ticked and not item.get("obsolete")]
+
+
+def obsolete_phrases(user: User | None, kind: str, values: dict) -> list[str]:
+    """The own phrases ticked on a letter that the user has since marked obsolete: left out."""
+    ticked = set(values.get("phrases") or [])
+    return [item["text"] for item in phrases(user, kind) if item["key"] in ticked and item.get("obsolete")]
 
 
 def _label(raw, what: str) -> str:
@@ -383,7 +455,7 @@ def parse_letter(kind: str, options: list, form) -> dict:
     - ``custom_key`` / ``custom_label`` / ``custom_type`` / ``custom_choices`` / ``custom_default``
       (row by row) own options;
     - ``text_on`` / ``text_subject`` / ``text_body`` the own message;
-    - ``phrase_text`` / ``phrase_on`` (row by row) the own phrases."""
+    - ``phrase_text`` / ``phrase_on`` / ``phrase_obsolete`` (row by row) the own phrases."""
     from app.services import text_template  # noqa: PLC0415
 
     defaults, hide, labels, extra = {}, {}, {}, {}
@@ -446,7 +518,7 @@ def parse_letter(kind: str, options: list, form) -> dict:
 
     custom = _parse_custom(form)
     texts = _getlist(form, "phrase_text")
-    ons = set(_getlist(form, "phrase_on"))
+    ons, old = set(_getlist(form, "phrase_on")), set(_getlist(form, "phrase_obsolete"))
     own, seen = [], set()
     for index, raw in enumerate(texts):
         text = str(raw).replace("\r", "").strip()
@@ -455,7 +527,9 @@ def parse_letter(kind: str, options: list, form) -> dict:
         if len(text) > PHRASE_LIMIT:
             raise ValueError(f"Une phrase dépasse {PHRASE_LIMIT} caractères.")
         seen.add(text)
-        own.append({"key": _key(text), "text": text, "on": str(index) in ons})
+        stale = str(index) in old
+        own.append({"key": _key(text), "text": text, "on": str(index) in ons and not stale,
+                    **({"obsolete": True} if stale else {})})
     if len(own) > MAX_PHRASES:
         raise ValueError(f"{MAX_PHRASES} phrases au plus par courrier.")
 
