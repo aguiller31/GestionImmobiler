@@ -3,6 +3,8 @@
     <strong>{{ event.title }}</strong>
     <span class="badge">{{ event_labels[event.kind.value] }} · {{ event.date.strftime('%d/%m/%Y') }}</span>
   </div>
+  {% set details = details_line(event) %}
+  {% if details %}<p class="item-details">{{ details }}</p>{% endif %}
   {% if event.description %}<p class="preserve-lines">{{ event.description }}</p>{% endif %}
   <div class="row-actions">
     <button class="secondary compact" type="button" hx-get="/properties/{{ property.id }}/events/{{ event.id }}/edit" hx-target="#event-{{ event.id }}" hx-swap="outerHTML">Modifier</button>

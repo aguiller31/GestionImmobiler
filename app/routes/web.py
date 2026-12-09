@@ -179,6 +179,7 @@ templates.env.globals["is_tenant_current"] = is_tenant_current
 templates.env.globals["cotenant_share"] = cotenants_svc.share_amount
 templates.env.globals["cotenant_solidarity"] = cotenants_svc.solidarity_ends
 templates.env.globals["property_art"] = illustrations_svc.property_art
+templates.env.globals["details_line"] = agenda_svc.details_line
 templates.env.globals["insurance_due_date"] = tenant_insurance_svc.due_date
 templates.env.globals["month_chart"] = finances_month_chart
 

@@ -745,6 +745,24 @@ async def toggle_task(property_id: int, task_id: int, request: Request, session:
     return _task_response(request, session, property_)
 
 
+@router.post("/properties/{property_id}/tasks/{task_id}/edit")
+async def edit_task(property_id: int, task_id: int, request: Request, session: Session = Depends(get_session)):
+    """Title, day and time, place, people and notes of a task."""
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    try:
+        task = agenda_svc.get_task(session, property_id, task_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    form = await request.form()
+    try:
+        agenda_svc.update_task(session, task, agenda_svc.parse_task_form(form))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    log_activity(session, property_id, user.id, "task_edit", f"Tâche modifiée : {task.title}", "task", task.id)
+    return _task_response(request, session, property_)
+
+
 @router.post("/properties/{property_id}/tasks/{task_id}/postpone")
 async def postpone_task(property_id: int, task_id: int, request: Request, session: Session = Depends(get_session)):
     """« Reporter » from the agenda or the dashboard: the task comes back 1, 7 or 30 days later."""

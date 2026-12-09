@@ -5551,3 +5551,25 @@ svg.chart { display: block; width: 100%; height: auto; margin-top: 0.5rem; overf
 td.empty-row { padding: 1.25rem; text-align: center; color: var(--muted); }
 .column-filter-hint { margin: -0.25rem 0 0.75rem; font-size: var(--text-sm); }
 
+/* Time, place and people of an event or a task. */
+.item-details { display: block; margin: 0.1rem 0 0; color: var(--muted); font-size: var(--text-sm); }
+p.item-details { margin: 0.25rem 0; }
+.task-list .task { flex-wrap: wrap; }
+.task-body { flex: 1; min-width: 10rem; display: flex; flex-direction: column; }
+.task-body .task-title { flex: none; }
+.task-notes { color: var(--muted); font-size: var(--text-sm); }
+details.task-more { flex: none; }
+details.task-more > summary.task-edit {
+  display: inline-grid; place-items: center; width: 2rem; height: 2rem; padding: 0;
+  border-radius: 0.5rem; color: var(--muted); cursor: pointer; list-style: none;
+}
+details.task-more > summary.task-edit::after, details.task-more > summary.task-edit::-webkit-details-marker { display: none; content: none; }
+details.task-more > summary.task-edit:hover { color: var(--pico-primary); background: var(--surface-sunken); }
+details.task-more[open] { flex-basis: 100%; order: 10; }
+details.task-more[open] > summary.task-edit { color: var(--pico-primary); }
+.task-edit-form { margin: 0.25rem 0 0.5rem; padding: 0.75rem; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.task-add details.task-add-more { flex-basis: 100%; margin: 0 0 0.75rem; }
+.task-add details.task-add-more > summary { font-size: var(--text-sm); color: var(--muted); }
+.task-add details.task-add-more .form-grid { margin-top: 0.5rem; }
+.agenda-time { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--pico-primary); }
+

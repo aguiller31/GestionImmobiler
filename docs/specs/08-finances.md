@@ -215,3 +215,15 @@ from the list itself.
 - `tests/test_landlord_tools.py::test_late_deadlines_are_listed_apart_and_all_kept_on_the_dashboard`
 - `tests/test_landlord_tools.py::test_late_task_is_done_or_postponed_from_the_agenda_list`
 - `tests/test_landlord_tools.py::test_ics_export_is_valid_icalendar`
+
+### FIN-032 Time, place and people of events and tasks
+
+**Statement.** An event SHALL accept an optional start and end time (the end after the start, and
+no end without a start), a place and the people taking part; a task SHALL accept an optional time
+(only with a day), a place, people and notes, and SHALL be editable afterwards. These details SHALL
+show in the property's lists and on the agenda (by time within a day), and SHALL go to the
+`.ics` export and the Nextcloud calendar: a timed entry from the start to the end time (one hour by
+default), LOCATION, and the people and notes in the description; an entry without time stays all-day.
+
+**Verified by:**
+- `tests/test_landlord_tools.py::test_events_and_tasks_carry_time_place_people_and_notes`

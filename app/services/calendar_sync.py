@@ -42,7 +42,7 @@ from app.models import (
     PropertyMember,
     Task,
 )
-from app.services.agenda import _fold, _ics_escape, upcoming
+from app.services.agenda import _fold, _ics_escape, ics_span, upcoming
 from app.services.text import normalize
 from app.services.formatting import s
 
@@ -343,18 +343,20 @@ def _link(account: CalendarAccount, path: str) -> str:
     return (account.app_url or "").rstrip("/") + path if account.app_url else ""
 
 
-def event_ics(uid: str, day: date, title: str, property_: Property, detail: str | None, link: str) -> str:
-    description = "\n".join(part for part in (detail, link) if part)
+def event_ics(uid: str, day: date, title: str, property_: Property, detail: str | None, link: str,
+              start_time: str | None = None, end_time: str | None = None, location: str | None = None,
+              people: str | None = None) -> str:
+    description = "\n".join(part for part in (detail, f"Avec : {people}" if people else "", link) if part)
     lines = [
         "BEGIN:VEVENT",
         f"UID:{uid}",
         f"DTSTAMP:{_stamp()}",
-        f"DTSTART;VALUE=DATE:{day.strftime('%Y%m%d')}",
-        f"DTEND;VALUE=DATE:{(day + timedelta(days=1)).strftime('%Y%m%d')}",
+        *ics_span(day, start_time, end_time),
         f"SUMMARY:{_ics_escape(title + ' — ' + property_.name)}",
-        f"LOCATION:{_ics_escape(property_.address)}",
+        f"LOCATION:{_ics_escape(location or property_.address)}",
         f"CATEGORIES:{_ics_escape(property_.name)}",
-        "TRANSP:TRANSPARENT",
+        # A timed appointment shows as busy; an all-day reminder does not.
+        "TRANSP:OPAQUE" if start_time else "TRANSP:TRANSPARENT",
     ]
     if description:
         lines.append(f"DESCRIPTION:{_ics_escape(description)}")
@@ -370,15 +372,20 @@ def task_ics(uid: str, task: Task, property_: Property, link: str) -> str:
         f"SUMMARY:{_ics_escape(task.title + ' — ' + property_.name)}",
         f"CATEGORIES:{_ics_escape(property_.name)}",
     ]
-    if task.due_date:
+    if task.due_date and task.due_time:
+        lines.append(f"DUE:{task.due_date.strftime('%Y%m%d')}T{task.due_time.replace(':', '')}00")
+    elif task.due_date:
         lines.append(f"DUE;VALUE=DATE:{task.due_date.strftime('%Y%m%d')}")
+    if task.location:
+        lines.append(f"LOCATION:{_ics_escape(task.location)}")
     if task.done_at:
         lines += ["STATUS:COMPLETED", "PERCENT-COMPLETE:100",
                   f"COMPLETED:{task.done_at.strftime('%Y%m%dT%H%M%SZ')}"]
     else:
         lines.append("STATUS:NEEDS-ACTION")
-    if link:
-        lines.append(f"DESCRIPTION:{_ics_escape(link)}")
+    description = "\n".join(part for part in (task.notes, f"Avec : {task.people}" if task.people else "", link) if part)
+    if description:
+        lines.append(f"DESCRIPTION:{_ics_escape(description)}")
     lines.append("END:VTODO")
     return _calendar(lines)
 
@@ -445,7 +452,8 @@ def desired_items(session: Session, account: CalendarAccount, today: date | None
             uid = f"event-{event.id}@gestion-immobiliere"
             items[uid] = {"kind": "event", "source_id": event.id, "ics": event_ics(
                 uid, event.date, event.title, by_id[event.property_id], event.description,
-                _link(account, f"/properties/{event.property_id}#sec-events"))}
+                _link(account, f"/properties/{event.property_id}#sec-events"),
+                event.start_time, event.end_time, event.location, event.people)}
     if account.sync_deadlines:
         for item in upcoming(session, properties, today, horizon_days=DEADLINE_HORIZON_DAYS):
             if item["kind"] in {"event", "task"}:

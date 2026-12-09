@@ -1,4 +1,6 @@
 {# To-do list of a property. Needs `property`, `tasks` ({open, done}) and `today`. #}
+{% from "partials/detail_fields.html" import detail_fields %}
+{% from "partials/icons.html" import icon %}
 {% if tasks.open %}
   <ul class="task-list">
     {% for task in tasks.open %}
@@ -8,8 +10,23 @@
           <input type="hidden" name="done" value="1">
           <button type="submit" class="task-check" aria-label="Marquer « {{ task.title }} » comme faite"></button>
         </form>
-        <span class="task-title">{{ task.title }}</span>
+        <div class="task-body">
+          <span class="task-title">{{ task.title }}</span>
+          {% set details = details_line(task) %}
+          {% if details %}<small class="item-details">{{ details }}</small>{% endif %}
+          {% if task.notes %}<small class="task-notes preserve-lines">{{ task.notes }}</small>{% endif %}
+        </div>
         {% if task.due_date %}<small class="task-due">{% if task.due_date < today %}en retard · {% endif %}pour le {{ task.due_date.strftime('%d/%m/%Y') }}</small>{% endif %}
+        <details class="task-more">
+          <summary class="task-edit" title="Modifier : date, heure, lieu, personnes, notes">{{ icon('edit') }}<span class="sr-only">Modifier « {{ task.title }} »</span></summary>
+          <form method="post" action="/properties/{{ property.id }}/tasks/{{ task.id }}/edit" class="form-grid task-edit-form"
+                hx-post="/properties/{{ property.id }}/tasks/{{ task.id }}/edit" hx-target="#task-list" hx-swap="innerHTML">
+            <label class="wide">Tâche <input name="title" maxlength="200" required value="{{ task.title }}"></label>
+            <label>Pour le <input type="date" name="due_date" value="{{ task.due_date.isoformat() if task.due_date else '' }}"></label>
+            {{ detail_fields('task', task) }}
+            <div class="wide form-actions"><button type="submit">Enregistrer</button></div>
+          </form>
+        </details>
         <form method="post" action="/properties/{{ property.id }}/tasks/{{ task.id }}/delete"
               hx-post="/properties/{{ property.id }}/tasks/{{ task.id }}/delete" hx-target="#task-list" hx-swap="innerHTML"
               hx-confirm="Supprimer cette tâche ?">
@@ -29,6 +46,10 @@
   <label for="task-due-{{ property.id }}" class="sr-only">À faire pour le (facultatif)</label>
   <input id="task-due-{{ property.id }}" type="date" name="due_date" title="À faire pour le (facultatif)">
   <button type="submit">Ajouter</button>
+  <details class="task-add-more">
+    <summary>Heure, lieu, personnes, notes</summary>
+    <div class="form-grid">{{ detail_fields('task') }}</div>
+  </details>
 </form>
 {% if tasks.done %}
   <details class="tasks-done">

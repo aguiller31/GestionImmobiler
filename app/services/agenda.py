@@ -11,7 +11,7 @@ as an iCalendar (.ics) file that phone and desktop calendars can import.
 """
 
 import calendar
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 from sqlmodel import Session, select
 
@@ -33,6 +33,32 @@ def _utcnow() -> datetime:
 # --------------------------------------------------------------------- tasks
 
 
+DETAIL_LIMITS = {"location": 200, "people": 300, "notes": 2000}
+
+
+def parse_time(raw, label: str) -> str | None:
+    """« HH:MM » (a time field's value) or None when empty."""
+    text = str(raw or "").strip()
+    if not text:
+        return None
+    try:
+        return time.fromisoformat(text).strftime("%H:%M")
+    except ValueError as exc:
+        raise ValueError(f"L’heure « {label} » est invalide.") from exc
+
+
+def parse_details(form, fields=("location", "people")) -> dict:
+    """Where and with whom (and notes): free text, None when empty."""
+    labels = {"location": "Le lieu", "people": "Les personnes", "notes": "Les notes"}
+    values = {}
+    for field in fields:
+        text = str(form.get(field, "") or "").strip()
+        if len(text) > DETAIL_LIMITS[field]:
+            raise ValueError(f"{labels[field]} : {DETAIL_LIMITS[field]} caractères maximum.")
+        values[field] = text or None
+    return values
+
+
 def parse_task_form(form) -> dict:
     title = str(form.get("title", "")).strip()
     if not title or len(title) > MAX_TITLE:
@@ -42,7 +68,29 @@ def parse_task_form(form) -> dict:
         due_date = date.fromisoformat(raw_due) if raw_due else None
     except ValueError as exc:
         raise ValueError("La date d’échéance est invalide.") from exc
-    return {"title": title, "due_date": due_date}
+    due_time = parse_time(form.get("due_time"), "à faire à")
+    if due_time and due_date is None:
+        raise ValueError("Indiquez aussi le jour pour donner une heure à la tâche.")
+    return {"title": title, "due_date": due_date, "due_time": due_time,
+            **parse_details(form, ("location", "people", "notes"))}
+
+
+def update_task(session: Session, task: Task, values: dict) -> Task:
+    for field, value in values.items():
+        setattr(task, field, value)
+    session.add(task)
+    session.commit()
+    session.refresh(task)
+    return task
+
+
+def details_line(item) -> str:
+    """« 14:30–15:30 · 12 rue … · avec Léa » for an event or a task, empty without details."""
+    start = getattr(item, "start_time", None) or getattr(item, "due_time", None)
+    end = getattr(item, "end_time", None)
+    parts = [f"{start}–{end}" if start and end else (start or "")]
+    parts += [item.location or "", f"avec {item.people}" if item.people else ""]
+    return " · ".join(part for part in parts if part)
 
 
 def add_task(session: Session, property_id: int, user_id: int | None, values: dict) -> Task:
@@ -139,8 +187,12 @@ def upcoming(
         return []
     items: list[dict] = []
 
-    def add(day, kind, title, property_id, url, uid, detail=None, overdue=False):
+    def add(day, kind, title, property_id, url, uid, detail=None, overdue=False, **details):
         items.append({
+            "time": details.get("time"),
+            "end_time": details.get("end_time"),
+            "location": details.get("location"),
+            "people": details.get("people"),
             "date": day,
             "kind": kind,
             "title": title,
@@ -158,7 +210,8 @@ def upcoming(
         .order_by(Event.date)
     ).all():
         add(event.date, "event", event.title, event.property_id,
-            f"/properties/{event.property_id}#sec-events", f"event-{event.id}", event.description)
+            f"/properties/{event.property_id}#sec-events", f"event-{event.id}", event.description,
+            time=event.start_time, end_time=event.end_time, location=event.location, people=event.people)
 
     for task in session.exec(
         select(Task)
@@ -167,8 +220,8 @@ def upcoming(
         .order_by(Task.due_date)
     ).all():
         add(task.due_date, "task", task.title, task.property_id,
-            f"/properties/{task.property_id}#sec-tasks", f"task-{task.id}",
-            overdue=task.due_date < today)
+            f"/properties/{task.property_id}#sec-tasks", f"task-{task.id}", task.notes,
+            overdue=task.due_date < today, time=task.due_time, location=task.location, people=task.people)
         items[-1]["task_url"] = f"/properties/{task.property_id}/tasks/{task.id}"
 
     recent = today - timedelta(days=31 * DEPOSIT_RETURN_MONTHS)
@@ -250,7 +303,7 @@ def upcoming(
     for day, title, property_id, url, uid, detail in property_contracts.agenda_items(session, property_ids, today, limit):
         add(day, "contract", title, property_id, url, uid, detail)
 
-    items.sort(key=lambda item: (item["date"], item["property_name"], item["title"]))
+    items.sort(key=lambda item: (item["date"], item["time"] or "", item["property_name"], item["title"]))
     return items
 
 
@@ -293,6 +346,19 @@ def _fold(line: str) -> str:
     return "\r\n ".join(parts)
 
 
+def ics_span(day: date, start: str | None, end: str | None) -> list[str]:
+    """DTSTART/DTEND: the whole day, or from the start time (local « floating » time, as typed) to
+    the end time, one hour by default."""
+    if not start:
+        return [f"DTSTART;VALUE=DATE:{day.strftime('%Y%m%d')}",
+                f"DTEND;VALUE=DATE:{(day + timedelta(days=1)).strftime('%Y%m%d')}"]
+    begin = datetime.combine(day, time.fromisoformat(start))
+    finish = datetime.combine(day, time.fromisoformat(end)) if end else begin + timedelta(hours=1)
+    if finish <= begin:
+        finish = begin + timedelta(hours=1)
+    return [f"DTSTART:{begin.strftime('%Y%m%dT%H%M%S')}", f"DTEND:{finish.strftime('%Y%m%dT%H%M%S')}"]
+
+
 def to_ics(items: list[dict], base_url: str = "") -> str:
     stamp = _utcnow().strftime("%Y%m%dT%H%M%SZ")
     lines = [
@@ -303,17 +369,18 @@ def to_ics(items: list[dict], base_url: str = "") -> str:
         "X-WR-CALNAME:Échéances immobilières",
     ]
     for item in items:
-        description = item["detail"] or ""
-        if base_url:
-            description = (description + "\n" if description else "") + base_url.rstrip("/") + item["url"]
+        description = "\n".join(part for part in (
+            item["detail"], f"Avec : {item['people']}" if item.get("people") else "",
+            base_url.rstrip("/") + item["url"] if base_url else "") if part)
         lines += [
             "BEGIN:VEVENT",
             f"UID:{item['uid']}@gestion-immobiliere",
             f"DTSTAMP:{stamp}",
-            f"DTSTART;VALUE=DATE:{item['date'].strftime('%Y%m%d')}",
-            f"DTEND;VALUE=DATE:{(item['date'] + timedelta(days=1)).strftime('%Y%m%d')}",
+            *ics_span(item["date"], item.get("time"), item.get("end_time")),
             f"SUMMARY:{_ics_escape(item['title'] + ' — ' + item['property_name'])}",
         ]
+        if item.get("location"):
+            lines.append(f"LOCATION:{_ics_escape(item['location'])}")
         if description:
             lines.append(f"DESCRIPTION:{_ics_escape(description)}")
         lines.append("END:VEVENT")

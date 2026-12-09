@@ -1083,6 +1083,11 @@ class Event(SQLModel, table=True):
     date: date
     title: str = Field(max_length=150)
     description: str | None = Field(default=None, max_length=5000)
+    # Optional details: times « HH:MM » (local), where, and who takes part.
+    start_time: str | None = Field(default=None, max_length=5)
+    end_time: str | None = Field(default=None, max_length=5)
+    location: str | None = Field(default=None, max_length=200)
+    people: str | None = Field(default=None, max_length=300)
 
 
 class Document(SQLModel, table=True):
@@ -1664,6 +1669,10 @@ class Task(SQLModel, table=True):
     property_id: int = Field(sa_column=_fk("properties.id", "CASCADE", nullable=False))
     title: str = Field(max_length=200)
     due_date: date | None = Field(default=None)
+    due_time: str | None = Field(default=None, max_length=5)  # « HH:MM », local
+    location: str | None = Field(default=None, max_length=200)
+    people: str | None = Field(default=None, max_length=300)
+    notes: str | None = Field(default=None, max_length=2000)
     done_at: datetime | None = Field(default=None)  # naive UTC
     created_at: datetime = Field(
         default_factory=utcnow, sa_column=Column(DateTime, nullable=False)

@@ -732,6 +732,11 @@ guarantees, maintenance, and the tenant's yearly home insurance certificate (FIN
 above the coming ones, on the agenda and on the dashboard. A task has « Fait » and « Reporter »
 (tomorrow, in a week, in a month) right in the list.
 
+Events and tasks take details: start and end time, place and people for an event; time, place,
+people and notes for a task (« Heure, lieu, personnes, notes » under the new task, the pencil to
+change an existing one). They show under the title, the agenda sorts a day by time, and the
+calendar export and Nextcloud get timed appointments with their place (FIN-032).
+
 **Nextcloud**: « Mes réglages → Nextcloud : agenda, tâches et contacts » sends deadlines to a Nextcloud
 calendar and keeps tasks in sync both ways (a task ticked on the phone is ticked here; INT-001 to
 INT-005). Use an app password; a self-signed certificate may be accepted explicitly.

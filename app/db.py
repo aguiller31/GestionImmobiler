@@ -516,6 +516,14 @@ def _migration_guarantor_contacts(connection) -> None:
     _add_column(connection, "lease_guarantees", "contact_id", "INTEGER REFERENCES contacts(id) ON DELETE SET NULL")
 
 
+def _migration_event_task_details(connection) -> None:
+    # Time, place and people of an event or a task, and notes on a task.
+    for table, column in (("events", "start_time"), ("events", "end_time"), ("events", "location"),
+                          ("events", "people"), ("tasks", "due_time"), ("tasks", "location"),
+                          ("tasks", "people"), ("tasks", "notes")):
+        _add_column(connection, table, column, "TEXT")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -559,6 +567,7 @@ MIGRATIONS = [
     (40, _migration_letter_other_recipient),
     (41, _migration_weekly_digest),
     (42, _migration_property_lease_details),
+    (43, _migration_event_task_details),
 ]
 
 

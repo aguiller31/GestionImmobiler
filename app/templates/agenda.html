@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "partials/detail_fields.html" import detail_fields %}
 {% from "partials/icons.html" import icon %}
 {% block title %}Agenda — Gestion immobilière{% endblock %}
 {% block content %}
@@ -53,6 +54,7 @@
                 {% for kind in event_kinds %}<option value="{{ kind.value }}" {% if kind.value == 'other' %}selected{% endif %}>{{ event_labels[kind.value] }}</option>{% endfor %}
               </select>
             </label>
+            {{ detail_fields('event') }}
             <label class="wide">Détails (facultatif) <textarea name="description" rows="2" maxlength="5000"></textarea></label>
             <div class="form-actions wide"><button type="submit">Ajouter l’événement</button></div>
           </form>
@@ -68,6 +70,7 @@
             </label>
             <label>À faire pour le (facultatif) <input type="date" name="due_date"></label>
             <label class="wide">Tâche <input name="title" maxlength="200" required placeholder="Ex. : Relancer le syndic pour la fuite"></label>
+            {{ detail_fields('task') }}
             <div class="form-actions wide"><button type="submit">Ajouter la tâche</button></div>
           </form>
         </details>

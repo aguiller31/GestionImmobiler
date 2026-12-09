@@ -1,6 +1,7 @@
 """Rent receipts, rent revisions (IRL), expenses and yearly summary, tasks and agenda."""
 
 from datetime import date, timedelta
+from urllib.parse import unquote
 
 import pytest
 from fastapi import FastAPI
@@ -745,3 +746,64 @@ def test_revision_letter_pdf_and_draft_with_the_letter(session, client):
     assert folder == '"[Gmail]/Brouillons"' and "\\Draft" in flags
     assert b"locataire@example.org" in raw and b"revision-loyer-" in raw and b"application/pdf" in raw
     assert mailer.drafts_url(MailAccount(user_id=1, label="x", username="a@ovh.fr", imap_host="ssl0.ovh.net")) is None
+
+
+def test_events_and_tasks_carry_time_place_people_and_notes(session, client):
+    """An event has a start and end time, a place and people; a task a time, a place, people and
+    notes, and can be edited. They show in the lists and the agenda and go to the .ics export and
+    the Nextcloud calendar as timed entries (all-day without a time)."""
+    from app.services import calendar_sync
+
+    user = create_user(session, "Alice")
+    home = _property(session, user, "Appart")
+    client.cookies.set("current_user_id", str(user.id))
+    day = date.today() + timedelta(days=3)
+    response = client.post("/agenda/events", data={
+        "property_id": str(home.id), "date": day.isoformat(), "kind": "assembly", "title": "AG copro",
+        "start_time": "14:30", "end_time": "16:00", "location": "Salle Rameau, 2e étage",
+        "people": "Syndic Durand, M. Petit", "description": "Ordre du jour : toiture"}, follow_redirects=False)
+    assert response.status_code == 303 and response.headers["location"] == "/agenda?added=event"
+    event_ = session.exec(select(Event)).one()
+    assert (event_.start_time, event_.end_time, event_.location, event_.people) == (
+        "14:30", "16:00", "Salle Rameau, 2e étage", "Syndic Durand, M. Petit")
+    for bad, message in (({"end_time": "13:00"}, "doit suivre"), ({"start_time": "", "end_time": "13:00"}, "début"),
+                         ({"start_time": "25:99"}, "invalide")):
+        data = {"property_id": str(home.id), "date": day.isoformat(), "kind": "other", "title": "X",
+                "start_time": "14:30", **bad}
+        assert message in unquote(client.post("/agenda/events", data=data, follow_redirects=False).headers["location"])
+
+    hx = {"HX-Request": "true"}
+    base = f"/properties/{home.id}/tasks"
+    listing = client.post(base, data={"title": "Visite du plombier", "due_date": day.isoformat(),
+                                      "due_time": "09:00", "location": "Cave n° 12", "people": "Plomberie Martin",
+                                      "notes": "Code portail 1234"}, headers=hx).text
+    assert "09:00 · Cave n° 12 · avec Plomberie Martin" in listing and "Code portail 1234" in listing
+    assert client.post(base, data={"title": "Sans jour", "due_time": "10:00"}, headers=hx).status_code == 400
+    task = session.exec(select(Task)).one()
+    listing = client.post(f"{base}/{task.id}/edit", data={
+        "title": "Visite du plombier", "due_date": day.isoformat(), "due_time": "10:15",
+        "location": "", "people": "Plomberie Martin, Léa", "notes": ""}, headers=hx).text
+    session.refresh(task)
+    assert (task.due_time, task.location, task.people, task.notes) == ("10:15", None, "Plomberie Martin, Léa", None)
+    assert "10:15 · avec Plomberie Martin, Léa" in listing
+    assert client.post(f"{base}/{task.id}/edit", data={"title": ""}, headers=hx).status_code == 400
+
+    page = client.get("/agenda").text
+    assert '<span class="agenda-time">14:30</span>' in page and "jusqu’à 16:00 · Salle Rameau, 2e étage" in page
+    assert '<span class="agenda-time">10:15</span>' in page
+    assert "14:30–16:00 · Salle Rameau, 2e étage · avec Syndic Durand, M. Petit" in client.get(f"/properties/{home.id}").text
+
+    body = client.get("/agenda.ics").text.replace("\r\n ", "")
+    stamp = day.strftime("%Y%m%d")
+    assert f"DTSTART:{stamp}T143000" in body and f"DTEND:{stamp}T160000" in body
+    assert f"DTSTART:{stamp}T101500" in body and f"DTEND:{stamp}T111500" in body  # one hour by default
+    assert "LOCATION:Salle Rameau\\, 2e étage" in body and "Avec : Syndic Durand\\, M. Petit" in body
+
+    ics = calendar_sync.event_ics("e@x", day, event_.title, home, event_.description, "", event_.start_time,
+                                  event_.end_time, event_.location, event_.people)
+    assert f"DTSTART:{stamp}T143000" in ics and "LOCATION:Salle Rameau" in ics and "TRANSP:OPAQUE" in ics
+    task.location, task.notes = "Cave", "Code 1234"
+    todo = calendar_sync.task_ics("t@x", task, home, "")
+    assert f"DUE:{stamp}T101500" in todo and "LOCATION:Cave" in todo and "Code 1234\\nAvec : Plomberie" in todo
+    plain = calendar_sync.event_ics("p@x", day, "Rappel", home, None, "")
+    assert f"DTSTART;VALUE=DATE:{stamp}" in plain and "TRANSP:TRANSPARENT" in plain

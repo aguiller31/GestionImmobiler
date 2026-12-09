@@ -17,6 +17,11 @@ new `letters` table is created at start-up too.
   guarantor's signed deed, the annexes sent by e-mail and any other document of the property,
   each file found by itself and changeable; choices and message are kept (TEN-028).
 
+### Agenda
+- Events take a start and end time, a place and the people taking part; tasks take a time, a
+  place, people and notes, and can now be edited (pencil). The details show in the lists and the
+  agenda, and the calendar export and Nextcloud get timed appointments with their place.
+
 ### Documents
 - A document's name opens its preview page instead of downloading it; « Télécharger » stays in the
   actions and on the preview page. Files the browser cannot show (Word, CSV…) get the same page

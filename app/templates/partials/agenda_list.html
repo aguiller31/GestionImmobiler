@@ -19,8 +19,10 @@
         </time>
         <span class="agenda-icon" aria-hidden="true">{{ icon(kind_icons.get(item.kind, 'info')) }}</span>
         <div>
-          <a href="{{ item.url }}"><strong>{{ item.title }}</strong></a>
+          <a href="{{ item.url }}">{% if item.time %}<span class="agenda-time">{{ item.time }}</span> {% endif %}<strong>{{ item.title }}</strong></a>
           <small class="muted">{{ kind_labels.get(item.kind, '') }} · {{ item.property_name }}{% if item.overdue %} · <span class="late">à faire</span>{% endif %}</small>
+          {% set where = [('jusqu’à ' ~ item.end_time) if item.end_time else '', item.location or '', ('avec ' ~ item.people) if item.people else '']|select|join(' · ') %}
+          {% if where %}<small class="item-details">{{ where }}</small>{% endif %}
           {% if item.detail and not compact %}<small class="agenda-detail">{{ item.detail }}</small>{% endif %}
         </div>
         {% if item.task_url %}
