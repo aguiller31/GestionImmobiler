@@ -147,3 +147,28 @@ the lease it is applied to.
 
 **Verified by:**
 - `tests/test_letters.py::test_lease_templates_keep_clauses_not_the_tenant`
+
+### LTR-013 « Mes modèles »: options of the lease and the letters per user
+
+**Statement.** A page « Mes modèles » (`/settings/templates`) SHALL let each user, for all their
+properties and without changing other users':
+
+- for each lease field with suggestions to tick, take built-in suggestions away and add their own
+  (one per line, own clauses included); the lease form and the property's « Descriptif pour le
+  bail » SHALL offer and accept exactly these, plus any value already ticked on that lease;
+- for each optional lease clause, choose whether it is offered and whether it is ticked for a new
+  lease (a clause no longer offered is off by default);
+- for each kind of letter, choose the default of every tick box, choice and multiple choice and of
+  the personal word, take away items of the multiple choices that are wording (never legal
+  grounds), and add their own phrases (at most 20, 600 characters each, placeholders [prénom],
+  [nom], [bien], [adresse]) offered as tick boxes, ticked by default or not, and inserted before
+  the e-mail's signature when ticked;
+- go back to the application's lists, section by section.
+
+Only differences from the built-in lists SHALL be stored (`users.template_prefs`, migration 44);
+letters and leases already written keep what they hold. An unknown choice or a phrase too long
+SHALL be refused with a message.
+
+**Verified by:**
+- `tests/test_user_templates.py::test_lease_suggestions_and_clauses_follow_the_users_choices`
+- `tests/test_user_templates.py::test_letters_take_the_users_defaults_hidden_choices_and_phrases`

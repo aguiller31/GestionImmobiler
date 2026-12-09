@@ -174,6 +174,17 @@ TOPICS: tuple[Topic, ...] = (
         ("Messagerie", "Un compte Gmail ou IMAP pour préparer des brouillons et retrouver les échanges."),
         ("Nextcloud", "Agenda, tâches et contacts ; utilisez un mot de passe d’application."),
     )),
+    Topic("templates", "Mes modèles", r"/settings/templates(/.*)?", (
+        "Les choix proposés par le bail, les courriers et la liste des pièces des candidats, à votre goût. "
+        "Vos réglages servent à tous vos biens."), (
+        ("Bail", "Décochez une suggestion pour ne plus la voir, ajoutez les vôtres (une par ligne) ; choisissez les "
+                 "clauses facultatives proposées et celles cochées pour un nouveau bail."),
+        ("Courriers", "Pour chaque courrier : ce qui est coché ou choisi d’office, les choix à ne plus proposer et vos "
+                      "phrases, ajoutées avant la signature."),
+        ("Pièces à demander", "Terminez une ligne par [si étudiant], [si Visale]… pour ne la demander que dans ces cas."),
+        ("Revenir à l’origine", "Chaque rubrique peut revenir aux listes de l’application ; un bail ou un courrier déjà "
+                                "rempli garde ce qui y est coché."),
+    )),
     Topic("security", "Sécurité", r"/settings/security", (
         "Mot de passe, clés d’accès (passkeys) et sessions ouvertes."), ()),
     Topic("backups", "Sauvegardes et export", r"/settings/backups", (

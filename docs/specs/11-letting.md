@@ -94,6 +94,18 @@ accommodation) is optional.
 - `tests/test_candidates.py::test_save_keeps_default_as_none`
 - `tests/test_candidates.py::test_documents_pages`
 
+### LET-017 Documents asked according to the candidate
+
+**Statement.** A line or a section title of the lists of documents MAY end with « [si …] », one or
+more cases separated by commas or « ou » (accents, case and plurals ignored): salarié, CDD, intérim,
+alternant, étudiant, indépendant, demandeur d’emploi, retraité, garant, sans garant, Visale. The
+line or the section SHALL then be asked only of a candidate whose situations or guarantee match one
+of these cases, and shown without its bracket. A case not understood SHALL refuse the list with the
+possible cases. The lists SHALL also be editable from « Mes modèles ».
+
+**Verified by:**
+- `tests/test_user_templates.py::test_documents_asked_only_in_the_cases_written_in_brackets`
+
 ### LET-013 Progress
 
 **Statement.** The progress of a candidate's file SHALL count completed sections, including each

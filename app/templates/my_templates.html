@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% block title %}Mes modèles — Gestion immobilière{% endblock %}
+{% block content %}
+  <h1>Mes modèles</h1>
+  <p class="page-intro">Les choix proposés par le bail, les courriers et la liste des pièces demandées aux candidats, à votre goût : retirez ce qui ne vous sert pas, ajoutez vos propres options et choisissez ce qui est coché d’office. Ces réglages sont à vous seul et servent à tous vos biens ; ce qui est déjà coché dans un bail ou un courrier reste tel quel.</p>
+  <nav class="tpl-nav" aria-label="Rubriques">
+    <a href="#bail">Bail</a> <a href="#courriers">Courriers</a> <a href="#pieces">Pièces à demander</a>
+  </nav>
+  {% if error %}<p class="notice error" role="alert">{{ icon('alert') }} {{ error }}</p>{% endif %}
+
+  <section class="card" id="bail" aria-labelledby="bail-title">
+    <h2 id="bail-title" data-help="Les cases à cocher proposées à côté des champs du bail (chauffage, équipements, clauses particulières…) et les clauses facultatives.">Bail</h2>
+    {% if saved == 'lease' %}<p class="notice success" role="status">{{ icon('check') }} Réglages du bail enregistrés.</p>{% endif %}
+    <form method="post" action="/settings/templates/lease">
+      <h3>Suggestions à cocher</h3>
+      <p class="muted"><small>Décochez une suggestion pour ne plus la voir dans le formulaire du bail ; ajoutez les vôtres, une par ligne. Elles apparaissent à la suite.</small></p>
+      {% for title, fields in suggestion_groups %}
+        <h4 class="tpl-group">{{ title }}</h4>
+        {% for key, label, values, hidden, added in fields %}
+          <details class="tpl-field"{% if key == 'clauses' %} id="clauses"{% endif %}>
+            <summary>{{ label }} <small class="muted">— {{ values|length - hidden|length }} sur {{ values|length }}{% if added %} · {{ added|length }} à vous{% endif %}</small></summary>
+            <div class="tpl-field-body">
+              <fieldset class="picks" aria-label="Suggestions proposées : {{ label }}">
+                {% for value in values %}<label class="pick{% if key == 'clauses' %} pick-wide{% endif %}"><input type="checkbox" name="show_{{ key }}" value="{{ value }}" {% if value not in hidden %}checked{% endif %}> {{ value }}</label>{% endfor %}
+              </fieldset>
+              <label>Vos suggestions <small class="muted">(une par ligne)</small>
+                <textarea name="add_{{ key }}" rows="{{ 4 if key == 'clauses' else 2 }}" placeholder="{{ 'ex. Le locataire entretient le jardinet de devant.' if key == 'clauses' else 'ex. …' }}">{{ added|join('\n') }}</textarea>
+              </label>
+            </div>
+          </details>
+        {% endfor %}
+      {% endfor %}
+
+      <h3>Clauses facultatives</h3>
+      <p class="muted"><small>« Proposée » : la case apparaît dans le formulaire du bail. « Cochée d’office » : elle l’est pour un nouveau bail.</small></p>
+      <table class="tpl-flags">
+        <thead><tr><th scope="col">Clause</th><th scope="col">Proposée</th><th scope="col">Cochée d’office</th></tr></thead>
+        <tbody>
+          {% for key, (label, default) in clause_flags.items() %}
+            {% set change = flag_changes.get(key, {}) %}
+            <tr>
+              <td>{{ label }}</td>
+              <td><input type="checkbox" name="flag_show_{{ key }}" value="1" aria-label="Proposer : {{ label }}" {% if not change.get('hide') %}checked{% endif %}></td>
+              <td><input type="checkbox" name="flag_on_{{ key }}" value="1" aria-label="Cocher d’office : {{ label }}" {% if change.get('on', default) %}checked{% endif %}></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <div class="form-actions">
+        <button type="submit">Enregistrer les réglages du bail</button>
+        <button type="submit" name="reset" value="1" class="secondary outline" onclick="return confirm('Revenir aux listes de l’application pour le bail ?')">Revenir aux listes d’origine</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card" id="courriers" aria-labelledby="courriers-title">
+    <h2 id="courriers-title" data-help="Pour chaque type de courrier : ce qui est coché ou choisi d’office, les choix à ne plus proposer et vos propres phrases à ajouter au message.">Courriers</h2>
+    <p class="muted">Ce que vous réglez ici est la valeur de départ de chaque nouveau courrier ; vous pouvez toujours la changer dans le courrier lui-même.</p>
+    {% for section in letter_sections %}
+      <details class="tpl-letter" id="courrier-{{ section.kind }}"{% if saved == section.kind %} open{% endif %}>
+        <summary>{{ section.title }}{% if section.changed %} <span class="badge">personnalisé</span>{% endif %}</summary>
+        {% if saved == section.kind %}<p class="notice success" role="status">{{ icon('check') }} Enregistré.</p>{% endif %}
+        <form method="post" action="/settings/templates/letters/{{ section.kind }}" class="tpl-letter-form">
+          {% set ns = namespace(group='') %}
+          {% for row in section.rows %}
+            {% set opt = row.opt %}
+            {% if opt.group != ns.group %}{% set ns.group = opt.group %}<h4 class="tpl-group">{{ opt.group }}</h4>{% endif %}
+            {% if opt.type == 'flag' %}
+              <label class="inline-label"><input type="checkbox" name="d_{{ opt.key }}" value="1" {% if row.default %}checked{% endif %}> {{ opt.label }}</label>
+            {% elif opt.type == 'choice' %}
+              <label>{{ opt.label }}
+                <select name="d_{{ opt.key }}">{% for key, label in opt.choices %}<option value="{{ key }}" {% if key == row.default %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+              </label>
+            {% elif opt.type == 'multi' %}
+              <fieldset class="tpl-multi">
+                <legend>{{ opt.label }}</legend>
+                <table class="tpl-flags">
+                  <thead><tr><th scope="col">Choix</th>{% if row.hideable %}<th scope="col">Proposé</th>{% endif %}<th scope="col">Coché d’office</th></tr></thead>
+                  <tbody>
+                    {% for key, label in opt.choices %}
+                      <tr>
+                        <td>{{ label }}</td>
+                        {% if row.hideable %}<td><input type="checkbox" name="show_{{ opt.key }}" value="{{ key }}" aria-label="Proposer : {{ label }}" {% if key not in row.hidden %}checked{% endif %}></td>{% endif %}
+                        <td><input type="checkbox" name="d_{{ opt.key }}" value="{{ key }}" aria-label="Cocher d’office : {{ label }}" {% if key in (row.default or []) %}checked{% endif %}></td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </fieldset>
+            {% else %}
+              <label>{{ opt.label }} <small class="muted">(mis dans chaque nouveau courrier)</small>
+                <textarea name="d_{{ opt.key }}" rows="2" maxlength="{{ opt.limit }}">{{ row.default or '' }}</textarea>
+              </label>
+            {% endif %}
+          {% endfor %}
+          <h4 class="tpl-group">Vos phrases</h4>
+          <p class="muted"><small>Ajoutées au message avant la signature, chacune avec sa case dans le courrier. [prénom], [nom], [bien] et [adresse] sont remplacés. Videz une phrase pour la retirer.</small></p>
+          <ol class="tpl-phrases">
+            {% for item in section.phrases %}
+              <li><textarea name="phrase_text" rows="2" maxlength="600" aria-label="Phrase {{ loop.index }}">{{ item.text }}</textarea>
+                <label class="inline-label"><input type="checkbox" name="phrase_on" value="{{ loop.index0 }}" {% if item.on %}checked{% endif %}> cochée d’office</label></li>
+            {% endfor %}
+            {% for extra in range(2) %}{% set index = section.phrases|length + extra %}
+              <li><textarea name="phrase_text" rows="2" maxlength="600" aria-label="Nouvelle phrase" placeholder="ex. Pensez à relever les compteurs le jour de l’entrée."></textarea>
+                <label class="inline-label"><input type="checkbox" name="phrase_on" value="{{ index }}" checked> cochée d’office</label></li>
+            {% endfor %}
+          </ol>
+          <div class="form-actions">
+            <button type="submit">Enregistrer « {{ section.title }} »</button>
+            {% if section.changed %}<button type="submit" name="reset" value="1" class="secondary outline" onclick="return confirm('Revenir aux réglages de l’application pour ce courrier ?')">Revenir à l’origine</button>{% endif %}
+          </div>
+        </form>
+      </details>
+    {% endfor %}
+  </section>
+
+  <section class="card" id="pieces" aria-labelledby="pieces-title">
+    <h2 id="pieces-title" data-help="La liste envoyée aux candidats et à leurs garants, cochée au fil des pièces reçues. Elle s’adapte à la situation de chacun.">Pièces à demander</h2>
+    {% if saved == 'documents' %}<p class="notice success" role="status">{{ icon('check') }} Liste enregistrée.</p>{% endif %}
+    {% if docs_forbidden %}
+      <p class="notice warning" role="status">{{ icon('alert') }} La liste contient des pièces que la loi interdit de demander à un candidat (décret n° 2015-1437) : {{ docs_forbidden|join(', ') }}.</p>
+    {% endif %}
+    <form method="post" action="/settings/templates/documents" class="form-grid">
+      <div class="wide muted tpl-syntax"><small>
+        Une pièce par ligne. Une ligne qui commence par <code>#</code> est un titre de rubrique ; « (selon le cas) » dans un titre : une seule pièce de la rubrique suffit, ou celles de la situation du candidat (« Salarié : … », « Étudiant : … »). « (facultatif) » : la pièce n’est pas comptée.<br>
+        <strong>Selon la situation :</strong> terminez une ligne ou un titre par <code>[si …]</code> pour ne la demander que dans ces cas, par exemple <code>Carte d’étudiant [si étudiant]</code>, <code>Attestation Visale [si Visale]</code> ou <code>Justificatif de bourse [si étudiant, alternant]</code>. Cas possibles : salarié, CDD, intérim, alternant, étudiant, indépendant, demandeur d’emploi, retraité, garant, sans garant, Visale.
+      </small></div>
+      <label>Pièces du candidat{% if docs_custom %} <span class="badge">personnalisée</span>{% endif %}
+        <textarea name="tenant" rows="16" maxlength="4000" required>{{ docs_tenant_text }}</textarea>
+      </label>
+      <label>Pièces du garant
+        <textarea name="guarantor" rows="16" maxlength="4000">{{ docs_guarantor_text }}</textarea>
+      </label>
+      <div class="form-actions wide">
+        <button type="submit">Enregistrer la liste</button>
+        <button type="submit" name="reset" value="1" class="secondary outline" formnovalidate
+                onclick="return confirm('Revenir à la liste par défaut ?')">Revenir à la liste par défaut</button>
+      </div>
+    </form>
+  </section>
+{% endblock %}

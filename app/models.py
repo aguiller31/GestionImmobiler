@@ -168,6 +168,9 @@ class User(SQLModel, table=True):
     # None = the default list.
     candidate_docs_tenant: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     candidate_docs_guarantor: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    # « Mes modèles » (services/user_templates.py): the lease's suggestions and clauses, the
+    # letters' defaults and phrases, as this user changed them. None = as the application offers.
+    template_prefs: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     # Weekly e-mail summary (services/digest.py): unpaid rents and the week's deadlines, on Mondays.
     weekly_digest: bool = Field(default=False)
 

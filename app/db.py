@@ -524,6 +524,12 @@ def _migration_event_task_details(connection) -> None:
         _add_column(connection, table, column, "TEXT")
 
 
+
+def _migration_user_template_prefs(connection) -> None:
+    # Each user's changes to the lease and letter options (« Mes modèles »).
+    _add_column(connection, "users", "template_prefs", "TEXT")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -568,6 +574,7 @@ MIGRATIONS = [
     (41, _migration_weekly_digest),
     (42, _migration_property_lease_details),
     (43, _migration_event_task_details),
+    (44, _migration_user_template_prefs),
 ]
 
 

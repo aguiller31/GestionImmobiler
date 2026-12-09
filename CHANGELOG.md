@@ -6,8 +6,15 @@ unless `APP_VERSION` is set in `.env`.
 
 ## Unreleased
 
-Database migrations 33 to 43 run by themselves at start-up; take a backup before upgrading. The
+Database migrations 33 to 44 run by themselves at start-up; take a backup before upgrading. The
 new `letters` table is created at start-up too.
+
+### Your own templates (« Mes modèles »)
+- A new page sets, per user, the lease's suggestions (hide built-in ones, add your own, own clauses
+  included), the optional clauses offered and ticked by default, each letter's defaults, the wording
+  items it offers and your own phrases inserted before the signature (LTR-013, migration 44).
+- The documents asked of candidates can depend on their case: end a line with `[si étudiant]`,
+  `[si Visale]`, `[si sans garant]`… (LET-017).
 
 ### Built-in help
 - An « Aide » button on every page (or the « ? » key) opens a side panel explaining the page, with

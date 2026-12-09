@@ -116,6 +116,8 @@ class Item:
     # The documents of a line asked one by one (a contract and each month's payslip): the line is
     # provided when every part is checked.
     parts: list["Item"] = field(default_factory=list)
+    # « [si étudiant, alternant] » at the end of the line: asked only in these cases (CONDITIONS).
+    when: tuple[str, ...] = ()
 
     def done(self, checked: set[str]) -> bool:
         return self.key in checked or bool(self.parts) and all(part.key in checked for part in self.parts)
@@ -129,6 +131,47 @@ class Section:
     title: str
     one_of: bool = False
     items: list[Item] = field(default_factory=list)
+    when: tuple[str, ...] = ()
+
+
+# The cases a line or a section can be kept for: « [si …] » words (accents and case ignored) →
+# a situation of the candidate (OCCUPATIONS) or a guarantee.
+CONDITIONS = {
+    "salarie": "cdi", "cdi": "cdi", "fonctionnaire": "cdi", "cdd": "cdd", "interim": "temp", "interimaire": "temp",
+    "missions": "temp", "alternant": "apprentice", "apprenti": "apprentice", "alternance": "apprentice",
+    "etudiant": "student", "independant": "self", "demandeur": "jobseeker", "retraite": "retired", "garant": "guarantor", "avec garant": "guarantor",
+    "sans garant": "no_guarantor", "visale": "visale",
+}
+_CONDITION = re.compile(r"\s*\[si ([^\]]+)\]\s*$", re.IGNORECASE)
+
+
+def _condition(text: str) -> tuple[str, tuple[str, ...]]:
+    """(text without its « [si …] », the cases). ValueError for a word not understood."""
+    match = _CONDITION.search(text)
+    if not match:
+        return text, ()
+    cases = []
+    for word in re.split(r",| ou ", match.group(1)):
+        plain = _plain(word).strip()
+        if not plain:
+            continue
+        found = next((key for key in sorted(CONDITIONS, key=len, reverse=True)
+                      if plain in (key, key + "s", key + "e", key + "es") or plain.startswith(key + " ")), None)
+        if found is None:
+            raise ValueError(f"« [si {match.group(1).strip()}] » : « {word.strip()} » n’est pas compris. Possibles : "
+                             "salarié, CDD, intérim, alternant, étudiant, indépendant, demandeur d’emploi, retraité, "
+                             "garant, sans garant, Visale.")
+        cases.append(CONDITIONS[found])
+    return text[:match.start()].rstrip(), tuple(dict.fromkeys(cases))
+
+
+def applies(when: tuple[str, ...], situations: set[str], guarantee: str | None) -> bool:
+    """A line « [si …] » is kept when one of its cases is the candidate's."""
+    if not when:
+        return True
+    facts = set(situations)
+    facts.add("visale" if guarantee == "visale" else "guarantor" if guarantee in ("person", "other") else "no_guarantor")
+    return bool(facts & set(when))
 
 
 def _plain(text: str) -> str:
@@ -159,13 +202,14 @@ def parse(text: str, prefix: str, today: date | None = None) -> list[Section]:
         if not line:
             continue
         if line.startswith("# "):
-            title = line[2:].strip()
-            sections.append(Section(title=title, one_of="selon le cas" in _plain(title)))
+            title, when = _condition(line[2:].strip())
+            sections.append(Section(title=title, one_of="selon le cas" in _plain(title), when=when))
             continue
-        optional = "facultatif" in _plain(line) or (bool(sections) and "facultatif" in _plain(sections[-1].title))
+        label, when = _condition(line)
+        optional = "facultatif" in _plain(label) or (bool(sections) and "facultatif" in _plain(sections[-1].title))
         if not sections:
             sections.append(Section(title="Pièces"))
-        sections[-1].items.append(dated(Item(key=f"{prefix}:{line}", label=line, optional=optional),
+        sections[-1].items.append(dated(Item(key=f"{prefix}:{line}", label=label, optional=optional, when=when),
                                         today or date.today()))
     return [section for section in sections if section.items]
 
@@ -338,6 +382,7 @@ def save(user: User, tenant_text: str, guarantor_text: str) -> None:
     tenant, guarantor = clean(tenant_text), clean(guarantor_text)
     if not tenant:
         raise ValueError("La liste des pièces du candidat ne peut pas être vide.")
+    parse(tenant, "t"), parse(guarantor, "g")  # « [si …] » understood
     user.candidate_docs_tenant = None if tenant == clean(DEFAULT_TENANT) else tenant
     user.candidate_docs_guarantor = None if not guarantor or guarantor == clean(DEFAULT_GUARANTOR) else guarantor
 
@@ -431,7 +476,11 @@ def for_candidate(sections: list[Section], candidate: Candidate) -> list[Section
     visale = candidate.guarantee == "visale"
     result = []
     for section in sections:
-        items = section.items
+        if not applies(section.when, mine, candidate.guarantee):
+            continue
+        items = [item for item in section.items if applies(item.when, mine, candidate.guarantee)]
+        if not items:
+            continue
         one_of = section.one_of
         title = section.title
         if one_of and mine:

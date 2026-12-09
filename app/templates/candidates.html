@@ -157,7 +157,8 @@
         <form method="post" action="/properties/{{ property.id }}/candidate-documents" class="form-grid">
           <p class="wide muted"><small>Une pièce par ligne. Une ligne qui commence par <code>#</code> est un titre de rubrique.
             « (selon le cas) » dans un titre : une seule pièce de la rubrique suffit. « (facultatif) » dans une pièce : elle n’est pas comptée.
-            Vous pouvez coller une liste venant de Word ; les puces sont retirées. Cette liste sert à tous vos biens.</small></p>
+            Vous pouvez coller une liste venant de Word ; les puces sont retirées. Cette liste sert à tous vos biens.
+            Terminer une ligne par <code>[si étudiant]</code>, <code>[si Visale]</code>… ne la demande que dans ces cas : voir <a href="/settings/templates#pieces">Mes modèles</a>.</small></p>
           <label>Pièces du candidat
             <textarea name="tenant" rows="14" maxlength="4000" required>{{ docs_tenant_text }}</textarea>
           </label>

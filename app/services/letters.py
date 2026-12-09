@@ -562,9 +562,17 @@ def _notice_opts(ctx: Context) -> list[Opt]:
     ]
 
 
-def opts(kind: str, ctx: Context) -> list[Opt]:
+def builtin_opts(kind: str, ctx: Context) -> list[Opt]:
+    """The options as the application offers them."""
     return {"accept": _accept_opts, "refuse": _refuse_opts, "notice": _notice_opts, "visit": _visit_opts,
             "received": _received_opts, "free": _free_opts}[kind](ctx)
+
+
+def opts(kind: str, ctx: Context) -> list[Opt]:
+    """The options as the landlord set them in « Mes modèles » (services/user_templates.py)."""
+    from app.services import user_templates  # noqa: PLC0415
+
+    return user_templates.apply_letter(kind, builtin_opts(kind, ctx), ctx.landlord)
 
 
 def groups(kind: str, ctx: Context) -> list[tuple[str, list[Opt]]]:
@@ -1181,11 +1189,27 @@ def generate(letter: Letter, ctx: Context, values_: dict | None = None) -> Outpu
     v = values_ if values_ is not None else values(letter, ctx)
     output = {"accept": _accept, "refuse": _refuse, "notice": _notice, "visit": _visit, "received": _received,
               "free": _free}[letter.kind](ctx, v)
+    _add_phrases(output, ctx, v, letter.kind)
     if letter.subject:
         output.subject = fill(letter.subject, ctx, v)
     if letter.body:
         output.body = fill(letter.body, ctx, v)
     return output
+
+
+def _add_phrases(output: Output, ctx: Context, v: dict, kind: str) -> None:
+    """The landlord's own phrases ticked for this letter, before the e-mail's signature."""
+    from app.services import user_templates  # noqa: PLC0415
+
+    own = [fill(text, ctx, v) for text in user_templates.chosen_phrases(ctx.landlord, kind, v)]
+    if not own:
+        return
+    signature = _signature(ctx, v)
+    if signature and output.body.endswith(signature):
+        head = output.body[: -len(signature)].rstrip("\n")
+        output.body = "\n\n".join([head, *own, signature])
+    else:
+        output.body = "\n\n".join([output.body, *own])
 
 
 # ---------------------------------------------------------------------------------------------

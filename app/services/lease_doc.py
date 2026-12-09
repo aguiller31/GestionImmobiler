@@ -257,7 +257,15 @@ def save_property_details(property_: Property, options: dict) -> None:
         property_.lot = str(options["lot"]).strip()[:100] or None
 
 
-def parse_property_details(form, property_: Property) -> dict:
+def _allowed(prefs: dict | None, picks: dict | None = None) -> dict:
+    """The suggestions to accept: this user's (services/user_templates.py), plus what is ticked."""
+    suggestions = (prefs or {}).get("suggestions") or SUGGESTIONS
+    picks = picks or {}
+    return {key: (multi, (*values, *(value for value in picks.get(key, ()) if value not in values)))
+            for key, (multi, values) in suggestions.items()}
+
+
+def parse_property_details(form, property_: Property, prefs: dict | None = None) -> dict:
     """The « Descriptif pour le bail » form of the property: same fields and checks as in the lease."""
     options = {key: "" for key in PROPERTY_FIELDS}
     options.update(property_details(property_))
@@ -270,10 +278,11 @@ def parse_property_details(form, property_: Property) -> dict:
     if options.get("regime") not in ("copropriété", "monopropriété", ""):
         raise ValueError("Régime juridique invalide.")
     picks = {}
+    allowed = _allowed(prefs, options.get("picks"))
     for key in PROPERTY_FIELDS:
-        if key not in SUGGESTIONS:
+        if key not in allowed:
             continue
-        multi, values = SUGGESTIONS[key]
+        multi, values = allowed[key]
         chosen = [value for value in values if value in form.getlist(f"{key}__pick")]
         if chosen:
             picks[key] = chosen if multi else chosen[:1]
@@ -296,15 +305,17 @@ def _check_shares(options: dict) -> None:
         raise ValueError("Tantièmes : la quote-part dépasse le total.")
 
 
-def defaults(property_: Property, tenant: Tenant) -> dict:
-    """The form values before anything is typed: from the property and the lease."""
+def defaults(property_: Property, tenant: Tenant, prefs: dict | None = None) -> dict:
+    """The form values before anything is typed: from the property and the lease, the optional
+    clauses ticked as the user chose (``prefs``, services/user_templates.lease_prefs)."""
+    flag_defaults = (prefs or {}).get("flag_defaults") or {}
     furnished = bool(property_.is_furnished)
     options = {key: "" for key in TEXT_FIELDS}
     options.update({
         "furnished": furnished, "duration": "1y" if furnished else "3y", "surface": property_.surface_m2,
         "charges_mode": "provision", "irl_quarter": default_irl_quarter(tenant.lease_start),
         "habitat": "collectif", "regime": "copropriété", "lot": property_.lot or "", "works": "Néant", "equipped": False, "first_letting": False, "tense_zone": bool(property_.rent_reference_cents or property_.rent_reference_max_cents),
-        "teom": True, **{key: default for key, (_, default) in CLAUSE_FLAGS.items()}, "teom_mode": "date",
+        "teom": True, **{key: flag_defaults.get(key, default) for key, (_, default) in CLAUSE_FLAGS.items()}, "teom_mode": "date",
         "picks": {"payment_method": ["virement"], "visit_hours": ["17 h et 19 h"], "teom_date": ["1er novembre"]}, "annexes": [*DEFAULT_ANNEXES, *(("inventory",) if furnished else ())],
         # Guarantor (normalized name) → parts of their forms left blank (services/surety_docs.py).
         "surety_blank": {},
@@ -323,9 +334,9 @@ def stored(tenant: Tenant) -> dict:
     return value if isinstance(value, dict) else {}
 
 
-def load_options(property_: Property, tenant: Tenant) -> dict:
+def load_options(property_: Property, tenant: Tenant, prefs: dict | None = None) -> dict:
     """The defaults, overridden by what was last typed for this lease (draft and final agree)."""
-    options = defaults(property_, tenant)
+    options = defaults(property_, tenant, prefs)
     for key, value in stored(tenant).items():
         if key in options and (value is None or type(value) is type(options[key]) or key == "surface"):
             options[key] = value
@@ -399,9 +410,10 @@ def _flag(form, key: str, default: bool) -> bool:
     return default if value is None else str(value) in ("1", "on", "true")
 
 
-def parse_form(form, property_: Property, tenant: Tenant) -> dict:
-    """The lease options: a field missing from the form keeps its saved or default value."""
-    base = load_options(property_, tenant)
+def parse_form(form, property_: Property, tenant: Tenant, prefs: dict | None = None) -> dict:
+    """The lease options: a field missing from the form keeps its saved or default value. The
+    suggestions accepted are the user's (``prefs``) and those already ticked."""
+    base = load_options(property_, tenant, prefs)
     kind = str(form.get("furnished", "1" if base["furnished"] else "2" if base["equipped"] else "0"))
     if kind not in KINDS:
         raise ValueError("Type de logement invalide.")
@@ -428,7 +440,7 @@ def parse_form(form, property_: Property, tenant: Tenant) -> dict:
         options[key] = _flag(form, key, base[key])
     if "picks_sent" in form:
         picks = {}
-        for key, (multi, values) in SUGGESTIONS.items():
+        for key, (multi, values) in _allowed(prefs, base.get("picks")).items():
             chosen = [value for value in values if value in form.getlist(f"{key}__pick")] if hasattr(form, "getlist") \
                 else [value for value in values if value in (form.get(f"{key}__pick") or [])]
             if chosen:

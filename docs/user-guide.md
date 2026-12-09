@@ -26,6 +26,7 @@ Reread a lease, a letter or a tax summary before using it.
 - [Upkeep: tasks, agenda, contracts, diagnostics, claims](#upkeep-tasks-agenda-contracts-diagnostics-claims)
 - [Contacts and exchanges](#contacts-and-exchanges)
 - [Your settings](#your-settings)
+- [Your own templates](#your-own-templates)
 - [Sharing, roles and the tenant portal](#sharing-roles-and-the-tenant-portal)
 - [Personal data](#personal-data)
 - [Printing](#printing)
@@ -475,7 +476,8 @@ them; click a name to open that candidate's panel on the right: documents to tic
   one document of the section is enough, « (facultatif) » for an optional one). Documents the law
   forbids asking for (décret n° 2015-1437: bank statements, divorce judgement, photo…) are
   flagged (LET-012). Lines for a situation (`Étudiant : …`) are asked only of candidates in that
-  situation.
+  situation. End a line or a `#` title with `[si étudiant]`, `[si Visale]`, `[si sans garant]`,
+  `[si salarié, CDD]`… to ask it only in these cases (LET-017). The lists are also in « Mes modèles ».
 - **Dated boxes**: « 3 derniers bulletins de salaire » becomes one box per month named from today
   (« septembre, octobre et novembre 2026 »), and likewise for receipts, benefit notices, tax
   notices and balance sheets, so you ask exactly for the documents due (LET-016).
@@ -853,6 +855,23 @@ Other tools: « Sécurité » (password, authenticator codes, passkeys, devices;
 check it out and/or update it, restart; new commits on any branch are announced once by a banner
 and a notification, « Ignorer » silences them until the next commit; PLAT-031 to PLAT-035,
 [operations.md](operations.md#updating-from-the-interface)).
+
+## Your own templates
+
+« Mes modèles », under the tools, sets once for all your properties what the forms offer; other
+users keep theirs. Each section has a « Revenir … » button back to the application's lists, and a
+lease or a letter already filled keeps what it holds (LTR-013).
+
+- **Bail**: for each field with suggestions to tick (heating, equipment, furniture, charges,
+  clauses particulières…), untick what you never use and add your own, one per line: they show
+  after the others in the lease form and the property's « Descriptif pour le bail ». For the
+  optional clauses, choose those offered and those ticked for a new lease.
+- **Courriers**: for each kind of letter, what is ticked or chosen when you create one (tone,
+  closing, delays, what to bring to the signing…), the wording items no longer offered, and your
+  own phrases (« [prénom] », « [nom] », « [bien] », « [adresse] » are replaced): each becomes a
+  box in the letter, ticked by default or not, and goes just before the signature.
+- **Pièces à demander**: the lists of documents asked of candidates and guarantors, with the
+  `[si …]` cases above.
 
 ## Sharing, roles and the tenant portal
 

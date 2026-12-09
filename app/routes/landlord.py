@@ -996,8 +996,10 @@ def lease_details_page(property_id: int, request: Request, session: Session = De
     opts["habitat"] = opts["habitat"] or "collectif"
     opts["regime"] = opts["regime"] or "copropriété"
     query = request.query_params
+    from app.services import user_templates
+
     return _render(request, "property_lease_details.html", session, property=property_, opts=opts,
-                   suggestions=lease_doc.SUGGESTIONS, saved=query.get("saved") == "1", error=query.get("error"))
+                   suggestions=user_templates.suggestions(user, opts.get("picks")), saved=query.get("saved") == "1", error=query.get("error"))
 
 
 @router.post("/properties/{property_id}/lease-details")
@@ -1010,7 +1012,9 @@ async def lease_details_save(property_id: int, request: Request, session: Sessio
         raise HTTPException(status_code=404, detail="Un parking ou une cave loué seul n’a pas de descriptif de logement.")
     back = f"/properties/{property_id}/lease-details"
     try:
-        options = lease_doc.parse_property_details(await request.form(), property_)
+        from app.services import user_templates
+
+        options = lease_doc.parse_property_details(await request.form(), property_, user_templates.lease_prefs(user))
     except ValueError as exc:
         return RedirectResponse(f"{back}?error={quote(str(exc))}", status_code=303)
     lease_doc.save_property_details(property_, options)
@@ -1029,23 +1033,28 @@ def lease_page(property_id: int, tenant_id: int, request: Request, session: Sess
     tenant = _member_tenant(session, property_id, tenant_id)
     standalone = lease_doc.is_standalone(property_)
     query = request.query_params
+    from app.services import user_templates
+
+    prefs = user_templates.lease_prefs(user)
+    opts = None if standalone else lease_doc.load_options(property_, tenant, prefs)
     return _render(
         request, "lease.html", session, property=property_, tenant=tenant, annexes=lease_doc.ANNEXES,
         durations=lease_doc.DURATIONS, furnished=bool(property_.is_furnished), error=query.get("error"),
         standalone=standalone, parking_durations=lease_doc.PARKING_DURATIONS,
         notices=lease_doc.NOTICES, indexes=lease_doc.INDEXES,
-        opts=None if standalone else lease_doc.load_options(property_, tenant),
+        opts=opts,
         kinds=lease_doc.KINDS,
-        clause_flags=lease_doc.CLAUSE_FLAGS, mobility_reasons=lease_doc.MOBILITY_REASONS,
+        clause_flags=user_templates.clause_flags(user, opts), mobility_reasons=lease_doc.MOBILITY_REASONS,
         teom_modes=lease_doc.TEOM_MODES,
         first=lease_doc.first_period(tenant) if tenant.lease_start else None,
         entry_steps=[] if standalone else lease_entry.entry_titles(session, property_, tenant),
         signing=None if standalone or not tenant.lease_start else lease_entry.signing(session, property_, tenant, user),
-        sureties=[] if standalone else surety_docs.sureties(session, tenant, lease_doc.load_options(property_, tenant)),
+        sureties=[] if standalone else surety_docs.sureties(session, tenant, opts),
         prefill_parts=surety_docs.PREFILL,
         prefill_saved=query.get("prefill") == "1",
         kept=query.get("kept") == "1", reset=query.get("reset") == "1",
-        saved_at=bool(not standalone and tenant.lease_options), suggestions=lease_doc.SUGGESTIONS,
+        saved_at=bool(not standalone and tenant.lease_options),
+        suggestions=user_templates.suggestions(user, (opts or {}).get("picks")),
         retained=query.get("retained") == "1", mailed=query.get("mailed"), tasks_created=query.get("tasks"),
         lease_templates=[] if standalone else letters_svc.templates_for(session, user.id, "lease"),
         template_done=query.get("template"),
@@ -1063,7 +1072,7 @@ AFTER_SIGNING_INTRO = ("Bonjour,\n\nVous trouverez ci-joint le bail signé ainsi
 def _after_signing_context(session, property_, tenant, query) -> dict:
     from app.services import lease_bundle, lease_doc, surety_docs
 
-    options = lease_doc.load_options(property_, tenant)
+    options = lease_doc.load_options(property_, tenant)  # the annexes only: no user preference involved
     sureties = surety_docs.sureties(session, tenant, options)
     saved = lease_doc.stored(tenant).get("after_signing") or {}
     return {
@@ -1178,7 +1187,7 @@ def _lease_mail(user, property_, signing: dict) -> tuple[str, str]:
 async def lease_generate(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
     """« draft »: the draft to send before signing; « mail »: that draft attached to an e-mail
     saved in the user's drafts; otherwise the lease to sign, downloaded or saved (« save »)."""
-    from app.services import lease_doc, lease_entry, mailer
+    from app.services import lease_doc, lease_entry, mailer, user_templates
     from app.services.cotenants import names as cotenant_names
     from app.services.guarantees import guarantor_names
 
@@ -1199,7 +1208,8 @@ async def lease_generate(property_id: int, tenant_id: int, request: Request, ses
         session.commit()
         return RedirectResponse(f"{back}?reset=1", status_code=303)
     try:
-        options = lease_doc.parse_parking_form(form) if standalone else lease_doc.parse_form(form, property_, tenant)
+        options = lease_doc.parse_parking_form(form) if standalone else \
+            lease_doc.parse_form(form, property_, tenant, user_templates.lease_prefs(user))
     except ValueError as exc:
         if htmx:
             return HTMLResponse(f"<span class=\"error\">Non enregistré : {escape(str(exc))}</span>")
@@ -1315,7 +1325,9 @@ def _housing_lease(session, request, property_id: int, tenant_id: int):
     tenant = _member_tenant(session, property_id, tenant_id)
     if lease_doc.is_standalone(property_):
         raise HTTPException(status_code=404)
-    return user, property_, tenant, lease_doc.load_options(property_, tenant)
+    from app.services import user_templates
+
+    return user, property_, tenant, lease_doc.load_options(property_, tenant, user_templates.lease_prefs(user))
 
 
 def _pdf_download(pdf: bytes, filename: str) -> Response:
