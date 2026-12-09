@@ -175,15 +175,57 @@ NOTES = [
 ]
 
 
-def lines(property_: Property | None = None, tenant: Tenant | None = None) -> list[Line]:
-    """The annex as PDF lines: title, the lease it belongs to, the decree's list, the staff note."""
+# The sections of the annex: (number, title), as headed in ANNEX.
+SECTIONS: list[tuple[str, str]] = [
+    (text.split(".")[0], text.split("– ", 1)[1].rstrip(".")) for level, text in ANNEX if level == 0
+]
+NOTE_MAX = 2000
+
+
+def settings(tenant: Tenant | None) -> dict:
+    """What the landlord chose for this lease: the sections kept (all by default), the notes on
+    articles 2 and 3 shown or not, and their own précision."""
+    from app.services import lease_doc  # noqa: PLC0415
+
+    saved = (lease_doc.stored(tenant).get("charges_list") or {}) if tenant is not None else {}
+    numbers = [number for number, _ in SECTIONS]
+    left_out = [number for number in saved.get("left_out") or [] if number in numbers]
+    return {"left_out": left_out, "notes": saved.get("notes", True) is not False,
+            "precision": str(saved.get("precision") or "")[:NOTE_MAX]}
+
+
+def parse(form) -> dict:
+    """The form of « Personnaliser la liste »: the sections ticked are kept. The decree's list is
+    limitative, so nothing can be added to it: the précision only explains (how charges are paid,
+    which equipment the building has), it SHALL NOT name a charge outside the list."""
+    numbers = [number for number, _ in SECTIONS]
+    kept = set(form.getlist("section"))
+    left_out = [number for number in numbers if number not in kept]
+    if len(left_out) == len(numbers):
+        raise ValueError("Gardez au moins une rubrique de la liste des charges.")
+    precision = str(form.get("precision") or "").strip()
+    if len(precision) > NOTE_MAX:
+        raise ValueError(f"Précision : {NOTE_MAX} caractères au plus.")
+    return {"left_out": left_out, "notes": form.get("notes") == "on", "precision": precision}
+
+
+def lines(property_: Property | None = None, tenant: Tenant | None = None, chosen: dict | None = None) -> list[Line]:
+    """The annex as PDF lines: title, the lease it belongs to, the decree's list (the sections
+    without object for the home left out, and named as such), the notes, the landlord's précision."""
+    chosen = chosen if chosen is not None else settings(tenant)
+    left_out = set(chosen["left_out"])
     out = [Line(TITLE, size=15, bold=True, align="center"),
            Line(SOURCE, size=9, align="center", space_before=4)]
     if property_ is not None:
         place = f"{property_.name} — {property_.address or ''}".strip(" —")
         out.append(Line(f"Annexe au bail{(' de ' + tenant.name) if tenant is not None else ''} : {place}",
                         size=9.5, align="center", space_before=2))
+    keep = True
     for level, text in ANNEX:
+        if level == 0:
+            keep = text.split(".")[0] not in left_out
+        if not keep:
+            continue
         if level == 0:
             out.append(Line(text, size=11.5, bold=True, space_before=12))
         elif level == 1:
@@ -194,8 +236,17 @@ def lines(property_: Property | None = None, tenant: Tenant | None = None) -> li
             out.append(Line("      – " + text, size=10))
         else:
             out.append(Line("   " + text, size=10, space_before=1))
-    for index, note in enumerate(NOTES):
-        out.append(Line(note, size=9.5, space_before=14 if index == 0 else 4))
+    if left_out:
+        names = ", ".join(f"{number} ({title.lower()})" for number, title in SECTIONS if number in left_out)
+        out.append(Line(f"Rubriques du décret sans objet pour ce logement, non reproduites : {names}.",
+                        size=9.5, space_before=12))
+    if chosen["notes"]:
+        for index, note in enumerate(NOTES):
+            out.append(Line(note, size=9.5, space_before=14 if index == 0 and not left_out else 4))
+    if chosen["precision"]:
+        out.append(Line("Précisions du bailleur", bold=True, space_before=14))
+        out.extend(Line(paragraph, size=10, space_before=2) for paragraph in chosen["precision"].splitlines()
+                   if paragraph.strip())
     return out
 
 

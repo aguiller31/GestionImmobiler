@@ -312,3 +312,33 @@ def test_list_of_recoverable_charges_printed_for_the_lease(client_for, home, ses
     assert sent["names"] == ["Liste des charges récupérables — Studio test.pdf"]
     attached = PdfReader(io.BytesIO(sent["raw"][sent["names"][0]])).pages[0].extract_text()
     assert "Ascenseurs" in attached
+
+
+def test_list_of_recoverable_charges_can_leave_out_sections_without_object(client_for, home, session):
+    """The landlord may leave out the sections without object for the home, named as not
+    reproduced, hide the notes and add a précision; nothing can be added to the list (TEN-053)."""
+    owner, property_, tenant, _add, _settings = home
+    client = client_for(owner)
+    base = f"/properties/{property_.id}/tenants/{tenant.id}/lease"
+    page = client.get(base).text
+    assert "Personnaliser la liste des charges récupérables" in page and 'value="VIII" checked' in page
+    kept = ["II", "III", "IV", "VI", "VIII"]
+    response = client.post(f"{base}/charges", data={"section": kept, "precision": "Provisions mensuelles, régularisées chaque année."},
+                           follow_redirects=False)
+    assert "charges=saved" in response.headers["location"]
+    session.refresh(tenant)
+    assert charges_list.settings(tenant) == {"left_out": ["I", "V", "VII"], "notes": False,
+                                             "precision": "Provisions mensuelles, régularisées chaque année."}
+    text = "".join(page.extract_text() for page in PdfReader(io.BytesIO(client.get(f"{base}/charges.pdf").content)).pages)
+    assert "Ascenseurs et monte-charge." not in text and "III. – Installations individuelles" in text
+    assert "non reproduites : I (ascenseurs et monte-charge)" in text
+    assert "75 %" not in text and "Précisions du bailleur" in text and "Provisions mensuelles" in text
+    # The lease form's autosave keeps these choices.
+    client.post(base, data={"action": "keep", "furnished": "1", "duration": "1y"})
+    session.refresh(tenant)
+    assert charges_list.settings(tenant)["left_out"] == ["I", "V", "VII"]
+    # At least one section, and a précision of reasonable length.
+    response = client.post(f"{base}/charges", data={"precision": "x"}, follow_redirects=False)
+    assert "error=" in response.headers["location"]
+    response = client.post(f"{base}/charges", data={"section": ["I"], "precision": "x" * 2001}, follow_redirects=False)
+    assert "error=" in response.headers["location"]

@@ -327,6 +327,9 @@ def defaults(property_: Property, tenant: Tenant, prefs: dict | None = None) -> 
         # « Dossier du bail »: annex → document id, "generated" or "" where it differs from the
         # file found by itself (services/lease_bundle.py).
         "bundle": {},
+        # « Liste des charges récupérables » printed by the app: sections left out, notes, own
+        # précision (services/charges_list.py).
+        "charges_list": {},
     })
     return _with_property_details(options, property_)
 

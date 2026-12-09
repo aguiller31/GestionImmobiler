@@ -350,6 +350,17 @@ MAY be chosen instead, and the PDF SHALL be viewable on its own.
 **Verified by:**
 - `tests/test_lease_bundle.py::test_list_of_recoverable_charges_printed_for_the_lease`
 
+### TEN-053 List of recoverable charges adapted to the home
+
+**Statement.** For each lease, the landlord MAY leave out of the printed list the sections of the
+decree without object for the home (at least one SHALL be kept); the list SHALL then name them as
+not reproduced. The notes on articles 2 and 3 MAY be hidden, and a précision of the landlord (2,000
+characters at most) MAY be added after the list. Nothing SHALL be added to the decree's list, which
+is limitative. The choices SHALL be kept with the lease.
+
+**Verified by:**
+- `tests/test_lease_bundle.py::test_list_of_recoverable_charges_can_leave_out_sections_without_object`
+
 ### TEN-026 When the household waste tax is claimed
 
 **Statement.** The household waste tax (TEOM), a recoverable charge for which no date is set by

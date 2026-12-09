@@ -71,6 +71,9 @@ at start-up too.
   n° 87-713 word for word, with a summary of its articles 2 and 3, headed with the property and the
   tenant. The lease file and the e-mail after the signing use it when no file of the property is
   found for it; « Aperçu » shows it (TEN-052).
+- « Personnaliser la liste des charges récupérables », below the lease file: leave out the sections
+  without object for the home (named as not reproduced), hide the notes on articles 2 and 3, add a
+  précision; nothing can be added to the decree's limitative list (TEN-053).
 
 ### Agenda
 - « Mes listes »: what to do and bring on the day of a lease signing, an entry or exit inspection, a

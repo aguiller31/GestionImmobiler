@@ -324,7 +324,11 @@ of the entry report, or a document whose name says what it is (« Notice d'infor
 « Règlement de copropriété », « Acte de cautionnement »…). The furnished inventory is printed from
 the inventory if no document is chosen, and « Liste des charges récupérables » is printed by the
 application (the annex of the décret n° 87-713 du 26 août 1987, word for word, with a summary of
-its articles 2 and 3 on staff costs; « Aperçu » shows it; TEN-052). Change any choice in its list, or leave the annex out: it
+its articles 2 and 3 on staff costs; « Aperçu » shows it; TEN-052). « Personnaliser la liste des
+charges récupérables », below the lease file, leaves out the sections without object for the home
+(no lift, no green spaces…; the list names them as not reproduced), hides the notes and adds your
+précision, such as how the charges are paid. The decree's list is limitative: no charge can be
+added to it (TEN-053). Change any choice in its list, or leave the annex out: it
 is then named on the contents page as handed over apart. « Garder ces choix » keeps them. Then
 download the file, save it in the documents, or prepare the e-mail to the tenant with it attached.
 The tenant's own papers (identity, payslips) are not annexes of the lease and are never joined.

@@ -268,6 +268,27 @@
         <button type="submit" name="action" value="keep" class="secondary outline">Garder ces choix</button>
       </div>
     </form>
+    <details class="charges-list-settings" id="charges-list" {% if charges_saved %}open{% endif %}>
+      <summary>Personnaliser la liste des charges récupérables</summary>
+      <p class="muted"><small>La liste du décret n° 87-713 est limitative : aucune charge ne peut y être ajoutée. Vous pouvez ne pas reproduire les rubriques sans objet pour ce logement (pas d’ascenseur, pas d’espaces verts…) : la liste imprimée les nomme comme non reproduites. La précision explique, sans ajouter de charge (par exemple : provisions mensuelles et régularisation annuelle).</small></p>
+      {% if charges_saved %}<p class="notice success" role="status">Liste des charges enregistrée.</p>{% endif %}
+      <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/charges">
+        <fieldset>
+          <legend>Rubriques reproduites</legend>
+          {% for number, title in charges_sections %}
+            <label class="inline-label"><input type="checkbox" name="section" value="{{ number }}" {% if number not in charges_chosen.left_out %}checked{% endif %}> {{ number }}. {{ title }}</label>
+          {% endfor %}
+        </fieldset>
+        <label class="inline-label"><input type="checkbox" name="notes" {% if charges_chosen.notes %}checked{% endif %}> Rappeler les articles 2 et 3 du décret (frais de gardien et d’employé d’immeuble, menues réparations)</label>
+        <label>Précision du bailleur <small class="muted">— facultatif</small>
+          <textarea name="precision" maxlength="2000" rows="3" placeholder="Ex. : les charges sont payées par provisions mensuelles, régularisées chaque année sur justificatifs.">{{ charges_chosen.precision }}</textarea>
+        </label>
+        <div class="form-actions">
+          <button type="submit" class="compact">Enregistrer</button>
+          <a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/charges.pdf" target="_blank" rel="noopener">Aperçu</a>
+        </div>
+      </form>
+    </details>
   </section>
   {% endif %}
 

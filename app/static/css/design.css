@@ -1901,6 +1901,17 @@ dd { margin: 0 0 0.6rem; }
 .checklist-form input[type="checkbox"] { flex: none; margin: 0.1rem 0 0; }
 .checklist-box .checklist-form label:has(:checked) { color: var(--muted); text-decoration: line-through; }
 .checklist-form noscript, .checklist-form > input[type="hidden"] { grid-column: 1 / -1; }
+/* « Personnaliser la liste des charges »: one section per line. */
+.charges-list-settings { margin-top: 1rem; }
+.charges-list-settings fieldset label.inline-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin: 0 0 0.3rem;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+}
+.charges-list-settings fieldset input[type="checkbox"] { flex: none; margin: 0.1rem 0 0; }
 .checklist-kind {
   display: flex;
   flex-wrap: wrap;

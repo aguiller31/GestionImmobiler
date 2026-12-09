@@ -1074,7 +1074,7 @@ async def lease_details_save(property_id: int, request: Request, session: Sessio
 
 @router.get("/properties/{property_id}/tenants/{tenant_id}/lease", response_class=HTMLResponse)
 def lease_page(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
-    from app.services import lease_bundle, lease_doc, lease_entry, surety_docs
+    from app.services import charges_list, lease_bundle, lease_doc, lease_entry, surety_docs
     from app.services import letters as letters_svc
 
     user = _require_user(request, session)
@@ -1113,6 +1113,8 @@ def lease_page(property_id: int, tenant_id: int, request: Request, session: Sess
         bundle=[] if standalone else lease_bundle.plan(session, property_, tenant),
         bundle_documents=[] if standalone else lease_bundle.usable_documents(session, property_id),
         bundle_kept=query.get("bundle") == "kept", bundle_mailed=query.get("bundle") == "mailed",
+        charges_sections=charges_list.SECTIONS, charges_chosen=charges_list.settings(tenant),
+        charges_saved=query.get("charges") == "saved",
         **({} if standalone or not tenant.lease_start else _after_signing_context(session, property_, tenant, query)),
     )
 
@@ -1158,6 +1160,27 @@ def lease_charges_pdf(property_id: int, tenant_id: int, request: Request,
     _user, property_, tenant, _options = _housing_lease(session, request, property_id, tenant_id)
     return Response(charges_list.pdf(property_, tenant), media_type="application/pdf",
                     headers={"Content-Disposition": f'inline; filename="charges-recuperables-{property_id}.pdf"'})
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/lease/charges")
+async def lease_charges_settings(property_id: int, tenant_id: int, request: Request,
+                                 session: Session = Depends(get_session)):
+    """« Personnaliser la liste des charges »: the sections without object for the home, the notes,
+    the landlord's précision (services/charges_list.py)."""
+    from app.services import charges_list, lease_doc
+
+    _user, _property, tenant, _options = _housing_lease(session, request, property_id, tenant_id)
+    back = f"/properties/{property_id}/tenants/{tenant_id}/lease"
+    try:
+        chosen = charges_list.parse(await request.form())
+    except ValueError as exc:
+        return RedirectResponse(f"{back}?error={quote(str(exc))}#charges-list", status_code=303)
+    saved = lease_doc.stored(tenant)
+    saved["charges_list"] = chosen
+    lease_doc.remember(tenant, saved)
+    session.add(tenant)
+    session.commit()
+    return RedirectResponse(f"{back}?charges=saved#charges-list", status_code=303)
 
 
 @router.post("/properties/{property_id}/tenants/{tenant_id}/lease/after-signing")
