@@ -1076,6 +1076,18 @@ def _after_signing_context(session, property_, tenant, query) -> dict:
     }
 
 
+@router.get("/properties/{property_id}/tenants/{tenant_id}/lease/inventory.pdf")
+def lease_inventory_pdf(property_id: int, tenant_id: int, request: Request,
+                        session: Session = Depends(get_session)):
+    """The inventory with its photos, as attached to the e-mail after the signing."""
+    from app.services import lease_bundle
+
+    _user, property_, _tenant, _options = _housing_lease(session, request, property_id, tenant_id)
+    pdf = lease_bundle.inventory_pdf(session, property_, settings.data_dir, settings.library_path)
+    return Response(pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="inventaire-{property_id}.pdf"'})
+
+
 @router.post("/properties/{property_id}/tenants/{tenant_id}/lease/after-signing")
 async def lease_after_signing(property_id: int, tenant_id: int, request: Request,
                               session: Session = Depends(get_session)):
@@ -1113,7 +1125,11 @@ async def lease_after_signing(property_id: int, tenant_id: int, request: Request
         return RedirectResponse(f"{back}?error={quote('Choisissez au moins un destinataire avec une adresse e-mail.')}#envoi",
                                 status_code=303)
     try:
-        attachments = lease_bundle.mail_attachments(pieces, extras, settings.library_path)
+        generated = {}
+        if any(piece.generated and piece.send for piece in pieces):
+            raw = lease_bundle.inventory_pdf(session, property_, settings.data_dir, settings.library_path)
+            generated["inventory"] = (f"Inventaire avec photos — {property_.name}.pdf", raw)
+        attachments = lease_bundle.mail_attachments(pieces, extras, settings.library_path, generated=generated)
     except ValueError as exc:
         return RedirectResponse(f"{back}?error={quote(str(exc))}#envoi", status_code=303)
     listed = [piece.label for piece in pieces if piece.send] + [document.display_name for document in extras

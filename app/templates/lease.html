@@ -269,13 +269,14 @@
         <legend>Fichiers joints</legend>
         <ul class="lease-bundle-list">
           {% for piece in mail_pieces %}
-            <li class="{% if not piece.document %}is-missing{% endif %}">
+            <li class="{% if not piece.ready %}is-missing{% endif %}">
               <label class="inline-label"><input type="checkbox" name="send_{{ piece.key }}" {% if piece.send %}checked{% endif %}> {{ piece.label }}</label>
               <select name="file_{{ piece.key }}" data-searchable data-ticks="send_{{ piece.key }}" aria-label="Fichier pour « {{ piece.label }} »">
-                <option value="" {% if not piece.document %}selected{% endif %}>— Choisir un document du bien —</option>
+                {% if piece.key == 'inventory' %}<option value="generated" {% if piece.generated %}selected{% endif %}>Inventaire avec photos, généré depuis l’inventaire du bien</option>{% endif %}
+                <option value="" {% if not piece.ready %}selected{% endif %}>— Choisir un document du bien —</option>
                 {% for document in mail_documents %}<option value="{{ document.id }}" {% if piece.document and piece.document.id == document.id %}selected{% endif %}>{{ document.display_name }}</option>{% endfor %}
               </select>
-              <small class="muted">{% if not piece.document %}{{ icon('alert') }} Aucun fichier trouvé : ajoutez le scan aux documents du bien, puis choisissez-le.{% elif piece.guess == 'diagnostic' %}Document lié au diagnostic.{% elif piece.guess == 'inspection' %}Scan signé de l’état des lieux d’entrée.{% elif piece.guess == 'name' %}Trouvé d’après son nom, à vérifier.{% elif piece.guess == 'saved' %}Votre choix.{% endif %}</small>
+              <small class="muted">{% if piece.generated %}Pièces, meubles, quantités et états, suivis des photos (recadrées et annotées comme dans l’inventaire). <a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/inventory.pdf" target="_blank" rel="noopener">Aperçu</a>{% elif not piece.document %}{{ icon('alert') }} Aucun fichier trouvé : ajoutez le scan aux documents du bien, puis choisissez-le.{% elif piece.guess == 'diagnostic' %}Document lié au diagnostic.{% elif piece.guess == 'inspection' %}Scan signé de l’état des lieux d’entrée.{% elif piece.guess == 'name' %}Trouvé d’après son nom, à vérifier.{% elif piece.guess == 'saved' %}Votre choix.{% endif %}</small>
             </li>
           {% endfor %}
         </ul>

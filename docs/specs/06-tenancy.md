@@ -324,6 +324,19 @@ be refused with a message.
 **Verified by:**
 - `tests/test_lease_bundle.py::test_annexes_sent_by_email_and_the_mail_after_signing`
 
+### TEN-029 Inventory with photos sent after the signing
+
+**Statement.** When the home has an inventory, « Envoi après la signature » SHALL offer the
+inventory printed by the application as one of its files, unticked until chosen (ticked by default
+when the lease file marks the inventory « Transmise par e-mail »): rooms, items, quantities and
+conditions, each room followed by its items' photos with their crop and drawing applied, a photo
+shown the same way for several items printed once and captioned with all of them. Photos SHALL be
+scaled down (900 px at most) to keep the e-mail light; a photo whose file is gone is left out. A
+document of the property MAY be chosen instead, and the PDF SHALL be viewable before sending.
+
+**Verified by:**
+- `tests/test_lease_bundle.py::test_inventory_with_photos_in_the_mail_after_signing`
+
 ### TEN-026 When the household waste tax is claimed
 
 **Statement.** The household waste tax (TEOM), a recoverable charge for which no date is set by

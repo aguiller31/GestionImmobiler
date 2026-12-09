@@ -331,7 +331,9 @@ attachments: the scanned signed lease (a document whose name holds « bail sign�
 « projet »), each guarantor's signed surety deed (« Acte de cautionnement » with their name), and
 the annexes set to « Transmise par e-mail ». Each file is found like those of the lease file;
 choose another document of the property in its list, untick what should not go, or add any other
-document under « Ajouter d'autres documents du bien ». Tick the recipients (tenant, co-tenants,
+document under « Ajouter d'autres documents du bien ». For a home with an inventory, « Inventaire
+du mobilier avec photos » attaches the inventory printed by the application, each room followed by
+its photos as cropped and drawn on in the inventory (« Aperçu » shows it first; TEN-029). Tick the recipients (tenant, co-tenants,
 guarantors with an e-mail address) and add other addresses if needed. The message is yours; the
 list of attachments and your signature follow it. The draft lands in your mailbox's drafts, to
 check before sending; files over 20 MB in total are refused, send them in two e-mails then.

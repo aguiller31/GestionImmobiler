@@ -20,6 +20,8 @@ new `letters` table is created at start-up too.
   guarantors (each untickable, other addresses allowed) with the scanned signed lease, each
   guarantor's signed deed, the annexes sent by e-mail and any other document of the property,
   each file found by itself and changeable; choices and message are kept (TEN-028).
+- The same e-mail can carry the inventory printed by the application with its photos, cropped and
+  drawn on as in the inventory (TEN-029).
 
 ### Agenda
 - Events take a start and end time, a place and the people taking part; tasks take a time, a

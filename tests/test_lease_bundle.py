@@ -196,3 +196,65 @@ def test_annexes_sent_by_email_and_the_mail_after_signing(client_for, home, sess
     pieces = lease_bundle.mail_plan(session, property_, tenant)
     with pytest.raises(ValueError, match="Mo"):
         lease_bundle.mail_attachments(pieces, [], settings.library_path, limit=10)
+
+
+def test_inventory_with_photos_in_the_mail_after_signing(client_for, home, session, monkeypatch):
+    """The inventory printed by the app, with its items' photos cropped and drawn on, is one of the
+    files of « Envoi après la signature », unticked until chosen (TEN-029)."""
+    from PIL import Image as PILImage
+
+    from app.models import InventoryItemPhoto
+    from app.services import inventory, mailer
+    from app.services.photos import upload_photo
+
+    owner, property_, tenant, add, settings = home
+    tenant.email = "locataire@example.test"
+    session.add(tenant)
+    session.commit()
+    out = io.BytesIO()
+    PILImage.new("RGB", (800, 600), "navy").save(out, "JPEG")
+    photo, message = upload_photo(session, property_.id, owner.id, "canape.jpg", io.BytesIO(out.getvalue()),
+                                  settings.data_dir, 10_000_000, library_root=settings.library_path)
+    assert photo is not None, message
+    item = session.exec(select(InventoryItem).where(InventoryItem.property_id == property_.id)).one()
+    inventory.attach_photo(session, property_.id, item.id, photo.id)
+    link = session.exec(select(InventoryItemPhoto)).one()
+    link.edits = '{"ratio":1.3333,"crop":[0,0,0.5,0.5],"strokes":[{"color":"#d62828","width":0.02,' \
+                 '"points":[[0.1,0.1],[0.4,0.4]]}]}'
+    session.add(link)
+    session.commit()
+
+    pdf = lease_bundle.inventory_pdf(session, property_, settings.data_dir, settings.library_path)
+    reader = PdfReader(io.BytesIO(pdf))
+    text = "".join(page.extract_text() for page in reader.pages)
+    assert "Canapé" in text and "Photo : Canapé" in text
+    images = [image for page in reader.pages for image in page.images]
+    assert len(images) == 1
+    shown = PILImage.open(io.BytesIO(images[0].data))
+    assert shown.size == (400, 300)  # the crop: a quarter of the photo
+    red, green, blue = shown.convert("RGB").getpixel((200, 150))
+    assert red > 150 and blue < 120  # the red stroke drawn across it
+    assert len(PdfReader(io.BytesIO(lease_bundle.inventory_pdf(session, property_))).pages[0].images) == 0
+
+    pieces = {piece.key: piece for piece in lease_bundle.mail_plan(session, property_, tenant)}
+    assert pieces["inventory"].generated and not pieces["inventory"].send
+    client = client_for(owner)
+    base = f"/properties/{property_.id}/tenants/{tenant.id}/lease"
+    page = client.get(base).text
+    assert 'value="generated"' in page and "Inventaire avec photos, généré" in page
+    preview = client.get(f"{base}/inventory.pdf")
+    assert preview.headers["content-type"] == "application/pdf" and len(PdfReader(io.BytesIO(preview.content)).pages[0].images) == 1
+
+    sent = {}
+    monkeypatch.setattr(mailer, "save_draft_as_user",
+                        lambda _s, _u, to, subject, body, attachments: sent.update(
+                            names=[name for name, _ in attachments], body=body))
+    response = client.post(f"{base}/after-signing", data={
+        "action": "mail", "to": ["tenant"], "send_inventory": "1", "file_inventory": "generated"},
+        follow_redirects=False)
+    assert "after=mailed" in response.headers["location"], response.headers["location"]
+    assert sent["names"] == ["Inventaire avec photos — Studio test.pdf"]
+    assert "- Inventaire du mobilier avec photos" in sent["body"]
+    session.refresh(tenant)
+    again = {piece.key: piece for piece in lease_bundle.mail_plan(session, property_, tenant)}
+    assert again["inventory"].generated and again["inventory"].send  # the choice is kept

@@ -31,7 +31,9 @@ from app.models import (
     Inspection,
     InspectionKind,
     InventoryItem,
+    InventoryItemPhoto,
     InventoryRoom,
+    Photo,
     Property,
     Tenant,
 )
@@ -177,8 +179,11 @@ def remember_choices(tenant: Tenant, form, pieces: list[Piece], documents: list[
     return pieces
 
 
-def inventory_pdf(session: Session, property_: Property) -> bytes:
-    """The furnished home's inventory as an annex: rooms, items, quantities and conditions."""
+def inventory_pdf(session: Session, property_: Property, photos_dir: Path | None = None,
+                  library_root: Path | None = None) -> bytes:
+    """The furnished home's inventory as an annex: rooms, items, quantities and conditions. With
+    ``photos_dir`` (the data folder holding the photos' derivatives), each room is followed by its
+    items' photos, cropped and drawn on as in the app, captioned with the items they show."""
     rooms = session.exec(
         select(InventoryRoom).where(InventoryRoom.property_id == property_.id)
         .order_by(InventoryRoom.sort_order, InventoryRoom.id)
@@ -190,6 +195,7 @@ def inventory_pdf(session: Session, property_: Property) -> bytes:
     by_room: dict[int, list[InventoryItem]] = {}
     for item in items:
         by_room.setdefault(item.room_id, []).append(item)
+    shown = _inventory_photos(session, rooms, by_room) if photos_dir is not None else {}
     lines = [Line("Inventaire et état détaillé du mobilier", size=15, bold=True, align="center"),
              Line(f"{property_.name} — {property_.address or ''}".strip(" —"), align="center", space_before=4)]
     for room in rooms:
@@ -200,10 +206,98 @@ def inventory_pdf(session: Session, property_: Property) -> bytes:
             detail = f" ({item.brand_model})" if item.brand_model else ""
             lines.append(Line(f"• {item.label}{detail} — quantité {item.quantity} — "
                               f"{INVENTORY_CONDITION_LABELS[item.condition]}"))
+        for entry in shown.get(room.id, []):
+            image = _photo_jpeg(entry["photo"], entry["edits"], photos_dir, library_root)
+            if image is None:
+                continue
+            lines.append(Line(image=image, image_height=PHOTO_HEIGHT, space_before=8))
+            lines.append(Line("Photo : " + ", ".join(entry["items"]), size=8.5, space_before=2))
     if len(lines) == 2:
         lines.append(Line("L’inventaire de ce logement est vide.", space_before=12))
     lines.append(Line("Fait en autant d’exemplaires que de parties, signé avec le bail.", space_before=16))
     return render(lines, title="Inventaire", footer=property_.name)
+
+
+PHOTO_HEIGHT = 190.0  # points: a half-page-wide photo at most (simple_pdf caps the width)
+PHOTO_PIXELS = 900     # longest side of a photo in the PDF: sharp on paper, light in an e-mail
+
+
+def _inventory_photos(session: Session, rooms: list[InventoryRoom],
+                      by_room: dict[int, list[InventoryItem]]) -> dict[int, list[dict]]:
+    """The photos to print, room by room, as the inventory's report does (services.inventory):
+    a photo shown the same way for several items once, captioned with all of them."""
+    from app.services.inventory import report_photos  # noqa: PLC0415
+
+    item_ids = [item.id for items in by_room.values() for item in items]
+    if not item_ids:
+        return {}
+    links = session.exec(
+        select(InventoryItemPhoto.item_id, InventoryItemPhoto.photo_id, InventoryItemPhoto.edits)
+        .where(InventoryItemPhoto.item_id.in_(item_ids))
+        .order_by(InventoryItemPhoto.item_id, InventoryItemPhoto.sort_order, InventoryItemPhoto.id)
+    ).all()
+    photos_by_item: dict[int, list[int]] = {}
+    views: dict[str, dict] = {}
+    for item_id, photo_id, edits in links:
+        photos_by_item.setdefault(item_id, []).append(photo_id)
+        if edits:
+            views[f"{item_id}-{photo_id}"] = {"json": edits}
+    photo_ids = {photo_id for ids in photos_by_item.values() for photo_id in ids}
+    photos = {photo.id: photo for photo in session.exec(
+        select(Photo).where(Photo.id.in_(photo_ids), Photo.trashed_at.is_(None))).all()} if photo_ids else {}
+    shown: dict[int, list[dict]] = {}
+    for room_id, entries in report_photos(rooms, by_room, photos_by_item, views).items():
+        for entry in entries:
+            if entry["photo_id"] in photos:
+                shown.setdefault(room_id, []).append({
+                    "photo": photos[entry["photo_id"]], "items": entry["items"],
+                    "edits": entry["view"]["json"] if entry["view"] else None})
+    return shown
+
+
+def _photo_jpeg(photo: Photo, edits: str | None, photos_dir: Path,
+                library_root: Path | None) -> tuple[bytes, int, int] | None:
+    """The photo as a small JPEG with its drawing and crop applied; None if its file is gone."""
+    import json  # noqa: PLC0415
+
+    from PIL import Image, ImageDraw, ImageOps  # noqa: PLC0415
+
+    from app.services.photos import photo_derivative_path  # noqa: PLC0415
+
+    display = photo_derivative_path(photos_dir, photo.sha256, "display")
+    try:
+        source = display.open("rb") if display.is_file() else library.open_for_read(photo, library_root)
+        with source, Image.open(source) as opened:
+            image = ImageOps.exif_transpose(opened).convert("RGB")
+    except (FileNotFoundError, OSError, ValueError):
+        return None
+    image.thumbnail((PHOTO_PIXELS * 2, PHOTO_PIXELS * 2))
+    data = {}
+    if edits:
+        try:
+            data = json.loads(edits)
+        except ValueError:
+            data = {}
+    width, height = image.size
+    strokes = data.get("strokes") or []
+    if strokes:
+        draw = ImageDraw.Draw(image)
+        for stroke in strokes:
+            points = [(x * width, y * height) for x, y in stroke.get("points", [])]
+            size = max(1, round(float(stroke.get("width", 0.008)) * height))
+            if len(points) == 1:
+                (x, y), radius = points[0], size / 2
+                draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=stroke.get("color"))
+            elif points:
+                draw.line(points, fill=stroke.get("color"), width=size, joint="curve")
+    crop = data.get("crop")
+    if crop:
+        x, y, w, h = crop
+        image = image.crop((round(x * width), round(y * height), round((x + w) * width), round((y + h) * height)))
+    image.thumbnail((PHOTO_PIXELS, PHOTO_PIXELS))
+    out = io.BytesIO()
+    image.save(out, "JPEG", quality=72, optimize=True)
+    return out.getvalue(), image.width, image.height
 
 
 def _image_pdf(raw: bytes) -> bytes:
@@ -289,6 +383,11 @@ class MailPiece:
     document: Document | None
     send: bool
     guess: str           # "name", "diagnostic", "inspection", "file" (the lease file's choice), "saved", ""
+    generated: bool = False  # the inventory with its photos, printed by the app (key "inventory")
+
+    @property
+    def ready(self) -> bool:
+        return self.generated or self.document is not None
 
 
 def mail_documents(session: Session, property_id: int) -> list[Document]:
@@ -321,12 +420,16 @@ def mail_plan(session: Session, property_: Property, tenant: Tenant, options: di
     documents = mail_documents(session, property_.id)
     by_id = {str(document.id): document for document in documents}
 
-    def piece(key: str, label: str, found: Document | None, how: str) -> MailPiece:
+    def piece(key: str, label: str, found: Document | None, how: str, send: bool = True) -> MailPiece:
+        if key == "inventory" and chosen.get(key, "" if found else GENERATED) == GENERATED:
+            ticked = key not in unsent and (send or key in chosen)
+            return MailPiece(key, label, None, ticked, "saved" if key in chosen else "", generated=True)
         if key in chosen and (chosen[key] == "" or chosen[key] in by_id):
             document, how = by_id.get(chosen[key]), "saved"
         else:
             document = found
-        return MailPiece(key, label, document, document is not None and key not in unsent, how if document else "")
+        ticked = document is not None and key not in unsent and (send or key in chosen)
+        return MailPiece(key, label, document, ticked, how if document else "")
 
     found = _named(documents, SIGNED_LEASE_HINTS, exclude=("projet",))
     pieces = [piece("signed_lease", "Bail signé (scan)", found, "name")]
@@ -339,7 +442,15 @@ def mail_plan(session: Session, property_: Property, tenant: Tenant, options: di
         if not item.by_mail or (item.key == "guarantor" and sureties):
             continue  # the deeds are above, one per guarantor
         pieces.append(piece(item.key, item.label, item.found, item.found_how))
+    if not any(item.key == "inventory" for item in pieces) and session.exec(
+            select(InventoryItem.id).where(InventoryItem.property_id == property_.id,
+                                           InventoryItem.is_active.is_(True)).limit(1)).first() is not None:
+        # Offered whenever the home has an inventory, ticked once chosen.
+        pieces.append(piece("inventory", INVENTORY_MAIL_LABEL, None, "", send=False))
     return pieces
+
+
+INVENTORY_MAIL_LABEL = "Inventaire du mobilier avec photos"
 
 
 def remember_mail_choices(tenant: Tenant, form, pieces: list[MailPiece], documents: list[Document]) -> list[Document]:
@@ -348,13 +459,15 @@ def remember_mail_choices(tenant: Tenant, form, pieces: list[MailPiece], documen
     allowed = {str(document.id): document for document in documents}
     files, unsent = {}, []
     for piece in pieces:
-        value = str(form.get(f"file_{piece.key}", piece.document.id if piece.document else "")).strip()
-        if value and value not in allowed:
+        default = GENERATED if piece.generated else (piece.document.id if piece.document else "")
+        value = str(form.get(f"file_{piece.key}", default)).strip()
+        piece.generated = piece.key == "inventory" and value == GENERATED
+        if value and not piece.generated and value not in allowed:
             raise ValueError(f"Document invalide pour « {piece.label} ».")
         piece.document = allowed.get(value)
-        piece.send = piece.document is not None and form.get(f"send_{piece.key}") is not None
+        piece.send = piece.ready and form.get(f"send_{piece.key}") is not None
         files[piece.key] = value
-        if piece.document is not None and not piece.send:
+        if piece.ready and not piece.send:
             unsent.append(piece.key)
     extra_ids = form.getlist("extra") if hasattr(form, "getlist") else list(form.get("extra") or [])
     extras = []
@@ -379,26 +492,37 @@ def attachment_name(document: Document) -> str:
 
 
 def mail_attachments(pieces: list[MailPiece], extras: list[Document], library_root: Path | None = None,
-                     limit: int = MAIL_LIMIT_BYTES) -> list[tuple[str, bytes]]:
+                     limit: int = MAIL_LIMIT_BYTES, generated: dict[str, tuple[str, bytes]] | None = None,
+                     ) -> list[tuple[str, bytes]]:
     """The files of the ticked pieces and of the other documents, each once, under the mailbox's
-    size limit. Raises ValueError naming what is unreadable or too large."""
-    chosen: list[tuple[str, Document]] = []
+    size limit. ``generated`` holds the files the app printed, by piece key: (file name, bytes).
+    Raises ValueError naming what is unreadable or too large."""
+    generated = generated or {}
+    chosen: list[tuple[str, Document | str]] = []
     seen: set[int] = set()
-    for label, document in [(piece.label, piece.document) for piece in pieces if piece.send] + \
+    for label, document in [(piece.label, piece.key if piece.generated else piece.document)
+                            for piece in pieces if piece.send] + \
             [(document.display_name, document) for document in extras]:
-        if document.id not in seen:
+        if isinstance(document, str):
+            chosen.append((label, document))
+        elif document.id not in seen:
             seen.add(document.id)
             chosen.append((label, document))
     if not chosen:
         raise ValueError("Cochez au moins un fichier à envoyer.")
     attachments, total, used = [], 0, set()
     for label, document in chosen:
-        try:
-            raw = _read(document, library_root)
-        except (FileNotFoundError, OSError, ValueError) as exc:
-            raise ValueError(f"{label} : fichier introuvable ou illisible.") from exc
+        if isinstance(document, str):
+            if document not in generated:
+                raise ValueError(f"{label} : fichier non généré.")
+            name, raw = generated[document]
+        else:
+            try:
+                raw = _read(document, library_root)
+            except (FileNotFoundError, OSError, ValueError) as exc:
+                raise ValueError(f"{label} : fichier introuvable ou illisible.") from exc
+            name = attachment_name(document)
         total += len(raw)
-        name = attachment_name(document)
         stem, suffix = Path(name).stem, Path(name).suffix
         number = 2
         while name.lower() in used:
