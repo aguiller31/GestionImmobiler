@@ -601,7 +601,8 @@ def charge_statement(
         request, "charge_statement.html", session,
         property=property_, tenant=tenant, landlord=user, year=year, data=data,
         statement=data["statement"], settlement=data["statement"]["settlement"],
-        issued_on=date.today(), error=request.query_params.get("error"),
+        issued_on=date.today(), error=request.query_params.get("error"), mailed=request.query_params.get("mailed"),
+        rib_accounts=_rib_accounts(session, user), rib_default=_rib_default(session, user),
     )
 
 
@@ -631,6 +632,51 @@ async def record_charge_settlement(
         f"Régularisation des charges {year} de {tenant.name} : {outcome}", "tenant", tenant.id,
     )
     return RedirectResponse(url, status_code=303)
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/charges/{year}/mail")
+async def charge_settlement_mail(
+    property_id: int, tenant_id: int, year: int, request: Request,
+    session: Session = Depends(get_session),
+):
+    """The regularisation in an e-mail draft to the tenant: the detail of the year, the balance and,
+    if chosen (« rib »), the bank details and the RIB document."""
+    from app.services import candidate_docs, mailer
+    from app.services.identity import display_name, gmail_address
+
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    url = _charges_url(property_id, tenant_id, year)
+    row = charges_svc.get_settlement(session, tenant.id, year)
+    if row is None or not MIN_YEAR <= year <= MAX_YEAR:
+        raise HTTPException(status_code=404, detail="Enregistrez d’abord la régularisation.")
+    statement = _statement(session, property_, tenant, year)["statement"]
+    form = await request.form()
+    balance = row.balance_cents
+    lines = [f"Bonjour,", "", f"Voici la régularisation des charges {year} pour {property_.address or property_.name} "
+             f"(du {statement['period_start'].strftime('%d/%m/%Y')} au {statement['period_end'].strftime('%d/%m/%Y')}).", ""]
+    lines += [f"- {item['label']} : {euros(item['share'])} €" for item in statement["categories"]]
+    lines += ["", f"Charges réelles à votre charge : {euros(row.charges_share_cents)} €",
+              f"Provisions versées : {euros(row.provisions_cents)} €", ""]
+    if balance > 0:
+        lines.append(f"Il reste donc {euros(balance)} € à régler. Merci de procéder au virement à réception.")
+    elif balance < 0:
+        lines.append(f"Vous avez trop versé : je vous rembourse {euros(-balance)} €.")
+    else:
+        lines.append("Les provisions couvrent exactement les charges : rien à régler.")
+    lines += ["", "Les justificatifs des dépenses sont à votre disposition pendant six mois.", ""]
+    sign = candidate_docs.signature(display_name(user, property_), user.phone, user.email or gmail_address(user))
+    body = "\n".join(lines) + "\n" + sign
+    body, attachments = _with_rib(session, user, property_, form, body, [])
+    try:
+        link = mailer.save_draft_as_user(session, user, [tenant.email] if tenant.email else [],
+                                         f"Régularisation des charges {year} — {property_.name}", body, attachments)
+    except ValueError as exc:
+        return RedirectResponse(f"{url}?error={quote(str(exc))}", status_code=303)
+    log_activity(session, property_id, user.id, "charge_settlement",
+                 f"Régularisation des charges {year} préparée en brouillon pour {tenant.name}", "tenant", tenant.id)
+    return RedirectResponse(f"{url}?mailed={quote(link or 'drafts')}", status_code=303)
 
 
 @router.post("/properties/{property_id}/tenants/{tenant_id}/charges/{year}/settle")
@@ -1047,6 +1093,7 @@ def lease_page(property_id: int, tenant_id: int, request: Request, session: Sess
         clause_flags=user_templates.clause_flags(user, opts),
         own_clauses=user_templates.own_clauses(user, opts) if opts else [], mobility_reasons=lease_doc.MOBILITY_REASONS,
         obsolete=user_templates.obsolete(user), obsolete_ticked=user_templates.obsolete_ticked(opts, user) if opts else [],
+        rib_accounts=_rib_accounts(session, user), rib_default=_rib_default(session, user),
         teom_modes=lease_doc.TEOM_MODES,
         first=lease_doc.first_period(tenant) if tenant.lease_start else None,
         entry_steps=[] if standalone else lease_entry.entry_titles(session, property_, tenant),
@@ -1148,6 +1195,7 @@ async def lease_after_signing(property_id: int, tenant_id: int, request: Request
     body = (intro + "\n\nPièces jointes :\n" + "".join(f"- {label}\n" for label in listed) + "\n"
             + candidate_docs.signature(display_name(user, property_), user.phone, user.email or gmail_address(user)))
     subject = f"Bail signé et annexes — {property_.address or property_.name}"
+    body, attachments = _with_rib(session, user, property_, form, body, attachments)
     try:
         url = mailer.save_draft_as_user(session, user, list(dict.fromkeys(to)), subject, body, attachments)
     except ValueError as exc:
@@ -1156,6 +1204,31 @@ async def lease_after_signing(property_id: int, tenant_id: int, request: Request
                  f"Bail signé et annexes préparés en brouillon pour {tenant.name} ({len(attachments)} fichiers)",
                  "tenant", tenant.id)
     return RedirectResponse(f"{back}?mailed={quote(url or 'drafts')}&after=mailed#envoi", status_code=303)
+
+
+def _rib_accounts(session, user):
+    from app.services import bank_accounts
+
+    return bank_accounts.accounts(session, user.id)
+
+
+def _rib_default(session, user) -> str:
+    from app.services import bank_accounts
+
+    account = bank_accounts.default(session, user.id)
+    return str(account.id) if account else ""
+
+
+def _with_rib(session, user, property_, form, body: str, attachments: list, before: str | None = None):
+    """The e-mail with the bank details of the account chosen on the form (« rib ») and its RIB
+    document, inserted before the signature."""
+    from app.services import bank_accounts, candidate_docs
+    from app.services.identity import display_name, gmail_address
+
+    account = bank_accounts.get(session, user.id, form.get("rib"))
+    if before is None:
+        before = candidate_docs.signature(display_name(user, property_), user.phone, user.email or gmail_address(user))
+    return bank_accounts.add_to_mail(body, attachments, account, before=before)
 
 
 def _lease_mail(user, property_, signing: dict) -> tuple[str, str]:
@@ -1246,6 +1319,7 @@ async def lease_generate(property_id: int, tenant_id: int, request: Request, ses
     subject, body = _lease_mail(user, property_, signing)
     clean = lambda name: re.sub(r"[^a-z0-9.]+", "-", normalize(name)).strip("-")  # noqa: E731
     attachments = [(clean(filename), pdf), *_signing_forms(session, user, property_, tenant, options, cotenants, clean)]
+    body, attachments = _with_rib(session, user, property_, form, body, attachments)
     try:
         url = mailer.save_draft_as_user(session, user, [tenant.email] if tenant.email else [], subject, body,
                                         attachments)
@@ -1298,9 +1372,10 @@ async def lease_bundle_generate(property_id: int, tenant_id: int, request: Reque
             + (" et ses annexes (" + " ; ".join(joined) + ")" if joined else "")
             + ", réunis dans un seul PDF avec un sommaire en première page.\n\nBien cordialement,\n"
             + display_name(user, property_))
+    body, attachments = _with_rib(session, user, property_, form, body, [(clean, pdf)], before="Bien cordialement,")
     try:
         url = mailer.save_draft_as_user(session, user, [tenant.email] if tenant.email else [],
-                                        f"Dossier du bail — {property_.address or property_.name}", body, [(clean, pdf)])
+                                        f"Dossier du bail — {property_.address or property_.name}", body, attachments)
     except ValueError as exc:
         return RedirectResponse(f"{back}?error={quote(str(exc))}#dossier", status_code=303)
     log_activity(session, property_id, user.id, "document", f"Dossier du bail préparé en brouillon pour {tenant.name}",

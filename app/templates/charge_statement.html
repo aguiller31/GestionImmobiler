@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% from "partials/icons.html" import icon %}
+{% from "partials/rib_select.html" import rib_select %}
 {% block title %}Régularisation des charges {{ year }} — {{ tenant.name }}{% endblock %}
 {% block content %}
+  {% if mailed %}<p class="notice success no-print" role="status">{{ icon('check') }} Brouillon enregistré dans votre messagerie{% if mailed.startswith('https://mail.google.com/') %} : <a href="{{ mailed }}" target="_blank" rel="noopener">l’ouvrir dans Gmail</a>{% endif %}{% if not tenant.email %} (sans destinataire : ajoutez l’adresse du locataire){% endif %}.</p>{% endif %}
   {% set share = settlement.charges_share_cents if settlement else statement.share_cents %}
   {% set provisions = settlement.provisions_cents if settlement else statement.provisions_cents %}
   {% set balance = share - provisions %}
@@ -53,6 +55,10 @@
             <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/charges/{{ year }}/settle">
               <input type="hidden" name="settled" value="1">
               <button type="submit">{{ icon('check') }} {% if balance > 0 %}Le locataire a payé{% elif balance < 0 %}J’ai remboursé le locataire{% else %}Marquer comme réglée{% endif %}</button>
+            </form>
+            <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/charges/{{ year }}/mail" class="rib-form">
+              {{ rib_select(rib_accounts, rib_default if balance > 0 else '') }}
+              <button type="submit" class="secondary">{{ icon('mail') }} Préparer l’e-mail au locataire</button>
             </form>
             <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/charges/{{ year }}/delete" onsubmit="return confirm('Supprimer cette régularisation ?')">
               <button type="submit" class="secondary outline">{{ icon('trash') }} Supprimer</button>

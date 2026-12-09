@@ -2031,6 +2031,27 @@ class UserSignature(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=utcnow)
 
 
+class BankAccount(SQLModel, table=True):
+    """A bank account of a user (services/bank_accounts.py), whose details are given in the
+    e-mails asking for a payment, with the RIB document of the bank attached when there is one
+    (kept here, small: a PDF or an image)."""
+
+    __tablename__ = "bank_accounts"
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    label: str = Field(max_length=80)
+    holder: str = Field(max_length=150)
+    iban: str = Field(max_length=34)  # without spaces, upper case
+    bic: str | None = Field(default=None, max_length=11)
+    bank: str | None = Field(default=None, max_length=120)
+    is_default: bool = Field(default=False)
+    doc: bytes | None = Field(default=None, sa_column=Column(LargeBinary, nullable=True))
+    doc_name: str | None = Field(default=None, max_length=200)
+    doc_mime: str | None = Field(default=None, max_length=60)
+    created_at: datetime = Field(default_factory=utcnow)
+
+
 class AccessItem(SQLModel, table=True):
     """A key, badge or remote of a property, and who holds it (a tenant, or the landlord)."""
 

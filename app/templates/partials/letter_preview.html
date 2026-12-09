@@ -1,3 +1,4 @@
+{% from "partials/rib_select.html" import rib_select %}
 {% from "partials/icons.html" import icon %}
 <div id="letter-preview" class="letter-preview" aria-live="polite">
   {% if error %}<p class="notice error" role="alert">{{ icon('alert') }} Non enregistré : {{ error }}</p>
@@ -23,7 +24,7 @@
     <div class="form-actions">
       <button type="button" class="secondary outline" onclick="navigator.clipboard.writeText(document.getElementById('letter-copy-{{ letter.id }}').value).then(() => { this.textContent = 'Texte copié' })">{{ icon('clipboard') }} Copier le texte</button>
       <a role="button" class="secondary outline" href="mailto:{{ ctx.email or '' }}?subject={{ output.subject|urlencode }}&body={{ output.body|urlencode }}">{{ icon('mail') }} Ouvrir dans ma messagerie</a>
-      <form method="post" action="/letters/{{ letter.id }}/mail-draft" class="inline-form"><button type="submit" class="secondary outline">Enregistrer dans mes brouillons e-mail</button></form>
+      <form method="post" action="/letters/{{ letter.id }}/mail-draft" class="inline-form rib-form">{{ rib_select(rib_accounts, rib_default) }}<button type="submit" class="secondary outline">Enregistrer dans mes brouillons e-mail</button></form>
     </div>
     {% endif %}
   </section>

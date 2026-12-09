@@ -206,3 +206,21 @@ exceeds it.
 **Verified by:**
 - `tests/test_rent_control.py::test_parse_reference_rents`
 - `tests/test_rent_control.py::test_cap_alert_and_lease`
+
+### RENT-032 Bank accounts and RIB in the e-mails asking for a payment
+
+**Statement.** Each user SHALL be able to record several bank accounts in « Mes réglages » (name,
+holder, IBAN checked with its ISO 13616 key, optional BIC and bank) and attach to each the RIB
+document of the bank (PDF, PNG or JPEG, 5 MB at most); one SHALL be the default. Another user SHALL
+see nothing of them. The e-mails prepared for a letter (the proposal ticks the default account
+first), the lease's draft, the lease dossier, the annexes after signing and the charges
+regularisation (new « Préparer l'e-mail au locataire », ticked when the tenant owes) SHALL offer the
+user's accounts: the account chosen SHALL be written before the signature (holder, IBAN spaced, BIC,
+bank) and its RIB document attached; none chosen, nothing is added. The rent notices and reminders
+sent by e-mail SHALL give the default account's details (without the document); receipts SHALL NOT.
+
+**Verified by:**
+- `tests/test_bank_accounts.py::test_iban_check_and_formatting`
+- `tests/test_bank_accounts.py::test_several_accounts_per_user_with_their_rib`
+- `tests/test_bank_accounts.py::test_bank_details_in_the_proposal_and_the_lease_e_mails`
+- `tests/test_bank_accounts.py::test_bank_details_in_the_charges_regularisation_and_rent_notices`

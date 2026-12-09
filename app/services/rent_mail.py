@@ -341,6 +341,15 @@ def _deliver(
 ) -> RentMailing:
     if not tenant.email:
         raise ValueError(f"Aucune adresse e-mail pour {tenant.name} : ajoutez-la sur le bail.")
+    if kind != "receipt":  # a payment is asked: the default account's details (text only, every month)
+        from app.services import bank_accounts  # noqa: PLC0415
+
+        account = bank_accounts.default(session, sender.id)
+        if account is not None:
+            closing = "Bien cordialement," if "Bien cordialement," in body else display_name(sender)
+            block = bank_accounts.details(account).replace("\nLe RIB de la banque est joint à ce message.", "")
+            index = body.rindex(closing)
+            body = body[:index].rstrip() + "\n\n" + block + "\n\n" + body[index:]
     message = mailer.send_as_user(
         session, sender, [tenant.email], subject, body, [attachment], timeout=timeout, smtp_factory=smtp_factory
     )

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "partials/icons.html" import icon %}
+{% from "partials/rib_select.html" import rib_select %}
 {% block title %}Bail et avenants — {{ tenant.name }}{% endblock %}
 {% block content %}
   <nav class="breadcrumb" aria-label="Fil d’Ariane">
@@ -222,6 +223,7 @@
       <div class="form-actions wide">
         <button type="submit" name="action" value="draft" class="secondary">Projet à envoyer (PDF)</button>
         <button type="submit" name="action" value="mail" class="secondary outline">Préparer l’e-mail du projet</button>
+        {{ rib_select(rib_accounts, rib_default) }}
         <button type="submit" name="action" value="download">Bail à signer (PDF)</button>
         <button type="submit" name="action" value="save" class="secondary outline">Enregistrer le bail à signer</button>
       </div>
@@ -261,6 +263,7 @@
         <button type="submit" name="action" value="download">{{ icon('download') }} Télécharger le dossier (PDF)</button>
         <button type="submit" name="action" value="save" class="secondary">Enregistrer dans les documents</button>
         <button type="submit" name="action" value="mail" class="secondary outline">Préparer l’e-mail au locataire</button>
+        {{ rib_select(rib_accounts, rib_default) }}
         <button type="submit" name="action" value="keep" class="secondary outline">Garder ces choix</button>
       </div>
     </form>
@@ -311,6 +314,7 @@
       </label>
       <div class="form-actions">
         <button type="submit" name="action" value="mail">{{ icon('mail') }} Préparer l’e-mail</button>
+        {{ rib_select(rib_accounts, rib_default) }}
         <button type="submit" name="action" value="keep" class="secondary outline">Garder ces choix</button>
       </div>
     </form>

@@ -7,7 +7,7 @@ unless `APP_VERSION` is set in `.env`.
 ## Unreleased
 
 Database migrations 33 to 44 run by themselves at start-up; take a backup before upgrading. The
-new `letters` and `template_shares` tables are created at start-up too.
+new `letters`, `template_shares` and `bank_accounts` tables are created at start-up too.
 
 ### Your own templates (« Mes modèles »)
 - A new page sets, per user, the lease's suggestions (hide built-in ones, add your own, own clauses
@@ -32,6 +32,13 @@ new `letters` and `template_shares` tables are created at start-up too.
   (LTR-019).
 - The documents asked of candidates can depend on their case: end a line with `[si étudiant]`,
   `[si Visale]`, `[si sans garant]`… (LET-017).
+
+### Bank accounts (RIB)
+- Several IBANs per user in « Mes réglages », each with the RIB document of the bank; one is the
+  default. Choose one in the e-mails of a letter (proposal: the default ticked), the lease's draft,
+  dossier and annexes after signing, and the new charges regularisation e-mail: the details are
+  written before the signature and the RIB attached. Rent notices and reminders give the default
+  account (RENT-032).
 
 ### Letters
 - The end of a parking or cellar contract can be « 1 mois après réception » (8 or 15 days, 1 to 6

@@ -1,0 +1,14 @@
+{# The bank account whose details go into an e-mail (services/bank_accounts.py).
+   rib_select(accounts, selected): `selected` is the account id ticked first ('' for none). #}
+{% macro rib_select(accounts, selected='', form=none) %}
+  {% if accounts %}
+    <label class="rib-pick">Coordonnées bancaires dans l’e-mail
+      <select name="rib"{% if form %} form="{{ form }}"{% endif %}>
+        <option value="">Ne pas les joindre</option>
+        {% for a in accounts %}<option value="{{ a.id }}" {% if a.id|string == selected|string %}selected{% endif %}>{{ a.label }} ({{ a.iban[:4] }} … {{ a.iban[-4:] }}){% if a.doc %} + RIB{% endif %}</option>{% endfor %}
+      </select>
+    </label>
+  {% else %}
+    <small class="muted">Ajoutez vos IBAN et RIB dans <a href="/settings/account#comptes">Mes réglages</a> pour les joindre à l’e-mail.</small>
+  {% endif %}
+{% endmacro %}

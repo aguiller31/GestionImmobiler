@@ -2819,3 +2819,10 @@ pre.tpl-guide-code { margin: .3rem 0 .8rem; padding: .7rem .9rem; border-radius:
 main ul.tpl-shares > li { list-style: none; margin: 0; }
 .letter-date-after { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .letter-date-after select, .letter-date-after input { width: auto; margin: 0; }
+main ul.bank-accounts { display: grid; gap: .5rem; margin: .4rem 0 .8rem; padding: 0; }
+main ul.bank-accounts > li { list-style: none; margin: 0; padding: .55rem .75rem; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.bank-account-head { display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: baseline; }
+.bank-account-head code { font-size: var(--text-sm); }
+.bank-account details { margin-top: .3rem; }
+.rib-pick { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: 0; }
+.rib-pick select { width: auto; margin: 0; }

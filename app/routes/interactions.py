@@ -691,7 +691,7 @@ def calls_directory(
 
 
 def _mail_page(request, session, user, message=None, error=None, status_code=200):
-    from app.services import calendar_sync
+    from app.services import bank_accounts, calendar_sync
     from app.services.users import list_users
 
     return templates.TemplateResponse(
@@ -709,6 +709,7 @@ def _mail_page(request, session, user, message=None, error=None, status_code=200
             "push_key": push.public_key_b64(settings.data_dir),
             "push_devices": push.devices(session, user.id),
             "notify_hour": settings.notify_hour,
+            "bank_accounts": bank_accounts.accounts(session, user.id), "iban_spaced": bank_accounts.spaced,
         },
         status_code=status_code,
     )

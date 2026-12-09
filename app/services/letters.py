@@ -734,6 +734,25 @@ def _greeting(ctx: Context, values_: dict) -> str:
     return f"Bonjour {name}," if name else "Bonjour,"
 
 
+# The letters where the bank details are given by default (a payment follows).
+RIB_KINDS = {"accept"}
+
+
+def rib_default(session: Session, user: User, letter: Letter) -> str:
+    """The bank account ticked first in the letter's e-mail: the default one for a proposal."""
+    from app.services import bank_accounts  # noqa: PLC0415
+
+    account = bank_accounts.default(session, user.id) if letter.kind in RIB_KINDS else None
+    return str(account.id) if account else ""
+
+
+def signature_text(kind: str, ctx: Context, values_: dict) -> str:
+    """The closing and signature ending the e-mail (the bank details go just before)."""
+    from app.services import user_templates  # noqa: PLC0415
+
+    return _signature(ctx, user_templates.builtin_values(kind, values_, ctx.landlord))
+
+
 def _signature(ctx: Context, values_: dict) -> str:
     from app.services.identity import display_name, gmail_address  # noqa: PLC0415
 

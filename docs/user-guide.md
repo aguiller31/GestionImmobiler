@@ -855,10 +855,19 @@ message by its Message-ID in the right account
 | --- | --- |
 | Mon profil | Identity printed as landlord (PROP-011). |
 | Ma signature | Handwritten signature (PNG or JPEG), cropped and printed on PDFs (PROP-012). |
+| Mes comptes bancaires (RIB) | Several IBANs, each with the RIB document of the bank, one by default; offered in the e-mails asking for a payment (RENT-032, below). |
 | Comptes Gmail | Reading exchanges and sending e-mails (COM-001, COM-030). |
 | Dossier des appels | Calls folder (COM-012). |
 | Nextcloud : agenda, tâches et contacts | CalDAV synchronisation (INT-005). |
 | Notifications | « Activer sur cet appareil »: a morning digest of the day's deadlines and late rents, plus server alerts (INT-010 to INT-012). The weekly summary by e-mail (Mondays: unpaid rents, late deadlines and the week's) is ticked here too; it needs your profile e-mail and a mail account (INT-013). |
+
+**Bank accounts** (RENT-032): add each account (name, holder, IBAN, BIC, bank) and, if you have it,
+the RIB the bank gives you (PDF or image). The IBAN is checked with its key. In the e-mails
+prepared by the application — a letter (the proposal ticks your default account), the lease's
+draft, the lease dossier, the annexes after signing, the charges regularisation (« Préparer
+l'e-mail au locataire » on its page) — choose « Coordonnées bancaires dans l'e-mail »: the holder,
+IBAN, BIC and bank are written before your signature and the RIB is attached. The rent notices and
+reminders sent by e-mail give your default account, without the file.
 
 Other tools: « Sécurité » (password, authenticator codes, passkeys, devices; ACC-010 to ACC-018),
 « API et webhooks » ([api.md](api.md)), « Sauvegardes et export »

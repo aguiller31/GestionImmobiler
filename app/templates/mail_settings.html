@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
 {% block title %}Mes réglages — Gestion immobilière{% endblock %}
 {% block content %}
   <h1>Mes réglages</h1>
@@ -67,6 +68,55 @@
       <div class="form-actions wide"><button type="submit" class="compact">Enregistrer la signature</button>
         {% if signature_src %}<button type="submit" class="compact secondary outline" formaction="/settings/account/signature/delete" formnovalidate formenctype="application/x-www-form-urlencoded">Supprimer</button>{% endif %}</div>
     </form>
+  </section>
+
+  <section aria-labelledby="comptes-title" id="comptes">
+    <h2 id="comptes-title">Mes comptes bancaires (RIB)</h2>
+    <p class="muted">Proposés dans les e-mails qui demandent un paiement : proposition de location, projet et dossier du bail, envoi après la signature, révision du loyer, régularisation des charges. L’IBAN y est écrit et le RIB de la banque joint, s’il est enregistré. Le compte « par défaut » est choisi d’office et figure dans les avis d’échéance et relances envoyés par e-mail.</p>
+    {% set bank = request.query_params.get('bank') %}
+    {% if bank %}<p class="notice success" role="status">{{ 'Compte supprimé.' if bank == 'deleted' else 'Compte enregistré.' }}</p>{% endif %}
+    {% if request.query_params.get('bank_error') %}<p class="notice error" role="alert">{{ request.query_params.get('bank_error') }}</p>{% endif %}
+    {% macro account_fields(a) %}
+      <label>Nom du compte<input name="label" maxlength="80" value="{{ a.label if a else '' }}" placeholder="ex. Compte loyers LCL"></label>
+      <label>Titulaire<input name="holder" maxlength="150" required value="{{ a.holder if a else '' }}" placeholder="ex. M. et Mme Dupont"></label>
+      <label class="wide">IBAN<input name="iban" maxlength="42" required autocomplete="off" spellcheck="false" value="{{ iban_spaced(a.iban) if a else '' }}" placeholder="FR76 …"></label>
+      <label>BIC <small class="muted">(facultatif)</small><input name="bic" maxlength="11" autocomplete="off" spellcheck="false" value="{{ a.bic or '' if a else '' }}"></label>
+      <label>Banque <small class="muted">(facultatif)</small><input name="bank" maxlength="120" value="{{ a.bank or '' if a else '' }}"></label>
+      <label class="wide">{{ 'Remplacer le RIB de la banque' if a and a.doc else 'RIB fourni par la banque' }} <small class="muted">(PDF, PNG ou JPEG, 5 Mo au plus, facultatif)</small>
+        <input type="file" name="doc" accept="application/pdf,image/png,image/jpeg"></label>
+      <label class="wide inline-label"><input type="checkbox" name="is_default" value="1" {% if not a or a.is_default %}checked{% endif %}> Compte par défaut</label>
+    {% endmacro %}
+    {% if bank_accounts %}
+      <ul class="bank-accounts">
+        {% for a in bank_accounts %}
+          <li class="bank-account">
+            <div class="bank-account-head">
+              <strong>{{ a.label }}</strong>{% if a.is_default %} <span class="badge success">par défaut</span>{% endif %}
+              <span class="muted">{{ a.holder }} · <code>{{ iban_spaced(a.iban) }}</code>{% if a.bic %} · {{ a.bic }}{% endif %}</span>
+              {% if a.doc %}<a href="/settings/bank-accounts/{{ a.id }}/rib" target="_blank" rel="noopener">{{ icon('file') }} {{ a.doc_name }}</a>{% else %}<span class="muted">sans RIB joint</span>{% endif %}
+            </div>
+            <details>
+              <summary>Modifier</summary>
+              <form method="post" action="/settings/bank-accounts/{{ a.id }}" enctype="multipart/form-data" class="form-grid">
+                {{ account_fields(a) }}
+                <div class="form-actions wide">
+                  <button type="submit" class="compact">Enregistrer</button>
+                  {% if a.doc %}<button type="submit" class="compact secondary outline" formaction="/settings/bank-accounts/{{ a.id }}/doc/delete" formnovalidate formenctype="application/x-www-form-urlencoded">Retirer le RIB joint</button>{% endif %}
+                  <button type="submit" class="compact secondary outline" formaction="/settings/bank-accounts/{{ a.id }}/delete" formnovalidate formenctype="application/x-www-form-urlencoded" onclick="return confirm('Supprimer ce compte ?')">Supprimer le compte</button>
+                </div>
+              </form>
+            </details>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    <details{% if not bank_accounts %} open{% endif %}>
+      <summary>Ajouter un compte</summary>
+      <form method="post" action="/settings/bank-accounts" enctype="multipart/form-data" class="form-grid">
+        {{ account_fields(none) }}
+        <div class="form-actions wide"><button type="submit" class="compact">Ajouter le compte</button></div>
+      </form>
+    </details>
   </section>
 
   {% set cal = calendar_account %}
