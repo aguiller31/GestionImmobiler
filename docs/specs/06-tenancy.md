@@ -446,3 +446,18 @@ the link SHALL open nothing else in the application.
 
 **Verified by:**
 - `tests/test_portal.py::test_portal_pages_work_without_signing_in`
+
+### TEN-054 Files after the signing as a zip, compressed
+
+**Statement.** « Envoi après la signature » SHALL download the ticked files (signed lease, deeds,
+annexes, printed inventory and charges list, other documents) as one zip file, without size
+limit and without any recipient. « Compresser les documents » SHALL make each PDF and picture
+lighter first (pictures at most 1654 pixels on their longest side, re-encoded as JPEG), keeping a
+file as it is when it would not be lighter or cannot be read. « Joindre un seul fichier zip à
+l’e-mail » SHALL attach one zip instead of one file per document, the message listing what it
+holds; the 20 MB limit SHALL apply to what is attached once compressed and packed. Both choices
+SHALL be kept for the next time. Nothing is stored on the server.
+
+**Verified by:**
+- `tests/test_lease_bundle.py::test_files_after_signing_downloaded_or_sent_as_a_zip_and_compressed`
+

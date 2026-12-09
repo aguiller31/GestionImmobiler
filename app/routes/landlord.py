@@ -25,7 +25,7 @@ from app.routes.web import (
 from app.config import settings
 from app.services import agenda as agenda_svc
 from app.services import checklists
-from app.services import rent_mail
+from app.services import file_pack, rent_mail
 from app.services import calendar_sync
 from app.services import charges as charges_svc
 from app.services import finances as finances_svc
@@ -1135,6 +1135,8 @@ def _after_signing_context(session, property_, tenant, query) -> dict:
         "mail_recipients": lease_bundle.mail_recipients(session, tenant, sureties),
         "mail_unchecked": set(saved.get("unchecked_people") or []),
         "mail_intro": saved.get("intro") or AFTER_SIGNING_INTRO,
+        "mail_compress": bool(saved.get("compress")),
+        "mail_as_zip": bool(saved.get("as_zip")),
         "after_signing_done": query.get("after") or None,
     }
 
@@ -1206,34 +1208,43 @@ async def lease_after_signing(property_id: int, tenant_id: int, request: Request
         others = lease_bundle.parse_addresses(str(form.get("to_other", "")))
     except ValueError as exc:
         return RedirectResponse(f"{back}?error={quote(str(exc))}#envoi", status_code=303)
+    shrink, as_zip = form.get("compress") is not None, form.get("as_zip") is not None
     saved = lease_doc.stored(tenant)
     saved["after_signing"] = {**(saved.get("after_signing") or {}),
                               "unchecked_people": [person.key for person in people if person.key not in ticked],
-                              "intro": intro if intro != AFTER_SIGNING_INTRO else ""}
+                              "intro": intro if intro != AFTER_SIGNING_INTRO else "",
+                              "compress": shrink, "as_zip": as_zip}
     lease_doc.remember(tenant, saved)
     session.add(tenant)
     session.commit()
-    if form.get("action") == "keep":
+    action = form.get("action")
+    if action == "keep":
         return RedirectResponse(f"{back}?after=kept#envoi", status_code=303)
     to = [person.email for person in people if person.key in ticked and person.email] + others
-    if not to:
+    if action != "zip" and not to:
         return RedirectResponse(f"{back}?error={quote('Choisissez au moins un destinataire avec une adresse e-mail.')}#envoi",
                                 status_code=303)
     try:
-        generated = {}
-        printed = {piece.key for piece in pieces if piece.generated and piece.send}
-        if "inventory" in printed:
-            raw = lease_bundle.inventory_pdf(session, property_, settings.data_dir, settings.library_path)
-            generated["inventory"] = (f"Inventaire avec photos — {property_.name}.pdf", raw)
-        if "charges_list" in printed:
-            raw = lease_bundle.printed_pdf(session, property_, "charges_list", tenant)
-            generated["charges_list"] = (f"Liste des charges récupérables — {property_.name}.pdf", raw)
-        attachments = lease_bundle.mail_attachments(pieces, extras, settings.library_path, generated=generated)
+        attachments = _after_signing_files(session, property_, tenant, pieces, extras, shrink)
+    except ValueError as exc:
+        return RedirectResponse(f"{back}?error={quote(str(exc))}#envoi", status_code=303)
+    zip_name = _ascii_name(f"Bail signe et annexes - {property_.name}") + ".zip"
+    if action == "zip":
+        log_activity(session, property_id, user.id, "document",
+                     f"Bail signé et annexes téléchargés en zip pour {tenant.name} ({len(attachments)} fichiers)",
+                     "tenant", tenant.id)
+        return Response(file_pack.zip_files(attachments), media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="{zip_name}"'})
+    if as_zip:
+        attachments = [(zip_name, file_pack.zip_files(attachments))]
+    try:
+        lease_bundle.check_size(attachments)
     except ValueError as exc:
         return RedirectResponse(f"{back}?error={quote(str(exc))}#envoi", status_code=303)
     listed = [piece.label for piece in pieces if piece.send] + [document.display_name for document in extras
                                                                   if document not in [p.document for p in pieces if p.send]]
-    body = (intro + "\n\nPièces jointes :\n" + "".join(f"- {label}\n" for label in listed) + "\n"
+    joined = "Dans le fichier zip joint" if as_zip else "Pièces jointes"
+    body = (intro + f"\n\n{joined} :\n" + "".join(f"- {label}\n" for label in listed) + "\n"
             + candidate_docs.signature(display_name(user, property_), user.phone, user.email or gmail_address(user)))
     subject = f"Bail signé et annexes — {property_.address or property_.name}"
     body, attachments = _with_rib(session, user, property_, form, body, attachments)
@@ -1245,6 +1256,32 @@ async def lease_after_signing(property_id: int, tenant_id: int, request: Request
                  f"Bail signé et annexes préparés en brouillon pour {tenant.name} ({len(attachments)} fichiers)",
                  "tenant", tenant.id)
     return RedirectResponse(f"{back}?mailed={quote(url or 'drafts')}&after=mailed#envoi", status_code=303)
+
+
+def _after_signing_files(session, property_, tenant, pieces, extras, shrink: bool) -> list[tuple[str, bytes]]:
+    """The ticked files of « Envoi après la signature », generated ones printed, made lighter when
+    asked; no size limit here (a download has none, an e-mail is checked after packing)."""
+    from app.services import lease_bundle
+
+    generated = {}
+    printed = {piece.key for piece in pieces if piece.generated and piece.send}
+    if "inventory" in printed:
+        raw = lease_bundle.inventory_pdf(session, property_, settings.data_dir, settings.library_path)
+        generated["inventory"] = (f"Inventaire avec photos — {property_.name}.pdf", raw)
+    if "charges_list" in printed:
+        raw = lease_bundle.printed_pdf(session, property_, "charges_list", tenant)
+        generated["charges_list"] = (f"Liste des charges récupérables — {property_.name}.pdf", raw)
+    files = lease_bundle.mail_attachments(pieces, extras, settings.library_path, limit=None, generated=generated)
+    return file_pack.compress(files) if shrink else files
+
+
+def _ascii_name(text: str) -> str:
+    """A file name safe in a Content-Disposition header."""
+    import re
+    import unicodedata
+
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub(r"[^A-Za-z0-9 ._-]+", "", text).strip()[:120] or "documents"
 
 
 def _rib_accounts(session, user):

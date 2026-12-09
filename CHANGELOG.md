@@ -74,6 +74,10 @@ at start-up too.
 - « Personnaliser la liste des charges récupérables », below the lease file: leave out the sections
   without object for the home (named as not reproduced), hide the notes on articles 2 and 3, add a
   précision; nothing can be added to the decree's limitative list (TEN-053).
+- « Envoi après la signature »: « Télécharger en zip » downloads the ticked files in one zip;
+  « Joindre un seul fichier zip à l’e-mail » attaches one zip; « Compresser les documents » makes
+  scans and photos lighter first (pypdf and Pillow, already required). Both choices are kept
+  (TEN-054).
 
 ### Agenda
 - « Mes listes »: what to do and bring on the day of a lease signing, an entry or exit inspection, a

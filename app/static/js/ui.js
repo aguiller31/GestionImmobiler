@@ -276,6 +276,8 @@
     const target = (button && button.getAttribute("formtarget")) || event.target.getAttribute("target");
     if (button && button.tagName === "BUTTON" && target !== "_blank") {
       setTimeout(() => button.setAttribute("aria-busy", "true"), 0);
+      // A download leaves the page in place: the button is free again once the file has come.
+      if (button.hasAttribute("data-download")) setTimeout(() => button.removeAttribute("aria-busy"), 4000);
     }
   });
   window.addEventListener("pageshow", () => {

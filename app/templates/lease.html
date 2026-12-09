@@ -295,7 +295,7 @@
   {% if mail_pieces is defined %}
   <section class="card" id="envoi" aria-labelledby="envoi-title">
     <h2 id="envoi-title" data-help="Après la signature : choisissez le bail signé scanné, les actes de cautionnement et les annexes à envoyer, puis les destinataires. Un brouillon d’e-mail est préparé avec les pièces jointes.">Envoi après la signature</h2>
-    <p class="muted">Un seul e-mail aux personnes concernées avec le bail signé scanné, l’acte de cautionnement signé de chaque caution et les annexes marquées « Transmise par e-mail » dans le dossier du bail. Chaque fichier est retrouvé tout seul ; changez-le si besoin. L’e-mail est enregistré dans vos brouillons, à relire avant l’envoi.</p>
+    <p class="muted">Un seul e-mail aux personnes concernées avec le bail signé scanné, l’acte de cautionnement signé de chaque caution et les annexes marquées « Transmise par e-mail » dans le dossier du bail. Chaque fichier est retrouvé tout seul ; changez-le si besoin. L’e-mail est enregistré dans vos brouillons, à relire avant l’envoi. Les fichiers peuvent aussi être compressés, joints en un seul zip ou téléchargés en zip.</p>
     {% if after_signing_done == 'kept' %}<p class="notice success" role="status">Choix enregistrés.</p>{% endif %}
     <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/after-signing" class="lease-bundle">
       <fieldset>
@@ -335,8 +335,14 @@
       <label>Message <small class="muted">— la liste des pièces jointes et votre signature sont ajoutées après</small>
         <textarea name="intro" rows="4" maxlength="5000">{{ mail_intro }}</textarea>
       </label>
+      <fieldset class="after-signing-pack">
+        <legend>Fichiers</legend>
+        <label class="inline-label"><input type="checkbox" name="compress" {% if mail_compress %}checked{% endif %}> Compresser les documents <small class="muted">— scans et photos allégés (environ 200 ppp), pour passer sous la limite des messageries</small></label>
+        <label class="inline-label"><input type="checkbox" name="as_zip" {% if mail_as_zip %}checked{% endif %}> Joindre un seul fichier zip à l’e-mail <small class="muted">— au lieu d’une pièce jointe par document</small></label>
+      </fieldset>
       <div class="form-actions">
         <button type="submit" name="action" value="mail">{{ icon('mail') }} Préparer l’e-mail</button>
+        <button type="submit" name="action" value="zip" class="secondary" data-download>{{ icon('download') }} Télécharger en zip</button>
         {{ rib_select(rib_accounts, rib_default) }}
         <button type="submit" name="action" value="keep" class="secondary outline">Garder ces choix</button>
       </div>

@@ -354,6 +354,13 @@ guarantors with an e-mail address) and add other addresses if needed. The messag
 list of attachments and your signature follow it. The draft lands in your mailbox's drafts, to
 check before sending; files over 20 MB in total are refused, send them in two e-mails then.
 
+Under « Fichiers », « Compresser les documents » makes the scans and photos lighter (pages kept
+at about 200 dpi, re-encoded as JPEG; a file that would not get lighter goes as it is): a heavy
+scanned lease often goes from several MB to a few hundred KB. « Joindre un seul fichier zip à
+l’e-mail » attaches one zip instead of one file per document. « Télécharger en zip » downloads
+the ticked files in one zip, to send them another way or keep them; no recipient is needed and
+there is no size limit. These two choices are kept for the next time (TEN-054).
+
 ### Filling the form quickly
 
 Next to the free fields (nationality, family situation, construction period, heating, hot water,

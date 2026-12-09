@@ -342,3 +342,61 @@ def test_list_of_recoverable_charges_can_leave_out_sections_without_object(clien
     assert "error=" in response.headers["location"]
     response = client.post(f"{base}/charges", data={"section": ["I"], "precision": "x" * 2001}, follow_redirects=False)
     assert "error=" in response.headers["location"]
+
+
+def _scan(size=(2480, 3508), kind="JPEG") -> bytes:
+    """A heavy fictitious scan: a noisy A4 page at 300 dpi (as a photo or inside a PDF)."""
+    import random
+
+    random.seed(7)
+    picture = Image.effect_noise(size, 60).convert("RGB")
+    out = io.BytesIO()
+    picture.save(out, kind, **({"quality": 95} if kind == "JPEG" else {"resolution": 300.0}))
+    return out.getvalue()
+
+
+def test_files_after_signing_downloaded_or_sent_as_a_zip_and_compressed(client_for, home, session, monkeypatch):
+    """« Envoi après la signature »: the ticked files download as one zip, go in the e-mail as one
+    zip, and can be compressed (scans and photos downscaled) first; the choices are kept (TEN-054)."""
+    import zipfile
+
+    from app.services import file_pack, mailer
+
+    owner, property_, tenant, add, settings = home
+    tenant.email = "locataire@example.test"
+    session.add(tenant)
+    session.commit()
+    signed = add("Bail signé Locataire Fictif.pdf", _scan(kind="PDF"))
+    photo = add("Etat des lieux photo.jpg", _scan())
+    client = client_for(owner)
+    base = f"/properties/{property_.id}/tenants/{tenant.id}/lease"
+    form = {"send_signed_lease": "1", "file_signed_lease": str(signed.id), "extra": [str(photo.id)], "to": ["tenant"]}
+
+    response = client.post(f"{base}/after-signing", data={**form, "action": "zip"}, follow_redirects=False)
+    assert response.status_code == 200 and response.headers["content-type"] == "application/zip"
+    assert "attachment" in response.headers["content-disposition"] and ".zip" in response.headers["content-disposition"]
+    plain = zipfile.ZipFile(io.BytesIO(response.content))
+    assert sorted(plain.namelist()) == ["Bail signé Locataire Fictif.pdf", "Etat des lieux photo.jpg"]
+    raw_size = sum(info.file_size for info in plain.infolist())
+
+    small = client.post(f"{base}/after-signing", data={**form, "action": "zip", "compress": "1"})
+    light = zipfile.ZipFile(io.BytesIO(small.content))
+    assert sum(info.file_size for info in light.infolist()) < raw_size / 2
+    pdf = light.read("Bail signé Locataire Fictif.pdf")
+    assert len(PdfReader(io.BytesIO(pdf)).pages) == 1  # still a readable PDF
+    with Image.open(io.BytesIO(light.read("Etat des lieux photo.jpg"))) as picture:
+        assert max(picture.size) <= file_pack.MAX_SIDE
+
+    sent = {}
+    monkeypatch.setattr(mailer, "save_draft_as_user",
+                        lambda session_, user, to, subject, body, attachments: sent.update(body=body, files=attachments))
+    response = client.post(f"{base}/after-signing", data={**form, "action": "mail", "compress": "1", "as_zip": "1"},
+                           follow_redirects=False)
+    assert "after=mailed" in response.headers["location"]
+    [(name, raw)] = sent["files"]
+    assert name.endswith(".zip") and len(zipfile.ZipFile(io.BytesIO(raw)).namelist()) == 2
+    assert "Dans le fichier zip joint :" in sent["body"]
+    page = client.get(base).text
+    assert 'name="compress" checked' in page and 'name="as_zip" checked' in page
+    # A file that is not a PDF or a picture, or a PDF that cannot be read, goes as it is.
+    assert file_pack.compress([("notes.txt", b"abc"), ("x.pdf", b"not a pdf")]) == [("notes.txt", b"abc"), ("x.pdf", b"not a pdf")]

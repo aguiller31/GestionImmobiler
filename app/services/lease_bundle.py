@@ -504,7 +504,7 @@ def attachment_name(document: Document) -> str:
 
 
 def mail_attachments(pieces: list[MailPiece], extras: list[Document], library_root: Path | None = None,
-                     limit: int = MAIL_LIMIT_BYTES, generated: dict[str, tuple[str, bytes]] | None = None,
+                     limit: int | None = MAIL_LIMIT_BYTES, generated: dict[str, tuple[str, bytes]] | None = None,
                      ) -> list[tuple[str, bytes]]:
     """The files of the ticked pieces and of the other documents, each once, under the mailbox's
     size limit. ``generated`` holds the files the app printed, by piece key: (file name, bytes).
@@ -522,7 +522,7 @@ def mail_attachments(pieces: list[MailPiece], extras: list[Document], library_ro
             chosen.append((label, document))
     if not chosen:
         raise ValueError("Cochez au moins un fichier à envoyer.")
-    attachments, total, used = [], 0, set()
+    attachments, used = [], set()
     for label, document in chosen:
         if isinstance(document, str):
             if document not in generated:
@@ -534,17 +534,23 @@ def mail_attachments(pieces: list[MailPiece], extras: list[Document], library_ro
             except (FileNotFoundError, OSError, ValueError) as exc:
                 raise ValueError(f"{label} : fichier introuvable ou illisible.") from exc
             name = attachment_name(document)
-        total += len(raw)
         stem, suffix = Path(name).stem, Path(name).suffix
         number = 2
         while name.lower() in used:
             name, number = f"{stem} ({number}){suffix}", number + 1
         used.add(name.lower())
         attachments.append((name, raw))
+    if limit is not None:
+        check_size(attachments, limit)
+    return attachments
+
+
+def check_size(attachments: list[tuple[str, bytes]], limit: int = MAIL_LIMIT_BYTES) -> None:
+    total = sum(len(raw) for _, raw in attachments)
     if total > limit:
         raise ValueError(f"Les fichiers pèsent {total / 1048576:.1f} Mo : au-delà de {limit // 1048576} Mo, la "
-                         "plupart des messageries refusent l’e-mail. Décochez des fichiers ou envoyez-les en deux fois.")
-    return attachments
+                         "plupart des messageries refusent l’e-mail. Cochez « Compresser les documents », décochez "
+                         "des fichiers ou envoyez-les en deux fois.")
 
 
 @dataclass
