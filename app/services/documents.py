@@ -2,6 +2,7 @@ import mimetypes
 import os
 import tempfile
 import zipfile
+from dataclasses import asdict, dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path, PurePosixPath
@@ -179,7 +180,9 @@ _SORT_COLUMNS = {
     "date_desc": (Document.doc_date.desc(), Document.id.desc()),
     "date_asc": (Document.doc_date.asc(), Document.id.asc()),
     "name": (Document.display_name.collate("NOCASE"), Document.id),
+    "name_desc": (Document.display_name.collate("NOCASE").desc(), Document.id.desc()),
     "amount_desc": (Document.amount_cents.desc(), Document.id.desc()),
+    "amount_asc": (Document.amount_cents.asc(), Document.id.asc()),
     "category": (Document.category, Document.display_name.collate("NOCASE")),
 }
 
@@ -223,6 +226,68 @@ def search_condition(search: str, *, property_name=None):
     return and_(*conditions)
 
 
+FILE_TYPES = {"pdf": "PDF", "image": "Images", "other": "Autres"}
+
+
+@dataclass(frozen=True)
+class ColumnFilters:
+    """The filters typed in the columns of a document table: name, file type, date range,
+    supplier and amount range. Values are kept as typed so the form shows them back."""
+
+    name: str = ""
+    file_type: str = ""
+    date_from: str = ""
+    date_to: str = ""
+    supplier: str = ""
+    amount_min: str = ""
+    amount_max: str = ""
+
+    @classmethod
+    def from_query(cls, params) -> "ColumnFilters":
+        return cls(**{field: str(params.get(field, "") or "").strip()[:100] for field in cls.__dataclass_fields__})
+
+    def items(self) -> dict[str, str]:
+        """The non-empty filters, for links that keep them."""
+        return {key: value for key, value in asdict(self).items() if value}
+
+    def __bool__(self) -> bool:
+        return bool(self.items())
+
+    def conditions(self) -> list:
+        """SQL conditions on Document; ValueError on a malformed date, amount or type."""
+        from sqlalchemy import and_, or_  # noqa: PLC0415
+
+        from app.services.tenancy import _parse_money  # noqa: PLC0415
+
+        found = []
+        for word in search_words(self.name):
+            found.append(or_(func.instr(func.fold(Document.display_name), word) > 0,
+                             func.instr(func.fold(Document.original_name), word) > 0))
+        for word in search_words(self.supplier):
+            found.append(func.instr(func.fold(Document.supplier), word) > 0)
+        if self.file_type == "pdf":
+            found.append(Document.mime == "application/pdf")
+        elif self.file_type == "image":
+            found.append(Document.mime.like("image/%"))
+        elif self.file_type == "other":
+            found.append(and_(Document.mime != "application/pdf", Document.mime.not_like("image/%")))
+        elif self.file_type:
+            raise ValueError("Type de fichier invalide.")
+        for raw, label, compare in ((self.date_from, "Date de début", Document.doc_date.__ge__),
+                                    (self.date_to, "Date de fin", Document.doc_date.__le__)):
+            if raw:
+                try:
+                    found.append(compare(date.fromisoformat(raw)))
+                except ValueError as exc:
+                    raise ValueError(f"{label} invalide.") from exc
+        for raw, label, compare in ((self.amount_min, "montant minimum", Document.amount_cents.__ge__),
+                                    (self.amount_max, "montant maximum", Document.amount_cents.__le__)):
+            if raw:
+                cents = _parse_money("".join(raw.split()).replace("€", ""), label)
+                found.append(compare(cents))
+        return found
+
+
 def _documents_query(
     property_id: int,
     category: str = "",
@@ -234,6 +299,7 @@ def _documents_query(
     folder_ids: list[int] | None = None,
     sensitive_only: bool = False,
     unclassified: bool = False,
+    column_filters: ColumnFilters | None = None,
     columns=(Document,),
 ):
     query = select(*columns).where(
@@ -276,6 +342,8 @@ def _documents_query(
         query = query.where(Document.folder_id.in_(folder_ids)) if folder_ids else query.where(False)
     if sensitive_only:
         query = query.where(Document.is_sensitive.is_(True))
+    for condition in (column_filters.conditions() if column_filters else []):
+        query = query.where(condition)
     return query
 
 
@@ -293,12 +361,13 @@ def list_documents(
     folder_ids: list[int] | None = None,
     sensitive_only: bool = False,
     unclassified: bool = False,
+    column_filters: ColumnFilters | None = None,
 ) -> tuple[list[Document], int]:
     if sort not in _SORT_COLUMNS:
         raise ValueError("Tri invalide.")
     query = _documents_query(
         property_id, category, tag, year, search, invoices_only, tags, folder_ids,
-        sensitive_only, unclassified,
+        sensitive_only, unclassified, column_filters,
     )
     total = session.exec(
         select(func.count()).select_from(query.order_by(None).subquery())
@@ -335,6 +404,7 @@ def list_user_documents(
     page: int = 1,
     tag: str = "",
     page_size: int | None = None,
+    column_filters: ColumnFilters | None = None,
 ) -> tuple[list[tuple[Document, str]], int]:
     """Documents of every property the user belongs to, with the property name.
 
@@ -371,11 +441,15 @@ def list_user_documents(
         )
     elif origin:
         raise ValueError("Origine invalide.")
+    for condition in (column_filters.conditions() if column_filters else []):
+        query = query.where(condition)
     sort_columns = {
         "date_desc": (Document.doc_date.desc(), Document.id.desc()),
         "date_asc": (Document.doc_date.asc(), Document.id.asc()),
         "name": (Document.display_name.collate("NOCASE"), Document.id),
+        "name_desc": (Document.display_name.collate("NOCASE").desc(), Document.id.desc()),
         "property": (Property.name.collate("NOCASE"), Document.doc_date.desc()),
+        "category": (Document.category, Document.display_name.collate("NOCASE")),
         "recent": (Document.id.desc(),),
     }
     if sort not in sort_columns:

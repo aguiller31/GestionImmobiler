@@ -1,0 +1,12 @@
+{# A column header that sorts the list. keys: the sort for the first click, then (optional) the
+   reverse one for a click on the column already sorted. base: the address with every filter,
+   ending in « ? » or « & ». #}
+{% macro sort_th(label, keys, current, base) -%}
+{% set active = current in keys %}
+{% set next_key = keys[1] if (active and current == keys[0] and keys|length > 1) else keys[0] %}
+{% set descending = current.endswith('_desc') %}
+<th scope="col"{% if active %} aria-sort="{{ 'descending' if descending else 'ascending' }}"{% endif %}>
+  <a class="sort-link{% if active %} is-active{% endif %}" href="{{ base }}sort={{ next_key }}"
+     title="Trier par {{ label|lower }}">{{ label }}<span class="sort-mark" aria-hidden="true">{% if active %}{{ '↓' if descending else '↑' }}{% else %}↕{% endif %}</span></a>
+</th>
+{%- endmacro %}

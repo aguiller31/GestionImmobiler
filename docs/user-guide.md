@@ -142,8 +142,12 @@ the flag only hides them in the application, the export and the text index.
   supplier and a readable name, read from the file name and the first pages of a PDF. Nothing
   changes until you click « Appliquer » (one suggestion, or all). The same suggestions appear in
   each document's edit form. Sensitive documents are never read (DOC-040 to DOC-043).
-- **Filters**: text, category, folder, tag (combined with AND), year. The total of the listed
-  invoices is shown (DOC-005).
+- **Filters**: text, folder, year and several tags (combined with AND) above the list. The total
+  of the listed invoices is shown (DOC-005).
+- **Column filters**: under each column title, filter by name, file type (PDF, images, others),
+  category, a date range, tag, and on the invoices by supplier and amount (min, max); on the page
+  of all documents also by property. A click on a column title sorts by it, a second click
+  reverses the order; ✕ clears the filters (DOC-010).
 - **Bulk actions**: tick documents, or the box in the header for the whole page; a banner then
   offers to select every document matching the filters (up to 2 000), including those on other
   pages. Move, tag, download as ZIP, delete (DOC-006, DOC-007).

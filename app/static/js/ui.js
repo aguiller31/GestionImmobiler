@@ -300,7 +300,8 @@
 
   // Filters that apply as soon as a value changes (no "Filtrer" click needed).
   document.addEventListener("change", (event) => {
-    const form = event.target.closest && event.target.closest("form[data-autosubmit]");
+    // event.target.form: a filter in a table header belongs to its form through form="…".
+    const form = event.target.form && event.target.form.matches("[data-autosubmit]") ? event.target.form : null;
     if (form && event.target.matches("select, input[type=checkbox], input[type=radio], input[type=date], input[type=month]")) {
       form.requestSubmit ? form.requestSubmit() : form.submit();
     }

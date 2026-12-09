@@ -57,6 +57,8 @@ from app.services import rent_mail, sharing
 from app.services.entities import list_for_user as list_entities
 from app.services.documents import (
     CHUNK_SIZE,
+    FILE_TYPES,
+    ColumnFilters,
     create_zip,
     delete_document as delete_document_service,
     invoices_by_year,
@@ -526,7 +528,9 @@ def _document_list_context(
     include_subfolders: bool = True,
     tags: list[str] | None = None,
     sensitive: bool = False,
+    column_filters: ColumnFilters | None = None,
 ) -> dict:
+    column_filters = column_filters or ColumnFilters()
     tree = get_folder_tree(session, property_.id) if not invoices_only else []
     folder_map = _flatten_folder_tree(tree)
     selected_folder = None
@@ -550,6 +554,7 @@ def _document_list_context(
         folder_ids=folder_ids,
         sensitive_only=sensitive,
         unclassified=folder == "unclassified",
+        column_filters=column_filters,
     )
     documents, total = list_documents(session, property_.id, sort=sort, page=page, **filters)
     # Ids of the matching documents on other pages, for "select all" (one query).
@@ -601,6 +606,18 @@ def _document_list_context(
         "categories": list(DocumentCategory),
         "tags": list_property_tags(session, property_.id),
         "category_filter": category,
+        "columns": column_filters,
+        "file_types": FILE_TYPES,
+        # Every filter but the page and the sort, for the pagination and the column headers.
+        "filter_query": urlencode(
+            [(key, value) for key, value in (
+                ("search", search), ("category", category), ("tag", tag), ("year", year),
+                ("folder", folder), ("sensitive", "true" if sensitive else ""),
+            ) if value]
+            + ([("include_subfolders", "false")] if not include_subfolders else [])
+            + [("tags", item) for item in tags or []]
+            + list(column_filters.items().items())
+        ),
         "tag_filter": tag,
         "year_filter": year,
         "search": search,
@@ -704,6 +721,7 @@ def all_documents_page(
     user = _require_user(request, session)
     properties = list_user_properties(session, user.id)
     selected_property = int(property_id) if property_id.isdigit() else None
+    column_filters = ColumnFilters.from_query(request.query_params)
     try:
         rows, total = list_user_documents(
             session,
@@ -715,6 +733,7 @@ def all_documents_page(
             sort=sort,
             page=page,
             tag=tag.strip(),
+            column_filters=column_filters,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -726,6 +745,7 @@ def all_documents_page(
         "search": search.strip(),
         "origin": origin,
         "sort": sort,
+        **column_filters.items(),
     }
     return _render(
         request,
@@ -739,6 +759,10 @@ def all_documents_page(
         categories=list(DocumentCategory),
         tags=list_user_tags(session, [item.id for item in properties]),
         filters=filters,
+        sort_base="/documents?" + "".join(
+            f"{quote(key)}={quote(str(value))}&" for key, value in filters.items() if value and key != "sort"),
+        columns=column_filters,
+        file_types=FILE_TYPES,
         query_base=urlencode({key: value for key, value in filters.items() if value}),
     )
 
@@ -1843,6 +1867,7 @@ def documents_page(
             include_subfolders=include_subfolders,
             tags=tags,
             sensitive=sensitive,
+            column_filters=ColumnFilters.from_query(request.query_params),
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -1890,6 +1915,7 @@ def invoices_page(
             sort=sort,
             page=page,
             invoices_only=True,
+            column_filters=ColumnFilters.from_query(request.query_params),
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

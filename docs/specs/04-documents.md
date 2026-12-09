@@ -96,6 +96,19 @@ SHALL NOT be affected.
 
 ## Folders
 
+### DOC-010 Filters and sorting by column
+
+**Statement.** The document tables (a property's documents, its invoices, all documents) SHALL
+carry a filter under each column title: name (every word, case and accents ignored), file type
+(PDF, images, others), category, a date range, tag, property (all documents), supplier and an
+amount range (invoices). A malformed date, amount or type SHALL be refused (400). A click on a
+sortable title SHALL sort by that column, a second click reversing the order. The pagination and
+the sort links SHALL keep every filter, and a filter that matches nothing SHALL keep the filter
+row with a way to clear it.
+
+**Verified by:**
+- `tests/test_documents.py::test_document_tables_filter_and_sort_by_column`
+
 ### DOC-020 Folder tree
 
 **Statement.** Each property SHALL have a tree of folders with normalized names and document
