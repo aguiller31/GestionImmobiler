@@ -2271,6 +2271,9 @@ async def bulk_documents(
                 if session.get(DocumentTag, (document.id, tag.id)) is None:
                     session.add(DocumentTag(document_id=document.id, tag_id=tag.id))
             session.commit()
+            from app.services import contact_rules
+
+            contact_rules.apply_safely(session, documents)
         elif action == "delete":
             for document in documents:
                 delete_document_service(

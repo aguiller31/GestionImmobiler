@@ -7,7 +7,7 @@ unless `APP_VERSION` is set in `.env`.
 ## Unreleased
 
 Database migrations 33 to 45 run by themselves at start-up; take a backup before upgrading. The
-new `letters`, `template_shares`, `bank_accounts`, `checklists` and `checklist_runs` tables are created
+new `letters`, `template_shares`, `bank_accounts`, `checklists`, `checklist_runs` and `contact_document_rules` tables are created
 at start-up too.
 
 ### Your own templates (« Mes modèles »)
@@ -99,6 +99,9 @@ at start-up too.
   folder: the search of the Documents page (property, folder with its subfolders, words,
   category, tag, name, type, dates) links every document found; « Voir ces documents » shows them
   first. The page of all documents also takes a folder (CON-011).
+- Saved searches on a contact: « Garder cette recherche » links the documents added or changed
+  later that the search finds; several per contact, listed with « Voir » and « Ne plus lier »
+  (CON-012). New table `contact_document_rules`, created at start-up.
 - A document's name opens its preview page instead of downloading it; « Télécharger » stays in the
   actions and on the preview page. Files the browser cannot show (Word, CSV…) get the same page
   with a message instead of an error.

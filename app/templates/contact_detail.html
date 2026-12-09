@@ -181,9 +181,24 @@
     </form>
   </details>
 
-  <details class="bulk-link" id="lier"{% if link_error %} open{% endif %}>
+  <details class="bulk-link" id="lier"{% if link_error or rule_saved or link_rules %} open{% endif %}>
     <summary>Lier en une fois les documents d’une recherche ou d’une demande de prêt</summary>
     {% if link_error %}<p class="notice error" role="alert">{{ link_error }}</p>{% endif %}
+    {% if rule_saved %}<p class="notice success" role="status">Recherche enregistrée : les prochains documents qu’elle trouve seront liés.</p>{% endif %}
+    {% if link_rules %}
+      <h3 class="link-rules-title">Recherches enregistrées</h3>
+      <ul class="link-rules">
+        {% for item in link_rules %}
+          <li>
+            <span>{{ item.text }}{% if item.rule.role %} <span class="badge">{{ role_labels[roles|selectattr('value', 'equalto', item.rule.role)|first] }}</span>{% endif %}</span>
+            <a href="/documents?{{ item.query }}" target="_blank" rel="noopener">Voir</a>
+            <form method="post" action="/contacts/{{ contact.id }}/link-rules/{{ item.rule.id }}/delete">
+              <button type="submit" class="compact secondary outline" title="Les liens déjà faits restent">Ne plus lier</button>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
     {% set property_names = properties|map(attribute='name')|list %}
     <form method="post" action="/contacts/{{ contact.id }}/link-search" class="form-grid link-search">
       <p class="muted full-width"><small>La même recherche que la page Documents : tous les documents trouvés sont liés, sur toutes les pages. « Voir ces documents » les montre d’abord.</small></p>
@@ -207,6 +222,7 @@
       <label>Rôle dans le document <select name="role"><option value="">Aucun</option>
         {% for item in roles %}<option value="{{ item.value }}">{{ role_labels[item] }}</option>{% endfor %}
       </select></label>
+      <label class="inline-label full-width"><input type="checkbox" name="save" checked> Garder cette recherche : lier aussi les prochains documents qu’elle trouve (à l’ajout ou après une modification)</label>
       <div class="form-actions full-width">
         <button class="compact" type="submit">Lier les documents trouvés</button>
         <button class="compact secondary outline" type="submit" formaction="/documents" formmethod="get" formtarget="_blank" formnovalidate>Voir ces documents</button>

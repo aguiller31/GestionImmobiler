@@ -895,6 +895,7 @@ def _scan_impl(
         except OSError:
             pass
     started = time.monotonic()
+    created: list = []  # documents added by the scan, checked against the saved contact searches
     root = _root(library_root)
     data_root = Path(data_dir or settings.data_dir).resolve()
     documents = list(session.exec(select(Document)).all())
@@ -1045,7 +1046,7 @@ def _scan_impl(
                     try:
                         _scan_new_file(
                             session, property_, path, rel_path, digest, size, stat.st_mtime_ns,
-                            data_root,
+                            data_root, created,
                         )
                     except Exception as exc:  # noqa: BLE001 — one bad file must not stop the scan
                         logger.exception("library scan: %s could not be imported", rel_path)
@@ -1073,6 +1074,11 @@ def _scan_impl(
                 summary["missing"] += 1
         if not dry_run:
             session.commit()
+            if created:
+                from app.services import contact_rules
+
+                contact_rules.apply_safely(session, created)
+                created.clear()
     summary["duration"] = round(time.monotonic() - started, 3)
     return summary
 
@@ -1241,8 +1247,11 @@ def _scan_new_file(
     size: int,
     mtime_ns: int,
     data_dir: Path,
+    created: list | None = None,
 ) -> None:
     import mimetypes
+
+    created = created if created is not None else []
 
     parts = PurePosixPath(rel_path).parts
     property_parts = PurePosixPath(property_.library_dir or "").parts
@@ -1321,6 +1330,7 @@ def _scan_new_file(
         is_sensitive=sensitive,
     )
     session.add(document)
+    created.append(document)
     if mime.startswith("image/"):
         from app.services.documents import IMAGE_MIMES, create_thumbnail
 

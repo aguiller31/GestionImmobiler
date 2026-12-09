@@ -1903,6 +1903,11 @@ dd { margin: 0 0 0.6rem; }
 .checklist-form noscript, .checklist-form > input[type="hidden"] { grid-column: 1 / -1; }
 /* Contact page: « Lier en une fois les documents d'une recherche ». */
 .bulk-link .full-width { grid-column: 1 / -1; margin: 0; }
+.link-rules-title { margin: 0.5rem 0 0.25rem; font-size: var(--text-sm); }
+.link-rules { list-style: none; margin: 0 0 1rem; padding: 0; }
+.link-rules li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.35rem 0; border-bottom: 1px solid var(--line); font-size: var(--text-sm); }
+.link-rules li > span { flex: 1 1 16rem; }
+.link-rules form { margin: 0; }
 .bulk-link form + form { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 /* « Personnaliser la liste des charges »: one section per line. */
 .charges-list-settings { margin-top: 1rem; }

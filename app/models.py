@@ -290,6 +290,25 @@ class ContactProperty(SQLModel, table=True):
     former: bool = Field(default=False)
 
 
+class ContactDocumentRule(SQLModel, table=True):
+    """A search of the documents saved on a contact: the documents it finds, now and later, are
+    linked to the contact (services/contact_rules.py)."""
+
+    __tablename__ = "contact_document_rules"
+
+    id: int | None = Field(default=None, primary_key=True)
+    contact_id: int = Field(
+        sa_column=Column(Integer, ForeignKey("contacts.id", ondelete="CASCADE"), nullable=False, index=True)
+    )
+    user_id: int = Field(
+        sa_column=Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    )
+    # The search, as the fields of the page of all documents (JSON object of non-empty values).
+    filters: str = Field(default="{}")
+    role: str | None = Field(default=None, max_length=40)
+    created_at: datetime = Field(default_factory=utcnow, sa_column=Column(DateTime, nullable=False))
+
+
 class DocumentContact(SQLModel, table=True):
     __tablename__ = "document_contacts"
     __table_args__ = (

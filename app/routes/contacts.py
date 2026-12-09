@@ -51,6 +51,7 @@ from app.services.contacts import (
     suggest_document_links,
 )
 from app.services import contact_roles as roles_svc
+from app.services import contact_rules
 from app.services.text import normalize
 from app.services.contact_points import normalize_phone
 from urllib.parse import quote
@@ -444,6 +445,10 @@ def contact_page(
             "error": error[:300],
             "delete_error": request.query_params.get("delete_error", "")[:500],
             "link_error": request.query_params.get("link_error", "")[:300],
+            "rule_saved": request.query_params.get("rule") == "saved",
+            "link_rules": [{"rule": rule, "text": contact_rules.describe(session, rule),
+                            "query": contact_rules.query_string(rule)}
+                           for rule in contact_rules.for_contact(session, contact.id, user.id)],
             "categories": list(DocumentCategory),
             "file_types": DOCUMENT_FILE_TYPES,
             "deletion_blockers": deletion_blockers(session, contact),
@@ -828,51 +833,39 @@ async def link_one_document(contact_id: int, request: Request, session: Session 
     return RedirectResponse(f"/contacts/{contact_id}?linked=1#appears-in", status_code=303)
 
 
-# The fields of « Lier en une fois les documents d'une recherche »: those of the page of all
-# documents (services/documents.list_user_documents), the folder and the column filters.
-SEARCH_FIELDS = ("property_id", "folder", "search", "category", "tag", "name", "file_type", "date_from", "date_to")
-
-
 @router.post("/contacts/{contact_id}/link-search")
 async def bulk_link_search(
     contact_id: int, request: Request, session: Session = Depends(get_session)
 ):
     """Link at once every document a search of the documents finds (the same search as the page
-    of all documents), and the contact to each property they belong to."""
-    from app.services.documents import ColumnFilters, folder_with_subfolders, matching_user_document_ids
-
+    of all documents), and the contact to each property they belong to; « Garder cette recherche »
+    saves it, so the documents it finds later are linked too (services/contact_rules.py)."""
     user = _require_user(request, session)
-    _member_contact(session, contact_id, user.id)
+    contact = _member_contact(session, contact_id, user.id)
     form = await request.form()
-    values = {key: str(form.get(key, "") or "").strip()[:100] for key in SEARCH_FIELDS}
-    if not any(values.values()):
-        return RedirectResponse(f"/contacts/{contact_id}?link_error={quote('Choisissez au moins un critère de recherche.')}#lier",
-                                status_code=303)
-    property_ids = [item.id for item in session.exec(
-        select(Property).join(PropertyMember, PropertyMember.property_id == Property.id)
-        .where(PropertyMember.user_id == user.id)).all()]
     try:
-        folder_ids = None
-        if values["folder"]:
-            if not values["folder"].isdigit():
-                raise ValueError("Dossier invalide.")
-            _folder_property, folder_ids = folder_with_subfolders(session, int(values["folder"]), property_ids)
-        if values["property_id"] and not values["property_id"].isdigit():
-            raise ValueError("Bien invalide.")
-        document_ids = matching_user_document_ids(
-            session, property_ids,
-            property_id=int(values["property_id"]) if values["property_id"] else None,
-            category=values["category"], search=values["search"], tag=values["tag"],
-            column_filters=ColumnFilters.from_query(values), folder_ids=folder_ids)
+        filters = contact_rules.clean(form)
         role = _parse_role(str(form.get("role", "")) or None)
-        count = link_documents(session, contact_id, document_ids, role=role)
-        touched = session.exec(select(Document.property_id).where(Document.id.in_(document_ids)).distinct()).all() \
-            if document_ids else []
-        for property_id in touched:
-            link_property(session, contact_id, property_id, role or ContactRole.OTHER)
+        document_ids = contact_rules.matching_ids(session, user.id, filters)
+        count = contact_rules.link_found(session, contact_id, document_ids, role)
+        if form.get("save") == "on":
+            contact_rules.add(session, contact, user.id, filters, role)
     except (ValueError, LookupError) as exc:
         return RedirectResponse(f"/contacts/{contact_id}?link_error={quote(str(exc))}#lier", status_code=303)
-    return RedirectResponse(f"/contacts/{contact_id}?linked={count}", status_code=303)
+    saved = "&rule=saved" if form.get("save") == "on" else ""
+    return RedirectResponse(f"/contacts/{contact_id}?linked={count}{saved}#lier", status_code=303)
+
+
+@router.post("/contacts/{contact_id}/link-rules/{rule_id}/delete")
+def delete_link_rule(contact_id: int, rule_id: int, request: Request, session: Session = Depends(get_session)):
+    """Stop linking the new documents of a saved search (the links made stay)."""
+    user = _require_user(request, session)
+    _member_contact(session, contact_id, user.id)
+    try:
+        contact_rules.delete(session, contact_id, user.id, rule_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return RedirectResponse(f"/contacts/{contact_id}#lier", status_code=303)
 
 
 @router.post("/contacts/{contact_id}/link-application")

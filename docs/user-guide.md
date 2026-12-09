@@ -835,7 +835,10 @@ deleted (CON-007).
 Documents page (property, folder and its subfolders, words, category, tag, name, file type,
 dates) and links every document it finds to the contact, with a role; « Voir ces documents »
 shows them first in a new tab. Documents of a loan application can still be linked at once
-(CON-011).
+(CON-011). « Garder cette recherche » (ticked by default) saves it: each document added later,
+or changed so that it now matches (a category or a tag set after the upload), is linked too.
+Several searches can be saved per contact; they are listed in words with « Voir » and « Ne plus
+lier », which keeps the links already made (CON-012).
 
 ### Exchanges
 

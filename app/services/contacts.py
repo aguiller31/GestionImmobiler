@@ -916,6 +916,11 @@ def merge_contacts(session: Session, keep_id: int, drop_id: int) -> Contact:
             session.delete(alias)
     if normalize(keep.display_name) != normalize(drop.display_name):
         add_alias(session, keep_id, drop.display_name, commit=False)
+    from app.models import ContactDocumentRule  # noqa: PLC0415
+
+    for rule in session.exec(select(ContactDocumentRule).where(ContactDocumentRule.contact_id == drop_id)).all():
+        rule.contact_id = keep_id
+        session.add(rule)
     session.delete(drop)
     session.commit()
     session.refresh(keep)

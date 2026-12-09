@@ -257,3 +257,16 @@ be searched. « Voir ces documents » SHALL open the page of all documents with 
 
 **Verified by:**
 - `tests/test_contacts.py::test_documents_of_a_search_linked_at_once_from_the_contact`
+
+### CON-012 Saved searches link the documents added later
+
+**Statement.** « Garder cette recherche » SHALL save the search on the contact, for the user who
+made it (several per contact, 20 at most, the same search kept once), with its role. Each
+document added (upload, library scan) or changed (edit, applied suggestion, move, tag) that a saved
+search finds SHALL be linked to the contact, and the contact to its property; checking SHALL cost
+one query for the searches and one per search, and SHALL never stop the upload or the change. The
+contact page SHALL list the saved searches in words, each with a link to see its documents and
+« Ne plus lier », which keeps the links already made. Merging contacts SHALL keep the searches.
+
+**Verified by:**
+- `tests/test_contacts.py::test_saved_search_links_the_documents_added_or_changed_later`

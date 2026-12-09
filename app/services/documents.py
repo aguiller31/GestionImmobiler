@@ -167,6 +167,9 @@ def upload_document(
             session.commit()
             stored_path.unlink(missing_ok=True)
             raise ValueError(f"Impossible de créer la miniature : {exc}") from exc
+    from app.services import contact_rules  # noqa: PLC0415
+
+    contact_rules.apply_safely(session, [document])
     if same_property is not None:
         return document, f"{display_name} ajouté comme doublon"
     if elsewhere is not None:
@@ -621,6 +624,9 @@ def update_document(
     session.add(document)
     session.commit()
     session.refresh(document)
+    from app.services import contact_rules  # noqa: PLC0415
+
+    contact_rules.apply_safely(session, [document])
     return document
 
 
