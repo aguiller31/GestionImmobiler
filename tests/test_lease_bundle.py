@@ -117,3 +117,82 @@ def test_bundle_finds_each_annex_file_and_joins_them_after_the_lease(client_for,
     assert response.status_code == 303 and "folder=" in response.headers["location"]
     names = [document.display_name for document in session.exec(select(Document)).all()]
     assert len(names) == before + 1 and any(name.startswith("dossier-bail-2026-09-01") for name in names)
+
+
+def test_annexes_sent_by_email_and_the_mail_after_signing(client_for, home, session, monkeypatch):
+    """Annexes marked « transmise par e-mail » stay out of the file and are listed apart; after the
+    signing one e-mail draft carries the signed lease, each guarantor's signed deed and those
+    annexes, to the tenant, the co-tenants and the guarantors ticked (TEN-028)."""
+    from app.models import CoTenant, LeaseGuarantee
+    from app.services import mailer
+
+    owner, property_, tenant, add, settings = home
+    tenant.email = "locataire@example.test"
+    session.add(tenant)
+    session.add(CoTenant(tenant_id=tenant.id, name="Coloc Fictif", email="coloc@example.test"))
+    session.add(LeaseGuarantee(tenant_id=tenant.id, kind="person", name="Paul Garant", email="garant@example.test"))
+    session.commit()
+    notice = add("Notice d'information.pdf", _pdf("Notice"))
+    signed = add("Bail signé Locataire Fictif.pdf", _pdf("Bail signé"))
+    add("Projet de bail signé.pdf", _pdf("Projet"))  # a draft is never taken for the signed lease
+    deed = add("Acte de cautionnement Garant.jpg", _jpeg())
+    repairs = add("Décret réparations locatives.pdf", _pdf("Réparations"))
+
+    client = client_for(owner)
+    base = f"/properties/{property_.id}/tenants/{tenant.id}/lease"
+    client.post(f"{base}/bundle", data={"action": "keep", "doc_notice": "email", "doc_repairs": "email"})
+    session.refresh(tenant)
+    pieces = {piece.key: piece for piece in lease_bundle.plan(session, property_, tenant)}
+    assert pieces["notice"].by_mail and pieces["notice"].found.id == notice.id
+    response = client.post(f"{base}/bundle", data={"action": "download"})
+    contents = PdfReader(io.BytesIO(response.content)).pages[0].extract_text()
+    assert "transmises par e-mail" in contents and "Notice d" in contents
+    assert "Notice" not in [item.title for item in PdfReader(io.BytesIO(response.content)).outline]
+    # « Transmise par e-mail » is refused for the lease itself.
+    assert lease_bundle.remember_choices(tenant, {"doc_lease": "email"}, lease_bundle.plan(session, property_, tenant),
+                                         lease_bundle.usable_documents(session, property_.id))[0].choice == ""
+
+    mail = {piece.key: piece for piece in lease_bundle.mail_plan(session, property_, tenant)}
+    assert list(mail)[:2] == ["signed_lease", next(key for key in mail if key.startswith("surety_"))]
+    assert mail["signed_lease"].document.id == signed.id and mail["signed_lease"].send
+    surety_key = list(mail)[1]
+    assert mail[surety_key].document.id == deed.id and mail[surety_key].label.endswith("Paul Garant")
+    assert mail["notice"].document.id == notice.id and mail["repairs"].document.id == repairs.id
+    page = client.get(base).text
+    assert 'id="envoi"' in page and 'name="file_signed_lease"' in page and "coloc@example.test" in page
+
+    sent = {}
+
+    def fake_draft(session_, user, to, subject, body, attachments):
+        sent.update(to=to, subject=subject, body=body, names=[name for name, _ in attachments])
+        return None
+
+    monkeypatch.setattr(mailer, "save_draft_as_user", fake_draft)
+    form = {"action": "mail", "to": ["tenant", f"surety_{surety_key[len('surety_'):]}"], "to_other": "agence@example.test",
+            f"send_{surety_key}": "1", "send_signed_lease": "1", "send_notice": "1",
+            "file_signed_lease": str(signed.id), f"file_{surety_key}": str(deed.id), "file_notice": str(notice.id),
+            "file_repairs": str(repairs.id), "extra": [str(repairs.id)], "intro": "Bonjour,\n\nVoici le bail."}
+    response = client.post(f"{base}/after-signing", data=form, follow_redirects=False)
+    assert "after=mailed" in response.headers["location"], response.headers["location"]
+    assert sent["to"] == ["locataire@example.test", "garant@example.test", "agence@example.test"]
+    assert sent["names"] == ["Bail signé Locataire Fictif.pdf", "Acte de cautionnement Garant.jpg",
+                             "Notice d'information.pdf", "Décret réparations locatives.pdf"]
+    assert sent["body"].startswith("Bonjour,\n\nVoici le bail.") and "- Bail signé (scan)" in sent["body"]
+    assert "Bail signé et annexes" in sent["subject"]
+    # The choices are kept: repairs not ticked, the co-tenant not ticked, the message.
+    session.refresh(tenant)
+    again = {piece.key: piece for piece in lease_bundle.mail_plan(session, property_, tenant)}
+    assert not again["repairs"].send and again["notice"].send
+    page = client.get(base).text
+    assert "Voici le bail." in page
+
+    # Nothing ticked, an unknown document, a bad address, too heavy: refused with a message.
+    for bad in ({"action": "mail", "to": ["tenant"]},
+                {**form, "file_notice": "999999"},
+                {**form, "to_other": "pas-une-adresse"},
+                {"action": "mail", "send_signed_lease": "1", "file_signed_lease": str(signed.id)}):
+        response = client.post(f"{base}/after-signing", data=bad, follow_redirects=False)
+        assert "error=" in response.headers["location"] and "#envoi" in response.headers["location"]
+    pieces = lease_bundle.mail_plan(session, property_, tenant)
+    with pytest.raises(ValueError, match="Mo"):
+        lease_bundle.mail_attachments(pieces, [], settings.library_path, limit=10)

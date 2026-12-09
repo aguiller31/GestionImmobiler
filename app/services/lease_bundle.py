@@ -8,9 +8,13 @@ file of each one among the property's documents and joins them after the lease:
 - the inventory of a furnished home, if no document is chosen, printed from the inventory;
 - any other annex through the latest document whose name holds its usual words (« notice »,
   « copropriété », « cautionnement »…).
-Each guess can be replaced by another document of the property, or left out; the choices are kept
-with the lease's options. PDFs are joined as they are; JPEG and PNG scans become a page each.
-Nothing is stored unless the user saves the result in the documents.
+Each guess can be replaced by another document of the property, left out, or marked « transmise par
+e-mail »; the choices are kept with the lease's options. PDFs are joined as they are; JPEG and PNG
+scans become a page each. Nothing is stored unless the user saves the result in the documents.
+
+After the signing (``mail_plan``), one e-mail to the tenants and guarantors carries the scanned
+signed lease, each guarantor's signed deed and the annexes marked « transmise par e-mail », each
+file chosen like those of the file, plus any other document of the property.
 """
 
 from __future__ import annotations
@@ -63,6 +67,7 @@ NAME_HINTS = {
 }
 USABLE_MIMES = ("application/pdf", "image/jpeg", "image/png")
 GENERATED = "generated"  # the choice « printed by the app » (lease, inventory)
+EMAIL = "email"  # the choice « sent by e-mail after the signing », cited in the contents
 
 
 @dataclass
@@ -72,10 +77,16 @@ class Piece:
     choice: str         # "" (left out), GENERATED, or a document id as text
     guess: str          # how the choice was found: "diagnostic", "inspection", "name", "saved", ""
     document: Document | None = None
+    found: Document | None = None  # the file found for it, whatever was chosen (for the e-mail)
+    found_how: str = ""
 
     @property
     def missing(self) -> bool:
         return not self.choice
+
+    @property
+    def by_mail(self) -> bool:
+        return self.choice == EMAIL
 
     @property
     def generated(self) -> bool:
@@ -114,21 +125,25 @@ def plan(session: Session, property_: Property, tenant: Tenant, options: dict | 
         .order_by(Inspection.inspection_date.desc(), Inspection.id.desc())
     ).first()
 
-    def piece(key: str, label: str) -> Piece:
-        if key in saved:
-            choice = str(saved[key])
-            if choice in ("", GENERATED) or choice in by_id:
-                return Piece(key, label, choice, "saved", by_id.get(choice))
-        if key == "lease":
-            return Piece(key, label, GENERATED, "")
+    def guess(key: str) -> tuple[Document | None, str]:
         diagnostic = latest.get(DIAGNOSTIC_ANNEXES.get(key, ""))
         if diagnostic is not None and str(diagnostic.document_id) in by_id:
-            return Piece(key, label, str(diagnostic.document_id), "diagnostic", by_id[str(diagnostic.document_id)])
+            return by_id[str(diagnostic.document_id)], "diagnostic"
         if key == "inspection" and entry is not None and str(entry.source_document_id) in by_id:
-            return Piece(key, label, str(entry.source_document_id), "inspection", by_id[str(entry.source_document_id)])
+            return by_id[str(entry.source_document_id)], "inspection"
         document = _by_name(documents, key)
-        if document is not None:
-            return Piece(key, label, str(document.id), "name", document)
+        return (document, "name") if document is not None else (None, "")
+
+    def piece(key: str, label: str) -> Piece:
+        found, how = guess(key) if key != "lease" else (None, "")
+        if key in saved:
+            choice = str(saved[key])
+            if choice in ("", GENERATED) or choice in by_id or (choice == EMAIL and key != "lease"):
+                return Piece(key, label, choice, "saved", by_id.get(choice), found, how)
+        if key == "lease":
+            return Piece(key, label, GENERATED, "")
+        if found is not None:
+            return Piece(key, label, str(found.id), how, found, found, how)
         if key == "inventory":
             return Piece(key, label, GENERATED, "")
         return Piece(key, label, "", "")
@@ -147,7 +162,9 @@ def remember_choices(tenant: Tenant, form, pieces: list[Piece], documents: list[
         value = str(form.get(f"doc_{piece.key}", piece.choice)).strip()
         if value == GENERATED and piece.key not in ("lease", "inventory"):
             value = ""
-        if value not in ("", GENERATED) and value not in allowed:
+        if value == EMAIL and piece.key == "lease":
+            value = ""
+        if value not in ("", GENERATED, EMAIL) and value not in allowed:
             raise ValueError(f"Document invalide pour « {piece.label} ».")
         piece.choice, piece.document = value, allowed.get(value)
         if value == guessed:
@@ -214,7 +231,7 @@ def build(session: Session, property_: Property, pieces: list[Piece], lease_pdf:
     parts: list[tuple[str, PdfReader]] = []
     problems: list[str] = []
     for piece in pieces:
-        if piece.missing:
+        if piece.missing or piece.by_mail:
             continue
         try:
             if piece.key == "lease" and piece.generated:
@@ -243,6 +260,10 @@ def build(session: Session, property_: Property, pieces: list[Piece], lease_pdf:
         span = f"page {page}" if count == 1 else f"pages {page} à {page + count - 1}"
         contents.append(Line(f"{number}. {label} — {span}", space_before=4))
         page += count
+    by_mail = [piece.label for piece in pieces if piece.by_mail]
+    if by_mail:
+        contents.append(Line("Annexes citées au bail, transmises par e-mail", size=12, bold=True, space_before=14))
+        contents.extend(Line(f"• {label}") for label in by_mail)
     left_out = [piece.label for piece in pieces if piece.missing]
     if left_out:
         contents.append(Line("Annexes citées au bail, remises à part", size=12, bold=True, space_before=14))
@@ -254,3 +275,171 @@ def build(session: Session, property_: Property, pieces: list[Piece], lease_pdf:
     out = io.BytesIO()
     writer.write(out)
     return out.getvalue(), problems
+
+
+# ---------------------------------------------------------------- after the signing: one e-mail
+SIGNED_LEASE_HINTS = [("bail", "signe"), ("contrat", "location", "signe"), ("bail", "scan")]
+MAIL_LIMIT_BYTES = 20 * 1024 * 1024  # under the 25 MB most mailboxes accept, encoding included
+
+
+@dataclass
+class MailPiece:
+    key: str             # "signed_lease", "surety_<surety key>" or an annex key
+    label: str
+    document: Document | None
+    send: bool
+    guess: str           # "name", "diagnostic", "inspection", "file" (the lease file's choice), "saved", ""
+
+
+def mail_documents(session: Session, property_id: int) -> list[Document]:
+    """Every document of the property (any type can be attached), newest first."""
+    return list(session.exec(
+        select(Document).where(Document.property_id == property_id, Document.trashed_at.is_(None))
+        .order_by(Document.id.desc())
+    ).all())
+
+
+def _named(documents: list[Document], hints: list[tuple[str, ...]], exclude: tuple[str, ...] = ()) -> Document | None:
+    names = [(document, normalize(document.display_name)) for document in documents]
+    for words in hints:
+        for document, name in names:
+            if all(word in name for word in words) and not any(word in name for word in exclude):
+                return document
+    return None
+
+
+def mail_plan(session: Session, property_: Property, tenant: Tenant, options: dict | None = None,
+              sureties: list | None = None) -> list[MailPiece]:
+    """What the e-mail after the signing carries: the signed lease, each guarantor's signed deed,
+    then the annexes marked « transmise par e-mail » in the lease file."""
+    from app.services import surety_docs  # noqa: PLC0415
+
+    options = options or lease_doc.load_options(property_, tenant)
+    sureties = surety_docs.sureties(session, tenant, options) if sureties is None else sureties
+    saved = lease_doc.stored(tenant).get("after_signing") or {}
+    chosen, unsent = saved.get("files") or {}, set(saved.get("unsent") or [])
+    documents = mail_documents(session, property_.id)
+    by_id = {str(document.id): document for document in documents}
+
+    def piece(key: str, label: str, found: Document | None, how: str) -> MailPiece:
+        if key in chosen and (chosen[key] == "" or chosen[key] in by_id):
+            document, how = by_id.get(chosen[key]), "saved"
+        else:
+            document = found
+        return MailPiece(key, label, document, document is not None and key not in unsent, how if document else "")
+
+    found = _named(documents, SIGNED_LEASE_HINTS, exclude=("projet",))
+    pieces = [piece("signed_lease", "Bail signé (scan)", found, "name")]
+    for surety in sureties:
+        last = normalize(surety.name).split()[-1:] or [""]
+        deed = (_named(documents, [("cautionnement", *last)]) if last[0] else None) or \
+            (_named(documents, [("acte", "cautionnement"), ("cautionnement",)]) if len(sureties) == 1 else None)
+        pieces.append(piece(f"surety_{surety.key}", f"Acte de cautionnement signé — {surety.name}", deed, "name"))
+    for item in plan(session, property_, tenant, options):
+        if not item.by_mail or (item.key == "guarantor" and sureties):
+            continue  # the deeds are above, one per guarantor
+        pieces.append(piece(item.key, item.label, item.found, item.found_how))
+    return pieces
+
+
+def remember_mail_choices(tenant: Tenant, form, pieces: list[MailPiece], documents: list[Document]) -> list[Document]:
+    """Apply and keep the e-mail's choices (``send_<key>``, ``file_<key>``); returns the other
+    documents ticked (``extra``)."""
+    allowed = {str(document.id): document for document in documents}
+    files, unsent = {}, []
+    for piece in pieces:
+        value = str(form.get(f"file_{piece.key}", piece.document.id if piece.document else "")).strip()
+        if value and value not in allowed:
+            raise ValueError(f"Document invalide pour « {piece.label} ».")
+        piece.document = allowed.get(value)
+        piece.send = piece.document is not None and form.get(f"send_{piece.key}") is not None
+        files[piece.key] = value
+        if piece.document is not None and not piece.send:
+            unsent.append(piece.key)
+    extra_ids = form.getlist("extra") if hasattr(form, "getlist") else list(form.get("extra") or [])
+    extras = []
+    for raw in extra_ids:
+        if str(raw) not in allowed:
+            raise ValueError("Document invalide parmi les autres documents.")
+        if allowed[str(raw)] not in extras:
+            extras.append(allowed[str(raw)])
+    stored = lease_doc.stored(tenant)
+    stored["after_signing"] = {"files": files, "unsent": unsent}
+    lease_doc.remember(tenant, stored)
+    return extras
+
+
+def attachment_name(document: Document) -> str:
+    """The file name in the e-mail: the document's name, with its extension."""
+    name = document.display_name.strip() or f"document-{document.id}"
+    extension = Path(document.original_name or document.rel_path or "").suffix
+    if extension and not name.lower().endswith(extension.lower()):
+        name += extension
+    return name
+
+
+def mail_attachments(pieces: list[MailPiece], extras: list[Document], library_root: Path | None = None,
+                     limit: int = MAIL_LIMIT_BYTES) -> list[tuple[str, bytes]]:
+    """The files of the ticked pieces and of the other documents, each once, under the mailbox's
+    size limit. Raises ValueError naming what is unreadable or too large."""
+    chosen: list[tuple[str, Document]] = []
+    seen: set[int] = set()
+    for label, document in [(piece.label, piece.document) for piece in pieces if piece.send] + \
+            [(document.display_name, document) for document in extras]:
+        if document.id not in seen:
+            seen.add(document.id)
+            chosen.append((label, document))
+    if not chosen:
+        raise ValueError("Cochez au moins un fichier à envoyer.")
+    attachments, total, used = [], 0, set()
+    for label, document in chosen:
+        try:
+            raw = _read(document, library_root)
+        except (FileNotFoundError, OSError, ValueError) as exc:
+            raise ValueError(f"{label} : fichier introuvable ou illisible.") from exc
+        total += len(raw)
+        name = attachment_name(document)
+        stem, suffix = Path(name).stem, Path(name).suffix
+        number = 2
+        while name.lower() in used:
+            name, number = f"{stem} ({number}){suffix}", number + 1
+        used.add(name.lower())
+        attachments.append((name, raw))
+    if total > limit:
+        raise ValueError(f"Les fichiers pèsent {total / 1048576:.1f} Mo : au-delà de {limit // 1048576} Mo, la "
+                         "plupart des messageries refusent l’e-mail. Décochez des fichiers ou envoyez-les en deux fois.")
+    return attachments
+
+
+@dataclass
+class Recipient:
+    key: str
+    label: str      # « Locataire », « Colocataire », « Caution »
+    name: str
+    email: str | None
+
+
+def mail_recipients(session: Session, tenant: Tenant, sureties: list) -> list[Recipient]:
+    """The people the signed lease concerns: the tenant, the co-tenants still there, the guarantors."""
+    from datetime import date as _date  # noqa: PLC0415
+
+    from app.services.cotenants import for_tenants  # noqa: PLC0415
+
+    people = [Recipient("tenant", "Locataire", tenant.name, tenant.email)]
+    today = _date.today()
+    for row in for_tenants(session, [tenant.id]).get(tenant.id, []):
+        if not row.left_on or row.left_on >= today:
+            people.append(Recipient(f"cotenant{row.id}", "Colocataire", row.name, row.email))
+    people += [Recipient(f"surety_{surety.key}", "Caution", surety.name, surety.email) for surety in sureties]
+    return people
+
+
+def parse_addresses(raw: str) -> list[str]:
+    """Other addresses typed by hand, separated by commas, semicolons or spaces."""
+    import re  # noqa: PLC0415
+
+    addresses = [part.strip() for part in re.split(r"[,;\s]+", raw or "") if part.strip()]
+    for address in addresses:
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", address) or len(address) > 254:
+            raise ValueError(f"Adresse e-mail invalide : {address}")
+    return addresses

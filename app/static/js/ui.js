@@ -665,3 +665,10 @@
     }
   });
 })();
+
+// A file chosen for a piece ticks it; « none » unticks it (data-ticks names the checkbox).
+document.addEventListener("change", (event) => {
+  const select = event.target.closest("select[data-ticks]");
+  const box = select && select.form?.elements[select.dataset.ticks];
+  if (box) box.checked = select.value !== "";
+});

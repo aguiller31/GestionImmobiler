@@ -1034,7 +1034,83 @@ def lease_page(property_id: int, tenant_id: int, request: Request, session: Sess
         bundle=[] if standalone else lease_bundle.plan(session, property_, tenant),
         bundle_documents=[] if standalone else lease_bundle.usable_documents(session, property_id),
         bundle_kept=query.get("bundle") == "kept", bundle_mailed=query.get("bundle") == "mailed",
+        **({} if standalone or not tenant.lease_start else _after_signing_context(session, property_, tenant, query)),
     )
+
+
+AFTER_SIGNING_INTRO = ("Bonjour,\n\nVous trouverez ci-joint le bail signé ainsi que ses annexes, "
+                       "à conserver pendant toute la durée de la location.")
+
+
+def _after_signing_context(session, property_, tenant, query) -> dict:
+    from app.services import lease_bundle, lease_doc, surety_docs
+
+    options = lease_doc.load_options(property_, tenant)
+    sureties = surety_docs.sureties(session, tenant, options)
+    saved = lease_doc.stored(tenant).get("after_signing") or {}
+    return {
+        "mail_pieces": lease_bundle.mail_plan(session, property_, tenant, options, sureties),
+        "mail_documents": lease_bundle.mail_documents(session, property_.id),
+        "mail_recipients": lease_bundle.mail_recipients(session, tenant, sureties),
+        "mail_unchecked": set(saved.get("unchecked_people") or []),
+        "mail_intro": saved.get("intro") or AFTER_SIGNING_INTRO,
+        "after_signing_done": query.get("after") or None,
+    }
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/lease/after-signing")
+async def lease_after_signing(property_id: int, tenant_id: int, request: Request,
+                              session: Session = Depends(get_session)):
+    """« Envoi après la signature »: the signed lease, the guarantors' deeds and the annexes sent
+    by e-mail, attached to one e-mail draft to the people the lease concerns (« mail »), or the
+    choices kept (« keep »)."""
+    from app.services import candidate_docs, lease_bundle, lease_doc, mailer, surety_docs
+    from app.services.identity import display_name, gmail_address
+
+    user, property_, tenant, options = _housing_lease(session, request, property_id, tenant_id)
+    form = await request.form()
+    back = f"/properties/{property_id}/tenants/{tenant_id}/lease"
+    sureties = surety_docs.sureties(session, tenant, options)
+    pieces = lease_bundle.mail_plan(session, property_, tenant, options, sureties)
+    people = lease_bundle.mail_recipients(session, tenant, sureties)
+    ticked = set(form.getlist("to"))
+    intro = str(form.get("intro") or "").strip()[:5000] or AFTER_SIGNING_INTRO
+    try:
+        extras = lease_bundle.remember_mail_choices(tenant, form, pieces,
+                                                    lease_bundle.mail_documents(session, property_id))
+        others = lease_bundle.parse_addresses(str(form.get("to_other", "")))
+    except ValueError as exc:
+        return RedirectResponse(f"{back}?error={quote(str(exc))}#envoi", status_code=303)
+    saved = lease_doc.stored(tenant)
+    saved["after_signing"] = {**(saved.get("after_signing") or {}),
+                              "unchecked_people": [person.key for person in people if person.key not in ticked],
+                              "intro": intro if intro != AFTER_SIGNING_INTRO else ""}
+    lease_doc.remember(tenant, saved)
+    session.add(tenant)
+    session.commit()
+    if form.get("action") == "keep":
+        return RedirectResponse(f"{back}?after=kept#envoi", status_code=303)
+    to = [person.email for person in people if person.key in ticked and person.email] + others
+    if not to:
+        return RedirectResponse(f"{back}?error={quote('Choisissez au moins un destinataire avec une adresse e-mail.')}#envoi",
+                                status_code=303)
+    try:
+        attachments = lease_bundle.mail_attachments(pieces, extras, settings.library_path)
+    except ValueError as exc:
+        return RedirectResponse(f"{back}?error={quote(str(exc))}#envoi", status_code=303)
+    listed = [piece.label for piece in pieces if piece.send] + [document.display_name for document in extras
+                                                                  if document not in [p.document for p in pieces if p.send]]
+    body = (intro + "\n\nPièces jointes :\n" + "".join(f"- {label}\n" for label in listed) + "\n"
+            + candidate_docs.signature(display_name(user, property_), user.phone, user.email or gmail_address(user)))
+    subject = f"Bail signé et annexes — {property_.address or property_.name}"
+    try:
+        url = mailer.save_draft_as_user(session, user, list(dict.fromkeys(to)), subject, body, attachments)
+    except ValueError as exc:
+        return RedirectResponse(f"{back}?error={quote(str(exc))}#envoi", status_code=303)
+    log_activity(session, property_id, user.id, "document",
+                 f"Bail signé et annexes préparés en brouillon pour {tenant.name} ({len(attachments)} fichiers)",
+                 "tenant", tenant.id)
+    return RedirectResponse(f"{back}?mailed={quote(url or 'drafts')}&after=mailed#envoi", status_code=303)
 
 
 def _lease_mail(user, property_, signing: dict) -> tuple[str, str]:

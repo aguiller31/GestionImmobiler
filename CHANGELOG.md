@@ -9,6 +9,14 @@ unless `APP_VERSION` is set in `.env`.
 Database migrations 33 to 42 run by themselves at start-up; take a backup before upgrading. The
 new `letters` table is created at start-up too.
 
+### Signed lease and annexes by e-mail
+- « Dossier du bail »: an annex can be set to « Transmise par e-mail après la signature »; it is left
+  out of the PDF and listed apart on the contents page.
+- « Envoi après la signature » prepares one e-mail draft to the tenant, the co-tenants and the
+  guarantors (each untickable, other addresses allowed) with the scanned signed lease, each
+  guarantor's signed deed, the annexes sent by e-mail and any other document of the property,
+  each file found by itself and changeable; choices and message are kept (TEN-028).
+
 ### Documents
 - A document's name opens its preview page instead of downloading it; « Télécharger » stays in the
   actions and on the preview page. Files the browser cannot show (Word, CSV…) get the same page

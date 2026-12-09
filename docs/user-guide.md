@@ -308,6 +308,21 @@ is then named on the contents page as handed over apart. « Garder ces choix » 
 download the file, save it in the documents, or prepare the e-mail to the tenant with it attached.
 The tenant's own papers (identity, payslips) are not annexes of the lease and are never joined.
 
+An annex can also be set to « Transmise par e-mail après la signature »: it stays out of the PDF
+and the contents page lists it among the annexes sent by e-mail (TEN-028).
+
+### After the signing: the signed lease and its annexes by e-mail
+
+« Envoi après la signature », below the lease file, prepares one e-mail draft with, as separate
+attachments: the scanned signed lease (a document whose name holds « bail signé », never a
+« projet »), each guarantor's signed surety deed (« Acte de cautionnement » with their name), and
+the annexes set to « Transmise par e-mail ». Each file is found like those of the lease file;
+choose another document of the property in its list, untick what should not go, or add any other
+document under « Ajouter d'autres documents du bien ». Tick the recipients (tenant, co-tenants,
+guarantors with an e-mail address) and add other addresses if needed. The message is yours; the
+list of attachments and your signature follow it. The draft lands in your mailbox's drafts, to
+check before sending; files over 20 MB in total are refused, send them in two e-mails then.
+
 ### Filling the form quickly
 
 Next to the free fields (nationality, family situation, construction period, heating, hot water,

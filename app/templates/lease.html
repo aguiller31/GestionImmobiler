@@ -19,7 +19,7 @@
   </header>
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
   {% if retained %}<p class="notice success" role="status">{{ icon('check') }} Bail créé pour {{ tenant.name }}, avec ses garants et les tâches de l’entrée dans les lieux. Complétez le formulaire, envoyez le projet puis générez le bail à signer.</p>{% endif %}
-  {% if mailed %}<p class="notice success" role="status">{{ icon('check') }} Brouillon enregistré avec {{ 'le dossier du bail' if bundle_mailed else 'le projet de bail' }} en pièce jointe{% if not tenant.email %} (sans destinataire : ajoutez l’adresse du locataire){% endif %}.
+  {% if mailed %}<p class="notice success" role="status">{{ icon('check') }} {% if after_signing_done == 'mailed' %}Brouillon enregistré avec le bail signé et ses annexes en pièces jointes.{% else %}Brouillon enregistré avec {{ 'le dossier du bail' if bundle_mailed else 'le projet de bail' }} en pièce jointe{% if not tenant.email %} (sans destinataire : ajoutez l’adresse du locataire){% endif %}.{% endif %}
     {% if mailed.startswith('https://mail.google.com/') %}<a href="{{ mailed }}" target="_blank" rel="noopener">Ouvrir le brouillon dans Gmail</a>{% else %}Ouvrez le dossier « Brouillons » de votre messagerie pour le relire et l’envoyer.{% endif %}</p>{% endif %}
 
   {% if not standalone %}
@@ -242,9 +242,10 @@
               {% if piece.key == 'lease' %}<option value="generated" {% if piece.generated %}selected{% endif %}>Bail à signer, généré depuis ce formulaire</option>
               {% elif piece.key == 'inventory' %}<option value="generated" {% if piece.generated %}selected{% endif %}>Inventaire imprimé depuis l’inventaire du bien</option>{% endif %}
               <option value="" {% if piece.missing %}selected{% endif %}>{% if piece.key == 'lease' %}Sans le bail{% else %}Remis à part (cité au sommaire){% endif %}</option>
+              {% if piece.key != 'lease' %}<option value="email" {% if piece.by_mail %}selected{% endif %}>Transmise par e-mail après la signature (citée au sommaire)</option>{% endif %}
               {% for document in bundle_documents %}<option value="{{ document.id }}" {% if piece.document and piece.document.id == document.id %}selected{% endif %}>{{ document.display_name }}</option>{% endfor %}
             </select>
-            <small class="muted">{% if piece.missing %}{{ icon('alert') }} Aucun fichier trouvé : ajoutez-le aux documents du bien ou choisissez-le.{% elif piece.guess == 'diagnostic' %}Document lié au diagnostic.{% elif piece.guess == 'inspection' %}Scan signé de l’état des lieux d’entrée.{% elif piece.guess == 'name' %}Trouvé d’après son nom, à vérifier.{% elif piece.guess == 'saved' %}Votre choix.{% endif %}</small>
+            <small class="muted">{% if piece.by_mail %}{{ icon('mail') }} Envoyée avec le bail signé : voir « Envoi après la signature »{% if piece.found %} ({{ piece.found.display_name }}){% endif %}.{% elif piece.missing %}{{ icon('alert') }} Aucun fichier trouvé : ajoutez-le aux documents du bien ou choisissez-le.{% elif piece.guess == 'diagnostic' %}Document lié au diagnostic.{% elif piece.guess == 'inspection' %}Scan signé de l’état des lieux d’entrée.{% elif piece.guess == 'name' %}Trouvé d’après son nom, à vérifier.{% elif piece.guess == 'saved' %}Votre choix.{% endif %}</small>
           </li>
         {% endfor %}
       </ul>
@@ -252,6 +253,55 @@
         <button type="submit" name="action" value="download">{{ icon('download') }} Télécharger le dossier (PDF)</button>
         <button type="submit" name="action" value="save" class="secondary">Enregistrer dans les documents</button>
         <button type="submit" name="action" value="mail" class="secondary outline">Préparer l’e-mail au locataire</button>
+        <button type="submit" name="action" value="keep" class="secondary outline">Garder ces choix</button>
+      </div>
+    </form>
+  </section>
+  {% endif %}
+
+  {% if mail_pieces is defined %}
+  <section class="card" id="envoi" aria-labelledby="envoi-title">
+    <h2 id="envoi-title">Envoi après la signature</h2>
+    <p class="muted">Un seul e-mail aux personnes concernées avec le bail signé scanné, l’acte de cautionnement signé de chaque caution et les annexes marquées « Transmise par e-mail » dans le dossier du bail. Chaque fichier est retrouvé tout seul ; changez-le si besoin. L’e-mail est enregistré dans vos brouillons, à relire avant l’envoi.</p>
+    {% if after_signing_done == 'kept' %}<p class="notice success" role="status">Choix enregistrés.</p>{% endif %}
+    <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/after-signing" class="lease-bundle">
+      <fieldset>
+        <legend>Fichiers joints</legend>
+        <ul class="lease-bundle-list">
+          {% for piece in mail_pieces %}
+            <li class="{% if not piece.document %}is-missing{% endif %}">
+              <label class="inline-label"><input type="checkbox" name="send_{{ piece.key }}" {% if piece.send %}checked{% endif %}> {{ piece.label }}</label>
+              <select name="file_{{ piece.key }}" data-ticks="send_{{ piece.key }}" aria-label="Fichier pour « {{ piece.label }} »">
+                <option value="" {% if not piece.document %}selected{% endif %}>— Choisir un document du bien —</option>
+                {% for document in mail_documents %}<option value="{{ document.id }}" {% if piece.document and piece.document.id == document.id %}selected{% endif %}>{{ document.display_name }}</option>{% endfor %}
+              </select>
+              <small class="muted">{% if not piece.document %}{{ icon('alert') }} Aucun fichier trouvé : ajoutez le scan aux documents du bien, puis choisissez-le.{% elif piece.guess == 'diagnostic' %}Document lié au diagnostic.{% elif piece.guess == 'inspection' %}Scan signé de l’état des lieux d’entrée.{% elif piece.guess == 'name' %}Trouvé d’après son nom, à vérifier.{% elif piece.guess == 'saved' %}Votre choix.{% endif %}</small>
+            </li>
+          {% endfor %}
+        </ul>
+        {% if not mail_pieces|selectattr('key', 'ne', 'signed_lease')|list %}<p class="muted"><small>Aucune annexe marquée « Transmise par e-mail » dans le dossier du bail, ni caution.</small></p>{% endif %}
+        <details class="after-signing-extra">
+          <summary>Ajouter d’autres documents du bien</summary>
+          <div class="check-list">
+            {% for document in mail_documents %}<label class="inline-label"><input type="checkbox" name="extra" value="{{ document.id }}"> {{ document.display_name }} <small class="muted">{{ document.category.value }}</small></label>{% else %}<p class="muted">Aucun document dans ce bien.</p>{% endfor %}
+          </div>
+        </details>
+      </fieldset>
+      <fieldset>
+        <legend>Destinataires</legend>
+        {% for person in mail_recipients %}
+          <label class="inline-label"><input type="checkbox" name="to" value="{{ person.key }}" {% if person.email and person.key not in mail_unchecked %}checked{% endif %} {% if not person.email %}disabled{% endif %}>
+            <span>{{ person.name }} <small class="muted">— {{ person.label }}, {{ person.email or 'pas d’adresse e-mail' }}</small></span></label>
+        {% endfor %}
+        <label>Autres adresses <small class="muted">— séparées par des virgules</small>
+          <input name="to_other" maxlength="1000" placeholder="ex. agence@example.fr">
+        </label>
+      </fieldset>
+      <label>Message <small class="muted">— la liste des pièces jointes et votre signature sont ajoutées après</small>
+        <textarea name="intro" rows="4" maxlength="5000">{{ mail_intro }}</textarea>
+      </label>
+      <div class="form-actions">
+        <button type="submit" name="action" value="mail">{{ icon('mail') }} Préparer l’e-mail</button>
         <button type="submit" name="action" value="keep" class="secondary outline">Garder ces choix</button>
       </div>
     </form>

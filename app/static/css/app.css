@@ -5464,6 +5464,10 @@ svg.chart { display: block; width: 100%; height: auto; margin-top: 0.5rem; overf
 .lease-bundle-list select { margin: 0; }
 .lease-bundle-list small { grid-column: 2; display: block; margin-top: 0.2rem; }
 .lease-bundle-list li.is-missing small { color: var(--warning-text, var(--warn)); }
+.lease-bundle fieldset { margin: 0 0 1rem; }
+.lease-bundle legend { font-weight: 600; margin-bottom: 0.4rem; }
+.after-signing-extra .check-list { display: grid; gap: 0.25rem; max-height: 16rem; overflow: auto; padding: 0.5rem 0; }
+.after-signing-extra .check-list label { margin: 0; }
 @media (max-width: 40rem) {
   .lease-bundle-list li { grid-template-columns: 1fr; }
   .lease-bundle-list small { grid-column: 1; }

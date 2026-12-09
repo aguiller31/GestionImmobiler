@@ -306,6 +306,24 @@ cannot be read SHALL stop the generation with its name. The file SHALL be downlo
 **Verified by:**
 - `tests/test_lease_bundle.py::test_bundle_finds_each_annex_file_and_joins_them_after_the_lease`
 
+### TEN-028 Signed lease and annexes sent by e-mail
+
+**Statement.** In « Dossier du bail », an annex SHALL also be markable « Transmise par e-mail après
+la signature »: it is then left out of the PDF and named on the contents page under the annexes
+sent by e-mail (never the lease itself). « Envoi après la signature » SHALL prepare one e-mail
+draft carrying, as separate attachments: the scanned signed lease (found by its name, never a
+« projet »), each guarantor's signed surety deed, the annexes marked « Transmise par e-mail » (each
+file found as in the lease file) and any other document of the property ticked by hand. Each file
+SHALL be changeable among the property's documents and each piece untickable; the recipients
+SHALL be the tenant, the co-tenants still there and the guarantors with an e-mail address, each
+untickable, plus addresses typed by hand (checked). The message SHALL be editable and followed by
+the list of attachments and the landlord's signature. The choices SHALL be kept for next time.
+Nothing ticked, no recipient, an unknown document, an invalid address or files over 20 MB SHALL
+be refused with a message.
+
+**Verified by:**
+- `tests/test_lease_bundle.py::test_annexes_sent_by_email_and_the_mail_after_signing`
+
 ### TEN-026 When the household waste tax is claimed
 
 **Statement.** The household waste tax (TEOM), a recoverable charge for which no date is set by
