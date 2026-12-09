@@ -57,6 +57,8 @@ def create_thumbnail(source_path: Path, data_dir: Path, sha256: str) -> None:
         return
     target.parent.mkdir(parents=True, exist_ok=True)
     with Image.open(source_path) as image:
+        if image.width <= 0 or image.height <= 0:
+            raise ValueError("Image illisible : dimensions nulles.")
         if image.width * image.height > 20_000_000:
             raise ValueError("L’image est trop grande pour générer une miniature.")
         image.thumbnail((320, 320))

@@ -445,3 +445,37 @@ def _jpeg() -> bytes:
     output = io.BytesIO()
     Image.new("RGB", (4, 4), "red").save(output, format="JPEG")
     return output.getvalue()
+
+
+def test_one_bad_file_does_not_stop_the_scan(session, tmp_path, monkeypatch):
+    """A photo that cannot be read (here Pillow's « division by zero » on a picture with no
+    height) or a broken picture among the documents is listed with its reason; the other files
+    are still imported (LIB-003)."""
+    from app.services import photos
+
+    user, property_ = _property(session)
+    root = tmp_path / "library"
+    old_time = time.time_ns() - 20_000_000_000
+    files = {
+        "Bien/Photos/Salon/zero.jpg": b"\xff\xd8 not really a jpeg",
+        "Bien/_Non classés/bail.pdf": b"%PDF-1.4 fictif",
+        "Bien/_Non classés/scan cassé.png": b"\x89PNG broken",
+    }
+    for rel, raw in files.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(raw)
+        os.utime(path, ns=(old_time, old_time))
+
+    def zero_height(*_args, **_kwargs):
+        raise ZeroDivisionError("division by zero")
+
+    monkeypatch.setattr(photos, "create_photo_derivatives", zero_height)
+    result = library.scan(session, library_root=root, data_dir=tmp_path / "data")
+
+    assert result["new"] == 2  # the PDF, and the broken PNG kept as a document without thumbnail
+    assert result["errors"] == [{"rel_path": "Bien/Photos/Salon/zero.jpg",
+                                 "error": "image illisible (dimensions nulles)"}]
+    names = {document.display_name for document in session.exec(select(Document)).all()}
+    assert names == {"bail.pdf", "scan cassé.png"}
+    assert session.exec(select(Photo)).first() is None

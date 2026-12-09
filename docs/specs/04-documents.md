@@ -166,13 +166,16 @@ Moving a photo to another room SHALL move its original file.
 size and modification time) SHALL NOT be read; modified files SHALL be re-hashed; missing files
 SHALL be marked missing; files renamed or moved outside the app SHALL be recognised by their hash
 and keep their links; ambiguous hash matches SHALL be reported, not guessed; temporary files
-SHALL be ignored.
+SHALL be ignored. A file that cannot be read or imported (a damaged or zero-sized picture, a file
+refused by the system) SHALL NOT stop the scan: it SHALL be listed with its path and reason, the
+other files being imported; a document whose thumbnail fails SHALL be kept without one.
 
 **Verified by:**
 - `tests/test_library.py::test_scan_skips_unchanged_files_without_reading_them`
 - `tests/test_library.py::test_scan_detects_modified_files_and_marks_missing_files`
 - `tests/test_library.py::test_scan_reconciles_renames_and_preserves_links`
 - `tests/test_library.py::test_scan_reports_ambiguous_hash_matches_and_ignores_temporary_paths`
+- `tests/test_library.py::test_one_bad_file_does_not_stop_the_scan`
 
 ### LIB-004 Trash
 

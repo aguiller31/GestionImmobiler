@@ -40,6 +40,9 @@ new `letters` table is created at start-up too.
   check-in report, an online listing, done tasks and a report from the tenant space.
 
 ### Bug fixes
+- « Scanner maintenant » no longer fails as a whole (« Échec du scan : division by zero ») because
+  of one unreadable file: a damaged or zero-sized picture is listed with its path and reason, and
+  every other file is imported. A picture document whose thumbnail cannot be made is kept without it.
 - Finalizing a check-in/out report from the fill page no longer ends in an error.
 - « Marquer comme sensible » in a document's menu works again: the route shadowed the function
   it called, so the flag never changed.

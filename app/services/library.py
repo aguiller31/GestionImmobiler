@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import re
 import tempfile
@@ -20,6 +21,8 @@ from sqlmodel import Session, select
 from app.config import settings
 from app.models import Document, DocumentCategory, Folder, Photo, Property
 from app.services.text import normalize
+
+logger = logging.getLogger(__name__)
 
 
 CHUNK_SIZE = 1024 * 1024
@@ -915,7 +918,7 @@ def _scan_impl(
     summary: dict[str, object] = {
         "new": 0, "moved": 0, "modified": 0, "missing": 0,
         "ambiguous": 0, "ambiguous_cases": ambiguous_cases,
-        "skipped": 0, "duration": 0.0,
+        "skipped": 0, "duration": 0.0, "errors": [],
     }
     now_ns = time.time_ns()
     seen: set[str] = set()
@@ -961,7 +964,11 @@ def _scan_impl(
                     if progress is not None:
                         progress({"processed": processed, "total": total})
                 elif not dry_run:
-                    digest, size = _hash_file(path)
+                    try:
+                        digest, size = _hash_file(path)
+                    except OSError as exc:
+                        summary["errors"].append({"rel_path": rel_path, "error": _scan_error(exc)})
+                        continue
                     old_hash = record.sha256
                     record.sha256 = digest
                     record.size_bytes = size
@@ -987,7 +994,11 @@ def _scan_impl(
                 else:
                     summary["modified"] += 1
             else:
-                digest, size = _hash_file(path)
+                try:
+                    digest, size = _hash_file(path)
+                except OSError as exc:  # unreadable (permissions, file being written…)
+                    summary["errors"].append({"rel_path": rel_path, "error": _scan_error(exc)})
+                    continue
                 matching = [
                     item for item in missing_candidates
                     if item.property_id == property_.id
@@ -1031,11 +1042,16 @@ def _scan_impl(
                         }
                     )
                 elif not dry_run:
-                    _scan_new_file(
-                        session, property_, path, rel_path, digest, size, stat.st_mtime_ns,
-                        data_root,
-                    )
-                    summary["new"] += 1
+                    try:
+                        _scan_new_file(
+                            session, property_, path, rel_path, digest, size, stat.st_mtime_ns,
+                            data_root,
+                        )
+                    except Exception as exc:  # noqa: BLE001 — one bad file must not stop the scan
+                        logger.exception("library scan: %s could not be imported", rel_path)
+                        summary["errors"].append({"rel_path": rel_path, "error": _scan_error(exc)})
+                    else:
+                        summary["new"] += 1
                 else:
                     summary["new"] += 1
             if progress is not None:
@@ -1059,6 +1075,16 @@ def _scan_impl(
             session.commit()
     summary["duration"] = round(time.monotonic() - started, 3)
     return summary
+
+
+def _scan_error(exc: Exception) -> str:
+    """A short French reason for a file the scan could not take in."""
+    if isinstance(exc, ZeroDivisionError):
+        return "image illisible (dimensions nulles)"
+    if isinstance(exc, PermissionError):
+        return "accès refusé au fichier"
+    text = str(exc).strip()
+    return text[:200] if text else exc.__class__.__name__
 
 
 def scan_status() -> dict[str, object]:
@@ -1299,4 +1325,7 @@ def _scan_new_file(
         from app.services.documents import IMAGE_MIMES, create_thumbnail
 
         if mime in IMAGE_MIMES:
-            create_thumbnail(path, data_dir, sha256)
+            try:
+                create_thumbnail(path, data_dir, sha256)
+            except Exception:  # noqa: BLE001 — the document is kept, without its thumbnail
+                logger.warning("library scan: no thumbnail for %s", rel_path, exc_info=True)
