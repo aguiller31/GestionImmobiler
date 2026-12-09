@@ -87,6 +87,9 @@ at start-up too.
   agenda, and the calendar export and Nextcloud get timed appointments with their place.
 
 ### Documents
+- An action on a document (move, mark sensitive, bulk action, folder change, saved change) and
+  « Retour aux documents » on a preview go back to the list with its search and filters, instead
+  of the unfiltered list (DOC-044).
 - A document's name opens its preview page instead of downloading it; « Télécharger » stays in the
   actions and on the preview page. Files the browser cannot show (Word, CSV…) get the same page
   with a message instead of an error.

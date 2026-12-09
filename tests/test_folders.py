@@ -1,5 +1,6 @@
 from app.db import MIGRATIONS
 import io
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
@@ -365,3 +366,39 @@ def test_user_version_migration_adds_folder_contact_and_inventory_columns(tmp_pa
             )
         }
     assert {"listings", "listing_photos", "listing_publications"}.issubset(tables)
+
+
+def test_actions_on_a_document_go_back_to_the_list_with_its_search(session, client_for):
+    """Moving, marking, a bulk action or a folder change go back to the list as it was searched,
+    given by the page in « next »; any other address is ignored (DOC-044)."""
+    from app.models import MemberRole, PropertyMember
+
+    property_ = make_property(session)
+    user = User(name="Alice")
+    session.add(user)
+    session.commit()
+    session.add(PropertyMember(user_id=user.id, property_id=property_.id, role=MemberRole.OWNER))
+    session.commit()
+    document = make_document(session, property_, user)
+    client = client_for(user)
+    base = f"/properties/{property_.id}"
+    listed = f"{base}/documents?search=facture&tag=eau"
+    response = client.post(f"{base}/documents/{document.id}/sensitive",
+                           data={"is_sensitive": "true", "next": listed}, follow_redirects=False)
+    assert response.headers["location"] == listed
+    response = client.post(f"{base}/documents/{document.id}/move",
+                           data={"folder_id": "", "next": f"{base}/invoices?year=2026"}, follow_redirects=False)
+    assert response.headers["location"] == f"{base}/invoices?year=2026"
+    response = client.post(f"{base}/documents/bulk", data={
+        "document_ids": [str(document.id)], "action": "not_sensitive", "next": "/documents?search=eau"},
+        follow_redirects=False)
+    assert response.headers["location"] == "/documents?search=eau"
+    response = client.post(f"{base}/folders/create", data={"name": "Eau", "next": listed}, follow_redirects=False)
+    assert response.headers["location"] == listed
+    for elsewhere in ("https://example.test/documents", "//example.test/documents", "/properties/999/documents",
+                      f"{base}/photos", "/settings"):
+        response = client.post(f"{base}/documents/{document.id}/sensitive",
+                               data={"is_sensitive": "false", "next": elsewhere}, follow_redirects=False)
+        assert response.headers["location"] == f"{base}/documents", elsewhere
+    preview = Path(web.__file__).parent.parent / "templates" / "document_preview.html"
+    assert "data-doc-back" in preview.read_text(encoding="utf-8")

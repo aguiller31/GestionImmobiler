@@ -300,3 +300,16 @@ SHALL only fill the field. Once applied, nothing SHALL be left to suggest.
 
 **Verified by:**
 - `tests/test_doc_suggest.py::test_sensitive_document_text_is_not_read`
+
+### DOC-044 Document lists keep their search
+
+**Statement.** After an action on a document or a folder from a documents list (moving, marking
+sensitive, a bulk action, a folder created, renamed, reordered or deleted, a change saved or a
+suggestion applied without HTMX), the application SHALL go back to the same list with the same
+search and filters, as the page gives it; only the property's documents or invoices list, or the
+documents of all properties, SHALL be followed, any other address falling back to the property's
+documents. « Retour aux documents » on a preview SHALL go back to the list as it was searched.
+
+**Verified by:**
+- `tests/test_folders.py::test_actions_on_a_document_go_back_to_the_list_with_its_search`
+

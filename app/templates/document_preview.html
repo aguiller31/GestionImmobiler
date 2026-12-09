@@ -2,7 +2,7 @@
 {% block title %}{{ document.display_name }} — Aperçu{% endblock %}
 {% from "partials/icons.html" import icon %}
 {% block content %}
-  <p><a href="/properties/{{ property.id }}/documents">← Retour aux documents</a></p>
+  <p><a href="/properties/{{ property.id }}/documents" data-doc-back>← Retour aux documents</a></p>
   <div class="page-heading">
     <h1>{{ document.display_name }}</h1>
     <a role="button" class="compact secondary" href="/properties/{{ property.id }}/documents/{{ document.id }}/download">{{ icon('download') }} Télécharger</a>

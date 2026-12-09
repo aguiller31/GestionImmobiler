@@ -152,7 +152,9 @@ the flag only hides them in the application, the export and the text index.
 - **Column filters**: under each column title, filter by name, file type (PDF, images, others),
   category, a date range, tag, and on the invoices by supplier and amount (min, max); on the page
   of all documents also by property. A click on a column title sorts by it, a second click
-  reverses the order; ✕ clears the filters (DOC-010).
+  reverses the order; ✕ clears the filters (DOC-010). The search stays after an action: moving,
+  marking sensitive, a bulk action or a folder change brings you back to the same filtered list,
+  and « Retour aux documents » on a preview too (DOC-044).
 - **Bulk actions**: tick documents, or the box in the header for the whole page; a banner then
   offers to select every document matching the filters (up to 2 000), including those on other
   pages. Move, tag, download as ZIP, delete (DOC-006, DOC-007).

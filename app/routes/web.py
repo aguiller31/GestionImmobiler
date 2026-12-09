@@ -709,6 +709,18 @@ def _render_document_list(
     )
 
 
+def _documents_back(form, property_id: int) -> str:
+    """Where to go back after an action on a document list: the list with its search, as the page
+    sent it in « next » (a documents or invoices list only), else the property's documents."""
+    default = f"/properties/{property_id}/documents"
+    value = str(form.get("next") or "")
+    parsed = urlparse(value)
+    allowed = (default, f"/properties/{property_id}/invoices", "/documents")
+    if parsed.scheme or parsed.netloc or parsed.path not in allowed or "\\" in value:
+        return default
+    return parsed.path + (f"?{parsed.query}" if parsed.query else "")
+
+
 @router.get("/documents", response_class=HTMLResponse)
 def all_documents_page(
     request: Request,
@@ -2044,7 +2056,7 @@ async def create_property_folder(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+    return RedirectResponse(_documents_back(form, property_id), status_code=303)
 
 
 @router.post("/properties/{property_id}/folders/{folder_id}/rename")
@@ -2060,7 +2072,7 @@ async def rename_property_folder(
         rename_folder(session, folder, str(form.get("name", "")))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+    return RedirectResponse(_documents_back(form, property_id), status_code=303)
 
 
 @router.post("/properties/{property_id}/folders/{folder_id}/defaults")
@@ -2081,22 +2093,23 @@ async def update_property_folder_defaults(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+    return RedirectResponse(_documents_back(form, property_id), status_code=303)
 
 
 @router.post("/properties/{property_id}/folders/{folder_id}/reorder/{direction}")
-def reorder_property_folder(
+async def reorder_property_folder(
     property_id: int, folder_id: int, direction: str, request: Request,
     session: Session = Depends(get_session),
 ):
     user = _require_user(request, session)
     _member_property(session, property_id, user.id)
     folder = _member_folder(session, property_id, folder_id)
+    form = await request.form()
     try:
         reorder_folder(session, folder, direction)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+    return RedirectResponse(_documents_back(form, property_id), status_code=303)
 
 
 @router.post("/properties/{property_id}/folders/{folder_id}/delete")
@@ -2112,7 +2125,7 @@ async def delete_property_folder(
         delete_folder(session, folder, form.get("move_contents") == "on")
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+    return RedirectResponse(_documents_back(form, property_id), status_code=303)
 
 
 @router.post("/properties/{property_id}/documents/{document_id}/move")
@@ -2134,7 +2147,7 @@ async def move_document_route(
                  f"Document classé : {document.display_name}", "document", document_id)
     if request.headers.get("HX-Request"):
         return Response(status_code=204, headers={"HX-Refresh": "true"})
-    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+    return RedirectResponse(_documents_back(form, property_id), status_code=303)
 
 
 @router.post("/properties/{property_id}/documents/{document_id}/sensitive")
@@ -2150,7 +2163,7 @@ async def document_sensitive_route(
     if value not in {"true", "false"}:
         raise HTTPException(status_code=400, detail="Valeur de sensibilité invalide.")
     set_document_sensitive(session, document, value == "true")
-    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+    return RedirectResponse(_documents_back(form, property_id), status_code=303)
 
 
 @router.post("/properties/{property_id}/documents/bulk")
@@ -2243,7 +2256,7 @@ async def bulk_documents(
             raise ValueError("Action groupée invalide.")
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+    return RedirectResponse(_documents_back(form, property_id), status_code=303)
 
 
 @router.get(
@@ -2694,9 +2707,7 @@ async def edit_document(
     log_activity(session, property_id, user.id, "document_edit",
                  f"Document modifié : {document.display_name}", "document", document_id)
     if not request.headers.get("HX-Request"):
-        return RedirectResponse(
-            f"/properties/{property_id}/documents", status_code=303
-        )
+        return RedirectResponse(_documents_back(form, property_id), status_code=303)
     referring_url = urlparse(request.headers.get("referer", ""))
     referring_filters = parse_qs(referring_url.query)
     if "/invoices" in referring_url.path or any(
@@ -2767,7 +2778,7 @@ async def apply_document_suggestions(property_id: int, document_id: int, request
                      f"Document modifié (suggestions) : {document.display_name}", "document", document_id)
     if request.headers.get("HX-Request"):
         return Response(status_code=204, headers={"HX-Refresh": "true"})
-    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+    return RedirectResponse(_documents_back(form, property_id), status_code=303)
 
 
 @router.post("/properties/{property_id}/documents/suggestions/apply")
@@ -2795,11 +2806,11 @@ async def apply_all_document_suggestions(property_id: int, request: Request,
                  f"Suggestions appliquées à {len(documents)} document{s(len(documents))}", "property", property_id)
     if request.headers.get("HX-Request"):
         return Response(status_code=204, headers={"HX-Refresh": "true"})
-    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+    return RedirectResponse(_documents_back(form, property_id), status_code=303)
 
 
 @router.post("/properties/{property_id}/documents/{document_id}/delete")
-def delete_document(
+async def delete_document(
     property_id: int,
     document_id: int,
     request: Request,
@@ -2816,9 +2827,7 @@ def delete_document(
                  f"Document supprimé : {name}", "document", document_id)
     if request.headers.get("HX-Request"):
         return Response(status_code=204, headers={"HX-Refresh": "true"})
-    return RedirectResponse(
-        f"/properties/{property_id}/documents", status_code=303
-    )
+    return RedirectResponse(_documents_back(await request.form(), property_id), status_code=303)
 
 
 @router.get("/properties/{property_id}/documents/{document_id}/thumbnail")

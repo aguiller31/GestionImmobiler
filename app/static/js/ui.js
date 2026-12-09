@@ -298,6 +298,34 @@
   }
   markRequired(document);
 
+  // Document lists keep their search: a form posted from a list carries the list's address in
+  // « next » (the server only follows a documents or invoices list), and the preview's
+  // « Retour aux documents » goes back to the list as it was.
+  const LIST_PATH = /^\/(properties\/\d+\/(documents|invoices)|documents)$/;
+  if (LIST_PATH.test(location.pathname)) {
+    try { sessionStorage.setItem("doc-list", location.pathname + location.search); } catch (_) { /* private mode */ }
+    document.addEventListener("submit", (event) => {
+      const form = event.target;
+      if (!(form instanceof HTMLFormElement) || form.method.toLowerCase() !== "post") return;
+      if (!/^\/properties\/\d+\/(documents|folders)\//.test(new URL(form.action, location.href).pathname)) return;
+      let input = form.querySelector('input[name="next"]');
+      if (!input) {
+        input = document.createElement("input");
+        input.type = "hidden";
+        input.name = "next";
+        form.appendChild(input);
+      }
+      input.value = location.pathname + location.search;
+    }, true);
+  }
+  document.querySelectorAll("a[data-doc-back]").forEach((link) => {
+    let saved = "";
+    try { saved = sessionStorage.getItem("doc-list") || ""; } catch (_) { return; }
+    const path = saved.split("?")[0];
+    const property = link.getAttribute("href").replace(/\/documents$/, "");
+    if (path === "/documents" || path === property + "/documents" || path === property + "/invoices") link.href = saved;
+  });
+
   // Filters that apply as soon as a value changes (no "Filtrer" click needed).
   document.addEventListener("change", (event) => {
     // event.target.form: a filter in a table header belongs to its form through form="…".
