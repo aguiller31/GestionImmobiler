@@ -566,6 +566,15 @@ def _migration_expense_deductible(connection) -> None:
     _add_column(connection, "expenses", "deductible_bp", "INTEGER")
 
 
+
+def _migration_user_has_signature(connection) -> None:
+    # Whether a signature image is saved, read on every page (services/signature.py).
+    _add_column(connection, "users", "has_signature", "BOOLEAN NOT NULL DEFAULT 0")
+    if connection.exec_driver_sql(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'user_signatures'").first():
+        connection.exec_driver_sql(
+            "UPDATE users SET has_signature = 1 WHERE id IN (SELECT user_id FROM user_signatures)")
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -617,6 +626,7 @@ MIGRATIONS = [
     (48, _migration_deferred_settlement),
     (49, _migration_notary_fees),
     (50, _migration_expense_deductible),
+    (51, _migration_user_has_signature),
 ]
 
 

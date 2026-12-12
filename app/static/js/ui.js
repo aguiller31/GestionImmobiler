@@ -759,3 +759,78 @@ document.addEventListener("change", (event) => {
     document.querySelectorAll(".app-tile-tip:popover-open").forEach((tip) => tip.hidePopover());
   }, { passive: true });
 })();
+
+// « Avec ma signature »: each kind of signed document (data-signable="receipt", "lease"…) can
+// be produced with or without the user's signature. A [data-sign-toggle] slot shows the box;
+// the choice is remembered on the device per kind and sent as ?signature=0 (links, forms, HTMX
+// requests). On a printable page ([data-sign-reload]) the page is shown again with the choice.
+(() => {
+  if (!document.body.hasAttribute("data-has-signature")) return;
+  const key = (kind) => `signature:${kind}`;
+  const wanted = (kind) => {
+    try { return localStorage.getItem(key(kind)) !== "0"; } catch { return true; }
+  };
+  const withChoice = (url, on) => {
+    const target = new URL(url, location.href);
+    if (on) target.searchParams.delete("signature"); else target.searchParams.set("signature", "0");
+    return target.origin === location.origin ? target.pathname + target.search + target.hash : target.href;
+  };
+  const apply = (root = document) => {
+    root.querySelectorAll("a[data-signable]").forEach((link) => {
+      link.setAttribute("href", withChoice(link.getAttribute("href"), wanted(link.dataset.signable)));
+    });
+    root.querySelectorAll("[data-sign-toggle]").forEach((slot) => {
+      const kind = slot.dataset.signToggle;
+      let box = slot.querySelector("input");
+      if (!box) {
+        const label = document.createElement("label");
+        label.className = "sign-toggle-label";
+        label.title = "Imprime « Lu et approuvé » et votre signature sur ce document";
+        box = document.createElement("input");
+        box.type = "checkbox";
+        label.append(box, " Avec ma signature");
+        slot.append(label);
+      }
+      box.checked = wanted(kind);
+    });
+  };
+  // A printable page follows the choice remembered for its kind.
+  const reload = document.querySelector("[data-sign-reload]");
+  if (reload) {
+    const on = wanted(reload.dataset.signToggle);
+    const shown = new URLSearchParams(location.search).get("signature") !== "0";
+    if (on !== shown) location.replace(withChoice(location.href, on));
+  }
+  document.addEventListener("change", (event) => {
+    const slot = event.target.closest("[data-sign-toggle]");
+    if (!slot) return;
+    try { localStorage.setItem(key(slot.dataset.signToggle), event.target.checked ? "1" : "0"); } catch { /* private mode */ }
+    apply();
+    if (slot.hasAttribute("data-sign-reload")) location.replace(withChoice(location.href, event.target.checked));
+  });
+  document.addEventListener("submit", (event) => {
+    const form = event.target;
+    const kind = event.submitter?.dataset.signable || form.dataset.signable;
+    if (!kind) return;
+    const on = wanted(kind);
+    const method = (event.submitter?.getAttribute("formmethod") || form.getAttribute("method") || "get").toLowerCase();
+    if (method === "get") {
+      let field = form.querySelector("input[name=signature]");
+      if (!field) {
+        field = Object.assign(document.createElement("input"), { type: "hidden", name: "signature" });
+        form.append(field);
+      }
+      field.value = on ? "1" : "0";
+    } else if (event.submitter?.hasAttribute("formaction")) {
+      event.submitter.setAttribute("formaction", withChoice(event.submitter.getAttribute("formaction"), on));
+    } else {
+      form.setAttribute("action", withChoice(form.getAttribute("action") || location.href, on));
+    }
+  }, true);
+  document.addEventListener("htmx:configRequest", (event) => {
+    const element = event.detail.elt.closest?.("[data-signable]");
+    if (element && !wanted(element.dataset.signable)) event.detail.path = withChoice(event.detail.path, false);
+  });
+  document.addEventListener("htmx:afterSettle", (event) => apply(event.target));
+  apply();
+})();

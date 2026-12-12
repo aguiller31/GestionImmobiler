@@ -62,6 +62,7 @@ def register_filters(env: Environment) -> None:
     from app.services import signature
 
     env.globals["signature_url"] = signature.url
+    env.globals["signature_offered"] = signature.offered
     from app.services.properties import features as property_features
 
     env.globals["property_features"] = property_features

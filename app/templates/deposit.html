@@ -17,7 +17,8 @@
       {% endif %}
     </div>
     <div class="heading-actions">
-      <a role="button" class="secondary compact" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/deposit/pdf" target="_blank" rel="noopener">Décompte (PDF)</a>
+      <a role="button" class="secondary compact" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/deposit/pdf" target="_blank" rel="noopener" data-signable="deposit">Décompte (PDF)</a>
+      <span class="sign-toggle" data-sign-toggle="deposit"></span>
       <a role="button" class="secondary compact" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/exit">Protocole de fin de location</a>
     </div>
   </header>

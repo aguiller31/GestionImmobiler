@@ -67,6 +67,28 @@ class EmptyQueryMiddleware:
         await self.app(scope, receive, send)
 
 
+class SignatureChoiceMiddleware:
+    """``?signature=0`` on a page or a PDF leaves the user's signature (and « Lu et approuvé »)
+    out of the documents it produces (services/signature.py)."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and b"signature=" in scope.get("query_string", b""):
+            values = [value for key, value in parse_qsl(scope["query_string"].decode("latin-1")) if key == "signature"]
+            if values and values[-1] == "0":
+                from app.services import signature  # noqa: PLC0415
+
+                token = signature.set_wanted(False)
+                try:
+                    await self.app(scope, receive, send)
+                finally:
+                    signature.reset_wanted(token)
+                return
+        await self.app(scope, receive, send)
+
+
 class SignInMiddleware:
     def __init__(self, app):
         self.app = app

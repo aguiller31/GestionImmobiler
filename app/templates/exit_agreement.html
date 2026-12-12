@@ -15,7 +15,7 @@
         {% if data.standalone %}Pour un {{ 'parking' if property.kind.value == 'parking' else 'bien' }} loué seul, le contrat et le Code civil s’appliquent, pas la loi de 1989.{% endif %}</p>
     </div>
     <div class="heading-actions">
-      <a role="button" class="secondary compact" href="{{ base }}/exit/pdf{% if query %}?{{ query }}{% endif %}" target="_blank" rel="noopener">Protocole (PDF)</a>
+      <a role="button" class="secondary compact" href="{{ base }}/exit/pdf{% if query %}?{{ query }}{% endif %}" target="_blank" rel="noopener" data-signable="exit">Protocole (PDF)</a>
     </div>
   </header>
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
@@ -39,7 +39,7 @@
 
   <section class="card">
     <h2>Préparer le protocole</h2>
-    <form method="get" action="{{ base }}/exit" class="form-grid">
+    <form method="get" action="{{ base }}/exit" class="form-grid" data-signable="exit">
       <input type="hidden" name="filled" value="1">
       <label>Congé donné par le locataire le
         <input type="date" name="notice_date" value="{{ values.notice_date.isoformat() if values.notice_date else '' }}">
@@ -84,6 +84,7 @@
       <label class="inline-label wide"><input type="checkbox" name="settled" value="1" {% if values.settled %}checked{% endif %}> Solde de tout compte : les parties reconnaissent que leurs comptes sont soldés</label>
 
       <div class="form-actions wide">
+        <span class="sign-toggle" data-sign-toggle="exit"></span>
         <button type="submit" class="secondary">Mettre à jour l’aperçu</button>
         <button type="submit" formaction="{{ base }}/exit/pdf" formtarget="_blank">Voir le PDF</button>
         {% if not read_only %}

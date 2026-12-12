@@ -41,7 +41,9 @@ Reread a lease, a letter or a tax summary before using it.
    This identity is printed as the landlord on receipts, letters and leases (PROP-011); a receipt
    needs the address.
 4. Optionally import your handwritten signature (« Ma signature ») so that it is printed on
-   generated PDFs (PROP-012).
+   generated PDFs, preceded by « Lu et approuvé ». Next to each signed document, the box « Avec
+   ma signature » leaves it out of that kind of document (remembered on the device), e-mail
+   drafts included (PROP-012).
 
 To try the application with sample data, click « Découvrir la démo » on the sign-in page, or run
 `python -m scripts.demo`, and follow the guided tour at `/demo` (see

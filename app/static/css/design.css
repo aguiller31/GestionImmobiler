@@ -2558,6 +2558,16 @@ li.step-done strong { color: var(--muted); text-decoration: line-through; text-d
 }
 @media (prefers-reduced-motion: reduce) { .app-tile { transition: none; } .app-tile:hover { transform: none; } }
 @media print { .app-home { display: none; } }
+
+/* « Avec ma signature » next to a signed document (ui.js). */
+.sign-toggle:empty { display: none; }
+.sign-toggle-label {
+  display: inline-flex; align-items: center; gap: .35rem; margin: 0;
+  font-size: var(--text-sm); color: var(--muted); white-space: nowrap; cursor: pointer;
+}
+.sign-toggle-label input { margin: 0; }
+.signature-approval { margin: .25rem 0 0; font-style: italic; }
+@media print { .sign-toggle { display: none; } }
 } /* @layer app */
 
 /* Collapsible sidebar (desktop): icons only, labels in tooltips. */

@@ -6,9 +6,17 @@ unless `APP_VERSION` is set in `.env`.
 
 ## Unreleased
 
-Database migrations 33 to 50 run by themselves at start-up; take a backup before upgrading. The
+Database migrations 33 to 51 run by themselves at start-up; take a backup before upgrading. The
 new `letters`, `template_shares`, `bank_accounts`, `checklists`, `checklist_runs` and `contact_document_rules` tables are created
 at start-up too.
+
+### Signature
+- The signature printed on generated documents is now preceded by « Lu et approuvé ».
+- Each signed document (receipts, reminders, revision letters, letters, leases, amendments, lease
+  file, deposit statement, end-of-lease protocol, charges statement) has a box « Avec ma
+  signature »: untick it to produce the document without the signature, also for the e-mail
+  drafts that attach it. The choice is remembered on the device for each kind of document
+  (PROP-012, migration 51).
 
 ### End of a lease
 - « Départ du locataire » prepares a « Protocole de fin de location » signed by both parties: early

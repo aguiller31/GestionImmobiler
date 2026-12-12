@@ -64,11 +64,18 @@ their contact card when known, else from the property address.
 
 **Statement.** A user MAY upload an image of their signature. It SHALL be cropped, flattened on
 white and stored as a bounded JPEG, invalid files SHALL be refused, and it SHALL appear on the
-profile and on generated PDFs (receipts, letters).
+profile and on generated PDFs and printable pages (receipts, letters, leases…), always preceded by
+« Lu et approuvé ». Next to each kind of signed document, a box « Avec ma signature » (shown only
+when a signature is saved, remembered on the device per kind) SHALL let the user produce it with or
+without the signature: a document asked with `?signature=0` (link, form or e-mail draft) SHALL carry
+neither the image nor « Lu et approuvé », for that request only.
 
 **Verified by:**
 - `tests/test_signature.py::test_normalize_crops_flattens_and_rejects_bad_files`
 - `tests/test_signature.py::test_upload_shows_on_profile_receipt_and_pdf`
+- `tests/test_signature.py::test_signature_is_preceded_by_lu_et_approuve_and_can_be_left_out`
+- `tests/test_signature.py::test_each_document_asks_with_or_without_signature`
+- `tests/test_signature.py::test_user_flag_follows_the_saved_signature_and_the_migration_sets_it`
 
 ## Merge
 

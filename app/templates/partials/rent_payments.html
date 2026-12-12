@@ -44,7 +44,7 @@
             <input type="hidden" name="is_paid" value="{{ '0' if entry.is_paid else '1' }}">
             <button type="submit" class="compact{{ ' secondary outline' if entry.is_paid }}">{% if entry.is_paid %}Annuler la réception{% elif entry.partial %}Le reste est reçu{% else %}Marquer reçu{% endif %}</button>
           </form>
-          {% if entry.received_cents %}<a role="button" class="compact secondary outline" href="{{ base }}/receipts/{{ entry.month }}" target="_blank" rel="noopener">{{ 'Quittance' if entry.is_paid else 'Reçu' }}</a>{% endif %}
+          {% if entry.received_cents %}<a role="button" class="compact secondary outline" href="{{ base }}/receipts/{{ entry.month }}" target="_blank" rel="noopener" data-signable="receipt">{{ 'Quittance' if entry.is_paid else 'Reçu' }}</a>{% endif %}
         </div>
         {% if not entry.is_paid %}
           <form method="post" class="rent-pop-amount" action="{{ base }}/rent/{{ entry.month }}/amount" hx-post="{{ base }}/rent/{{ entry.month }}/amount" hx-target="#tenant-list" hx-swap="innerHTML">

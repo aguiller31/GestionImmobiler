@@ -24,7 +24,7 @@
     <div class="form-actions">
       <button type="button" class="secondary outline" onclick="navigator.clipboard.writeText(document.getElementById('letter-copy-{{ letter.id }}').value).then(() => { this.textContent = 'Texte copié' })">{{ icon('clipboard') }} Copier le texte</button>
       <a role="button" class="secondary outline" href="mailto:{{ ctx.email or '' }}?subject={{ output.subject|urlencode }}&body={{ output.body|urlencode }}">{{ icon('mail') }} Ouvrir dans ma messagerie</a>
-      <form method="post" action="/letters/{{ letter.id }}/mail-draft" class="inline-form rib-form">{{ rib_select(rib_accounts, rib_default) }}<button type="submit" class="secondary outline">Enregistrer dans mes brouillons e-mail</button></form>
+      <form method="post" action="/letters/{{ letter.id }}/mail-draft" class="inline-form rib-form" data-signable="letter">{{ rib_select(rib_accounts, rib_default) }}<button type="submit" class="secondary outline">Enregistrer dans mes brouillons e-mail</button></form>
     </div>
     {% endif %}
   </section>
@@ -33,7 +33,7 @@
   <section class="card letter-formal">
     <div class="card-title-row">
       <h2>Lettre : {{ output.letter_title }}</h2>
-      {% if not letter.is_template and ctx.tenant %}<a role="button" class="compact" href="/letters/{{ letter.id }}/letter.pdf" target="_blank" rel="noopener">{{ icon('download') }} Lettre en PDF</a>{% endif %}
+      {% if not letter.is_template and ctx.tenant %}<a role="button" class="compact" href="/letters/{{ letter.id }}/letter.pdf" target="_blank" rel="noopener" data-signable="letter">{{ icon('download') }} Lettre en PDF</a> <span class="sign-toggle" data-sign-toggle="letter"></span>{% endif %}
     </div>
     <div class="letter-text letter-paper">
       {% for paragraph in output.letter %}<p>{{ paragraph }}</p>{% endfor %}

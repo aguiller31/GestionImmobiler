@@ -284,9 +284,11 @@ def pdf(landlord: User, property_: Property, tenant: Tenant, data: dict) -> byte
     place = f"Fait à {v['place']}, le " if v["place"] else "Fait le "
     lines += [
         Line(place + date.today().strftime("%d/%m/%Y") + ", en deux exemplaires originaux.", space_before=16),
-        Line("Le bailleur (« Lu et approuvé », signature)", bold=True, space_before=12),
-        *signature_svc.pdf_lines(landlord),
-        Line("", space_before=36),
+    ]
+    signed = signature_svc.pdf_lines(landlord)
+    lines += [Line("Le bailleur", bold=True, space_before=12), *signed] if signed else [
+        Line("Le bailleur (« Lu et approuvé », signature)", bold=True, space_before=12), Line("", space_before=36)]
+    lines += [
         Line("Le locataire (« Lu et approuvé », signature)", bold=True, space_before=12),
         Line("", space_before=48),
     ]

@@ -38,7 +38,7 @@
       ]}, "eagerness": "moderate"}]}
     </script>
   </head>
-  <body data-user-id="{{ current_user.id if current_user and not demo_mode() else '' }}"{% if current_user %}{% set gmail = gmail_address(current_user) %}{% if gmail %} data-gmail="{{ gmail }}"{% endif %}{% endif %}>
+  <body data-user-id="{{ current_user.id if current_user and not demo_mode() else '' }}"{% if current_user %}{% set gmail = gmail_address(current_user) %}{% if gmail %} data-gmail="{{ gmail }}"{% endif %}{% if signature_offered(current_user) %} data-has-signature{% endif %}{% endif %}>
     {% from "partials/icons.html" import icon %}
     <a class="skip-link" href="#main-content">Aller au contenu</a>
     {% set path = request.url.path %}

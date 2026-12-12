@@ -71,7 +71,7 @@
               <input type="hidden" name="settled" value="1">
               <button type="submit">{{ icon('check') }} {% if balance > 0 %}Le locataire a payé{% elif balance < 0 %}J’ai remboursé le locataire{% else %}Marquer comme réglée{% endif %}</button>
             </form>
-            <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/charges/{{ year }}/mail" class="rib-form">
+            <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/charges/{{ year }}/mail" class="rib-form" data-signable="charges">
               {{ rib_select(rib_accounts, rib_default if balance > 0 else '') }}
               <button type="submit" class="secondary">{{ icon('mail') }} Préparer l’e-mail au locataire</button>
             </form>
@@ -192,10 +192,10 @@
     <p class="receipt-legal">Les pièces justificatives sont tenues à la disposition du locataire pendant six mois à compter de l’envoi de ce décompte (article 23 de la loi n° 89-462 du 6 juillet 1989).</p>
     <footer class="receipt-signature">
       <p>Fait le {{ issued_on.strftime('%d/%m/%Y') }}</p>
-      <p>Signature du bailleur :</p>
+      <p>Signature du bailleur : <span class="sign-toggle" data-sign-toggle="charges" data-sign-reload></span></p>
       {% set signature_src = signature_url(current_user) %}
-      {% if signature_src %}<img class="signature-image" src="{{ signature_src }}" alt="Signature du bailleur">{% else %}<div class="signature-box" aria-hidden="true"></div>
-        <p class="muted no-print"><small><a href="/settings/account#signature-title">Ajoutez votre signature</a> pour qu’elle soit imprimée ici.</small></p>{% endif %}
+      {% if signature_src %}<p class="signature-approval">Lu et approuvé</p><img class="signature-image" src="{{ signature_src }}" alt="Signature du bailleur">{% else %}<div class="signature-box" aria-hidden="true"></div>
+        {% if not signature_url(current_user, always=True) %}<p class="muted no-print"><small><a href="/settings/account#signature-title">Ajoutez votre signature</a> pour qu’elle soit imprimée ici.</small></p>{% endif %}{% endif %}
     </footer>
   </article>
 {% endblock %}

@@ -64,10 +64,10 @@
     <p class="receipt-legal">Cette quittance annule tous les reçus qui auraient pu être établis précédemment en cas de paiement partiel du montant du présent terme. {{ words.legal }} Elle est à conserver par le locataire.</p>{% endif %}
     <footer class="receipt-signature">
       <p>Fait le {{ issued_on.strftime('%d/%m/%Y') }}</p>
-      <p>Signature du bailleur :</p>
+      <p>Signature du bailleur : <span class="sign-toggle" data-sign-toggle="receipt" data-sign-reload></span></p>
       {% set signature_src = signature_url(current_user) %}
-      {% if signature_src %}<img class="signature-image" src="{{ signature_src }}" alt="Signature du bailleur">{% else %}<div class="signature-box" aria-hidden="true"></div>
-        <p class="muted no-print"><small><a href="/settings/account#signature-title">Ajoutez votre signature</a> pour qu’elle soit imprimée ici.</small></p>{% endif %}
+      {% if signature_src %}<p class="signature-approval">Lu et approuvé</p><img class="signature-image" src="{{ signature_src }}" alt="Signature du bailleur">{% else %}<div class="signature-box" aria-hidden="true"></div>
+        {% if not signature_url(current_user, always=True) %}<p class="muted no-print"><small><a href="/settings/account#signature-title">Ajoutez votre signature</a> pour qu’elle soit imprimée ici.</small></p>{% endif %}{% endif %}
     </footer>
   </article>
 {% endblock %}

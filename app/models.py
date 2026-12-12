@@ -156,6 +156,9 @@ class User(SQLModel, table=True):
     call_import_dir: str | None = Field(default=None, max_length=500)
     # Landlord postal address printed on rent receipts (quittances).
     postal_address: str | None = Field(default=None, max_length=300)
+    # A handwritten signature is saved (user_signatures): known without loading the image, so
+    # every page can offer « Avec ma signature » without a query (services/signature.py).
+    has_signature: bool = Field(default=False)
     # Profile printed on documents (receipts, leases, letters): « Prénom Nom », phone, e-mail.
     first_name: str | None = Field(default=None, max_length=100)
     last_name: str | None = Field(default=None, max_length=100)

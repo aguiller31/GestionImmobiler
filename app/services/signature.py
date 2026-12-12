@@ -7,6 +7,7 @@ which PDF files embed as is (DCTDecode): no image decoding when a document is ge
 from __future__ import annotations
 
 import io
+from contextvars import ContextVar
 from datetime import datetime
 
 from app.timeutil import utcnow
@@ -14,9 +15,28 @@ from app.timeutil import utcnow
 from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlmodel import Session
 
-from app.models import UserSignature
+from app.models import User, UserSignature
 
 MAX_BYTES = 5 * 1024 * 1024
+# Printed above the signature image, as one writes it by hand under a document one accepts.
+APPROVAL = "Lu et approuvé"
+
+# Whether the documents of the current request carry the signature: a page or a PDF asked with
+# ``?signature=0`` leaves it out (middleware.SignatureChoiceMiddleware). Elsewhere it is printed.
+_wanted: ContextVar[bool] = ContextVar("signature_wanted", default=True)
+
+
+def wanted() -> bool:
+    return _wanted.get()
+
+
+def set_wanted(value: bool):
+    """Set the choice for the current request; returns the token for ``reset_wanted``."""
+    return _wanted.set(value)
+
+
+def reset_wanted(token) -> None:
+    _wanted.reset(token)
 MAX_SIZE = (900, 300)
 
 
@@ -62,6 +82,7 @@ def save(session: Session, user_id: int, raw: bytes) -> UserSignature:
     row = session.get(UserSignature, user_id) or UserSignature(user_id=user_id, jpeg=b"", width=1, height=1)
     row.jpeg, row.width, row.height, row.updated_at = jpeg, width, height, utcnow()
     session.add(row)
+    _flag(session, user_id, True)
     session.commit()
     return row
 
@@ -70,14 +91,31 @@ def delete(session: Session, user_id: int) -> None:
     row = session.get(UserSignature, user_id)
     if row is not None:
         session.delete(row)
-        session.commit()
+    _flag(session, user_id, False)
+    session.commit()
+
+
+def _flag(session: Session, user_id: int, value: bool) -> None:
+    user = session.get(User, user_id)
+    if user is not None and user.has_signature != value:
+        user.has_signature = value
+        session.add(user)
+
+
+def offered(user) -> bool:
+    """Whether to offer « Avec ma signature » to this user (no query: a column of the user)."""
+    return bool(getattr(user, "has_signature", False))
 
 
 
 
-def url(user) -> str | None:
-    """Address of the user's signature image for printable pages, or None."""
+def url(user, always: bool = False) -> str | None:
+    """Address of the user's signature image for printable pages, or None (also when this
+    request asked for no signature, unless ``always``: the settings page shows it)."""
     from sqlalchemy.orm import object_session
+
+    if not always and not wanted():
+        return None
 
     session = object_session(user) if user is not None else None
     row = get(session, user.id) if session is not None else None
@@ -85,13 +123,17 @@ def url(user) -> str | None:
 
 
 def pdf_lines(user, align: str = "left") -> list:
-    """The signature as a PDF line, or nothing. Looked up through the user's own session."""
+    """« Lu et approuvé » and the signature image, or nothing (no signature saved, or this
+    request asked for none). Looked up through the user's own session."""
     from sqlalchemy.orm import object_session
 
     from app.services.simple_pdf import Line
 
+    if not wanted():
+        return []
     session = object_session(user) if user is not None else None
     row = get(session, user.id) if session is not None else None
     if row is None:
         return []
-    return [Line(image=(row.jpeg, row.width, row.height), image_height=44, align=align, space_before=4)]
+    return [Line(APPROVAL, align=align, space_before=4),
+            Line(image=(row.jpeg, row.width, row.height), image_height=44, align=align, space_before=2)]
