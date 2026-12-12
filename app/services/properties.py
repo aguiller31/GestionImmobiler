@@ -90,6 +90,7 @@ def property_form_values(property_: Property | None = None) -> dict[str, str]:
             "surface_m2": "",
             "floor": "",
             "purchase_price": "",
+            "notary_fees": "",
             "purchase_date": "",
             "notes": "",
             "parent_id": "",
@@ -112,6 +113,7 @@ def property_form_values(property_: Property | None = None) -> dict[str, str]:
             if property_.purchase_price_cents is not None
             else ""
         ),
+        "notary_fees": notary_fees_text(property_),
         "purchase_date": property_.purchase_date.isoformat()
         if property_.purchase_date
         else "",
@@ -190,6 +192,8 @@ def parse_property_form(form, user: User, session: Session) -> dict[str, object]
     except (InvalidOperation, ValueError) as exc:
         raise ValueError("Le prix d’achat doit être un montant positif valide.") from exc
 
+    fees = parse_notary_fees(form.get("notary_fees")) if "notary_fees" in form else None
+
     purchase_date_text = str(form.get("purchase_date", "")).strip()
     try:
         purchase_date = date.fromisoformat(purchase_date_text) if purchase_date_text else None
@@ -242,6 +246,7 @@ def parse_property_form(form, user: User, session: Session) -> dict[str, object]
         "surface_m2": surface,
         "floor": floor,
         "purchase_price_cents": price_cents,
+        **({"notary_fees_cents": fees[0], "notary_fees_bp": fees[1]} if fees is not None else {}),
         "purchase_date": purchase_date,
         "notes": str(form.get("notes", "")).strip() or None,
         "parent_id": parent_id,
@@ -253,6 +258,54 @@ def parse_property_form(form, user: User, session: Session) -> dict[str, object]
         "rename_library_dir": form.get("rename_library_dir") == "on",
         **entity,
     }
+
+
+NOTARY_FEES_MAX_BP = 2000  # 20 %: above, the amount was surely typed as a percentage by mistake
+
+
+def parse_notary_fees(raw) -> tuple[int | None, int | None]:
+    """« 7,5 % » → (None, 750); « 15 000 » or « 15000,50 » → (1500000 / 1500050, None); empty →
+    (None, None)."""
+    text = "".join(str(raw or "").split()).replace("€", "").replace(",", ".")
+    if not text:
+        return None, None
+    percent = text.endswith("%")
+    try:
+        value = Decimal(text.rstrip("%"))
+        if not value.is_finite() or value < 0:
+            raise ValueError
+    except (InvalidOperation, ValueError) as exc:
+        raise ValueError("Les frais de notaire s’écrivent en euros (15 000) ou en pourcentage du prix (7,5 %).") from exc
+    if percent:
+        bp = int((value * 100).quantize(Decimal("1")))
+        if bp > NOTARY_FEES_MAX_BP:
+            raise ValueError("Les frais de notaire dépassent 20 % du prix : vérifiez le pourcentage.")
+        return None, bp
+    return int((value * 100).quantize(Decimal("1"))), None
+
+
+def notary_fees(property_) -> int | None:
+    """The fees in cents: the amount typed, or the percentage of the purchase price."""
+    if property_.notary_fees_cents is not None:
+        return property_.notary_fees_cents
+    if property_.notary_fees_bp is not None and property_.purchase_price_cents:
+        return property_.purchase_price_cents * property_.notary_fees_bp // 10_000
+    return None
+
+
+def acquisition_cost(property_) -> int | None:
+    """Price plus notary fees: the base of the yields and of the LMNP depreciation."""
+    if not property_.purchase_price_cents:
+        return None
+    return property_.purchase_price_cents + (notary_fees(property_) or 0)
+
+
+def notary_fees_text(property_) -> str:
+    if property_.notary_fees_bp is not None:
+        return f"{Decimal(property_.notary_fees_bp) / 100:f}".rstrip("0").rstrip(".").replace(".", ",") + " %"
+    if property_.notary_fees_cents is not None:
+        return f"{Decimal(property_.notary_fees_cents) / 100:.2f}".replace(".", ",")
+    return ""
 
 
 def create_property(

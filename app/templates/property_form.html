@@ -54,6 +54,10 @@
         <label for="purchase_price">Prix d’achat (€)
           <input id="purchase_price" name="purchase_price" inputmode="decimal" value="{{ values.purchase_price }}" placeholder="Ex. : 185000">
         </label>
+        <label for="notary_fees">Frais de notaire
+          <input id="notary_fees" name="notary_fees" inputmode="decimal" value="{{ values.notary_fees }}" placeholder="Ex. : 7,5 % ou 15000" aria-describedby="notary-help">
+          <small id="notary-help">En euros ou en % du prix d’achat. Ajoutés au prix pour les rendements et l’amortissement LMNP.</small>
+        </label>
         <label for="purchase_date">Date d’achat
           <input id="purchase_date" name="purchase_date" type="date" value="{{ values.purchase_date }}">
         </label>

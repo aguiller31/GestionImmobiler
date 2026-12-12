@@ -93,7 +93,9 @@ def depreciation(property_, year: int) -> int:
     """Straight-line depreciation of the building for the year (prorated the first year)."""
     from datetime import date
 
-    price, bought = property_.purchase_price_cents, property_.purchase_date
+    from app.services.properties import acquisition_cost
+
+    price, bought = acquisition_cost(property_), property_.purchase_date
     if not price or bought is None or bought.year > year:
         return 0
     base = price - price * LAND_SHARE_BP // 10_000

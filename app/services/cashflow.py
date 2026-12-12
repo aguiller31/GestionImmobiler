@@ -12,6 +12,7 @@ from sqlmodel import Session, select
 
 from app.models import ExpenseCategory, LoanApplication, LoanStatus, Property
 from app.services import loans as loans_svc
+from app.services.properties import acquisition_cost
 
 
 def compute(session: Session, property_: Property, row: dict, expenses: list, year: int) -> dict:
@@ -33,7 +34,7 @@ def compute(session: Session, property_: Property, row: dict, expenses: list, ye
             label = loans_svc.expense_label(loan, year)
             loan_years.append({"loan": loan, "entry": entry, "recorded": label in labels,
                                "outdated": label in labels and labels[label] != entry["deductible"]})
-    price = property_.purchase_price_cents
+    price = acquisition_cost(property_)
     net = row["rent"] + row["stays"] - kept
     cash = row["income"] - spent - loan_payments
     return {

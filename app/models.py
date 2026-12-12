@@ -412,6 +412,10 @@ class Property(SQLModel, table=True):
     surface_m2: float | None = Field(default=None)
     floor: str | None = Field(default=None, max_length=50)
     purchase_price_cents: int | None = Field(default=None)
+    # Notary fees (« frais de notaire »): an amount, or a share of the price in basis points
+    # (750 = 7,5 %); see services/properties.notary_fees.
+    notary_fees_cents: int | None = Field(default=None)
+    notary_fees_bp: int | None = Field(default=None)
     purchase_date: date | None = Field(default=None)
     is_furnished: bool | None = Field(default=None)
     # Description of the home for its leases (habitat, heating, annexes, equipment… as JSON, with

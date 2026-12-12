@@ -739,6 +739,10 @@ bar for its amount, « Voir les montants » for the table). « Taux d’encaisse
 was received with what was due for the months already due that year. A property's page adds the
 net yield and the cash flow of the year, also per month (FIN-005).
 
+The yields are computed on the acquisition cost: the purchase price plus the « Frais de notaire »
+of the property's general information, typed as an amount (« 15000 ») or a percentage of the
+price (« 7,5 % »). The LMNP depreciation of the building uses the same cost (FIN-006).
+
 ### Tax return
 
 « Finances → Déclaration » (previous year by default):
@@ -747,7 +751,7 @@ net yield and the cash flow of the year, also per month (FIN-005).
   real regime, and how a deficit splits between global income and carry-forward (TAX-001,
   TAX-002).
 - **Furnished** (LMNP, BIC): micro-BIC against the real regime with the depreciation of the
-  building (land share excluded, over 30 years) and of furniture, which may not create a deficit
+  building (price and notary fees, land share excluded, over 30 years) and of furniture, which may not create a deficit
   (TAX-003).
 
 ### Accounting export (FEC)

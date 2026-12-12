@@ -31,6 +31,7 @@ from app.models import (
     Tag,
     Tenant,
 )
+from app.services.properties import acquisition_cost
 from app.services.rent import paid_amounts
 from app.services.tenancy import _parse_money
 from app.services.text import normalize
@@ -409,7 +410,7 @@ def yearly_summary(session: Session, properties: list[Property], year: int) -> d
     for row in rows.values():
         row["income"] = row["rent"] + row["charges"] + row["stays"]
         row["result"] = row["income"] - row["expenses"]
-        price = row["property"].purchase_price_cents
+        price = acquisition_cost(row["property"])
         row["gross_yield"] = round(row["rent"] * 100 / price, 2) if price else None
         for key in ("rent", "charges", "stays", "income", "expenses", "result"):
             totals[key] += row[key]

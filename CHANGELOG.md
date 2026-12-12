@@ -6,7 +6,7 @@ unless `APP_VERSION` is set in `.env`.
 
 ## Unreleased
 
-Database migrations 33 to 48 run by themselves at start-up; take a backup before upgrading. The
+Database migrations 33 to 49 run by themselves at start-up; take a backup before upgrading. The
 new `letters`, `template_shares`, `bank_accounts`, `checklists`, `checklist_runs` and `contact_document_rules` tables are created
 at start-up too.
 
@@ -15,6 +15,9 @@ at start-up too.
   few weeks: « Reporter sur l’année suivante » leaves the lease's first year to the next one, whose
   statement then covers both periods, each prorated on its own expenses. The law asks for a yearly
   regularisation without a set date and allows three years to claim charges (RENT-033, migration 48).
+- « Frais de notaire » in the property's general information, as an amount (15 000) or a percentage
+  of the price (7,5 %). They are added to the price for the gross and net yields and for the LMNP
+  depreciation of the building (FIN-006, migration 49).
 
 ### Your own templates (« Mes modèles »)
 - A new page sets, per user, the lease's suggestions (hide built-in ones, add your own, own clauses

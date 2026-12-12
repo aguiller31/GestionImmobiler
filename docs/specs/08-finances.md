@@ -65,6 +65,15 @@ fees included).
 
 ## Bank
 
+### FIN-006 Notary fees
+
+**Statement.** A property SHALL take its notary fees as an amount or as a percentage of the
+purchase price (at most 20 %). The acquisition cost (price plus fees) SHALL be the base of the
+gross and net yields and of the LMNP depreciation of the building.
+
+**Verified by:**
+- `tests/test_cashflow.py::test_notary_fees_as_amount_or_percentage_raise_the_acquisition_cost`
+
 ### FIN-010 Bank statement import
 
 **Statement.** Bank statements SHALL be read from CSV (French or English number formats) and OFX.

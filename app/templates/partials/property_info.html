@@ -18,6 +18,7 @@
     {% if property.floor %}<div><dt>Étage</dt><dd>{{ property.floor }}</dd></div>{% endif %}
     {% if property.rent_reference_max_cents %}<div><dt>Encadrement des loyers</dt><dd>{{ property.rent_reference_max_cents|euros }} €/m² (majoré){% if rent_cap(property) %}, soit {{ rent_cap(property)|euros }} € hors charges au plus{% endif %}</dd></div>{% endif %}
     {% if property.purchase_price_cents is not none %}<div><dt>Prix d’achat</dt><dd>{{ property.purchase_price_cents|euros }} €</dd></div>{% endif %}
+    {% if notary_fees(property) is not none %}<div><dt>Frais de notaire</dt><dd>{{ notary_fees(property)|euros }} €{% if property.notary_fees_bp is not none %} ({{ notary_fees_text(property) }} du prix){% endif %}{% if acquisition_cost(property) %}, soit {{ acquisition_cost(property)|euros }} € au total{% endif %}</dd></div>{% endif %}
     {% if property.purchase_date %}<div><dt>Date d’achat</dt><dd>{{ property.purchase_date.strftime('%d/%m/%Y') }}</dd></div>{% endif %}
     {% if property.notes %}<div class="wide"><dt>Notes</dt><dd class="preserve-lines">{{ property.notes }}</dd></div>{% endif %}
   </dl>

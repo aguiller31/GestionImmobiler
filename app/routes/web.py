@@ -45,6 +45,7 @@ from app.models import (
     Tag,
     User,
 )
+from app.services import properties as property_costs
 from app.services import doc_suggest
 from app.services import contact_roles
 from app.services import access_items as access_items_svc
@@ -185,6 +186,9 @@ templates.env.globals["details_line"] = agenda_svc.details_line
 templates.env.globals["checklist_kinds"] = lambda: checklists_svc.KINDS
 templates.env.globals["insurance_due_date"] = tenant_insurance_svc.due_date
 templates.env.globals["month_chart"] = finances_month_chart
+templates.env.globals["notary_fees"] = property_costs.notary_fees
+templates.env.globals["notary_fees_text"] = property_costs.notary_fees_text
+templates.env.globals["acquisition_cost"] = property_costs.acquisition_cost
 
 
 # Changes whenever a stylesheet or script changes, so that browsers (and the

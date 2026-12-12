@@ -117,7 +117,7 @@
             {% if m.stays %}<tr><td>Locations courtes (montants payés par les voyageurs)</td><td class="amount">{{ m.stays|euros }} €</td></tr>{% endif %}
             <tr><td>Charges déductibles (dépenses saisies, commissions)</td><td class="amount">− {{ m.expenses|euros }} €</td></tr>
             <tr><th scope="row">Résultat avant amortissement</th><td class="amount">{{ m.before_depreciation|euros }} €</td></tr>
-            <tr><td>Amortissement du bâti déduit <small class="muted">(prix d’achat − 15 % de terrain, sur 30 ans)</small></td><td class="amount">− {{ m.depreciation_used|euros }} €</td></tr>
+            <tr><td>Amortissement du bâti déduit <small class="muted">(prix d’achat et frais de notaire − 15 % de terrain, sur 30 ans)</small></td><td class="amount">− {{ m.depreciation_used|euros }} €</td></tr>
             <tr><th scope="row">Résultat imposable au réel</th><td class="amount"><strong>{{ m.reel|euros }} €</strong></td></tr>
           </tbody>
         </table>

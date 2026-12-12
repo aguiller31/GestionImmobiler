@@ -17,6 +17,8 @@
       <label>Surface (m²) <input name="surface_m2" type="number" step="0.01" min="0" value="{{ values.surface_m2 }}"></label>
       <label>Étage <input name="floor" maxlength="50" value="{{ values.floor }}"></label>
       <label>Prix d’achat (€) <input name="purchase_price" inputmode="decimal" value="{{ values.purchase_price }}"></label>
+      <label>Frais de notaire <input name="notary_fees" inputmode="decimal" value="{{ values.notary_fees }}" placeholder="7,5 % ou 15000" aria-describedby="notary-help">
+        <small id="notary-help">En euros ou en % du prix (« 7,5 % »). Ajoutés au prix pour les rendements et l’amortissement LMNP.</small></label>
       <label>Date d’achat <input name="purchase_date" type="date" value="{{ values.purchase_date }}"></label>
       <label class="wide">Appartement associé (pour les parkings)
         <select name="parent_id">

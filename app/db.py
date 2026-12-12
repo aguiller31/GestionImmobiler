@@ -555,6 +555,12 @@ def _migration_deferred_settlement(connection) -> None:
     _add_column(connection, "charge_settlements", "deferred", "BOOLEAN NOT NULL DEFAULT 0")
 
 
+def _migration_notary_fees(connection) -> None:
+    # Notary fees of the purchase, as an amount or a percentage (services/properties.py).
+    _add_column(connection, "properties", "notary_fees_cents", "INTEGER")
+    _add_column(connection, "properties", "notary_fees_bp", "INTEGER")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -604,6 +610,7 @@ MIGRATIONS = [
     (46, _migration_default_document_date),
     (47, _migration_contact_gender),
     (48, _migration_deferred_settlement),
+    (49, _migration_notary_fees),
 ]
 
 

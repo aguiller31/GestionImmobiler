@@ -36,3 +36,46 @@ def test_net_yield_and_cash_flow(client_for, session):
     assert data["cash_flow"] == 900000 - 160000 - yearly
     page = client_for(owner).get(f"/properties/{home.id}/finances?year=2025")
     assert "Cash-flow" in page.text and "Rendement net" in page.text
+
+
+def test_notary_fees_as_amount_or_percentage_raise_the_acquisition_cost(client_for, session):
+    from app.models import Property
+    from app.services import properties, tax
+
+    assert properties.parse_notary_fees("7,5 %") == (None, 750)
+    assert properties.parse_notary_fees(" 15 000,50 € ") == (1_500_050, None)
+    assert properties.parse_notary_fees("") == (None, None)
+    for wrong in ("abc", "-3", "25 %"):
+        try:
+            properties.parse_notary_fees(wrong)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(wrong)
+
+    owner = create_user(session, "Claire")
+    home = create_property(session, owner.id, parse_property_form(
+        {"kind": "apartment", "name": "T2", "address": "1 rue X", "purchase_price": "200000",
+         "notary_fees": "7,5 %"}, owner, session))
+    assert (home.notary_fees_cents, home.notary_fees_bp) == (None, 750)
+    assert properties.notary_fees(home) == 1_500_000 and properties.acquisition_cost(home) == 21_500_000
+    assert properties.property_form_values(home)["notary_fees"] == "7,5 %"
+    tenant = save_tenant(session, home.id, {"name": "Léa", "rent_cents": 100000, "charges_cents": 0, "deposit_cents": 0,
+                                            "lease_start": date(2025, 1, 1), "rent_tracking_since": date(2025, 1, 1)})
+    for month in range(1, 13):
+        rent_svc.set_payment(session, tenant, f"2025-{month:02d}", True, owner.id)
+    summary = finances.yearly_summary(session, [home], 2025)
+    row = summary["rows"][0]
+    assert row["gross_yield"] == round(1_200_000 * 100 / 21_500_000, 2)  # 5,58 % instead of 6 %
+
+    client = client_for(owner)
+    client.post(f"/properties/{home.id}/edit", data={**properties.property_form_values(home), "notary_fees": "15000"})
+    session.refresh(home)
+    assert (home.notary_fees_cents, home.notary_fees_bp) == (1_500_000, None)
+    assert "Frais de notaire" in client.get(f"/properties/{home.id}").text
+    assert "prix d’achat + frais de notaire" in client.get(f"/properties/{home.id}/finances?year=2025").text
+
+    # LMNP: the fees are depreciated with the building.
+    item = Property(name="x", address="x", purchase_price_cents=3_000_000, notary_fees_bp=1000,
+                    purchase_date=date(2024, 1, 1))
+    assert tax.depreciation(item, 2025) == 3_300_000 * 85 // 100 // 30
