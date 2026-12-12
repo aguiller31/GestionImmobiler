@@ -807,3 +807,54 @@ def test_events_and_tasks_carry_time_place_people_and_notes(session, client):
     assert f"DUE:{stamp}T101500" in todo and "LOCATION:Cave" in todo and "Code 1234\\nAvec : Plomberie" in todo
     plain = calendar_sync.event_ics("p@x", day, "Rappel", home, None, "")
     assert f"DTSTART;VALUE=DATE:{stamp}" in plain and "TRANSP:TRANSPARENT" in plain
+
+
+def test_first_months_regularisation_deferred_to_next_year(session, client):
+    from app.models import ChargeSettlement
+    from app.services import charges
+
+    alice = create_user(session, "Alice")
+    home = _property(session, alice, "Appart")
+    # Arrived on 1 December 2025: December is regularised with 2026.
+    tenant = _tenant(session, home.id, lease_start=date(2025, 12, 1), charges_cents=5000,
+                     rent_tracking_since=date(2025, 12, 1))
+    _recoverable(session, home.id, date(2025, 6, 1), 36500)
+    _recoverable(session, home.id, date(2026, 6, 1), 73000)
+    client.cookies.set("current_user_id", str(alice.id))
+    url = f"/properties/{home.id}/tenants/{tenant.id}/charges/2025"
+
+    first = charges.statement_for(session, home, tenant.id, 2025)["statement"]
+    assert first["can_defer"] and not first["deferred"] and first["share_cents"] == 3100  # 31 days
+    assert "Reporter sur 2026" in client.get(f"/properties/{home.id}/finances?year=2025").text
+    assert client.post(f"{url}/defer", follow_redirects=False).status_code == 303
+    row = session.exec(select(ChargeSettlement)).one()
+    assert row.deferred and charges.get_settlement(session, tenant.id, 2025) is None
+    assert charges.statement_for(session, home, tenant.id, 2025)["statement"]["deferred"]
+    assert "reportée sur 2026" in client.get(f"/properties/{home.id}/finances?year=2025").text
+    page = client.get(url).text
+    assert "Annuler le report" in page and "Enregistrer la régularisation" not in page
+
+    both = charges.statement_for(session, home, tenant.id, 2026)["statement"]
+    assert both["carried"]["share_cents"] == 3100 and both["period_start"] == date(2025, 12, 1)
+    assert both["share_cents"] == 73000 + 3100
+    assert both["provisions_cents"] == 13 * 5000 and both["months"] == 13
+    assert both["suggested_provision_cents"] == 6083  # from 2026 alone
+    page = client.get(f"/properties/{home.id}/tenants/{tenant.id}/charges/2026")
+    assert "Report de 2025" in page.text
+
+    # The 2026 regularisation is recorded and settled: the deferral can no longer be undone.
+    client.post(f"/properties/{home.id}/tenants/{tenant.id}/charges/2026", data={"share": "761,00", "provisions": "650,00"})
+    client.post(f"/properties/{home.id}/tenants/{tenant.id}/charges/2026/settle", data={"settled": "1"})
+    response = client.post(f"{url}/defer", data={"undo": "1"}, follow_redirects=False)
+    assert "error=" in response.headers["location"]
+    client.post(f"/properties/{home.id}/tenants/{tenant.id}/charges/2026/settle", data={"settled": "0"})
+    client.post(f"{url}/defer", data={"undo": "1"})
+    assert charges.statement_for(session, home, tenant.id, 2026)["statement"]["carried"] is None
+    assert len(session.exec(select(ChargeSettlement)).all()) == 1  # only 2026's
+
+    # Only the first year of a lease can wait.
+    assert not charges.can_defer(tenant, 2026)
+    response = client.post(f"/properties/{home.id}/tenants/{tenant.id}/charges/2026/defer", follow_redirects=False)
+    assert "error=" in response.headers["location"]
+    ended = _tenant(session, home.id, name="Durand", lease_start=date(2025, 11, 1), lease_end=date(2025, 12, 31))
+    assert not charges.can_defer(ended, 2025)

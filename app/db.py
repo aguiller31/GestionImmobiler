@@ -550,6 +550,11 @@ def _migration_contact_gender(connection) -> None:
     _add_column(connection, "contacts", "gender", "VARCHAR(10) NOT NULL DEFAULT 'unknown'")
 
 
+def _migration_deferred_settlement(connection) -> None:
+    # The charges of a lease's first months regularised with the next year (services/charges.py).
+    _add_column(connection, "charge_settlements", "deferred", "BOOLEAN NOT NULL DEFAULT 0")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -598,6 +603,7 @@ MIGRATIONS = [
     (45, _migration_candidate_reply_days),
     (46, _migration_default_document_date),
     (47, _migration_contact_gender),
+    (48, _migration_deferred_settlement),
 ]
 
 

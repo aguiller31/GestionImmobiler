@@ -196,6 +196,16 @@ the year, prorate them by days of occupation, compare them with the provisions a
 - `tests/test_landlord_tools.py::test_charge_statement_prorates_by_days_and_compares_provisions`
 - `tests/test_landlord_tools.py::test_charge_settlement_routes`
 
+### RENT-033 First months regularised with the next year
+
+**Statement.** The regularisation of a lease's first year, when the lease is still running at its
+end, MAY be deferred to the next year: the next year's statement SHALL then add the deferred
+period's share and provisions and start at the lease's start; the deferral SHALL be undone only
+while the next year's regularisation is not settled, and SHALL be refused for any other year.
+
+**Verified by:**
+- `tests/test_landlord_tools.py::test_first_months_regularisation_deferred_to_next_year`
+
 ### RENT-031 Rent control cap
 
 **Statement.** A property MAY have a reference rent and an increased reference rent per m²

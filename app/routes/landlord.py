@@ -657,6 +657,11 @@ async def charge_settlement_mail(
     balance = row.balance_cents
     lines = [f"Bonjour,", "", f"Voici la régularisation des charges {year} pour {property_.address or property_.name} "
              f"(du {statement['period_start'].strftime('%d/%m/%Y')} au {statement['period_end'].strftime('%d/%m/%Y')}).", ""]
+    if statement["carried"]:
+        before = statement["carried"]
+        lines += [f"- Report de {year - 1} (du {before['period_start'].strftime('%d/%m/%Y')} au "
+                  f"{before['period_end'].strftime('%d/%m/%Y')}) : {euros(before['share_cents'])} € de charges, "
+                  f"{euros(before['provisions_cents'])} € de provisions"]
     lines += [f"- {item['label']} : {euros(item['share'])} €" for item in statement["categories"]]
     lines += ["", f"Charges réelles à votre charge : {euros(row.charges_share_cents)} €",
               f"Provisions versées : {euros(row.provisions_cents)} €", ""]
@@ -702,6 +707,31 @@ async def settle_charge_settlement(
     return RedirectResponse(
         _safe_next(form.get("next"), _charges_url(property_id, tenant_id, year)), status_code=303
     )
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/charges/{year}/defer")
+async def defer_charge_settlement(
+    property_id: int, tenant_id: int, year: int, request: Request,
+    session: Session = Depends(get_session),
+):
+    """« Reporter sur la régularisation de l’année suivante » (first year of a lease), or back
+    (``undo``): the next year's regularisation then covers both periods."""
+    user = _require_user(request, session)
+    _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    form = await request.form()
+    url = _safe_next(form.get("next"), _charges_url(property_id, tenant_id, year))
+    try:
+        if form.get("undo"):
+            charges_svc.undefer(session, tenant, year)
+            text = f"Régularisation des charges {year} de {tenant.name} : faite à part de nouveau"
+        else:
+            charges_svc.defer(session, tenant, year, user.id)
+            text = f"Régularisation des charges {year} de {tenant.name} reportée sur {year + 1}"
+    except ValueError as exc:
+        return RedirectResponse(f"{_charges_url(property_id, tenant_id, year)}?error={quote(str(exc))}", status_code=303)
+    log_activity(session, property_id, user.id, "charge_settlement", text, "tenant", tenant.id)
+    return RedirectResponse(url, status_code=303)
 
 
 @router.post("/properties/{property_id}/tenants/{tenant_id}/charges/{year}/delete")

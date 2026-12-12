@@ -1737,6 +1737,9 @@ class ChargeSettlement(SQLModel, table=True):
     created_by: int | None = Field(
         default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False)
     )
+    # The first (partial) year of a lease left to the next year's regularisation, which then
+    # covers both (services/charges.py): no amount is kept on this row.
+    deferred: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default="0"))
 
 
 class CalendarAccount(SQLModel, table=True):

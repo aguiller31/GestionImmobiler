@@ -20,6 +20,21 @@
 
     <section class="settlement-panel" aria-labelledby="settlement-title">
       <h2 id="settlement-title">Où en est cette régularisation ?</h2>
+      {% set defer_url = '/properties/' ~ property.id ~ '/tenants/' ~ tenant.id ~ '/charges/' ~ year ~ '/defer' %}
+      {% if statement.deferred %}
+        <p class="notice">Ces mois sont reportés sur la <a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/charges/{{ year + 1 }}">régularisation {{ year + 1 }}</a>, qui couvrira les deux périodes.</p>
+        <form method="post" action="{{ defer_url }}" class="inline-form"><input type="hidden" name="undo" value="1">
+          <button type="submit" class="compact secondary outline">Annuler le report et régulariser {{ year }} à part</button></form>
+      {% elif statement.carried %}
+        <p class="notice">Cette régularisation inclut les premiers mois du bail, du {{ statement.carried.period_start.strftime('%d/%m/%Y') }} au {{ statement.carried.period_end.strftime('%d/%m/%Y') }}, reportés de {{ year - 1 }}.</p>
+      {% elif statement.can_defer and not settlement %}
+        <details class="form-section">
+          <summary>Reporter sur la régularisation {{ year + 1 }}</summary>
+          <p>Le bail a commencé le {{ tenant.lease_start.strftime('%d/%m/%Y') }} : plutôt que de régulariser ces quelques mois dès maintenant, ils peuvent l’être avec l’année {{ year + 1 }}, chaque période sur ses propres dépenses. C’est permis : la loi demande une régularisation annuelle sans en fixer la date, et les charges se réclament pendant 3 ans (loi du 6 juillet 1989, art. 7-1 et 23). Si elle arrive après la fin de {{ year + 1 }}, le locataire peut demander à payer ces charges en 12 mensualités.</p>
+          <form method="post" action="{{ defer_url }}"><button type="submit" class="secondary">Reporter sur {{ year + 1 }}</button></form>
+        </details>
+      {% endif %}
+      {% if not statement.deferred %}
       <ol class="settlement-steps">
         <li class="{{ 'done' if settlement else 'current' }}"><strong>Vérifier</strong> les montants ci-dessous (dépenses « récupérables » saisies pour {{ year }}).</li>
         <li class="{{ 'done' if settlement and settlement.settled_at else ('current' if settlement else '') }}"><strong>Enregistrer</strong> puis imprimer ou envoyer ce décompte au locataire.</li>
@@ -66,6 +81,7 @@
           </div>
         {% endif %}
       {% endif %}
+      {% endif %}
 
       {% if settlement and statement.days and tenant.lease_end is none %}
         <details class="form-section">
@@ -95,7 +111,7 @@
   <article class="rent-receipt charge-statement">
     <header>
       <h1>Régularisation des charges locatives {{ year }}</h1>
-      <p class="receipt-period">Période d’occupation : du {{ statement.period_start.strftime('%d/%m/%Y') }} au {{ statement.period_end.strftime('%d/%m/%Y') }} ({{ statement.days }} jours)</p>
+      <p class="receipt-period">Période d’occupation : du {{ statement.period_start.strftime('%d/%m/%Y') }} au {{ statement.period_end.strftime('%d/%m/%Y') }} ({{ statement.days + (statement.carried.days if statement.carried else 0) }} jours{% if statement.carried %}, dont {{ statement.carried.days }} reportés de {{ year - 1 }}{% endif %})</p>
     </header>
     <div class="receipt-parties">
       <section>
@@ -112,7 +128,7 @@
 
     <section>
       <h2>Charges récupérables de l’année</h2>
-      {% if statement.categories %}
+      {% if statement.categories or statement.carried %}
         <div class="table-wrap">
           <table class="receipt-amounts statement-table">
             <thead><tr><th scope="col">Nature</th><th scope="col">Montant de l’année</th><th scope="col">Part du locataire</th></tr></thead>
@@ -121,6 +137,7 @@
                 <tr><th scope="row">{{ item.label }}</th><td>{{ item.total|euros }} €</td><td>{{ item.share|euros }} €</td></tr>
               {% endfor %}
             </tbody>
+            {% if statement.carried %}<tbody><tr><th scope="row">Report de {{ year - 1 }} (du {{ statement.carried.period_start.strftime('%d/%m/%Y') }} au {{ statement.carried.period_end.strftime('%d/%m/%Y') }})</th><td>—</td><td>{{ statement.carried.share_cents|euros }} €</td></tr></tbody>{% endif %}
             <tfoot><tr><th scope="row">Total</th><td>{{ data.total_cents|euros }} €</td><td>{{ statement.share_cents|euros }} €</td></tr></tfoot>
           </table>
         </div>

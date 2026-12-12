@@ -298,19 +298,33 @@
                 {% set settlement = item.settlement %}
                 {% set balance = settlement.balance_cents if settlement else item.balance_cents %}
                 <tr>
-                  <th scope="row">{{ item.tenant.name }}<br><small class="muted">{{ item.period_start.strftime('%d/%m') }} → {{ item.period_end.strftime('%d/%m') }}</small></th>
+                  <th scope="row">{{ item.tenant.name }}<br><small class="muted">{{ item.period_start.strftime('%d/%m/%Y' if item.carried else '%d/%m') }} → {{ item.period_end.strftime('%d/%m') }}{% if item.carried %} · avec le report de {{ year - 1 }}{% endif %}</small></th>
                   <td>{{ (settlement.charges_share_cents if settlement else item.share_cents)|euros }} €</td>
                   <td>{{ (settlement.provisions_cents if settlement else item.provisions_cents)|euros }} €</td>
                   <td class="{{ 'negative' if balance > 0 else 'positive' }}">
                     {% if balance > 0 %}{{ balance|euros }} € <small>dus par le locataire</small>{% elif balance < 0 %}{{ (-balance)|euros }} € <small>à rembourser</small>{% else %}0,00 €{% endif %}
                   </td>
-                  <td>{% if settlement and settlement.settled_at %}<span class="badge success">réglée</span>{% elif settlement %}<span class="badge warning">à régler</span>{% else %}<span class="badge">à faire</span>{% endif %}</td>
-                  <td><a role="button" class="compact {{ '' if not settlement else 'secondary outline' }}" href="/properties/{{ property.id }}/tenants/{{ item.tenant.id }}/charges/{{ year }}">{{ 'Ouvrir le décompte' if settlement else 'Régulariser' }}</a></td>
+                  {% set defer_url = '/properties/' ~ property.id ~ '/tenants/' ~ item.tenant.id ~ '/charges/' ~ year ~ '/defer' %}
+                  {% set back = '/properties/' ~ property.id ~ '/finances?year=' ~ year ~ '#regularisation' %}
+                  <td>{% if item.deferred %}<span class="badge">reportée sur {{ year + 1 }}</span>{% elif settlement and settlement.settled_at %}<span class="badge success">réglée</span>{% elif settlement %}<span class="badge warning">à régler</span>{% else %}<span class="badge">à faire</span>{% endif %}</td>
+                  <td>
+                    {% if item.deferred %}
+                      <form method="post" action="{{ defer_url }}"><input type="hidden" name="undo" value="1"><input type="hidden" name="next" value="{{ back }}">
+                        <button type="submit" class="compact secondary outline">Annuler le report</button></form>
+                    {% else %}
+                      <a role="button" class="compact {{ '' if not settlement else 'secondary outline' }}" href="/properties/{{ property.id }}/tenants/{{ item.tenant.id }}/charges/{{ year }}">{{ 'Ouvrir le décompte' if settlement else 'Régulariser' }}</a>
+                      {% if item.can_defer and not settlement %}
+                        <form method="post" action="{{ defer_url }}"><input type="hidden" name="next" value="{{ back }}">
+                          <button type="submit" class="link-button" title="Arrivé(e) le {{ item.tenant.lease_start.strftime('%d/%m/%Y') }} : ces mois seront régularisés avec l’année {{ year + 1 }}">Reporter sur {{ year + 1 }}</button></form>
+                      {% endif %}
+                    {% endif %}
+                  </td>
                 </tr>
               {% endfor %}
             </tbody>
           </table>
         </div>
+        {% if reg.statements|selectattr('can_defer')|list %}<p class="muted"><small>Un locataire arrivé en cours d’année (en décembre par exemple) : « Reporter sur {{ year + 1 }} » régularise ces premiers mois avec l’année suivante, chaque période sur ses propres dépenses. La loi demande une régularisation annuelle sans en fixer la date ; les charges se réclament pendant 3 ans, et si la régularisation arrive après la fin de l’année suivante, le locataire peut demander à la payer en 12 mensualités (loi du 6 juillet 1989, art. 7-1 et 23).</small></p>{% endif %}
         {% if year == today.year %}<p class="muted"><small>L’année n’est pas terminée : ces montants sont provisoires. La régularisation se fait en général une fois toutes les factures de l’année reçues.</small></p>{% endif %}
       {% else %}
         <p class="empty-state">Aucun locataire n’occupait ce bien en {{ year }} : rien à régulariser.</p>

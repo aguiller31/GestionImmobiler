@@ -481,6 +481,14 @@ with the provisions received, prorated by days of occupation and split between o
 (RENT-030). Each lease opens a printable statement you can adjust, record, mark as paid or
 refunded, and apply the suggested new provision.
 
+When a lease starts late in the year, « Reporter sur l’année suivante » leaves its first months
+to the next year's regularisation, which then covers both periods (« Report de 2025 » line); the
+suggested provision is computed on the full year only. The law (loi du 6 juillet 1989, art. 23)
+asks for a yearly regularisation but sets no date; charges can be claimed for three years
+(art. 7-1), and a regularisation made after the end of the following year can be paid by the
+tenant in twelve monthly instalments. « Annuler le report » brings it back, as long as the next
+year's regularisation is not paid (RENT-033).
+
 ## Candidates
 
 The « Candidats » tab follows the people applying to rent the property. The table compares

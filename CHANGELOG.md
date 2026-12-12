@@ -6,9 +6,15 @@ unless `APP_VERSION` is set in `.env`.
 
 ## Unreleased
 
-Database migrations 33 to 47 run by themselves at start-up; take a backup before upgrading. The
+Database migrations 33 to 48 run by themselves at start-up; take a backup before upgrading. The
 new `letters`, `template_shares`, `bank_accounts`, `checklists`, `checklist_runs` and `contact_document_rules` tables are created
 at start-up too.
+
+### Finances and charges
+- A tenant who arrived late in the year (in December) need not be asked for a regularisation of a
+  few weeks: « Reporter sur l’année suivante » leaves the lease's first year to the next one, whose
+  statement then covers both periods, each prorated on its own expenses. The law asks for a yearly
+  regularisation without a set date and allows three years to claim charges (RENT-033, migration 48).
 
 ### Your own templates (« Mes modèles »)
 - A new page sets, per user, the lease's suggestions (hide built-in ones, add your own, own clauses
