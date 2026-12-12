@@ -285,3 +285,18 @@ own texts SHALL take the variables `{civilité}`, `{nom_civilité}` and `{genre}
 - `tests/test_civility.py::test_gender_labels_and_agreement`
 - `tests/test_civility.py::test_contact_gender_addresses_letters_and_e_mails`
 
+### CON-014 Tenants and guarantors follow their contact card
+
+**Statement.** The contact card SHALL be the reference for the people of a lease. An edit of a
+contact SHALL reach the leases' guarantors linked to it (name, e-mail, phone, address), the
+tenants linked to it (e-mail, phone, and the name when it showed the old one) and its candidates.
+An edit of a guarantor on « Locataires et historique » SHALL reach its contact (name, e-mail,
+phone, address; the previous e-mail and phone kept as secondary values), and an edit of a tenant
+SHALL reach its contact (e-mail, phone, and the name when the contact showed the old one); the
+other copies of that contact SHALL follow. Saving a contact SHALL link the guarantors left without
+a contact on the properties where it is a guarantor, by name or e-mail. Only the user's own
+contacts SHALL be changed.
+
+**Verified by:**
+- `tests/test_guarantees.py::test_guarantor_and_tenant_follow_their_contact_card_both_ways`
+

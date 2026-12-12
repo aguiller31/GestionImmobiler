@@ -51,7 +51,7 @@ from app.services.contacts import (
     suggest_document_links,
 )
 from app.services import contact_roles as roles_svc
-from app.services import civility, contact_rules
+from app.services import civility, contact_rules, contact_sync
 from app.services.text import normalize
 from app.services.contact_points import normalize_phone
 from urllib.parse import quote
@@ -542,6 +542,7 @@ async def edit_contact(
     session.add(contact)
     apply_primary_points(session, contact, old_email, old_phone)
     rename_on_leases(session, contact, old_name)
+    contact_sync.from_contact(session, contact, old_name)
     session.commit()
     return RedirectResponse(f"/contacts/{contact_id}", status_code=303)
 

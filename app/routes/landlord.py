@@ -1607,12 +1607,20 @@ async def edit_guarantee(
     user = _require_user(request, session)
     property_ = _editable_property(session, property_id, user.id)
     tenant = _member_tenant(session, property_id, tenant_id)
+    from app.models import LeaseGuarantee
+    from app.services import contact_sync
+
+    before = session.get(LeaseGuarantee, guarantee_id)
+    old_name = before.name if before is not None else None
     try:
         row = guarantees_svc.update(session, tenant, guarantee_id, await request.form())
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    # The guarantor's contact card takes the change, and the other copies follow it.
+    contact_sync.to_contact(session, row.contact_id, user.id, name=row.name, old_name=old_name, email=row.email,
+                            phone=row.phone, address=row.address, same_person=True)
     log_activity(session, property_id, user.id, "guarantee", f"Garantie modifiée sur le bail de {tenant.name} : {row.name}",
                  "tenant", tenant.id)
     if request.headers.get("HX-Request"):

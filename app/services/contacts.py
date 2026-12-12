@@ -119,6 +119,9 @@ def _mirror_on_leases(session: Session, contact: Contact) -> None:
         if tenant.email != contact.email or tenant.phone != contact.phone:
             tenant.email, tenant.phone = contact.email, contact.phone
             session.add(tenant)
+    from app.services import contact_sync  # noqa: PLC0415
+
+    contact_sync.mirror(session, contact)  # the guarantors of the leases and the candidates too
 
 
 _TENANT_ROLES = (ContactRole.TENANT, ContactRole.FORMER_TENANT)

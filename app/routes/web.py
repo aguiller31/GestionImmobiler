@@ -141,7 +141,6 @@ from app.services.tenancy import (
 )
 from app.services.contacts import (
     contact_is_visible,
-    sync_tenant_points,
     create_contact,
     link_property as link_contact_property,
     list_contacts_for_property,
@@ -1493,10 +1492,14 @@ def _member_tenant(
     return tenant
 
 
-def _sync_tenant_contact(session: Session, tenant: Tenant, user_id: int) -> None:
-    """Copy the tenant's phone/e-mail onto their (own) contact for call/e-mail matching."""
+def _sync_tenant_contact(session: Session, tenant: Tenant, user_id: int, old_name: str | None = None) -> None:
+    """Copy the tenant's name (when the contact showed the old one), phone and e-mail onto their
+    (own) contact; the contact's other copies follow (services/contact_sync.py)."""
+    from app.services import contact_sync  # noqa: PLC0415
+
     if tenant.contact_id is not None and contact_is_visible(session, tenant.contact_id, user_id):
-        sync_tenant_points(session, tenant.contact_id, tenant.phone, tenant.email)
+        contact_sync.to_contact(session, tenant.contact_id, user_id, name=tenant.name, old_name=old_name,
+                                email=tenant.email, phone=tenant.phone)
 
 
 def _member_event(session: Session, property_id: int, event_id: int) -> Event:
@@ -1620,9 +1623,10 @@ async def edit_tenant(
             contact.id for contact in list_contacts_for_property(session, property_id, user.id)
         }:
             raise ValueError("Le contact doit être lié à ce bien.")
+        old_name = tenant.name
         tenant = save_tenant(session, property_id, values, tenant)
         log_activity(session, property_id, user.id, "tenant_edit", f"Locataire modifié : {tenant.name}", "tenant", tenant.id)
-        _sync_tenant_contact(session, tenant, user.id)
+        _sync_tenant_contact(session, tenant, user.id, old_name)
         if tenant.contact_id is not None:
             role = (
                 ContactRole.TENANT

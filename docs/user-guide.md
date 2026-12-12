@@ -857,6 +857,11 @@ e-mails address the tenant, candidate or guarantor linked to it: « Bonjour Mada
 « Madame, Monsieur » and the name alone. In your own texts, `{civilité}`, `{nom_civilité}` and
 `{genre}` give the same (CON-013).
 
+The contact card is the reference for the people of a lease: change a guarantor or a tenant on
+« Locataires et historique » and its card follows; change the card and the lease follows (the
+guarantor's name, e-mail, phone and address; the tenant's e-mail, phone and name). Old e-mail
+addresses and numbers stay on the card as secondary values (CON-014).
+
 ### Exchanges
 
 Each contact has a timeline « Échanges », also shown on the property page: e-mails, calls, visits
