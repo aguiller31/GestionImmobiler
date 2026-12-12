@@ -21,8 +21,10 @@ class Topic:
 P = r"/properties/\d+"
 
 TOPICS: tuple[Topic, ...] = (
-    Topic("dashboard", "Mes biens", r"/", (
+    Topic("dashboard", "Accueil", r"/", (
         "L’accueil réunit vos biens, les échéances proches et les loyers du mois."), (
+        ("Les tuiles", "Chaque partie de l’application est une tuile : un clic l’ouvre, « ? » (ou le "
+         "survol à la souris) explique en détail à quoi elle sert. Le menu mène aux mêmes endroits."),
         ("Ajouter un bien", "« Nouveau bien » : un nom, une adresse et le type suffisent ; le reste se "
          "complète plus tard depuis la page du bien."),
         ("Échéances", "Les tâches datées, fins de bail, révisions de loyer, diagnostics à refaire… Les "
@@ -32,6 +34,8 @@ TOPICS: tuple[Topic, ...] = (
     Topic("property", "Page d’un bien", P, (
         "La fiche du bien : ses informations, le bail en cours, ce qu’il reste à faire et l’historique. "
         "Les onglets en haut mènent aux documents, photos, finances, contrats, inventaire…"), (
+        ("Accueil", "La page s’ouvre sur une tuile par espace du bien, avec où il en est (documents, "
+         "tâches, loyers en retard…). « ? » sur une tuile explique en détail à quoi sert l’espace."),
         ("Aperçu", "Adresse, caractéristiques, informations clés (codes, compteurs) et locataire en place."),
         ("À faire", "Une liste de tâches avec une date, une heure, un lieu et des personnes si besoin. "
          "Le crayon modifie une tâche, la case la marque comme faite."),

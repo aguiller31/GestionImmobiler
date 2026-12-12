@@ -5,7 +5,7 @@
   {% set kind_labels = {'apartment': 'Appartement', 'parking': 'Parking', 'cellar': 'Cave', 'other': 'Autre'} %}
   <div class="page-heading dashboard-heading">
     <div>
-      <h1>Mes biens</h1>
+      <h1>Accueil</h1>
       {% if current_user %}<p class="page-intro">Bonjour {{ current_user.name }}{% if properties %}, voici où en sont vos locations.{% else %}.{% endif %}</p>{% endif %}
     </div>
     {% if current_user %}<a role="button" href="/properties/new">{{ icon('plus') }} Ajouter un bien</a>{% endif %}
@@ -66,8 +66,18 @@
       </article>
     {% endif %}
 
+    {% from "partials/app_tiles.html" import app_tiles %}
+    {% if home_apps %}
+      <section class="app-home" aria-labelledby="app-home-title">
+        <h2 id="app-home-title">Que voulez-vous faire ?</h2>
+        <p class="muted">Chaque partie de l’application est présentée ici. Cliquez sur une tuile pour l’ouvrir, ou sur « ? » (ou survolez-la) pour savoir à quoi elle sert. Le menu de gauche mène aux mêmes endroits.</p>
+        {{ app_tiles(home_apps, "home", "Parties de l’application") }}
+      </section>
+    {% endif %}
+
     <div class="dashboard-layout">
       <div class="dashboard-main">
+        <h2 id="mes-biens" class="section-title">Mes biens <small class="muted">— chacun a sa page d’accueil avec ses propres espaces</small></h2>
     {% if properties %}
         <div class="property-grid">
           {% for property in properties %}
@@ -149,5 +159,11 @@
   
       </aside>
     </div>
+    {% if home_tools %}
+      <section class="app-home app-home-tools" aria-labelledby="app-tools-title">
+        <h2 id="app-tools-title">Outils</h2>
+        {{ app_tiles(home_tools, "tools", "Outils", size="small") }}
+      </section>
+    {% endif %}
   {% endif %}
 {% endblock %}

@@ -604,6 +604,7 @@
     const select = (index, { remember = true } = {}) => {
       panels.forEach((panel, i) => { panel.hidden = i !== index; });
       links.forEach((link) => {
+        if (link.hasAttribute("data-tile")) return; // a tile of « Accueil », not the tab bar
         if (link.dataset.tabLink === keys[index]) link.setAttribute("aria-current", "page");
         else link.removeAttribute("aria-current");
       });
@@ -637,6 +638,7 @@
       if (index < 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
       event.preventDefault();
       select(index);
+      if (link.hasAttribute("data-tile")) window.scrollTo(0, 0);
     }));
     window.addEventListener("hashchange", () => {
       const index = fromHash();
@@ -714,3 +716,46 @@ document.addEventListener("change", (event) => {
   const boxes = form.querySelectorAll('input[name="done"]');
   count.textContent = `${[...boxes].filter((box) => box.checked).length}/${boxes.length}`;
 });
+
+// Tiles of « Accueil » (partials/app_tiles.html): « ? » opens the help popover, placed under the
+// tile (above when there is no room); with a mouse, resting on a tile shows it too.
+(() => {
+  const place = (tip) => {
+    const tile = tip.closest("[data-app-tile]");
+    if (!tile) return;
+    const box = tile.getBoundingClientRect();
+    const width = tip.offsetWidth;
+    const height = tip.offsetHeight;
+    const left = Math.min(Math.max(8, box.left), window.innerWidth - width - 8);
+    const below = box.bottom + 6;
+    const top = below + height > window.innerHeight - 8 ? Math.max(8, box.top - height - 6) : below;
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+  };
+  document.addEventListener("toggle", (event) => {
+    if (event.target.classList?.contains("app-tile-tip") && event.newState === "open") place(event.target);
+  }, true);
+  let timer = null;
+  document.addEventListener("pointerover", (event) => {
+    if (event.pointerType !== "mouse") return;
+    const tile = event.target.closest?.("[data-app-tile]");
+    if (!tile || tile.contains(event.relatedTarget)) return;
+    const tip = tile.querySelector(".app-tile-tip");
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      document.querySelectorAll(".app-tile-tip:popover-open").forEach((open) => { if (open !== tip) open.hidePopover(); });
+      if (tip && !tip.matches(":popover-open")) tip.showPopover?.();
+    }, 450);
+  });
+  document.addEventListener("pointerout", (event) => {
+    if (event.pointerType !== "mouse") return;
+    const tile = event.target.closest?.("[data-app-tile]");
+    if (!tile || tile.contains(event.relatedTarget)) return;
+    clearTimeout(timer);
+    const tip = tile.querySelector(".app-tile-tip");
+    if (tip?.matches(":popover-open")) tip.hidePopover();
+  });
+  window.addEventListener("scroll", () => {
+    document.querySelectorAll(".app-tile-tip:popover-open").forEach((tip) => tip.hidePopover());
+  }, { passive: true });
+})();

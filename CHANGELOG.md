@@ -10,6 +10,13 @@ Database migrations 33 to 50 run by themselves at start-up; take a backup before
 new `letters`, `template_shares`, `bank_accounts`, `checklists`, `checklist_runs` and `contact_document_rules` tables are created
 at start-up too.
 
+### Home pages
+- « Accueil » presents every area of the application as an app tile with what it is for, a live
+  status (documents, deadlines in 30 days, late rents…) and a detailed help in a popover (« ? » or
+  hovering). Each property opens on its own « Accueil » with one tile per tab (Aperçu, À faire,
+  Échanges, Documents, Photos, Finances, Contrats, Inventaire, États des lieux, Candidats…),
+  adapted to its kind; the tab bar and the sidebar stay (UI-024).
+
 ### Finances and charges
 - A tenant who arrived late in the year (in December) need not be asked for a regularisation of a
   few weeks: « Reporter sur l’année suivante » leaves the lease's first year to the next one, whose

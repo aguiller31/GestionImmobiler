@@ -2454,6 +2454,110 @@ li.step-done strong { color: var(--muted); text-decoration: line-through; text-d
 .login-demo p { margin: 0 0 .6rem; color: var(--muted); font-size: var(--text-sm); }
 .login-demo [role="button"] { width: 100%; margin: 0; }
 .demo-wait progress { margin: .5rem 0; }
+
+/* ------------------------------------------------------------- app tiles (« Accueil ») */
+.app-home { margin: 0 0 1.5rem; }
+.app-home > h2 { margin: 0 0 .2rem; font-size: var(--text-lg); }
+.app-home > p { margin: 0 0 .8rem; max-width: 72ch; font-size: var(--text-sm); }
+.section-title { margin: 0 0 .6rem; font-size: var(--text-lg); }
+.section-title small { font-size: var(--text-sm); font-weight: 400; }
+.app-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
+  gap: .6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-tiles-small { grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); }
+.app-tile {
+  position: relative;
+  margin: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  transition: border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
+}
+.app-tile:hover, .app-tile:focus-within {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--line));
+  box-shadow: 0 6px 18px -10px var(--shadow-color);
+}
+.app-tile:hover { transform: translateY(-1px); }
+.app-tile.has-alert { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
+.app-tile-link {
+  display: flex;
+  gap: .75rem;
+  align-items: flex-start;
+  height: 100%;
+  padding: .8rem 2.4rem .8rem .8rem;
+  border-radius: inherit;
+  color: var(--ink);
+  text-decoration: none;
+}
+.app-tile-link:focus-visible { outline: 3px solid var(--primary-ring); outline-offset: 2px; }
+.app-tile-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--r-md);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.app-tile-icon .icon { width: 1.3rem; height: 1.3rem; }
+.app-tile.has-alert .app-tile-icon { background: var(--danger-soft); color: var(--danger); }
+.app-tile-text { display: grid; gap: .1rem; min-width: 0; }
+.app-tile-title { font-weight: 640; line-height: 1.25; }
+.app-tile-summary { color: var(--muted); font-size: var(--text-sm); line-height: 1.35; }
+.app-tile-status { margin-top: .25rem; color: var(--ink-2); font-size: var(--text-xs); font-weight: 560; }
+.app-tile-status .badge { margin-right: .2rem; }
+.app-tiles-small .app-tile-link { padding-block: .6rem; }
+.app-tiles-small .app-tile-icon { width: 2rem; height: 2rem; }
+.app-tiles-small .app-tile-icon .icon { width: 1.1rem; height: 1.1rem; }
+.app-tile-help {
+  all: unset;
+  box-sizing: border-box;
+  position: absolute;
+  top: .55rem;
+  right: .55rem;
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  cursor: help;
+}
+.app-tile-help:hover, .app-tile-help:focus-visible { border-color: var(--primary); color: var(--primary); outline: none; box-shadow: 0 0 0 3px var(--primary-ring); }
+.app-tile-tip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(22rem, calc(100vw - 1rem));
+  padding: .7rem .85rem;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--ink);
+  color: var(--bg);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  box-shadow: var(--shadow-pop);
+}
+.app-tile-tip strong { display: block; margin-bottom: .2rem; color: inherit; }
+.app-tile-tip p { margin: 0; color: inherit; }
+@media (max-width: 40rem) {
+  .app-tiles, .app-tiles-small { grid-template-columns: 1fr 1fr; gap: .45rem; }
+  .app-tile-link { flex-direction: column; gap: .45rem; padding: .65rem 2rem .65rem .65rem; }
+  .app-tile-summary { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .app-tile { transition: none; } .app-tile:hover { transform: none; } }
+@media print { .app-home { display: none; } }
 } /* @layer app */
 
 /* Collapsible sidebar (desktop): icons only, labels in tooltips. */

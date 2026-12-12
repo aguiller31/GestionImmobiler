@@ -46,6 +46,7 @@ from app.models import (
     User,
 )
 from app.services import deductibility as deductibility_svc
+from app.services import launcher as launcher_svc
 from app.services import properties as property_costs
 from app.services import doc_suggest
 from app.services import contact_roles
@@ -879,6 +880,20 @@ def dashboard(request: Request, session: Session = Depends(get_session)):
                 )
             ).all()
         }
+    rent_alerts = rent_svc.overdue_rents(session, [item.id for item in property_cards])
+    upcoming = (
+        checklists_svc.attach(session, user.id, _dashboard_deadlines(
+            agenda_svc.upcoming(session, property_cards, horizon_days=30, reply_days=agenda_svc.reply_days(user))))
+        if user is not None
+        else []
+    )
+    home_apps, home_tools = launcher_svc.home_apps(
+        properties=len([item for item in property_cards if not item.archived]),
+        upcoming=len(upcoming), late_rents=len(rent_alerts),
+        counts=launcher_svc.home_counts(session, user.id) if user is not None else {},
+        calls=bool(user is not None and user.call_import_dir),
+        admin=user is not None and users_service.is_admin(session, user, settings.admin_username),
+    ) if user is not None else ([], [])
     return _render(
         request,
         "dashboard.html",
@@ -886,14 +901,11 @@ def dashboard(request: Request, session: Session = Depends(get_session)):
         properties=property_cards,
         current_tenants=current_by_property,
         cover_photos=cover_photos,
-        rent_alerts=rent_svc.overdue_rents(session, [item.id for item in property_cards]),
+        rent_alerts=rent_alerts,
         today=date.today(),
-        upcoming=(
-            checklists_svc.attach(session, user.id, _dashboard_deadlines(
-                agenda_svc.upcoming(session, property_cards, horizon_days=30, reply_days=agenda_svc.reply_days(user))))
-            if user is not None
-            else []
-        ),
+        upcoming=upcoming,
+        home_apps=home_apps,
+        home_tools=home_tools,
         getting_started=(
             onboarding_svc.getting_started(session, user.id, [item.id for item in property_cards])
             if user is not None
@@ -1336,7 +1348,7 @@ async def edit_property(
                 ),
             },
         )
-    return RedirectResponse(f"/properties/{property_id}", status_code=303)
+    return RedirectResponse(f"/properties/{property_id}#tab-apercu", status_code=303)
 
 
 @router.get("/properties/{property_id}", response_class=HTMLResponse)
@@ -1408,11 +1420,22 @@ def property_page(
             InspectionIssue.status == InspectionIssueStatus.OPEN,
         )
     ).one()
+    rent_status = rent_svc.rent_status_for_tenants(session, tenants)
+    tasks = agenda_svc.list_tasks(session, property_id)
+    property_contacts = contact_roles.current_first(list_property_contacts(session, property_id, user.id))
+    features = property_features(property_)
+    tenant_now = current_tenant(tenants)
+    apps = launcher_svc.property_apps(
+        property_, features, launcher_svc.property_counts(session, property_id),
+        open_tasks=len(tasks["open"]), contacts=len(property_contacts), tenant_name=tenant_now.name if tenant_now else None,
+        late_rents=sum(len(status["overdue"]) for status in rent_status.values()),
+    )
     return _render(
         request,
         "property_detail.html",
         session,
         property=property_,
+        apps=apps,
         latest_entry_inspection=latest_entry_inspection,
         latest_exit_inspection=latest_exit_inspection,
         open_inspection_issue_count=open_inspection_issue_count,
@@ -1420,23 +1443,23 @@ def property_page(
         key_infos=key_infos,
         key_info_groups=_group_key_infos(key_infos),
         tenants=tenants,
-        rent=rent_svc.rent_status_for_tenants(session, tenants),
+        rent=rent_status,
         **revisions_svc.tenant_extras(session, tenants),
-        current_tenant=current_tenant(tenants),
+        current_tenant=tenant_now,
         mailings=rent_mail.history(session, [tenant.id for tenant in tenants]),
         guarantees=guarantees_svc.for_tenants(session, [tenant.id for tenant in tenants]),
         guarantee_kinds=guarantees_svc.KINDS,
         cotenants=cotenants_svc.for_tenants(session, [tenant.id for tenant in tenants]),
         access_items=access_items_svc.list_for(session, property_id, tenants),
         access_kinds=access_items_svc.KINDS,
-        features=property_features(property_),
+        features=features,
         events=list_events(session, property_id),
-        tasks=agenda_svc.list_tasks(session, property_id),
+        tasks=tasks,
         recent_documents=documents,
         recent_invoices=invoices,
         loan_application_cards=application_cards,
         listing_cards=property_listing_cards(session, property_id),
-        property_contacts=contact_roles.current_first(list_property_contacts(session, property_id, user.id)),
+        property_contacts=property_contacts,
         contacts=list_contacts_for_property(session, property_id, user.id),
         contact_role_labels=CONTACT_ROLE_LABELS,
         cover_photo=next(
@@ -1706,7 +1729,7 @@ def delete_tenant(
             name="partials/tenant_delete_update.html",
             context={**_tenant_context(property_, session, user.id), "oob": True},
         )
-    return RedirectResponse(f"/properties/{property_.id}", status_code=303)
+    return RedirectResponse(f"/properties/{property_.id}#tab-apercu", status_code=303)
 
 
 @router.post(
@@ -1784,7 +1807,7 @@ def delete_event(
     delete_event_service(session, event)
     if request.headers.get("HX-Request"):
         return Response(status_code=204)
-    return RedirectResponse(f"/properties/{property_.id}", status_code=303)
+    return RedirectResponse(f"/properties/{property_.id}#sec-events", status_code=303)
 
 
 @router.post("/properties/{property_id}/key-info")

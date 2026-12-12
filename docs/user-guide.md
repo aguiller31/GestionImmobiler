@@ -60,7 +60,13 @@ sidebar. Setting a password turns sign-in on for everybody (see [security.md](se
 - **Quick search**: Ctrl+K (⌘ K on a Mac) or « / » from any page, or a click in the search box:
   pages, properties, contacts and documents appear as you type; ↑ ↓ to choose, Entrée to open,
   Échap to close. The last line searches the text of the documents (UI-013).
-- **Property pages** have one tab bar: Aperçu, À faire, Échanges, Documents, Photos, Finances,
+- **Home pages as apps**: « Accueil » (the first page) shows each area of the application as a
+  tile (Mes biens, Documents, Agenda, Finances, Contacts, Courriers, then the tools), and each
+  property opens on its own « Accueil » with one tile per tab. A tile says what the area is for
+  and shows where things stand (« 3 documents », « 1 tâche ouverte », « 2 loyers en retard »);
+  the « ? » of a tile, or hovering it with a mouse, explains it in detail. The sidebar and the tab
+  bar lead to the same places (UI-024).
+- **Property pages** have one tab bar: Accueil, Aperçu, À faire, Échanges, Documents, Photos, Finances,
   Contrats, Inventaire, États des lieux, Candidats, and under « Autres » Factures, Prêts et
   annonces, Historique, Fiche d’urgence, Partage. Aperçu, À faire, Échanges, Prêts et annonces and
   Historique are parts of the property's own page, shown without reloading; the part is kept in

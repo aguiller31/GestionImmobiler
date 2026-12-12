@@ -142,7 +142,8 @@ def test_create_entity_and_assign_property(page):
     page.wait_for_load_state("networkidle")
     assert page.get_by_role("heading", name="SCI Test E2E").is_visible()
 
-    page.goto(_property_pages(page)[0])
+    # A property opens on its « Accueil » tiles; the details are under « Aperçu ».
+    page.goto(_property_pages(page)[0] + "#tab-apercu")
     page.click("#property-info button:has-text('Modifier')")
     page.select_option("select[name=entity_id]", label="SCI Test E2E")
     page.click(".property-inline-edit button[type=submit]")

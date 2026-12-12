@@ -399,7 +399,7 @@ async def create_property_interaction(
         )
     except (ValueError, LookupError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return RedirectResponse(f"/properties/{property_id}", status_code=303)
+    return RedirectResponse(f"/properties/{property_id}#sec-exchanges", status_code=303)
 
 
 @router.get("/properties/{property_id}/timeline", response_class=HTMLResponse)

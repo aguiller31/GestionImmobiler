@@ -38,6 +38,14 @@
   {% include "partials/rent_alerts.html" %}
 
   <div class="property-tabs-panels" data-tabs>
+    <div id="panel-accueil" class="tab-panel" data-panel="accueil">
+      {% from "partials/app_tiles.html" import app_tiles %}
+      <section class="app-home" aria-labelledby="app-home-title">
+        <h2 id="app-home-title">Que voulez-vous faire ?</h2>
+        <p class="muted">Chaque espace du bien est présenté ici. Cliquez sur une tuile pour l’ouvrir, ou sur « ? » (ou survolez-la) pour savoir à quoi elle sert. Les onglets en haut mènent aux mêmes endroits.</p>
+        {{ app_tiles(apps, "property", "Espaces du bien " ~ property.name) }}
+      </section>
+    </div>
     <div id="panel-apercu" class="tab-panel" data-panel="apercu">
   <div class="property-overview" id="sec-overview">
     {% include "partials/property_info.html" %}

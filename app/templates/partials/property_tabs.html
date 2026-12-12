@@ -1,4 +1,5 @@
-{# The one tab bar of a property, on top of each of its pages (base.html). The first entries are
+{# The one tab bar of a property, on top of each of its pages (base.html). « Accueil » shows every
+   area as a tile with its help (partials/app_tiles.html). The first entries are
    parts of the overview page (« À faire », « Échanges »…): there, ui.js shows them in place
    ([data-tab-link]); from another page they open the overview on that part (#tab-key). The
    least used areas sit in « Autres ». #}
@@ -13,6 +14,7 @@
   "echanges": (property_contacts|length if property_contacts is defined and property_contacts else 0),
 } %}
 {% set main = [
+  ("accueil", "", "grid", "Accueil"),
   ("apercu", "", "home", "Aperçu"),
   ("suivi", "", "calendar", "À faire"),
   ("echanges", "", "users", "Échanges"),
@@ -33,8 +35,8 @@
 ] %}
 {% macro entry(key, suffix, name, label) -%}
   {% if key %}
-    {% set active = on_overview and key == "apercu" %}
-    <a href="{{ base_url }}{% if key != 'apercu' %}#tab-{{ key }}{% endif %}" data-tab-link="{{ key }}"{% if active %} aria-current="page"{% endif %}>{{ icon(name) }} {{ label }}{% if counts.get(key) %} <span class="tab-count">{{ counts[key] }}</span>{% endif %}</a>
+    {% set active = on_overview and key == "accueil" %}
+    <a href="{{ base_url }}{% if key != 'accueil' %}#tab-{{ key }}{% endif %}" data-tab-link="{{ key }}"{% if active %} aria-current="page"{% endif %}>{{ icon(name) }} {{ label }}{% if counts.get(key) %} <span class="tab-count">{{ counts[key] }}</span>{% endif %}</a>
   {% else %}
     {% set active = rest.startswith(suffix) %}
     <a href="{{ base_url }}{{ suffix }}"{% if active %} aria-current="page"{% endif %}>{{ icon(name) }} {{ label }}</a>

@@ -208,3 +208,20 @@ open is remembered on the device. The panel needs no other data than the page ad
 
 **Verified by:**
 - `tests/test_ui_pages.py::test_built_in_help_panel_follows_the_page_and_marks_elements`
+
+### UI-024 Home pages as apps
+
+**Statement.** The main home page SHALL present the main areas (Mes biens, Documents, Agenda,
+Finances, Contacts, Courriers, and Appels when a calls folder is set) and the tools (Utilisateurs
+for the administrator only) as tiles. Each property page SHALL open on an « Accueil » part, first
+in its tab bar, with one tile per area of the property, following its kind (no Inventaire for a
+parking space, Locations courtes only for short stays). Each tile SHALL open its area (a part of
+the property page is shown in place), give a one-line summary and, where it applies, a live status
+read in one query per page; its « ? » button, and hovering it with a mouse, SHALL show a detailed
+help tied to the tile for assistive technologies. Every tile SHALL lead to an existing page.
+
+**Verified by:**
+- `tests/test_launcher.py::test_property_home_shows_every_area_as_a_tile_with_help_and_status`
+- `tests/test_launcher.py::test_property_tiles_follow_the_kind_of_property`
+- `tests/test_launcher.py::test_main_home_shows_main_areas_and_tools_as_tiles`
+- `tests/test_launcher.py::test_every_tile_leads_to_an_existing_page`
