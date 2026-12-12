@@ -302,7 +302,9 @@ def acquisition_cost(property_) -> int | None:
 
 def notary_fees_text(property_) -> str:
     if property_.notary_fees_bp is not None:
-        return f"{Decimal(property_.notary_fees_bp) / 100:f}".rstrip("0").rstrip(".").replace(".", ",") + " %"
+        from app.services.deductibility import percent_text
+
+        return percent_text(property_.notary_fees_bp)
     if property_.notary_fees_cents is not None:
         return f"{Decimal(property_.notary_fees_cents) / 100:.2f}".replace(".", ",")
     return ""

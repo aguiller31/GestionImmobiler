@@ -61,6 +61,9 @@ def test_notary_fees_as_amount_or_percentage_raise_the_acquisition_cost(client_f
     assert (home.notary_fees_cents, home.notary_fees_bp) == (None, 750)
     assert properties.notary_fees(home) == 1_500_000 and properties.acquisition_cost(home) == 21_500_000
     assert properties.property_form_values(home)["notary_fees"] == "7,5 %"
+    home.notary_fees_bp = 1000
+    assert properties.notary_fees_text(home) == "10 %"
+    home.notary_fees_bp = 750
     tenant = save_tenant(session, home.id, {"name": "Léa", "rent_cents": 100000, "charges_cents": 0, "deposit_cents": 0,
                                             "lease_start": date(2025, 1, 1), "rent_tracking_since": date(2025, 1, 1)})
     for month in range(1, 13):

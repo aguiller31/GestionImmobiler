@@ -21,6 +21,10 @@
   </label>
   <label class="wide">Note (facultatif) <textarea name="notes" rows="2" maxlength="5000" placeholder="Ex. : garantie 2 ans, devis signé le 12/03, à refacturer en partie…">{{ expense.notes or '' if expense else '' }}</textarea></label>
   <label class="inline-label wide"><input type="checkbox" name="recoverable" value="1" {% if expense and expense.recoverable %}checked{% endif %}> Charge récupérable sur le locataire (entretien courant, eau, ordures ménagères…)</label>
+  <label class="wide">Part déductible des impôts (%)
+    <input name="deductible" list="deductible-rates" class="input-short" inputmode="decimal" placeholder="Automatique" value="{{ deductible_text(expense.deductible_bp) if expense else '' }}" aria-describedby="deductible-help-{{ expense.id if expense else 'new' }}">
+    <small id="deductible-help-{{ expense.id if expense else 'new' }}">Vide : selon la catégorie et le régime du bien (travaux d’entretien, taxe foncière, assurance, intérêts… 100 % ; charges récupérables, « Autre » 0 % en location nue). Travaux de construction ou d’agrandissement : 0 %.</small>
+  </label>
 {% endmacro %}
 {% block content %}
 {% macro versus(key) -%}
@@ -225,7 +229,7 @@
       {% if summary.expenses %}
         <div class="table-wrap">
           <table class="finance-table">
-            <thead><tr><th scope="col">Date</th><th scope="col">Libellé</th><th scope="col">Catégorie</th><th scope="col">Montant</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+            <thead><tr><th scope="col">Date</th><th scope="col">Libellé</th><th scope="col">Catégorie</th><th scope="col">Montant</th><th scope="col">Déductible</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {% for expense in summary.expenses %}
                 {% set editing = edit_id == expense.id|string %}
@@ -239,6 +243,8 @@
                   </td>
                   <td>{{ labels[expense.category] }}</td>
                   <td>{{ expense.amount_cents|euros }} €</td>
+                  {% set d = deductible_info(expense, property) %}
+                  <td title="{{ d.why }}">{% if d.bp == 0 %}<span class="muted">non</span>{% else %}{{ d.text }}{% endif %}{% if d.automatic %} <small class="muted">auto</small>{% endif %}</td>
                   <td class="expense-actions">
                     <a role="button" class="compact secondary outline" href="?year={{ year }}&amp;edit={{ expense.id }}#expense-edit" aria-label="Modifier la dépense {{ expense.label }}">{{ icon('edit') }}</a>
                     <form method="post" action="/properties/{{ property.id }}/expenses/{{ expense.id }}/delete" onsubmit="return confirm('Supprimer cette dépense ?')">
@@ -327,6 +333,7 @@
     </section>
 
     <datalist id="company-list">{% for company in companies %}<option value="{{ company }}">{% endfor %}</datalist>
+    <datalist id="deductible-rates">{% for value in (100, 50, 0) %}<option value="{{ value }}">{% endfor %}</datalist>
     <script type="application/json" id="company-addresses">{{ companies|tojson }}</script>
 
     {% set reg = regularisation %}

@@ -45,6 +45,7 @@ from app.models import (
     Tag,
     User,
 )
+from app.services import deductibility as deductibility_svc
 from app.services import properties as property_costs
 from app.services import doc_suggest
 from app.services import contact_roles
@@ -189,6 +190,8 @@ templates.env.globals["month_chart"] = finances_month_chart
 templates.env.globals["notary_fees"] = property_costs.notary_fees
 templates.env.globals["notary_fees_text"] = property_costs.notary_fees_text
 templates.env.globals["acquisition_cost"] = property_costs.acquisition_cost
+templates.env.globals["deductible_info"] = deductibility_svc.describe
+templates.env.globals["deductible_text"] = deductibility_svc.text
 
 
 # Changes whenever a stylesheet or script changes, so that browsers (and the

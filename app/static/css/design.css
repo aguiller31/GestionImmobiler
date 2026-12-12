@@ -1503,6 +1503,7 @@ p.error:empty, div.error:empty { display: none; }
 
 .property-tabs::-webkit-scrollbar { display: none; }
 .finance-views { justify-content: flex-start; }
+.input-short { max-width: 12rem; }
 
 .property-tabs a:not([role="button"]),
 .document-nav a:not([role="button"]),

@@ -561,6 +561,11 @@ def _migration_notary_fees(connection) -> None:
     _add_column(connection, "properties", "notary_fees_bp", "INTEGER")
 
 
+def _migration_expense_deductible(connection) -> None:
+    # Deductible share of an expense, typed or automatic (services/deductibility.py).
+    _add_column(connection, "expenses", "deductible_bp", "INTEGER")
+
+
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
     (2, _migration_add_contact_references),
@@ -611,6 +616,7 @@ MIGRATIONS = [
     (47, _migration_contact_gender),
     (48, _migration_deferred_settlement),
     (49, _migration_notary_fees),
+    (50, _migration_expense_deductible),
 ]
 
 

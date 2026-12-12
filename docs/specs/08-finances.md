@@ -206,6 +206,18 @@ SHALL only reduce the result down to zero; the first year SHALL be prorated by d
 - `tests/test_tax.py::test_lmnp_micro_bic_and_depreciation`
 - `tests/test_tax.py::test_first_year_depreciation_is_prorated`
 
+### TAX-005 Deductible share of each expense
+
+**Statement.** Each expense SHALL carry a deductible share, typed as a percentage from 0 to 100
+(suggested 100, 50 or 0) or left automatic. The automatic share SHALL be 100 % for every expense
+of a furnished property, and for an unfurnished one 100 % for works, condo fees, property tax,
+insurance, management and loan costs, 0 % for recoverable charges, utilities and « Autre ». The
+form 2044 and the LMNP figures SHALL count only the deductible share; an unfurnished « Autre » or
+utilities expense left automatic SHALL be reported as unclassified.
+
+**Verified by:**
+- `tests/test_tax.py::test_deductible_share_of_each_expense`
+
 ### TAX-004 Accounting export (FEC)
 
 **Statement.** The FEC export SHALL produce balanced entries (debit equals credit for each entry)

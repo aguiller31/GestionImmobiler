@@ -757,6 +757,13 @@ counted twice (FIN-007).
 - **Unfurnished** (form 2044): the lines filled from rents and expenses, micro-foncier against the
   real regime, and how a deficit splits between global income and carry-forward (TAX-001,
   TAX-002).
+- **Deductible share**: each expense counts for its « Part déductible des impôts », shown in the
+  « Déductible » column of a property's expenses. Left empty, it follows the category and the
+  regime: for an unfurnished home, works of repair, maintenance and improvement, property tax,
+  insurance, condo fees, management and loan costs are 100 % deductible, recoverable charges are
+  not, and « Autre » or utilities wait for you to give a rate; for a furnished home (LMNP),
+  everything spent for the rental is deductible. Type 0 % for construction or enlargement works,
+  or a partial rate for a mixed expense (TAX-005). The micro regimes ignore expenses.
 - **Furnished** (LMNP, BIC): micro-BIC against the real regime with the depreciation of the
   building (price and notary fees, land share excluded, over 30 years) and of furniture, which may not create a deficit
   (TAX-003).

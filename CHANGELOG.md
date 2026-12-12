@@ -6,7 +6,7 @@ unless `APP_VERSION` is set in `.env`.
 
 ## Unreleased
 
-Database migrations 33 to 49 run by themselves at start-up; take a backup before upgrading. The
+Database migrations 33 to 50 run by themselves at start-up; take a backup before upgrading. The
 new `letters`, `template_shares`, `bank_accounts`, `checklists`, `checklist_runs` and `contact_document_rules` tables are created
 at start-up too.
 
@@ -23,6 +23,11 @@ at start-up too.
   « Finances réelles » shows the money that came in and went out: receipts, expenses paid and
   everything paid to the lender (capital, interest, insurance, fees), with the cash flow per
   property and per month; recorded interest is not counted twice (FIN-007).
+- Not every invoice is deductible: each expense has a « Part déductible des impôts » (100, 50, 0 %
+  or any rate), automatic by default from its category and the property's regime (unfurnished:
+  works, property tax, insurance, condo fees, interest 100 %, recoverable charges and « Autre »
+  0 %; furnished LMNP: 100 %). The expenses table shows it, and the tax return counts only that
+  share (TAX-005, migration 50).
 
 ### Your own templates (« Mes modèles »)
 - A new page sets, per user, the lease's suggestions (hide built-in ones, add your own, own clauses

@@ -31,6 +31,7 @@ from app.models import (
     Tag,
     Tenant,
 )
+from app.services import deductibility
 from app.services.properties import acquisition_cost
 from app.services.rent import paid_amounts
 from app.services.tenancy import _parse_money
@@ -97,6 +98,7 @@ def parse_expense_form(form, session: Session, property_id: int) -> dict:
         "category": category,
         "amount_cents": amount_cents,
         "recoverable": str(form.get("recoverable", "")) in {"1", "true", "on"},
+        **({"deductible_bp": deductibility.parse_rate(form.get("deductible"))} if "deductible" in form else {}),
         "document_id": document_id,
     }
 

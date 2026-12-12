@@ -1682,6 +1682,9 @@ class Expense(SQLModel, table=True):
     amount_cents: int = Field(ge=0)
     # Charges the landlord can ask back from the tenant (charges récupérables).
     recoverable: bool = Field(default=False)
+    # Deductible share in basis points (10 000 = 100 %); None: automatic, from the category and
+    # the property's regime (services/deductibility.py).
+    deductible_bp: int | None = Field(default=None)
     company: str | None = Field(default=None, max_length=200)
     company_address: str | None = Field(default=None, max_length=300)
     notes: str | None = Field(default=None)
