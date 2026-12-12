@@ -151,7 +151,7 @@ def test_json_import_replace_then_undo_restores_items_and_photo_links(session, d
         "raw_json": raw, "scope": "inventory", "property_id": str(home.id), "inventory_mode": "replace"})
     assert preview.status_code == 200
     assert "Remplacer l’inventaire actuel" in preview.text
-    assert "2 pièce(s) et 2 objet(s) supprimé(s), 1 lien(s) photo" in preview.text
+    assert "2 pièces et 2 objets supprimés, 1 lien photo" in preview.text
     assert 'value="inventory:0"' in preview.text and 'value="inventory:1"' in preview.text
 
     response = client.post("/imports/apply", data={
@@ -202,7 +202,7 @@ def test_inventory_page_imports_the_exported_csv_into_another_property(session, 
                           data={"mode": "complete"},
                           files={"file": ("inventaire.csv", csv_bytes, "text/csv")})
     assert preview.status_code == 200
-    assert "2 objet(s) à ajouter" in preview.text
+    assert "2 objets à ajouter" in preview.text
     applied = client.post(f"/properties/{other.id}/inventory/import/apply",
                           data={"mode": "complete", "content": _content(preview.text)})
     assert applied.status_code == 303
@@ -244,7 +244,7 @@ def test_inventory_actions_answer_htmx_with_the_block_filters_and_a_message(sess
     assert response.text.lstrip().startswith('<div id="inventory-content"')
     assert json.loads(response.headers["HX-Trigger"]) == {"app-toast": "Objet dupliqué."}
     # The search on screen is kept: the fridge stays hidden, both sofas are shown.
-    labels = re.findall(r'id="item-label-\d+"[^>]* value="([^"]*)"', html.unescape(response.text))
+    labels = re.findall(r'<span class="inventory-label">([^<]*)', html.unescape(response.text))
     assert labels == ["Canapé", "Canapé (copie)"]
     quantity = client.post(f"/properties/{home.id}/inventory/items/{fridge.id}/quantity", data={"delta": "1"},
                            headers={"HX-Request": "true"})
@@ -259,6 +259,55 @@ def test_inventory_actions_answer_htmx_with_the_block_filters_and_a_message(sess
     assert other.headers["location"] == f"/properties/{home.id}/inventory"
 
 
+def test_photo_actions_redraw_only_the_item_row(session, database_engine, setup, tmp_path, monkeypatch):
+    import dataclasses
+    import io
+
+    from PIL import Image
+
+    user, home, fridge, sofa, photo = setup
+    monkeypatch.setattr(inventory_routes, "settings", dataclasses.replace(
+        inventory_routes.settings, data_dir=tmp_path, library_dir=tmp_path / "library"))
+    home.library_dir = "Appart"
+    session.add(home)
+    session.commit()
+    client = _client(database_engine, user, inventory_routes.router)
+    hx = {"HX-Request": "true", "HX-Current-URL": f"http://x/properties/{home.id}/inventory"}
+    base = f"/properties/{home.id}/inventory/items"
+
+    def row_only(response, item):
+        assert response.status_code == 200, response.text
+        assert response.text.lstrip().startswith(f'<tr id="inventory-row-{item.id}"')
+        assert 'id="inventory-content"' not in response.text and response.text.count("<tr") == 1
+        assert response.headers["HX-Retarget"] == f"#inventory-row-{item.id}"
+        assert response.headers["HX-Reswap"] == "outerHTML"
+        return json.loads(response.headers["HX-Trigger"])["app-toast"]
+
+    assert row_only(client.post(f"{base}/{fridge.id}/photos/link", data={"photo_id": photo.id}, headers=hx),
+                    fridge) == "Photo liée à l’objet."
+    response = client.post(f"{base}/{fridge.id}/photos/{photo.id}/delete", headers=hx)
+    assert row_only(response, fridge) == "Photo déliée." and f"/photos/{photo.id}/" not in response.text
+    assert row_only(client.post(f"{base}/{fridge.id}/photos/set", data={"photo_ids": [photo.id]}, headers=hx),
+                    fridge) == "1 photo liée."
+    edits = json.dumps({"ratio": 1, "crop": [0.1, 0.1, 0.5, 0.5]})
+    assert row_only(client.post(f"{base}/{sofa.id}/photos/{photo.id}/edits", data={"edits": edits}, headers=hx),
+                    sofa) == "Photo recadrée ou annotée."
+    # A photo taken with the camera button: processed off the event loop, then the row alone.
+    jpeg = io.BytesIO()
+    Image.new("RGB", (40, 30), "red").save(jpeg, "JPEG")
+    upload = client.post(f"{base}/{sofa.id}/photos", headers=hx,
+                         files={"files": ("canape.jpg", jpeg.getvalue(), "image/jpeg")})
+    assert row_only(upload, sofa) == "Photo(s) ajoutée(s)."
+    assert len(inventory_svc.get_inventory(session, home.id)["photos_by_item"][sofa.id]) == 2
+    assert "data-instant-photos" in upload.text and "onchange=" not in upload.text
+    # The row is hidden by the search on screen: the whole block, as for the other actions.
+    hidden = client.post(f"{base}/{fridge.id}/photos/{photo.id}/delete",
+                         headers={**hx, "HX-Current-URL": f"http://x/properties/{home.id}/inventory?query=canap"})
+    assert hidden.text.lstrip().startswith('<div id="inventory-content"') and "HX-Retarget" not in hidden.headers
+    # Without JavaScript: back to the page.
+    assert client.post(f"{base}/{sofa.id}/photos/{photo.id}/delete").status_code == 303
+
+
 def test_every_inventory_action_stays_on_the_page(session, database_engine, setup):
     user, home, fridge, sofa, photo = setup
     page = _client(database_engine, user, inventory_routes.router).get(f"/properties/{home.id}/inventory").text
@@ -267,6 +316,35 @@ def test_every_inventory_action_stays_on_the_page(session, database_engine, setu
     forms = re.findall(r"<form[^>]*>", block)
     posts = [form for form in forms if 'method="post"' in form]
     assert posts and all("hx-post=" in form and "action=" in form for form in posts)
-    assert "onsubmit=" not in block and block.count("hx-confirm=") == 4
-    for anchor in (f'id="inventory-row-{sofa.id}"', f'id="item-{sofa.id}-more"', f'id="item-{sofa.id}-photos"'):
-        assert anchor in block
+    assert "onsubmit=" not in block and block.count("hx-confirm=") == 2  # one per room
+    assert f'id="inventory-row-{sofa.id}"' in block
+
+
+def test_long_inventory_rows_are_light_and_the_item_is_edited_in_a_panel(session, database_engine, setup):
+    user, home, fridge, sofa, photo = setup
+    for number in range(60):
+        inventory_svc.create_item(session, home.id, fridge.room_id, f"Objet {number}")
+    client = _client(database_engine, user, inventory_routes.router)
+    page = client.get(f"/properties/{home.id}/inventory").text
+    rows = re.findall(r'<tr id="inventory-row-\d+".*?</tr>', page, re.S)
+    assert len(rows) == 62
+    # A row holds no field to edit: one form (the camera), buttons that open the dialog.
+    biggest = max(rows, key=len)
+    assert len(biggest) < 1800, len(biggest)
+    assert all(row.count("<form") == 1 and "<select" not in row and "<textarea" not in row for row in rows)
+    assert f'data-item-url="/properties/{home.id}/inventory/items/{sofa.id}"' in page and 'data-dialog="panel"' in page
+    # The panel holds everything else: fields, photos, move, duplicate, delete.
+    panel = client.get(f"/properties/{home.id}/inventory/items/{sofa.id}/panel").text
+    for needle in ('name="label" value="Canapé"', 'name="condition" value="good"', "Facture frigo.pdf",
+                   f"/photos/{photo.id}/delete", "/move", "/duplicate", "hx-confirm=", "Prendre une photo",
+                   "Choisir dans la galerie", "data-close-dialog"):
+        assert needle in panel, needle
+    assert client.get(f"/properties/{home.id}/inventory/items/99999/panel").status_code == 404
+    # « Enregistrer » redraws the row alone, with the totals out of band.
+    hx = {"HX-Request": "true", "HX-Current-URL": f"http://x/properties/{home.id}/inventory"}
+    response = client.post(f"/properties/{home.id}/inventory/items/{sofa.id}/edit", headers=hx, data={
+        "label": "Canapé d’angle", "quantity": "2", "category": "furniture", "condition": "worn", "is_active": "on"})
+    assert response.status_code == 200 and response.headers["HX-Retarget"] == f"#inventory-row-{sofa.id}"
+    assert response.text.lstrip().startswith(f'<tr id="inventory-row-{sofa.id}"') and "Canapé d’angle" in response.text
+    assert 'id="inventory-summary"' in response.text and 'hx-swap-oob="outerHTML"' in response.text
+    assert "63 unités" in response.text

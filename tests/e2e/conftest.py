@@ -37,7 +37,7 @@ def _free_port() -> int:
 def base_url(tmp_path_factory):
     data = tmp_path_factory.mktemp("e2e") / "data"
     env = {**os.environ, "APP_DATA_DIR": str(data), "LIBRARY_SCAN_ON_STARTUP": "0", "MAIL_SYNC_INTERVAL_MIN": "0",
-           "CALDAV_SYNC_INTERVAL_MIN": "0", "BACKUP_HOUR": "-1", "APP_BACKUP_DIR": str(data.parent / "backups")}
+           "CALDAV_SYNC_INTERVAL_MIN": "0", "BACKUP_HOUR": "-1", "DEMO_ENABLED": "0", "APP_BACKUP_DIR": str(data.parent / "backups")}
     env.pop("APP_LIBRARY_DIR", None)
     subprocess.run([sys.executable, "promo/scripts/seed_demo.py"], cwd=ROOT, env=env, check=True,
                    stdout=subprocess.DEVNULL)

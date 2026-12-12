@@ -5,7 +5,7 @@
   <label>Téléphone <input name="phone" type="tel" maxlength="50" placeholder="06 12 34 56 78" value="{{ tenant.phone or '' }}"></label>
   <label>E-mail <input name="email" type="email" maxlength="254" value="{{ tenant.email or '' }}"></label>
   <label>Contact associé
-    <select name="contact_id"><option value="">Aucun</option>
+    <select name="contact_id" data-searchable><option value="">Aucun</option>
       {% for contact in contacts %}<option value="{{ contact.id }}" {% if tenant.contact_id == contact.id %}selected{% endif %}>{{ contact.display_name }}</option>{% endfor %}
     </select>
   </label>

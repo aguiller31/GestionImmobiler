@@ -38,6 +38,14 @@
         </form>
         <p class="muted login-help">Mot de passe oublié ? Sur le serveur :<br>
           <code>python -m scripts.reset_password "Nom"</code></p>
+        {% if demo_offered %}
+          <section class="login-demo" aria-labelledby="login-demo-title">
+            <h2 id="login-demo-title">Pas encore de compte ?</h2>
+            <p>Découvrez l’application avec cinq locations fictives et une visite guidée. Vos données ne sont pas
+              accessibles depuis la démo.</p>
+            <a role="button" class="secondary outline" href="/demo/essayer">Découvrir la démo</a>
+          </section>
+        {% endif %}
       </article>
     </main>
     {% if has_passkeys %}<script type="module" src="/static/js/passkeys.js?v={{ asset_version }}"></script>{% endif %}

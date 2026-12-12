@@ -41,7 +41,7 @@
   </section>
 
   <section aria-labelledby="create-title">
-    <h2 id="create-title">{% if inspections %}Ajouter un état des lieux{% else %}Comment commencer ?{% endif %}</h2>
+    <h2 id="create-title" data-help="Sur papier (grille à imprimer) ou sur l’écran, pièce par pièce, avec signature du locataire à distance.">{% if inspections %}Ajouter un état des lieux{% else %}Comment commencer ?{% endif %}</h2>
     <div class="inspection-create-grid">
       <form method="post" action="/properties/{{ property.id }}/inspections/entry" class="card">
         <h3>{{ icon('clipboard') }} Faire un état des lieux d’entrée</h3>
@@ -54,6 +54,14 @@
         <label>Date <input type="date" name="inspection_date" value="{{ today }}" required></label>
         <button type="submit">Commencer l’état des lieux</button>
       </form>
+      <form method="get" action="/properties/{{ property.id }}/inspections/blank-form" class="card">
+        <h3>{{ icon('file') }} Imprimer un état des lieux à remplir à la main</h3>
+        <p class="muted">Une feuille avec les pièces, les objets et les quantités de l’<a href="/properties/{{ property.id }}/inventory">inventaire</a>, une case à cocher par état, ou l’état relevé par le bailleur avec une colonne pour le locataire et un constat final en cas de désaccord, et de la place pour vos notes.</p>
+        <label>Type <select name="kind"><option value="">À cocher sur la feuille</option><option value="entry">Entrée</option><option value="exit">Sortie</option></select></label>
+        <label>Présentation <select name="layout"><option value="boxes">Une case par état</option><option value="contradictory">Bailleur (état de l’inventaire), locataire, constat final</option></select></label>
+        <label>Locataire <select name="tenant_id"><option value="">À écrire sur la feuille</option>{% for tenant in tenants %}<option value="{{ tenant.id }}" {% if selected_tenant_id == tenant.id %}selected{% endif %}>{{ tenant.name }}</option>{% endfor %}</select></label>
+        <button type="submit" class="secondary">Préparer la feuille</button>
+      </form>
       <form method="post" action="/properties/{{ property.id }}/inspections/legacy" class="card">
         <h3>{{ icon('file') }} Enregistrer un état des lieux déjà fait (PDF)</h3>
         <p class="muted">Vous avez un état des lieux papier ou rédigé par une agence ? Ajoutez d’abord le PDF dans les <a href="/properties/{{ property.id }}/documents">documents du bien</a>, puis choisissez-le ici.</p>
@@ -61,7 +69,7 @@
         <label>Locataire <select name="tenant_id"><option value="">Aucun locataire</option>{% for tenant in tenants %}<option value="{{ tenant.id }}" {% if selected_tenant_id == tenant.id %}selected{% endif %}>{{ tenant.name }}</option>{% endfor %}</select></label>
         <label>Date <input type="date" name="inspection_date" value="{{ today }}" required></label>
         {% set pdfs = documents|selectattr('mime', 'equalto', 'application/pdf')|list %}
-        <label>Document PDF <select name="document_id" required {% if not pdfs %}disabled{% endif %}><option value="">{% if pdfs %}Choisir un document…{% else %}Aucun PDF dans ce bien{% endif %}</option>{% for document in pdfs %}<option value="{{ document.id }}">{{ document.display_name }}</option>{% endfor %}</select></label>
+        <label>Document PDF <select name="document_id" data-searchable required {% if not pdfs %}disabled{% endif %}><option value="">{% if pdfs %}Choisir un document…{% else %}Aucun PDF dans ce bien{% endif %}</option>{% for document in pdfs %}<option value="{{ document.id }}">{{ document.display_name }}</option>{% endfor %}</select></label>
         <button type="submit" class="secondary" {% if not pdfs %}disabled{% endif %}>Associer le PDF</button>
       </form>
     </div>

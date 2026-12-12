@@ -5,14 +5,8 @@
     aria-label="Sélectionner {{ document.display_name }}"></td>
   <td>
     <div class="document-name">
-      {% if document.mime.startswith('image/') %}
-        <img class="document-thumbnail" src="/properties/{{ property.id }}/documents/{{ document.id }}/thumbnail" alt="" loading="lazy">
-      {% elif document.mime == 'application/pdf' %}
-        <span class="pdf-icon" aria-hidden="true">PDF</span>
-      {% else %}
-        <span class="pdf-icon" aria-hidden="true">DOC</span>
-      {% endif %}
-      <a href="/properties/{{ property.id }}/documents/{{ document.id }}/download">{{ document.display_name }}</a>
+      {% include "partials/document_type.html" %}
+      <a href="/properties/{{ property.id }}/documents/{{ document.id }}/preview" title="Ouvrir l’aperçu">{{ document.display_name }}</a>
       {% if document.is_sensitive %}<span class="badge sensitive" aria-label="Document sensible" title="Document sensible">Sensible</span>{% endif %}
       {% if document.sha256 in duplicate_hashes|default([]) %}<span class="badge" title="Plusieurs fichiers de ce bien ont le même contenu">doublon</span>{% endif %}
       {% if document.file_status == 'missing' %}<span class="badge" role="status">Introuvable</span>{% endif %}
@@ -20,7 +14,7 @@
     {% if document.notes %}<small class="muted">{{ document.notes }}</small>{% endif %}
   </td>
   <td>{{ document.category.value }}</td>
-  <td>{% if document.doc_date %}{{ document.doc_date.strftime('%d/%m/%Y') }}{% else %}—{% endif %}</td>
+  <td>{% if document.doc_date %}<span{% if document.date_is_default %} class="muted" title="Date d’import : aucune date renseignée"{% endif %}>{{ document.doc_date.strftime('%d/%m/%Y') }}</span>{% else %}—{% endif %}</td>
   {% if invoices_only %}
     <td>{{ document.supplier or '—' }}</td>
     <td>{% if document.amount_cents is not none %}{{ document.amount_cents|euros }} €{% else %}—{% endif %}</td>
@@ -28,12 +22,9 @@
   <td>{% for tag in tags if tags is defined %}<span class="badge">{{ tag }}</span>{% endfor %}{% if application_links is defined %}{% for bank in application_links.get(document.id, []) %}<span class="badge">Prêt : {{ bank }}</span>{% endfor %}{% endif %}</td>
   <td>
     <div class="document-actions">
-      {% if document.mime == 'application/pdf' or document.mime.startswith('image/') %}
-        <a class="compact" href="/properties/{{ property.id }}/documents/{{ document.id }}/preview" target="_blank" rel="noopener">{{ icon('eye') }} Aperçu</a>
-      {% endif %}
-      <a class="compact" href="/properties/{{ property.id }}/documents/{{ document.id }}/download">{{ icon('download') }} Télécharger</a>
+      <a class="icon-action" href="/properties/{{ property.id }}/documents/{{ document.id }}/download" title="Télécharger">{{ icon('download') }}<span class="sr-only">Télécharger {{ document.display_name }}</span></a>
       <details class="document-edit-toggle">
-        <summary>{{ icon('edit') }} Modifier</summary>
+        <summary class="icon-action" title="Modifier">{{ icon('edit') }}<span class="sr-only">Modifier {{ document.display_name }}</span></summary>
         <form class="document-edit" method="post"
               action="/properties/{{ property.id }}/documents/{{ document.id }}/edit"
               hx-post="/properties/{{ property.id }}/documents/{{ document.id }}/edit"
@@ -51,7 +42,7 @@
               {% endfor %}
             </select>
           </label>
-          <label>Date du document
+          <label>Date du document{% if document.date_is_default %} <small class="muted">— date d’import, à défaut</small>{% endif %}
             <input type="date" name="doc_date" value="{{ document.doc_date.isoformat() if document.doc_date else '' }}">
           </label>
           <label>Montant (€) <small class="muted">— pour les factures</small>

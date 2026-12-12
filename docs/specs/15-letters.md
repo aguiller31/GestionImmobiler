@@ -28,8 +28,10 @@ available, file left incomplete, rent too high for the income, no reason) and SH
 other value; the editor SHALL remind that a refusal can never rest on a discriminatory ground. It
 SHALL thank for the visit and the file as ticked, MAY suggest the Visale guarantee only with the
 income reason, and SHALL be able to say that the candidate's details are erased within three
-months. Marking a refusal as sent SHALL set the candidate to « Non retenu », which starts the
-three-month deletion (LET-011).
+months. In the warm tone, each reason SHALL be followed by a sincere regret written for it, in
+words neutral about the landlord's gender; the sober tone SHALL give the reason alone. Marking a
+refusal as sent SHALL set the candidate to « Non retenu », which starts the three-month deletion
+(LET-011).
 
 **Verified by:**
 - `tests/test_letters.py::test_refusal_gives_only_a_neutral_reason_and_closes_the_candidate`
@@ -99,10 +101,13 @@ writable to a candidate, a tenant or any contact of the user, and kept as a temp
 page SHALL offer the messages that fit them (candidate letters for a candidate's contact, the
 notice for a current tenant, a free message for anyone), each also from the user's templates, and
 list the drafts begun; only these choices SHALL be accepted. A letter marked as sent SHALL be added
-to the recipient's « Échanges » as an outgoing e-mail.
+to the recipient's « Échanges » as an outgoing e-mail. Every kind of letter SHALL also accept a
+recipient typed by hand (« Autre »): name, optional postal address printed on the letter, optional
+e-mail (checked) and optional property, among the user's own.
 
 **Verified by:**
 - `tests/test_letters.py::test_free_message_to_any_contact_with_placeholders_and_logged_in_exchanges`
+- `tests/test_letters.py::test_a_recipient_in_no_list_is_typed_by_hand`
 
 ## Drafts and templates
 
@@ -142,3 +147,143 @@ the lease it is applied to.
 
 **Verified by:**
 - `tests/test_letters.py::test_lease_templates_keep_clauses_not_the_tenant`
+
+### LTR-013 « Mes modèles »: options of the lease and the letters per user
+
+**Statement.** A page « Mes modèles » (`/settings/templates`) SHALL let each user, for all their
+properties and without changing other users':
+
+- for each lease field with suggestions to tick, take built-in suggestions away and add their own
+  (one per line, own clauses included); the lease form and the property's « Descriptif pour le
+  bail » SHALL offer and accept exactly these, plus any value already ticked on that lease;
+- for each optional lease clause, choose whether it is offered and whether it is ticked for a new
+  lease (a clause no longer offered is off by default);
+- for each kind of letter, choose the default of every tick box, choice and multiple choice and of
+  the personal word, take away items of the multiple choices that are wording (never legal
+  grounds), and add their own phrases (at most 20, 600 characters each, placeholders [prénom],
+  [nom], [bien], [adresse]) offered as tick boxes, ticked by default or not, and inserted before
+  the e-mail's signature when ticked;
+- go back to the application's lists, section by section.
+
+Only differences from the built-in lists SHALL be stored (`users.template_prefs`, migration 44);
+letters and leases already written keep what they hold. An unknown choice or a phrase too long
+SHALL be refused with a message.
+
+**Verified by:**
+- `tests/test_user_templates.py::test_lease_suggestions_and_clauses_follow_the_users_choices`
+- `tests/test_user_templates.py::test_letters_take_the_users_defaults_hidden_choices_and_phrases`
+
+### LTR-014 Variables and conditions in the user's texts
+
+**Statement.** The texts a user writes (own e-mail message per kind of letter, its subject, own
+phrases, text retouched in a letter, own lease clauses) SHALL accept:
+
+- variables in braces, case, accents, spaces and dashes ignored: the recipient (`{prénom}`,
+  `{nom}`, `{email}`, `{destinataire}`), the candidate (`{statut}`, `{situation}`, `{garantie}`,
+  `{garant}`, `{nb_garants}`, `{revenus}`, `{taux}`, `{pieces_manquantes}`, `{dossier_complet}`…),
+  the tenant (`{statut_locataire}`: à venir, en place, parti; `{date_entree}`, `{date_fin}`,
+  `{colocataires}`), the property (`{bien}`, `{adresse}`, `{type_bien}`, `{meuble}`, `{loyer}`,
+  `{charges}`, `{loyer_cc}`, `{depot}`…), the landlord, the date, the message's parts
+  (`{salutation}`, `{texte_application}`, `{phrases}`, `{signature}`) and every option of the letter,
+  own options included, under its label; the lease clauses have their own short list;
+- conditions `{si …}` / `{sinon si …}` / `{sinon}` / `{fin}`, nested, with `=`, `!=`, `contient`,
+  `ne contient pas`, `>`, `<`, `>=`, `<=`, `non`, `et`, `ou`; a choice matches its key or its label;
+  a line holding only a condition tag leaves no blank line;
+- `{{` and `}}` for braces; the former `[prénom]`, `[nom]`, `[bien]`, `[adresse]` keep working.
+
+Nothing SHALL be evaluated as code. Saving a text with an unknown variable or a syntax error SHALL
+be refused with a message naming the line; a retouched text that is not a valid template (a brace
+typed for itself) SHALL be kept as typed.
+
+**Verified by:**
+- `tests/test_user_templates.py::test_text_template_variables_conditions_and_errors`
+- `tests/test_user_templates.py::test_lease_clauses_with_variables_and_conditions`
+
+### LTR-015 Own choices, options and message per kind of letter
+
+**Statement.** In « Mes modèles », for each kind of letter, a user SHALL be able to:
+
+- rename any built-in choice, take away any single choice (not its default) and add their own
+  choices (« Amical » for the tone), each saying which built-in choice it behaves like for the
+  application's text (a closing is written as typed);
+- add their own options (tick box, list of choices, free text), shown in each letter under « Vos
+  options » and usable as variables;
+- write their own e-mail subject and message, switched on or off, that replace the application's
+  e-mail (not the formal letter); the ticked phrases go where `{phrases}` stands, else before the
+  signature;
+- preview the message with the settings on the form, not saved, for one of their candidates or
+  tenants or for nobody.
+
+**Verified by:**
+- `tests/test_user_templates.py::test_own_choices_options_and_message_with_variables`
+
+### LTR-016 Own optional lease clauses
+
+**Statement.** In « Mes modèles », a user SHALL be able to add their own optional lease clauses: a
+name (the tick box of the lease form, marked « à vous »), the text printed in « Clauses
+particulières » when ticked (variables and conditions of LTR-014, at most 2 000 characters, 30
+clauses) and whether it is ticked for a new lease. A lease filled before SHALL not get a clause by
+itself; a clause ticked on a lease SHALL keep the text it had when ticked and stay on that lease's
+form after being removed from « Mes modèles ». A clause without name or text, or with an invalid
+text, SHALL be refused with a message.
+
+**Verified by:**
+- `tests/test_user_templates.py::test_own_optional_lease_clauses`
+
+### LTR-017 Guide to variables and conditions in the page
+
+**Statement.** « Mes modèles » SHALL include a guide (« Variables et conditions : mode d’emploi »,
+linked from the page's menu and from each editor) explaining where variables and conditions work,
+how to insert a variable, how a passage is kept by a condition (`{si}`, `{sinon si}`, `{sinon}`,
+`{fin}`, nesting, lines removed), every operator with an example, how values are compared (case and
+accents, choices by label or key, lists, amounts, dates written JJ/MM/AAAA), the table of every
+letter and lease variable with an example value and a condition to test it, complete examples and
+the error messages. Comparisons SHALL work on dates (`{si date_debut < 01/01/2027}`) and amounts
+(`{si loyer = 528,17 €}`), a date never compared with a plain number.
+
+**Verified by:**
+- `tests/test_user_templates.py::test_the_page_explains_variables_and_conditions`
+- `tests/test_user_templates.py::test_conditions_on_dates_and_amounts`
+
+### LTR-018 Obsolete template elements
+
+**Statement.** In « Mes modèles », a user SHALL be able to mark obsolete a built-in optional lease
+clause, a lease suggestion (built-in or own), one of their own lease clauses and one of their own
+letter phrases. An obsolete element SHALL stay offered, ticked by default as set, and printed in the
+generated documents as before; it SHALL only be flagged: an « obsolète » badge where the lease form
+or the letter offers it, and a notice listing the obsolete elements ticked on the lease page and in
+the letter's checks, so the user reviews them.
+
+**Verified by:**
+- `tests/test_user_templates.py::test_obsolete_elements_are_flagged_but_still_offered_and_printed`
+- `tests/test_user_templates.py::test_obsolete_phrases_are_flagged_in_letters_and_still_written`
+
+### LTR-019 Templates shared between users
+
+**Statement.** A user SHALL be able to send, from « Mes modèles », a copy of the parts of their
+templates they changed (the lease part, each kind of letter, the documents asked of candidates) to
+another user or to all the others, with an optional word. The copy SHALL be taken when sent and hold
+no data about properties, tenants or candidates. The recipient SHALL see it in « Mes modèles » and
+choose, for the parts ticked: « Ajouter à mes modèles » (the sender's own suggestions, clauses,
+choices, options, phrases and document lines added to theirs, their message only if they have none,
+their other settings unchanged), « Remplacer les miens », or « Ignorer »; the share then goes. The
+sender SHALL be able to withdraw a share not answered yet. No other user SHALL be able to answer or
+withdraw it.
+
+**Verified by:**
+- `tests/test_user_templates.py::test_templates_shared_between_users`
+- `tests/test_user_templates.py::test_merging_documents_lists_by_section`
+
+### LTR-020 Date set as a delay after the letter is received
+
+**Statement.** The end date of a notice ending a contract under the Code civil (parking, cellar) SHALL
+be either a precise date or a delay after the letter is received (8 or 15 days, 1, 2, 3 or 6
+months). With a delay, the letter SHALL write it in words after the way it is delivered (« un mois
+après la réception de cette lettre recommandée », « … la remise de cette lettre en main propre »,
+« … la signification de cette lettre »); the date used by the checks, the exit task and the variables
+SHALL be estimated from the day sent (or today) plus three days of delivery, and the checks SHALL say
+so and warn when the delay is shorter than the notice of the contract. A template SHALL keep the
+delay; an unknown delay SHALL be refused.
+
+**Verified by:**
+- `tests/test_letters.py::test_a_date_can_be_a_delay_after_the_registered_letter_is_received`

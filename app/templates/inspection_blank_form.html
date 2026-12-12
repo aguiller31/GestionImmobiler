@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{# A check-in/out report on paper, filled by hand: the rooms, items and quantities of the inventory,
+   one box per condition, room notes, meters, keys and signatures (routes/inspections.py,
+   inspection_blank_form). The options above it are not printed. #}
+{% block title %}État des lieux à remplir à la main — {{ property.name }}{% endblock %}
+{% block content %}
+  <div class="report-toolbar no-print">
+    <a href="/properties/{{ property.id }}/inspections">← Retour aux états des lieux</a>
+    <form method="get" class="blank-form-options">
+      <label>Type
+        <select name="kind">
+          <option value="" {% if not kind %}selected{% endif %}>À cocher sur la feuille</option>
+          <option value="entry" {% if kind == 'entry' %}selected{% endif %}>Entrée</option>
+          <option value="exit" {% if kind == 'exit' %}selected{% endif %}>Sortie</option>
+        </select>
+      </label>
+      <label>Locataire
+        <select name="tenant_id"><option value="">À écrire sur la feuille</option>
+          {% for t in tenants %}<option value="{{ t.id }}" {% if tenant and tenant.id == t.id %}selected{% endif %}>{{ t.name }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Présentation
+        <select name="layout">
+          <option value="boxes" {% if layout == 'boxes' %}selected{% endif %}>Une case par état</option>
+          <option value="contradictory" {% if layout == 'contradictory' %}selected{% endif %}>Bailleur, locataire, constat final</option>
+        </select>
+      </label>
+      <label>Lignes libres par pièce <input type="number" name="extra_lines" min="0" max="6" value="{{ extra_lines }}" inputmode="numeric"></label>
+      <input type="hidden" name="surfaces" value="false">
+      <label class="inline-label"><input type="checkbox" name="surfaces" value="true" {% if surfaces %}checked{% endif %}> Sol, murs, plafond, portes, fenêtres, prises dans chaque pièce</label>
+      <button class="secondary" type="submit">Actualiser</button>
+      <button type="button" onclick="window.print()">Imprimer</button>
+    </form>
+    {% if not rooms %}<p class="notice">L’<a href="/properties/{{ property.id }}/inventory">inventaire</a> de ce bien n’a aucune pièce : la feuille ne contient que l’en-tête, les compteurs et les signatures.</p>{% endif %}
+  </div>
+
+  <article class="inspection-report print-document blank-form">
+    <header class="report-header">
+      <h1>État des lieux {% if kind == 'entry' %}d’entrée{% elif kind == 'exit' %}de sortie{% else %}<span class="blank-choice"><span class="paper-box"></span> d’entrée <span class="paper-box"></span> de sortie</span>{% endif %}</h1>
+      <dl class="blank-form-header">
+        <div class="wide"><dt>Bien</dt><dd>{{ property.name }}{% if property.address %} — {{ property.address }}{% endif %}</dd></div>
+        <div class="wide"><dt>Bailleur</dt><dd>{{ landlord_name }}{% if landlord_address %} — {{ landlord_address }}{% else %} <span class="write-line"></span>{% endif %}</dd></div>
+        <div class="wide"><dt>Mandataire <small>(le cas échéant, nom et adresse)</small></dt><dd><span class="write-line"></span></dd></div>
+        <div><dt>Locataire</dt><dd>{% if tenant %}{{ tenant.name }}{% else %}<span class="write-line"></span>{% endif %}</dd></div>
+        <div><dt>Date</dt><dd><span class="write-line short"></span></dd></div>
+        <div><dt>Logement</dt><dd><span class="paper-box"></span> meublé <span class="paper-box"></span> non meublé</dd></div>
+        <div class="wide"><dt>Personnes présentes</dt><dd><span class="write-line"></span></dd></div>
+        {% if kind != 'entry' %}
+        <div class="wide"><dt>{% if not kind %}Sortie : {% endif %}nouvelle adresse du locataire</dt><dd><span class="write-line"></span></dd></div>
+        <div class="wide"><dt>{% if not kind %}Sortie : {% endif %}date de l’état des lieux d’entrée</dt><dd><span class="write-line short"></span></dd></div>
+        {% endif %}
+      </dl>
+      {% if layout == 'contradictory' %}
+      <p class="blank-form-legend"><strong>Bailleur</strong> : l’état relevé par le bailleur (inventaire), à écrire s’il est vide. <strong>Locataire</strong> : ne rien écrire si vous êtes d’accord ; sinon, l’état que vous constatez. <strong>Constat final</strong> : en cas de désaccord seulement, l’état retenu ensemble. États : {% for key, label in short_conditions.items() %}<strong>{{ label }}</strong>{% if not loop.last %} · {% endif %}{% endfor %} (Usage : usure normale, HS : ne fonctionne pas).</p>
+      {% else %}
+      <p class="blank-form-legend">Cochez une case par ligne. <strong>Neuf</strong> : jamais servi · <strong>Bon</strong> : propre, sans défaut · <strong>Usage</strong> : usure normale · <strong>Mauvais</strong> : à réparer · <strong>HS</strong> : ne fonctionne pas · <strong>Absent</strong> : manquant.</p>
+      {% endif %}
+    </header>
+
+    <section>
+      <h2>Relevés des compteurs</h2>
+      <table class="blank-meters">
+        <colgroup><col style="width:24%"><col style="width:30%"><col><col style="width:14%"></colgroup>
+        <thead><tr><th>Compteur</th><th>N° ou emplacement</th><th>Relevé</th><th>Unité</th></tr></thead>
+        <tbody>
+          {% for key in ['electricity', 'water_cold', 'water_hot', 'gas'] %}<tr><td>{{ meter_labels[key] }}</td><td></td><td></td><td>{{ 'kWh' if key == 'electricity' else 'm³' }}</td></tr>{% endfor %}
+          <tr><td>&nbsp;</td><td></td><td></td><td></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Clés et accès remis</h2>
+      <table class="blank-meters">
+        <colgroup><col><col style="width:16%"><col style="width:40%"></colgroup>
+        <thead><tr><th>Clé, badge, télécommande</th><th>Nombre</th><th>Observations</th></tr></thead>
+        <tbody>{% for _ in range(3) %}<tr><td>&nbsp;</td><td></td><td></td></tr>{% endfor %}</tbody>
+      </table>
+    </section>
+
+    {% for room in rooms %}
+      <section class="report-room blank-room">
+        <h2>{{ room.name }}</h2>
+        {% if layout == 'contradictory' %}
+        <table class="blank-items blank-contradictory">
+          <colgroup><col style="width:24%"><col style="width:6%"><col style="width:12%"><col style="width:12%"><col style="width:12%"><col></colgroup>
+          <thead>
+            <tr><th>Élément</th><th class="center">Qté</th><th class="center">Bailleur</th><th class="center">Locataire</th><th class="center">Constat final</th><th>Observations</th></tr>
+          </thead>
+          <tbody>
+            {% for item in room["items"] %}
+              <tr><td>{{ item.label }}</td><td class="center">{{ item.quantity if item.quantity is not none else '' }}</td>
+                <td class="center blank-landlord">{{ short_conditions[item.condition.value] if item.condition else '' }}</td><td></td><td></td>
+                <td class="blank-obs">{{ item.notes }}</td></tr>
+            {% endfor %}
+            {% for _ in range(extra_lines) %}
+              <tr class="blank-line"><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <table class="blank-items">
+          <colgroup><col style="width:22%"><col style="width:5%">{% for _ in conditions %}<col style="width:8%">{% endfor %}<col></colgroup>
+          <thead>
+            <tr>
+              <th>Élément</th><th class="center">Qté</th>
+              {% for condition in conditions %}<th class="center" title="{{ condition_labels[condition] }}">{{ {'new': 'Neuf', 'good': 'Bon', 'worn': 'Usage', 'poor': 'Mauvais', 'broken': 'HS', 'missing': 'Absent'}[condition.value] }}</th>{% endfor %}
+              <th>Observations</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in room["items"] %}
+              <tr><td>{{ item.label }}</td><td class="center">{{ item.quantity if item.quantity is not none else '' }}</td>
+                {% for _ in conditions %}<td class="center"><span class="paper-box" aria-hidden="true"></span></td>{% endfor %}<td></td></tr>
+            {% endfor %}
+            {% for _ in range(extra_lines) %}
+              <tr class="blank-line"><td>&nbsp;</td><td></td>{% for _ in conditions %}<td class="center"><span class="paper-box" aria-hidden="true"></span></td>{% endfor %}<td></td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% endif %}
+        <div class="blank-notes"><strong>Notes sur la pièce</strong>{% if layout == 'contradictory' %} <small>(bailleur, puis locataire en cas de désaccord)</small>{% endif %}<span class="write-line"></span><span class="write-line"></span>{% if layout == 'contradictory' %}<span class="write-line"></span>{% endif %}</div>
+      </section>
+    {% endfor %}
+
+    <section class="blank-room">
+      <h2>Observations générales</h2>
+      <div class="blank-notes">{% for _ in range(5) %}<span class="write-line"></span>{% endfor %}</div>
+    </section>
+
+    <section class="blank-signatures">
+      <p>Fait en deux exemplaires, à <span class="write-line short"></span> le <span class="write-line short"></span>.{% if kind != 'exit' %} {% if not kind %}État des lieux d’entrée : l{% else %}L{% endif %}e locataire peut demander au bailleur de le compléter dans les 10 jours qui suivent (pour le chauffage : le premier mois de la période de chauffe).{% endif %}</p>
+      {% if layout == 'contradictory' %}<p class="blank-form-legend">Une colonne « Locataire » laissée vide vaut accord avec l’état relevé par le bailleur. Chaque « Constat final » est arrêté d’un commun accord et confirmé par les signatures ci-dessous. Si les parties ne s’accordent pas, l’état des lieux est établi par un commissaire de justice, à l’initiative de la partie la plus diligente et à frais partagés par moitié (loi n° 89-462 du 6 juillet 1989, art. 3-2).</p>{% endif %}
+      <div class="signature-blocks">
+        <section><h3>Le bailleur ou son mandataire</h3><p class="muted">« Lu et approuvé », signature</p><div></div></section>
+        <section><h3>Le ou les locataires</h3><p class="muted">« Lu et approuvé », signature</p><div></div></section>
+      </div>
+    </section>
+  </article>
+{% endblock %}

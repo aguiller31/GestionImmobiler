@@ -2,6 +2,7 @@ import mimetypes
 import os
 import tempfile
 import zipfile
+from dataclasses import asdict, dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path, PurePosixPath
@@ -57,6 +58,8 @@ def create_thumbnail(source_path: Path, data_dir: Path, sha256: str) -> None:
         return
     target.parent.mkdir(parents=True, exist_ok=True)
     with Image.open(source_path) as image:
+        if image.width <= 0 or image.height <= 0:
+            raise ValueError("Image illisible : dimensions nulles.")
         if image.width * image.height > 20_000_000:
             raise ValueError("L’image est trop grande pour générer une miniature.")
         image.thumbnail((320, 320))
@@ -164,6 +167,9 @@ def upload_document(
             session.commit()
             stored_path.unlink(missing_ok=True)
             raise ValueError(f"Impossible de créer la miniature : {exc}") from exc
+    from app.services import contact_rules  # noqa: PLC0415
+
+    contact_rules.apply_safely(session, [document])
     if same_property is not None:
         return document, f"{display_name} ajouté comme doublon"
     if elsewhere is not None:
@@ -177,9 +183,112 @@ _SORT_COLUMNS = {
     "date_desc": (Document.doc_date.desc(), Document.id.desc()),
     "date_asc": (Document.doc_date.asc(), Document.id.asc()),
     "name": (Document.display_name.collate("NOCASE"), Document.id),
+    "name_desc": (Document.display_name.collate("NOCASE").desc(), Document.id.desc()),
     "amount_desc": (Document.amount_cents.desc(), Document.id.desc()),
+    "amount_asc": (Document.amount_cents.asc(), Document.id.asc()),
     "category": (Document.category, Document.display_name.collate("NOCASE")),
 }
+
+
+MAX_SEARCH_WORDS = 8
+
+
+def search_words(search: str) -> list[str]:
+    """The words of a document search, folded (case, accents) and at most eight."""
+    from app.services.text import normalize  # noqa: PLC0415
+
+    return [word for word in normalize(search[:100]).split() if word][:MAX_SEARCH_WORDS]
+
+
+def search_condition(search: str, *, property_name=None):
+    """Every word of ``search`` SHALL be found, in any order, in the document's name, file name,
+    supplier, notes, category or one of its tags (and the property's name, when given), whatever
+    the case and accents. None when there is nothing to search."""
+    from sqlalchemy import and_, or_  # noqa: PLC0415
+
+    words = search_words(search)
+    if not words:
+        return None
+    from app.services.text import normalize  # noqa: PLC0415
+
+    def has(column, word):
+        return func.instr(func.fold(column), word) > 0
+
+    conditions = []
+    for word in words:
+        categories = [item for item in DocumentCategory if word in normalize(item.value)]
+        tagged = (select(DocumentTag.document_id).join(Tag, Tag.id == DocumentTag.tag_id)
+                  .where(func.instr(func.fold(Tag.name), word) > 0))
+        options = [has(Document.display_name, word), has(Document.original_name, word),
+                   has(Document.supplier, word), has(Document.notes, word), Document.id.in_(tagged)]
+        if categories:
+            options.append(Document.category.in_(categories))
+        if property_name is not None:
+            options.append(has(property_name, word))
+        conditions.append(or_(*options))
+    return and_(*conditions)
+
+
+FILE_TYPES = {"pdf": "PDF", "image": "Images", "other": "Autres"}
+
+
+@dataclass(frozen=True)
+class ColumnFilters:
+    """The filters typed in the columns of a document table: name, file type, date range,
+    supplier and amount range. Values are kept as typed so the form shows them back."""
+
+    name: str = ""
+    file_type: str = ""
+    date_from: str = ""
+    date_to: str = ""
+    supplier: str = ""
+    amount_min: str = ""
+    amount_max: str = ""
+
+    @classmethod
+    def from_query(cls, params) -> "ColumnFilters":
+        return cls(**{field: str(params.get(field, "") or "").strip()[:100] for field in cls.__dataclass_fields__})
+
+    def items(self) -> dict[str, str]:
+        """The non-empty filters, for links that keep them."""
+        return {key: value for key, value in asdict(self).items() if value}
+
+    def __bool__(self) -> bool:
+        return bool(self.items())
+
+    def conditions(self) -> list:
+        """SQL conditions on Document; ValueError on a malformed date, amount or type."""
+        from sqlalchemy import and_, or_  # noqa: PLC0415
+
+        from app.services.tenancy import _parse_money  # noqa: PLC0415
+
+        found = []
+        for word in search_words(self.name):
+            found.append(or_(func.instr(func.fold(Document.display_name), word) > 0,
+                             func.instr(func.fold(Document.original_name), word) > 0))
+        for word in search_words(self.supplier):
+            found.append(func.instr(func.fold(Document.supplier), word) > 0)
+        if self.file_type == "pdf":
+            found.append(Document.mime == "application/pdf")
+        elif self.file_type == "image":
+            found.append(Document.mime.like("image/%"))
+        elif self.file_type == "other":
+            found.append(and_(Document.mime != "application/pdf", Document.mime.not_like("image/%")))
+        elif self.file_type:
+            raise ValueError("Type de fichier invalide.")
+        for raw, label, compare in ((self.date_from, "Date de début", Document.doc_date.__ge__),
+                                    (self.date_to, "Date de fin", Document.doc_date.__le__)):
+            if raw:
+                try:
+                    found.append(compare(date.fromisoformat(raw)))
+                except ValueError as exc:
+                    raise ValueError(f"{label} invalide.") from exc
+        for raw, label, compare in ((self.amount_min, "montant minimum", Document.amount_cents.__ge__),
+                                    (self.amount_max, "montant maximum", Document.amount_cents.__le__)):
+            if raw:
+                cents = _parse_money("".join(raw.split()).replace("€", ""), label)
+                found.append(compare(cents))
+        return found
 
 
 def _documents_query(
@@ -193,7 +302,9 @@ def _documents_query(
     folder_ids: list[int] | None = None,
     sensitive_only: bool = False,
     unclassified: bool = False,
+    column_filters: ColumnFilters | None = None,
     columns=(Document,),
+    document_ids: list[int] | None = None,
 ):
     query = select(*columns).where(
         Document.property_id == property_id,
@@ -226,14 +337,19 @@ def _documents_query(
         if len(year) != 4 or not year.isdigit():
             raise ValueError("Année invalide.")
         query = query.where(func.strftime("%Y", Document.doc_date) == year)
-    if search:
-        query = query.where(Document.display_name.ilike(f"%{search[:100]}%"))
+    condition = search_condition(search) if search else None
+    if condition is not None:
+        query = query.where(condition)
     if unclassified:
         query = query.where(Document.folder_id.is_(None))
     elif folder_ids is not None:
         query = query.where(Document.folder_id.in_(folder_ids)) if folder_ids else query.where(False)
     if sensitive_only:
         query = query.where(Document.is_sensitive.is_(True))
+    if document_ids is not None:
+        query = query.where(Document.id.in_(document_ids))
+    for condition in (column_filters.conditions() if column_filters else []):
+        query = query.where(condition)
     return query
 
 
@@ -251,12 +367,14 @@ def list_documents(
     folder_ids: list[int] | None = None,
     sensitive_only: bool = False,
     unclassified: bool = False,
+    column_filters: ColumnFilters | None = None,
+    document_ids: list[int] | None = None,
 ) -> tuple[list[Document], int]:
     if sort not in _SORT_COLUMNS:
         raise ValueError("Tri invalide.")
     query = _documents_query(
         property_id, category, tag, year, search, invoices_only, tags, folder_ids,
-        sensitive_only, unclassified,
+        sensitive_only, unclassified, column_filters, document_ids=document_ids,
     )
     total = session.exec(
         select(func.count()).select_from(query.order_by(None).subquery())
@@ -291,12 +409,49 @@ def list_user_documents(
     origin: str = "",
     sort: str = "date_desc",
     page: int = 1,
+    tag: str = "",
+    page_size: int | None = None,
+    column_filters: ColumnFilters | None = None,
+    folder_ids: list[int] | None = None,
 ) -> tuple[list[tuple[Document, str]], int]:
     """Documents of every property the user belongs to, with the property name.
 
     ``origin="email"`` keeps only e-mail attachments (documents linked to an
     interaction). Two queries (count + page), whatever the number of properties.
     """
+    query = _user_documents_query(property_ids, property_id=property_id, category=category, search=search,
+                                  origin=origin, tag=tag, column_filters=column_filters, folder_ids=folder_ids)
+    if query is None:
+        return [], 0
+    sort_columns = {
+        "date_desc": (Document.doc_date.desc(), Document.id.desc()),
+        "date_asc": (Document.doc_date.asc(), Document.id.asc()),
+        "name": (Document.display_name.collate("NOCASE"), Document.id),
+        "name_desc": (Document.display_name.collate("NOCASE").desc(), Document.id.desc()),
+        "property": (Property.name.collate("NOCASE"), Document.doc_date.desc()),
+        "category": (Document.category, Document.display_name.collate("NOCASE")),
+        "recent": (Document.id.desc(),),
+    }
+    if sort not in sort_columns:
+        raise ValueError("Tri invalide.")
+    total = session.exec(
+        select(func.count()).select_from(query.order_by(None).subquery())
+    ).one()
+    page = max(1, page)
+    size = page_size or PAGE_SIZE
+    rows = session.exec(
+        query.order_by(*sort_columns[sort])
+        .offset((page - 1) * size)
+        .limit(size)
+    ).all()
+    return [(document, name) for document, name in rows], total
+
+
+def _user_documents_query(property_ids: list[int], *, property_id: int | None = None, category: str = "",
+                          search: str = "", origin: str = "", tag: str = "",
+                          column_filters: ColumnFilters | None = None, folder_ids: list[int] | None = None):
+    """The search of the page of all documents, as a query on (Document, property name); None when
+    the user has no property. ``folder_ids`` keeps the documents of those folders."""
     from app.models import InteractionDocument
 
     if property_id is not None:
@@ -304,7 +459,7 @@ def list_user_documents(
             raise ValueError("Bien introuvable.")
         property_ids = [property_id]
     if not property_ids:
-        return [], 0
+        return None
     query = (
         select(Document, Property.name)
         .join(Property, Property.id == Document.property_id)
@@ -315,33 +470,62 @@ def list_user_documents(
             query = query.where(Document.category == DocumentCategory(category))
         except ValueError as exc:
             raise ValueError("Catégorie invalide.") from exc
-    if search:
-        query = query.where(Document.display_name.ilike(f"%{search[:100]}%"))
+    condition = search_condition(search, property_name=Property.name) if search else None
+    if condition is not None:
+        query = query.where(condition)
+    if tag:
+        query = query.where(Document.id.in_(
+            select(DocumentTag.document_id).join(Tag, Tag.id == DocumentTag.tag_id).where(Tag.name == tag[:100])))
     if origin == "email":
         query = query.where(
             Document.id.in_(select(InteractionDocument.document_id))
         )
     elif origin:
         raise ValueError("Origine invalide.")
-    sort_columns = {
-        "date_desc": (Document.doc_date.desc(), Document.id.desc()),
-        "date_asc": (Document.doc_date.asc(), Document.id.asc()),
-        "name": (Document.display_name.collate("NOCASE"), Document.id),
-        "property": (Property.name.collate("NOCASE"), Document.doc_date.desc()),
-        "recent": (Document.id.desc(),),
-    }
-    if sort not in sort_columns:
-        raise ValueError("Tri invalide.")
-    total = session.exec(
-        select(func.count()).select_from(query.order_by(None).subquery())
-    ).one()
-    page = max(1, page)
-    rows = session.exec(
-        query.order_by(*sort_columns[sort])
-        .offset((page - 1) * PAGE_SIZE)
-        .limit(PAGE_SIZE)
-    ).all()
-    return [(document, name) for document, name in rows], total
+    for condition in (column_filters.conditions() if column_filters else []):
+        query = query.where(condition)
+    if folder_ids is not None:
+        query = query.where(Document.folder_id.in_(folder_ids))
+    return query
+
+
+def matching_user_document_ids(session: Session, property_ids: list[int], **filters) -> list[int]:
+    """Ids of every document the search of all documents finds (all pages, SELECT_ALL_LIMIT at most)."""
+    query = _user_documents_query(property_ids, **filters)
+    if query is None:
+        return []
+    return list(session.execute(
+        query.with_only_columns(Document.id).order_by(Document.id).limit(SELECT_ALL_LIMIT)).scalars().all())
+
+
+def folder_with_subfolders(session: Session, folder_id: int, property_ids: list[int]) -> tuple[int, list[int]]:
+    """(property id, ids of the folder and of every folder under it); LookupError when the folder
+    is not one of these properties'. One query."""
+    folder = session.get(Folder, folder_id)
+    if folder is None or folder.property_id not in property_ids:
+        raise LookupError("Dossier introuvable.")
+    children: dict[int | None, list[int]] = {}
+    for item_id, parent_id in session.exec(
+            select(Folder.id, Folder.parent_id).where(Folder.property_id == folder.property_id)).all():
+        children.setdefault(parent_id, []).append(item_id)
+    found, pending = [], [folder.id]
+    while pending:
+        current = pending.pop()
+        found.append(current)
+        pending.extend(children.get(current, []))
+    return folder.property_id, found
+
+
+def list_user_tags(session: Session, property_ids: list[int]) -> list[str]:
+    """Tag names used on the documents of these properties (one query)."""
+    if not property_ids:
+        return []
+    return list(session.exec(
+        select(Tag.name).join(DocumentTag, DocumentTag.tag_id == Tag.id)
+        .join(Document, Document.id == DocumentTag.document_id)
+        .where(Document.property_id.in_(property_ids), Document.trashed_at.is_(None))
+        .group_by(Tag.name).order_by(Tag.name.collate("NOCASE"))
+    ).all())
 
 
 def list_property_tags(session: Session, property_id: int) -> list[str]:
@@ -421,7 +605,13 @@ def update_document(
         )
     document.display_name = display_name
     document.category = document_category
-    document.doc_date = doc_date
+    if doc_date is None:
+        # No date given: the import date, as for a new document (models.Document).
+        document.doc_date = document.uploaded_at.date() if document.uploaded_at else date.today()
+        document.date_is_default = True
+    else:
+        document.date_is_default = document.date_is_default and doc_date == document.doc_date
+        document.doc_date = doc_date
     document.amount_cents = amount_cents
     document.supplier = supplier
     document.notes = notes
@@ -440,6 +630,9 @@ def update_document(
     session.add(document)
     session.commit()
     session.refresh(document)
+    from app.services import contact_rules  # noqa: PLC0415
+
+    contact_rules.apply_safely(session, [document])
     return document
 
 

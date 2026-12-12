@@ -7,7 +7,7 @@ from sqlmodel import Session, select
 from app.db import get_session
 from app.models import Passkey, User
 from app.routes.web import _render, _require_user, templates
-from app.services import auth, passkeys
+from app.services import auth, demo_host, passkeys
 
 router = APIRouter()
 
@@ -30,6 +30,7 @@ def _login_page(request, session, error=None, status_code=200):
         context={
             "sign_in_users": users, "error": error, "next": _safe_next(request.query_params.get("next")),
             "has_passkeys": session.exec(select(Passkey.id).limit(1)).first() is not None,
+            "demo_offered": demo_host.enabled(),
         },
     )
 

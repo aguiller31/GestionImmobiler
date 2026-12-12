@@ -82,6 +82,103 @@
     });
   }
 
+  // Theme: auto (follows the system) → sombre → clair. The head script applies it before paint.
+  (function () {
+    var root = document.documentElement;
+    var labels = { auto: "Thème : automatique", dark: "Thème : sombre", light: "Thème : clair" };
+    var media = window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null;
+    function stored() { try { return localStorage.getItem("theme") || "auto"; } catch (e) { return "auto"; } }
+    function apply() {
+      var choice = stored();
+      if (!labels[choice]) choice = "auto";
+      var dark = choice === "dark" || (choice === "auto" && media && media.matches);
+      root.dataset.theme = dark ? "dark" : "light";
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute("content", dark ? "#0f131b" : "#f3f4f7");
+      document.querySelectorAll("[data-theme-label]").forEach(function (el) { el.textContent = labels[choice]; });
+    }
+    document.addEventListener("click", function (event) {
+      if (!event.target.closest("[data-theme-toggle]")) return;
+      var next = { auto: "dark", dark: "light", light: "auto" }[stored()] || "dark";
+      try { localStorage.setItem("theme", next); } catch (e) {}
+      apply();
+    });
+    if (media && media.addEventListener) media.addEventListener("change", apply);
+    window.addEventListener("storage", function (event) { if (event.key === "theme") apply(); });
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", apply); else apply();
+  })();
+
+  // Quick search (Ctrl+K, or « / » outside a field): pages, properties, contacts, documents.
+  // Arrows move through the results, Enter opens the chosen one; without a choice the form
+  // falls back to the full search page.
+  (function () {
+    var palette = document.getElementById("palette");
+    if (!palette || typeof palette.showModal !== "function") return;
+    var input = palette.querySelector("input[name=query]");
+    var results = palette.querySelector("#palette-results");
+    function hits() { return Array.prototype.slice.call(results.querySelectorAll(".palette-hit")); }
+    if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) {
+      document.querySelectorAll(".app-search-kbd, [data-kbd-mod]").forEach(function (el) { el.textContent = "⌘ K"; });
+    }
+    function choose(index) {
+      var list = hits();
+      list.forEach(function (hit, i) { hit.setAttribute("aria-selected", i === index ? "true" : "false"); });
+      if (list[index]) list[index].scrollIntoView({ block: "nearest" });
+      palette.dataset.active = String(index);
+    }
+    function open(text) {
+      if (palette.open) { input.focus(); return; }
+      document.querySelectorAll("[popover]:popover-open").forEach(function (el) { el.hidePopover(); });
+      palette.showModal();
+      input.value = text || "";
+      input.focus();
+      if (input.value && window.htmx) htmx.trigger(input, "search");
+    }
+    document.addEventListener("keydown", function (event) {
+      var key = event.key;
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && (key === "k" || key === "K")) {
+        event.preventDefault();
+        open("");
+        return;
+      }
+      if (key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        var target = event.target;
+        if (target.closest("input, textarea, select, [contenteditable=''], [contenteditable=true]")) return;
+        event.preventDefault();
+        open("");
+      }
+    });
+    document.addEventListener("focusin", function (event) {
+      var field = event.target.closest && event.target.closest("[data-palette-open]");
+      if (!field) return;
+      var text = field.value;
+      field.blur();
+      open(text);
+    });
+    input.addEventListener("keydown", function (event) {
+      var list = hits();
+      var current = Number(palette.dataset.active || -1);
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        if (!list.length) return;
+        var step = event.key === "ArrowDown" ? 1 : -1;
+        choose((current + step + list.length) % list.length);
+      } else if (event.key === "Enter" && list[current]) {
+        event.preventDefault();
+        window.location.assign(list[current].href);
+        palette.close();
+      }
+    });
+    results.addEventListener("htmx:afterSwap", function () { choose(hits().length ? 0 : -1); });
+    results.addEventListener("mousemove", function (event) {
+      var hit = event.target.closest(".palette-hit");
+      if (hit) choose(hits().indexOf(hit));
+    });
+    results.addEventListener("click", function (event) { if (event.target.closest(".palette-hit")) palette.close(); });
+    palette.addEventListener("click", function (event) { if (event.target === palette) palette.close(); });
+    palette.addEventListener("close", function () { input.value = ""; results.innerHTML = ""; palette.dataset.active = "-1"; });
+  })();
+
   // Sticky elements (section bar) sit just below the sticky header.
   const setOffset = () => {
     const sticky = header && getComputedStyle(header).position === "sticky";
@@ -175,8 +272,12 @@
   document.addEventListener("submit", (event) => {
     if (event.defaultPrevented || event.target.hasAttribute("hx-post") || event.target.hasAttribute("hx-get")) return;
     const button = event.submitter;
-    if (button && button.tagName === "BUTTON") {
+    // A submission into another tab (formtarget="_blank") leaves this page as it is.
+    const target = (button && button.getAttribute("formtarget")) || event.target.getAttribute("target");
+    if (button && button.tagName === "BUTTON" && target !== "_blank") {
       setTimeout(() => button.setAttribute("aria-busy", "true"), 0);
+      // A download leaves the page in place: the button is free again once the file has come.
+      if (button.hasAttribute("data-download")) setTimeout(() => button.removeAttribute("aria-busy"), 4000);
     }
   });
   window.addEventListener("pageshow", () => {
@@ -201,9 +302,38 @@
   }
   markRequired(document);
 
+  // Document lists keep their search: a form posted from a list carries the list's address in
+  // « next » (the server only follows a documents or invoices list), and the preview's
+  // « Retour aux documents » goes back to the list as it was.
+  const LIST_PATH = /^\/(properties\/\d+\/(documents|invoices)|documents)$/;
+  if (LIST_PATH.test(location.pathname)) {
+    try { sessionStorage.setItem("doc-list", location.pathname + location.search); } catch (_) { /* private mode */ }
+    document.addEventListener("submit", (event) => {
+      const form = event.target;
+      if (!(form instanceof HTMLFormElement) || form.method.toLowerCase() !== "post") return;
+      if (!/^\/properties\/\d+\/(documents|folders)\//.test(new URL(form.action, location.href).pathname)) return;
+      let input = form.querySelector('input[name="next"]');
+      if (!input) {
+        input = document.createElement("input");
+        input.type = "hidden";
+        input.name = "next";
+        form.appendChild(input);
+      }
+      input.value = location.pathname + location.search;
+    }, true);
+  }
+  document.querySelectorAll("a[data-doc-back]").forEach((link) => {
+    let saved = "";
+    try { saved = sessionStorage.getItem("doc-list") || ""; } catch (_) { return; }
+    const path = saved.split("?")[0];
+    const property = link.getAttribute("href").replace(/\/documents$/, "");
+    if (path === "/documents" || path === property + "/documents" || path === property + "/invoices") link.href = saved;
+  });
+
   // Filters that apply as soon as a value changes (no "Filtrer" click needed).
   document.addEventListener("change", (event) => {
-    const form = event.target.closest && event.target.closest("form[data-autosubmit]");
+    // event.target.form: a filter in a table header belongs to its form through form="…".
+    const form = event.target.form && event.target.form.matches("[data-autosubmit]") ? event.target.form : null;
     if (form && event.target.matches("select, input[type=checkbox], input[type=radio], input[type=date], input[type=month]")) {
       form.requestSubmit ? form.requestSubmit() : form.submit();
     }
@@ -461,59 +591,94 @@
   });
 })();
 
-// In-page tabs ([data-tabs]): without script every panel shows, one after the other. With it,
-// one panel at a time; the tab is kept in the address (#tab-key) and a link to an element of
-// another panel (#sec-history, #tenant-3…) opens that panel first.
+// Parts of a property's overview ([data-tabs] panels, shown by the links [data-tab-link] of the
+// property's tab bar): without script every part shows, one after the other. With it, one part at a
+// time; the part is kept in the address (#tab-key) and a link to an element of another part
+// (#sec-history, #tenant-3…) opens that part first.
 (() => {
   document.querySelectorAll("[data-tabs]").forEach((root) => {
-    const list = root.querySelector("[role='tablist']");
-    const tabs = [...list.querySelectorAll("[role='tab']")];
-    const panels = tabs.map((tab) => document.getElementById(tab.getAttribute("aria-controls")));
-    const select = (index, { focus = false, remember = true } = {}) => {
-      tabs.forEach((tab, i) => {
-        const on = i === index;
-        tab.setAttribute("aria-selected", String(on));
-        tab.tabIndex = on ? 0 : -1;
-        panels[i].hidden = !on;
+    const panels = [...root.querySelectorAll(":scope > [data-panel]")];
+    const keys = panels.map((panel) => panel.dataset.panel);
+    const links = [...document.querySelectorAll("a[data-tab-link]")];
+    const more = document.querySelector("[data-property-more]");
+    const select = (index, { remember = true } = {}) => {
+      panels.forEach((panel, i) => { panel.hidden = i !== index; });
+      links.forEach((link) => {
+        if (link.hasAttribute("data-tile")) return; // a tile of « Accueil », not the tab bar
+        if (link.dataset.tabLink === keys[index]) link.setAttribute("aria-current", "page");
+        else link.removeAttribute("aria-current");
       });
-      if (focus) tabs[index].focus();
-      if (remember) history.replaceState(null, "", `#tab-${tabs[index].dataset.tab}`);
+      if (more) {
+        // A part listed under « Autres » names the menu while it is shown.
+        const inMenu = links.find((link) => more.contains(link) && link.dataset.tabLink === keys[index]);
+        const summary = more.querySelector("summary");
+        summary.textContent = inMenu ? inMenu.textContent.trim() : "Autres";
+        summary.toggleAttribute("aria-current", Boolean(inMenu));
+        more.open = false;
+      }
+      if (remember) history.replaceState(null, "", index ? `#tab-${keys[index]}` : location.pathname + location.search);
     };
     const fromHash = () => {
       const id = decodeURIComponent(location.hash.slice(1));
       if (!id) return -1;
-      if (id.startsWith("tab-")) return tabs.findIndex((tab) => tab.dataset.tab === id.slice(4));
+      if (id.startsWith("tab-")) return keys.indexOf(id.slice(4));
       const target = document.getElementById(id);
       return target ? panels.findIndex((panel) => panel.contains(target)) : -1;
     };
-    list.hidden = false;
     root.classList.add("tabs-ready");
     const start = fromHash();
     select(Math.max(start, 0), { remember: false });
     if (start >= 0 && !location.hash.startsWith("#tab-")) {
       document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+    } else if (start > 0) {
+      window.scrollTo(0, 0);
     }
-    tabs.forEach((tab, index) => tab.addEventListener("click", () => select(index)));
-    list.addEventListener("keydown", (event) => {
-      const current = tabs.indexOf(document.activeElement);
-      if (current < 0) return;
-      const moves = { ArrowRight: 1, ArrowLeft: -1, Home: -current, End: tabs.length - 1 - current };
-      if (!(event.key in moves)) return;
+    links.forEach((link) => link.addEventListener("click", (event) => {
+      const index = keys.indexOf(link.dataset.tabLink);
+      if (index < 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
       event.preventDefault();
-      select((current + moves[event.key] + tabs.length) % tabs.length, { focus: true });
-    });
+      select(index);
+      if (link.hasAttribute("data-tile")) window.scrollTo(0, 0);
+    }));
     window.addEventListener("hashchange", () => {
       const index = fromHash();
       if (index >= 0) select(index, { remember: false });
     });
     document.addEventListener("click", (event) => {
       const link = event.target.closest("a[href^='#']");
-      if (!link || link.closest("[role='tablist']")) return;
+      if (!link || link.hasAttribute("data-tab-link")) return;
       const target = document.getElementById(decodeURIComponent(link.hash.slice(1)));
       const index = target ? panels.findIndex((panel) => panel.contains(target)) : -1;
       if (index >= 0 && panels[index].hidden) select(index, { remember: false });
     });
   });
+})();
+
+// Side panels (<dialog class="side-panel">): [data-dialog-open="id"] opens one as a modal drawer;
+// the address keeps it (#id) so a form sent from it comes back to it; a click outside closes it.
+(() => {
+  const open = (dialog, remember = true) => {
+    if (!dialog || dialog.open) return;
+    dialog.showModal();
+    if (remember) history.replaceState(null, "", `#${dialog.id}`);
+  };
+  document.addEventListener("click", (event) => {
+    const trigger = event.target.closest("[data-dialog-open]");
+    if (!trigger || event.ctrlKey || event.metaKey) return;
+    const dialog = document.getElementById(trigger.dataset.dialogOpen);
+    if (!(dialog instanceof HTMLDialogElement)) return;
+    event.preventDefault();
+    open(dialog);
+  });
+  document.querySelectorAll("dialog.side-panel").forEach((dialog) => {
+    // Light dismiss where closedby="any" is not supported yet.
+    dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+    dialog.addEventListener("close", () => {
+      if (location.hash === `#${dialog.id}`) history.replaceState(null, "", location.pathname + location.search);
+    });
+  });
+  const fromHash = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (fromHash instanceof HTMLDialogElement && fromHash.classList.contains("side-panel")) open(fromHash, false);
 })();
 
 // Document suggestions in an edit form: « Appliquer » fills the field (saved with « Enregistrer »).
@@ -534,4 +699,138 @@
       all.remove();
     }
   });
+})();
+
+// A file chosen for a piece ticks it; « none » unticks it (data-ticks names the checkbox).
+document.addEventListener("change", (event) => {
+  const select = event.target.closest("select[data-ticks]");
+  const box = select && select.form?.elements[select.dataset.ticks];
+  if (box) box.checked = select.value !== "";
+});
+
+// Agenda lists (partials/checklist.html): keep the « 2/9 » count in step with the boxes.
+document.addEventListener("change", (event) => {
+  const form = event.target.closest(".checklist-form");
+  const count = form?.closest(".checklist-box")?.querySelector("[data-checklist-count]");
+  if (!count) return;
+  const boxes = form.querySelectorAll('input[name="done"]');
+  count.textContent = `${[...boxes].filter((box) => box.checked).length}/${boxes.length}`;
+});
+
+// Tiles of « Accueil » (partials/app_tiles.html): « ? » opens the help popover, placed under the
+// tile (above when there is no room); with a mouse, resting on a tile shows it too.
+(() => {
+  const place = (tip) => {
+    const tile = tip.closest("[data-app-tile]");
+    if (!tile) return;
+    const box = tile.getBoundingClientRect();
+    const width = tip.offsetWidth;
+    const height = tip.offsetHeight;
+    const left = Math.min(Math.max(8, box.left), window.innerWidth - width - 8);
+    const below = box.bottom + 6;
+    const top = below + height > window.innerHeight - 8 ? Math.max(8, box.top - height - 6) : below;
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+  };
+  document.addEventListener("toggle", (event) => {
+    if (event.target.classList?.contains("app-tile-tip") && event.newState === "open") place(event.target);
+  }, true);
+  let timer = null;
+  document.addEventListener("pointerover", (event) => {
+    if (event.pointerType !== "mouse") return;
+    const tile = event.target.closest?.("[data-app-tile]");
+    if (!tile || tile.contains(event.relatedTarget)) return;
+    const tip = tile.querySelector(".app-tile-tip");
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      document.querySelectorAll(".app-tile-tip:popover-open").forEach((open) => { if (open !== tip) open.hidePopover(); });
+      if (tip && !tip.matches(":popover-open")) tip.showPopover?.();
+    }, 450);
+  });
+  document.addEventListener("pointerout", (event) => {
+    if (event.pointerType !== "mouse") return;
+    const tile = event.target.closest?.("[data-app-tile]");
+    if (!tile || tile.contains(event.relatedTarget)) return;
+    clearTimeout(timer);
+    const tip = tile.querySelector(".app-tile-tip");
+    if (tip?.matches(":popover-open")) tip.hidePopover();
+  });
+  window.addEventListener("scroll", () => {
+    document.querySelectorAll(".app-tile-tip:popover-open").forEach((tip) => tip.hidePopover());
+  }, { passive: true });
+})();
+
+// « Avec ma signature »: each kind of signed document (data-signable="receipt", "lease"…) can
+// be produced with or without the user's signature. A [data-sign-toggle] slot shows the box;
+// the choice is remembered on the device per kind and sent as ?signature=0 (links, forms, HTMX
+// requests). On a printable page ([data-sign-reload]) the page is shown again with the choice.
+(() => {
+  if (!document.body.hasAttribute("data-has-signature")) return;
+  const key = (kind) => `signature:${kind}`;
+  const wanted = (kind) => {
+    try { return localStorage.getItem(key(kind)) !== "0"; } catch { return true; }
+  };
+  const withChoice = (url, on) => {
+    const target = new URL(url, location.href);
+    if (on) target.searchParams.delete("signature"); else target.searchParams.set("signature", "0");
+    return target.origin === location.origin ? target.pathname + target.search + target.hash : target.href;
+  };
+  const apply = (root = document) => {
+    root.querySelectorAll("a[data-signable]").forEach((link) => {
+      link.setAttribute("href", withChoice(link.getAttribute("href"), wanted(link.dataset.signable)));
+    });
+    root.querySelectorAll("[data-sign-toggle]").forEach((slot) => {
+      const kind = slot.dataset.signToggle;
+      let box = slot.querySelector("input");
+      if (!box) {
+        const label = document.createElement("label");
+        label.className = "sign-toggle-label";
+        label.title = "Imprime « Lu et approuvé » et votre signature sur ce document";
+        box = document.createElement("input");
+        box.type = "checkbox";
+        label.append(box, " Avec ma signature");
+        slot.append(label);
+      }
+      box.checked = wanted(kind);
+    });
+  };
+  // A printable page follows the choice remembered for its kind.
+  const reload = document.querySelector("[data-sign-reload]");
+  if (reload) {
+    const on = wanted(reload.dataset.signToggle);
+    const shown = new URLSearchParams(location.search).get("signature") !== "0";
+    if (on !== shown) location.replace(withChoice(location.href, on));
+  }
+  document.addEventListener("change", (event) => {
+    const slot = event.target.closest("[data-sign-toggle]");
+    if (!slot) return;
+    try { localStorage.setItem(key(slot.dataset.signToggle), event.target.checked ? "1" : "0"); } catch { /* private mode */ }
+    apply();
+    if (slot.hasAttribute("data-sign-reload")) location.replace(withChoice(location.href, event.target.checked));
+  });
+  document.addEventListener("submit", (event) => {
+    const form = event.target;
+    const kind = event.submitter?.dataset.signable || form.dataset.signable;
+    if (!kind) return;
+    const on = wanted(kind);
+    const method = (event.submitter?.getAttribute("formmethod") || form.getAttribute("method") || "get").toLowerCase();
+    if (method === "get") {
+      let field = form.querySelector("input[name=signature]");
+      if (!field) {
+        field = Object.assign(document.createElement("input"), { type: "hidden", name: "signature" });
+        form.append(field);
+      }
+      field.value = on ? "1" : "0";
+    } else if (event.submitter?.hasAttribute("formaction")) {
+      event.submitter.setAttribute("formaction", withChoice(event.submitter.getAttribute("formaction"), on));
+    } else {
+      form.setAttribute("action", withChoice(form.getAttribute("action") || location.href, on));
+    }
+  }, true);
+  document.addEventListener("htmx:configRequest", (event) => {
+    const element = event.detail.elt.closest?.("[data-signable]");
+    if (element && !wanted(element.dataset.signable)) event.detail.path = withChoice(event.detail.path, false);
+  });
+  document.addEventListener("htmx:afterSettle", (event) => apply(event.target));
+  apply();
 })();

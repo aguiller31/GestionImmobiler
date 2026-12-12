@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "partials/icons.html" import icon %}
+{% from "partials/rib_select.html" import rib_select %}
 {% block title %}Bail et avenants — {{ tenant.name }}{% endblock %}
 {% block content %}
   <nav class="breadcrumb" aria-label="Fil d’Ariane">
@@ -19,12 +20,12 @@
   </header>
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
   {% if retained %}<p class="notice success" role="status">{{ icon('check') }} Bail créé pour {{ tenant.name }}, avec ses garants et les tâches de l’entrée dans les lieux. Complétez le formulaire, envoyez le projet puis générez le bail à signer.</p>{% endif %}
-  {% if mailed %}<p class="notice success" role="status">{{ icon('check') }} Brouillon enregistré avec le projet de bail en pièce jointe{% if not tenant.email %} (sans destinataire : ajoutez l’adresse du locataire){% endif %}.
+  {% if mailed %}<p class="notice success" role="status">{{ icon('check') }} {% if after_signing_done == 'mailed' %}Brouillon enregistré avec le bail signé et ses annexes en pièces jointes.{% else %}Brouillon enregistré avec {{ 'le dossier du bail' if bundle_mailed else 'le projet de bail' }} en pièce jointe{% if not tenant.email %} (sans destinataire : ajoutez l’adresse du locataire){% endif %}.{% endif %}
     {% if mailed.startswith('https://mail.google.com/') %}<a href="{{ mailed }}" target="_blank" rel="noopener">Ouvrir le brouillon dans Gmail</a>{% else %}Ouvrez le dossier « Brouillons » de votre messagerie pour le relire et l’envoyer.{% endif %}</p>{% endif %}
 
   {% if not standalone %}
   <section class="card lease-templates" id="modeles">
-    <div class="card-title-row"><h2>Modèles de bail</h2><a href="/letters#baux">Tous les courriers</a></div>
+    <div class="card-title-row"><h2 data-help="Vos baux enregistrés comme modèles : un nouveau bail repart de leurs clauses et options.">Modèles de bail</h2><a href="/letters#baux">Tous les courriers</a></div>
     {% if template_done == 'saved' %}<p class="notice success" role="status">{{ icon('check') }} Modèle enregistré : il est proposé ici pour vos prochains baux.</p>{% endif %}
     {% if template_done == 'applied' %}<p class="notice success" role="status">{{ icon('check') }} Modèle appliqué : relisez les options ci-dessous.</p>{% endif %}
     <p class="muted"><small>Un modèle garde les clauses et options cochées (type de location, charges, équipements, annexes…), pas ce qui décrit le locataire ou ce logement (identité, surface, lot, DPE).</small></p>
@@ -50,7 +51,7 @@
     <h2>Contrat de location</h2>
     <p class="muted"><small>Loyer {{ tenant.rent_cents|euros }} €, charges {{ tenant.charges_cents|euros }} €, dépôt {{ tenant.deposit_cents|euros }} €, début le {{ tenant.lease_start.strftime('%d/%m/%Y') }}. Pour les changer, modifiez le bail sur la page du bien.</small></p>
     {% if standalone %}
-    <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease" class="form-grid">
+    <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease" class="form-grid" data-signable="lease">
       <label>Durée
         <select name="duration">
           {% for key, label in parking_durations.items() %}<option value="{{ key }}">{{ label|capitalize }}</option>{% endfor %}
@@ -87,33 +88,14 @@
       <div class="form-actions wide">
         <button type="submit" name="action" value="download">Télécharger le PDF</button>
         <button type="submit" name="action" value="save" class="secondary">Enregistrer dans les documents</button>
+        <span class="sign-toggle" data-sign-toggle="lease"></span>
       </div>
     </form>
     {% else %}
-    {% macro picks(name) %}
-      {% if name in suggestions %}{% set multi, values = suggestions[name] %}{% set chosen = (opts.picks or {}).get(name, []) %}
-        <span class="picks" role="group" aria-label="Suggestions">
-          {% for value in values %}<label class="pick"><input type="{{ 'checkbox' if multi else 'radio' }}" name="{{ name }}__pick" value="{{ value }}" {% if value in chosen %}checked{% endif %}> {{ value }}</label>{% endfor %}
-          {% if not multi %}<label class="pick"><input type="radio" name="{{ name }}__pick" value="" {% if not chosen %}checked{% endif %}> aucun</label>{% endif %}
-        </span>
-      {% endif %}
-    {% endmacro %}
-    {% macro text(name, label, placeholder='', limit=120, wide=False, hint='') %}
-      {% if name in suggestions %}
-      <div class="wide lease-field">
-        <label for="lease-{{ name }}">{{ label }}{% if hint %} <small class="muted">({{ hint }})</small>{% endif %}</label>
-        {{ picks(name) }}
-        <input id="lease-{{ name }}" name="{{ name }}" value="{{ opts[name] }}" maxlength="{{ limit }}" placeholder="{{ placeholder or 'autre, à préciser' }}">
-      </div>
-      {% else %}
-      <label{% if wide %} class="wide"{% endif %}>{{ label }}{% if hint %} <small class="muted">({{ hint }})</small>{% endif %}
-        <input name="{{ name }}" value="{{ opts[name] }}" maxlength="{{ limit }}"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}>
-      </label>
-      {% endif %}
-    {% endmacro %}
+    {% from "partials/lease_fields.html" import picks, text with context %}
     {% if kept %}<p class="notice success" role="status">{{ icon('check') }} Brouillon du bail enregistré : vous le retrouverez ici tel quel.</p>{% endif %}
     {% if reset %}<p class="notice success" role="status">{{ icon('check') }} Formulaire remis aux valeurs par défaut.</p>{% endif %}
-    <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease" class="form-grid" id="lease-form"
+    <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease" class="form-grid" id="lease-form" data-signable="lease"
           hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease" hx-trigger="change delay:800ms"
           hx-vals='{"action": "keep"}' hx-target="#draft-status" hx-swap="innerHTML">
       <input type="hidden" name="annexes_sent" value="1">
@@ -149,34 +131,8 @@
 
       <fieldset class="wide">
         <legend>Logement</legend>
-        <div class="form-grid">
-          <label>Type d’habitat
-            <select name="habitat">{% for value in ('collectif', 'individuel') %}<option {% if opts.habitat == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select>
-          </label>
-          <label>Régime juridique
-            <select name="regime">{% for value in ('copropriété', 'monopropriété') %}<option {% if opts.regime == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select>
-          </label>
-          {{ text('lot', 'N° de lot', limit=40) }}
-          {{ text('tantiemes', 'Tantièmes du lot', 'en chiffres, ex. 120', 12, hint='imprimés en chiffres et en lettres') }}
-          {{ text('tantiemes_total', 'Sur un total de', 'autre total, en chiffres', 12) }}
-          {{ text('period', 'Période de construction', limit=60) }}
-          {{ text('fiscal_id', 'Identifiant fiscal du logement', limit=40, hint='avis de taxe foncière') }}
-          {{ text('heating', 'Chauffage', '', 120) }}
-          {{ text('hot_water', 'Eau chaude', '', 120) }}
-          {{ text('private_annexes', 'Annexes privatives', 'précisions', 300) }}
-          {{ text('common_equipment', 'Équipements communs', '', 300) }}
-          {{ text('internet', 'Internet', '', 120) }}
-          {{ text('dpe_class', 'Classe DPE', '', 2) }}
-          {{ text('max_occupants', 'Occupants au maximum', '', 3) }}
-          <div class="wide lease-field">
-            <label for="lease-furniture_list">Mobilier fourni <small class="muted">(nu avec quelques meubles : la liste est reprise au bail ; meublé : en plus de l’inventaire)</small></label>
-            {{ picks('furniture_list') }}<textarea id="lease-furniture_list" name="furniture_list" rows="2" maxlength="2000" placeholder="autres meubles, à préciser">{{ opts.furniture_list }}</textarea>
-          </div>
-          <div class="wide lease-field">
-            <label for="lease-description">Description, équipements</label>
-            {{ picks('description') }}<textarea id="lease-description" name="description" rows="3" maxlength="3000">{{ opts.description }}</textarea>
-          </div>
-        </div>
+        <p class="muted wide"><small>Repris du <a href="/properties/{{ property.id }}/lease-details">descriptif du bien</a> : ce que vous changez ici le met à jour pour les prochains baux.</small></p>
+        {% include "partials/lease_home_fields.html" %}
       </fieldset>
 
       <fieldset class="wide">
@@ -239,8 +195,13 @@
         <legend>Clauses optionnelles</legend>
         <div class="form-grid">
           {% for key, (label, _) in clause_flags.items() %}
-            <label class="wide"><input type="hidden" name="{{ key }}" value="0"><input type="checkbox" name="{{ key }}" value="1" {% if opts[key] %}checked{% endif %}> {{ label }}</label>
+            <label class="wide"><input type="hidden" name="{{ key }}" value="0"><input type="checkbox" name="{{ key }}" value="1" {% if opts[key] %}checked{% endif %}> {{ label }}{% if key in obsolete.flags %} <span class="badge warning">obsolète</span>{% endif %}</label>
           {% endfor %}
+          <input type="hidden" name="own_clauses_sent" value="1">
+          {% for item in own_clauses %}
+            <label class="wide"><input type="checkbox" name="own__{{ item.key }}" value="1" {% if item.key in (opts.own_clauses or {}) %}checked{% endif %}> {{ item.label }} <span class="badge">à vous</span>{% if item.obsolete %} <span class="badge warning">obsolète</span>{% endif %}</label>
+          {% endfor %}
+          <p class="wide muted"><small>Vos propres clauses facultatives se créent dans <a href="/settings/templates#clauses-facultatives">Mes modèles</a>.</small></p>
           {{ text('rent_complement', 'Complément de loyer (encadrement)', 'ex. 50 € : terrasse de 20 m² avec vue dégagée', 500, wide=True) }}
           {{ text('works_increase', 'Majoration du loyer après travaux du bailleur', 'ex. 30 € par mois après remplacement des fenêtres, à compter du …', 500, wide=True) }}
           {{ text('works_decrease', 'Diminution du loyer pour travaux du locataire', 'ex. 50 € par mois pendant 6 mois pour la remise en peinture', 500, wide=True) }}
@@ -257,11 +218,16 @@
       <label class="wide">Lieu et date de signature
         <input name="signed_at" value="{{ opts.signed_at }}" placeholder="à Toulouse, le 01/09/2026" maxlength="100">
       </label>
+      {% if obsolete_ticked %}
+        <p class="notice wide" role="status">{{ icon('alert') }} Cochés sur ce bail mais marqués <strong>obsolètes</strong> dans <a href="/settings/templates#bail">Mes modèles</a> : {% for label in obsolete_ticked %}« {{ label }} »{% if not loop.last %}, {% endif %}{% endfor %}. Ils seront imprimés : vérifiez qu’ils sont toujours d’actualité, ou décochez-les.</p>
+      {% endif %}
       <div class="form-actions wide">
         <button type="submit" name="action" value="draft" class="secondary">Projet à envoyer (PDF)</button>
         <button type="submit" name="action" value="mail" class="secondary outline">Préparer l’e-mail du projet</button>
+        {{ rib_select(rib_accounts, rib_default) }}
         <button type="submit" name="action" value="download">Bail à signer (PDF)</button>
         <button type="submit" name="action" value="save" class="secondary outline">Enregistrer le bail à signer</button>
+        <span class="sign-toggle" data-sign-toggle="lease"></span>
       </div>
       <div class="form-actions wide">
         <button type="submit" name="action" value="keep" class="secondary outline">Enregistrer le brouillon</button>
@@ -273,6 +239,119 @@
     </form>
     {% endif %}
   </section>
+
+  {% if bundle %}
+  <section class="card" id="dossier" aria-labelledby="dossier-title">
+    <h2 id="dossier-title" data-help="Un seul PDF : le bail et les annexes cochées, avec un sommaire. Chaque annexe est cherchée parmi les documents du bien ; changez-la si besoin.">Dossier du bail</h2>
+    <p class="muted">Le bail à signer et les fichiers des annexes cochées ci-dessus, réunis dans un seul PDF avec un sommaire : à imprimer, à enregistrer ou à envoyer au locataire. Chaque fichier est retrouvé tout seul (document lié au diagnostic, scan signé de l’état des lieux, nom du document) ; changez-le si besoin parmi les PDF et images du bien.</p>
+    {% if bundle_kept %}<p class="notice success" role="status">Choix enregistrés.</p>{% endif %}
+    <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/bundle" class="lease-bundle" data-signable="lease">
+      <ul class="lease-bundle-list">
+        {% for piece in bundle %}
+          <li class="{% if piece.missing %}is-missing{% endif %}">
+            <label for="bundle-{{ piece.key }}">{{ piece.label }}</label>
+            <select id="bundle-{{ piece.key }}" name="doc_{{ piece.key }}" data-searchable>
+              {% if piece.key == 'lease' %}<option value="generated" {% if piece.generated %}selected{% endif %}>Bail à signer, généré depuis ce formulaire</option>
+              {% elif piece.key == 'inventory' %}<option value="generated" {% if piece.generated %}selected{% endif %}>Inventaire imprimé depuis l’inventaire du bien</option>
+              {% elif piece.key == 'charges_list' %}<option value="generated" {% if piece.generated %}selected{% endif %}>Liste générée par l’application (annexe du décret n° 87-713)</option>{% endif %}
+              <option value="" {% if piece.missing %}selected{% endif %}>{% if piece.key == 'lease' %}Sans le bail{% else %}Remis à part (cité au sommaire){% endif %}</option>
+              {% if piece.key != 'lease' %}<option value="email" {% if piece.by_mail %}selected{% endif %}>Transmise par e-mail après la signature (citée au sommaire)</option>{% endif %}
+              {% for document in bundle_documents %}<option value="{{ document.id }}" {% if piece.document and piece.document.id == document.id %}selected{% endif %}>{{ document.display_name }}</option>{% endfor %}
+            </select>
+            <small class="muted">{% if piece.key == 'charges_list' and piece.generated %}Texte de l’annexe du décret, imprimé par l’application. <a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/charges.pdf" target="_blank" rel="noopener">Aperçu</a>{% elif piece.by_mail %}{{ icon('mail') }} Envoyée avec le bail signé : voir « Envoi après la signature »{% if piece.found %} ({{ piece.found.display_name }}){% endif %}.{% elif piece.missing %}{{ icon('alert') }} Aucun fichier trouvé : ajoutez-le aux documents du bien ou choisissez-le.{% elif piece.guess == 'diagnostic' %}Document lié au diagnostic.{% elif piece.guess == 'inspection' %}Scan signé de l’état des lieux d’entrée.{% elif piece.guess == 'name' %}Trouvé d’après son nom, à vérifier.{% elif piece.guess == 'saved' %}Votre choix.{% endif %}</small>
+          </li>
+        {% endfor %}
+      </ul>
+      <div class="form-actions">
+        <button type="submit" name="action" value="download">{{ icon('download') }} Télécharger le dossier (PDF)</button>
+        <button type="submit" name="action" value="save" class="secondary">Enregistrer dans les documents</button>
+        <button type="submit" name="action" value="mail" class="secondary outline">Préparer l’e-mail au locataire</button>
+        <span class="sign-toggle" data-sign-toggle="lease"></span>
+        {{ rib_select(rib_accounts, rib_default) }}
+        <button type="submit" name="action" value="keep" class="secondary outline">Garder ces choix</button>
+      </div>
+    </form>
+    <details class="charges-list-settings" id="charges-list" {% if charges_saved %}open{% endif %}>
+      <summary>Personnaliser la liste des charges récupérables</summary>
+      <p class="muted"><small>La liste du décret n° 87-713 est limitative : aucune charge ne peut y être ajoutée. Vous pouvez ne pas reproduire les rubriques sans objet pour ce logement (pas d’ascenseur, pas d’espaces verts…) : la liste imprimée les nomme comme non reproduites. La précision explique, sans ajouter de charge (par exemple : provisions mensuelles et régularisation annuelle).</small></p>
+      {% if charges_saved %}<p class="notice success" role="status">Liste des charges enregistrée.</p>{% endif %}
+      <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/charges">
+        <fieldset>
+          <legend>Rubriques reproduites</legend>
+          {% for number, title in charges_sections %}
+            <label class="inline-label"><input type="checkbox" name="section" value="{{ number }}" {% if number not in charges_chosen.left_out %}checked{% endif %}> {{ number }}. {{ title }}</label>
+          {% endfor %}
+        </fieldset>
+        <label class="inline-label"><input type="checkbox" name="notes" {% if charges_chosen.notes %}checked{% endif %}> Rappeler les articles 2 et 3 du décret (frais de gardien et d’employé d’immeuble, menues réparations)</label>
+        <label>Précision du bailleur <small class="muted">— facultatif</small>
+          <textarea name="precision" maxlength="2000" rows="3" placeholder="Ex. : les charges sont payées par provisions mensuelles, régularisées chaque année sur justificatifs.">{{ charges_chosen.precision }}</textarea>
+        </label>
+        <div class="form-actions">
+          <button type="submit" class="compact">Enregistrer</button>
+          <a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/charges.pdf" target="_blank" rel="noopener">Aperçu</a>
+        </div>
+      </form>
+    </details>
+  </section>
+  {% endif %}
+
+  {% if mail_pieces is defined %}
+  <section class="card" id="envoi" aria-labelledby="envoi-title">
+    <h2 id="envoi-title" data-help="Après la signature : choisissez le bail signé scanné, les actes de cautionnement et les annexes à envoyer, puis les destinataires. Un brouillon d’e-mail est préparé avec les pièces jointes.">Envoi après la signature</h2>
+    <p class="muted">Un seul e-mail aux personnes concernées avec le bail signé scanné, l’acte de cautionnement signé de chaque caution et les annexes marquées « Transmise par e-mail » dans le dossier du bail. Chaque fichier est retrouvé tout seul ; changez-le si besoin. L’e-mail est enregistré dans vos brouillons, à relire avant l’envoi. Les fichiers peuvent aussi être compressés, joints en un seul zip ou téléchargés en zip.</p>
+    {% if after_signing_done == 'kept' %}<p class="notice success" role="status">Choix enregistrés.</p>{% endif %}
+    <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/after-signing" class="lease-bundle">
+      <fieldset>
+        <legend>Fichiers joints</legend>
+        <ul class="lease-bundle-list">
+          {% for piece in mail_pieces %}
+            <li class="{% if not piece.ready %}is-missing{% endif %}">
+              <label class="inline-label"><input type="checkbox" name="send_{{ piece.key }}" {% if piece.send %}checked{% endif %}> {{ piece.label }}</label>
+              <select name="file_{{ piece.key }}" data-searchable data-ticks="send_{{ piece.key }}" aria-label="Fichier pour « {{ piece.label }} »">
+                {% if piece.key == 'inventory' %}<option value="generated" {% if piece.generated %}selected{% endif %}>Inventaire avec photos, généré depuis l’inventaire du bien</option>
+                {% elif piece.key == 'charges_list' %}<option value="generated" {% if piece.generated %}selected{% endif %}>Liste générée par l’application (annexe du décret n° 87-713)</option>{% endif %}
+                <option value="" {% if not piece.ready %}selected{% endif %}>— Choisir un document du bien —</option>
+                {% for document in mail_documents %}<option value="{{ document.id }}" {% if piece.document and piece.document.id == document.id %}selected{% endif %}>{{ document.display_name }}</option>{% endfor %}
+              </select>
+              <small class="muted">{% if piece.generated and piece.key == 'charges_list' %}Texte de l’annexe du décret, imprimé par l’application. <a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/charges.pdf" target="_blank" rel="noopener">Aperçu</a>{% elif piece.generated %}Pièces, meubles, quantités et états, suivis des photos (recadrées et annotées comme dans l’inventaire). <a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/inventory.pdf" target="_blank" rel="noopener">Aperçu</a>{% elif not piece.document %}{{ icon('alert') }} Aucun fichier trouvé : ajoutez le scan aux documents du bien, puis choisissez-le.{% elif piece.guess == 'diagnostic' %}Document lié au diagnostic.{% elif piece.guess == 'inspection' %}Scan signé de l’état des lieux d’entrée.{% elif piece.guess == 'name' %}Trouvé d’après son nom, à vérifier.{% elif piece.guess == 'saved' %}Votre choix.{% endif %}</small>
+            </li>
+          {% endfor %}
+        </ul>
+        {% if not mail_pieces|selectattr('key', 'ne', 'signed_lease')|list %}<p class="muted"><small>Aucune annexe marquée « Transmise par e-mail » dans le dossier du bail, ni caution.</small></p>{% endif %}
+        <details class="after-signing-extra">
+          <summary>Ajouter d’autres documents du bien</summary>
+          <div class="check-list">
+            {% for document in mail_documents %}<label class="inline-label"><input type="checkbox" name="extra" value="{{ document.id }}"> {{ document.display_name }} <small class="muted">{{ document.category.value }}</small></label>{% else %}<p class="muted">Aucun document dans ce bien.</p>{% endfor %}
+          </div>
+        </details>
+      </fieldset>
+      <fieldset>
+        <legend>Destinataires</legend>
+        {% for person in mail_recipients %}
+          <label class="inline-label"><input type="checkbox" name="to" value="{{ person.key }}" {% if person.email and person.key not in mail_unchecked %}checked{% endif %} {% if not person.email %}disabled{% endif %}>
+            <span>{{ person.name }} <small class="muted">— {{ person.label }}, {{ person.email or 'pas d’adresse e-mail' }}</small></span></label>
+        {% endfor %}
+        <label>Autres adresses <small class="muted">— séparées par des virgules</small>
+          <input name="to_other" maxlength="1000" placeholder="ex. agence@example.fr">
+        </label>
+      </fieldset>
+      <label>Message <small class="muted">— la liste des pièces jointes et votre signature sont ajoutées après</small>
+        <textarea name="intro" rows="4" maxlength="5000">{{ mail_intro }}</textarea>
+      </label>
+      <fieldset class="after-signing-pack">
+        <legend>Fichiers</legend>
+        <label class="inline-label"><input type="checkbox" name="compress" {% if mail_compress %}checked{% endif %}> Compresser les documents <small class="muted">— scans et photos allégés (environ 200 ppp), pour passer sous la limite des messageries</small></label>
+        <label class="inline-label"><input type="checkbox" name="as_zip" {% if mail_as_zip %}checked{% endif %}> Joindre un seul fichier zip à l’e-mail <small class="muted">— au lieu d’une pièce jointe par document</small></label>
+      </fieldset>
+      <div class="form-actions">
+        <button type="submit" name="action" value="mail">{{ icon('mail') }} Préparer l’e-mail</button>
+        <button type="submit" name="action" value="zip" class="secondary" data-download>{{ icon('download') }} Télécharger en zip</button>
+        {{ rib_select(rib_accounts, rib_default) }}
+        <button type="submit" name="action" value="keep" class="secondary outline">Garder ces choix</button>
+      </div>
+    </form>
+  </section>
+  {% endif %}
 
   {% if not standalone %}
   <section class="card" id="entree">
@@ -314,7 +393,7 @@
       <h3>Vos tâches</h3>
     {% endif %}
     <ol>{% for title, due in entry_steps %}<li>{{ title }}{% if due %} <small class="muted">— {{ due.strftime('%d/%m/%Y') }}</small>{% endif %}</li>{% endfor %}</ol>
-    {% if tasks_created is not none %}<p class="notice success" role="status">{{ tasks_created }} tâche(s) ajoutée(s).</p>{% endif %}
+    {% if tasks_created is not none %}<p class="notice success" role="status">{{ tasks_created|plural("tâche ajoutée", "tâches ajoutées") }}.</p>{% endif %}
     <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/lease/entry-tasks">
       <button type="submit" class="secondary outline">Ajouter ces étapes aux tâches</button>
     </form>
@@ -324,7 +403,7 @@
   <section class="card" id="avenant">
     <h2>Avenant</h2>
     <p class="muted"><small>{% if standalone %}Pour modifier la location en cours d’accord avec le locataire : changement de loyer, de place, d’échéance…{% else %}Pour modifier le bail en cours d’accord avec le locataire : ajout d’un colocataire, d’un parking, changement d’échéance…{% endif %}</small></p>
-    <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/amendment" class="form-grid">
+    <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/amendment" class="form-grid" data-signable="amendment">
       <label>Objet
         <input name="subject" required maxlength="200" placeholder="ex. Location d’un emplacement de parking">
       </label>
@@ -337,6 +416,7 @@
       <div class="form-actions wide">
         <button type="submit" name="action" value="download">Télécharger le PDF</button>
         <button type="submit" name="action" value="save" class="secondary">Enregistrer dans les documents</button>
+        <span class="sign-toggle" data-sign-toggle="amendment"></span>
       </div>
     </form>
   </section>

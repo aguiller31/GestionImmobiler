@@ -84,7 +84,7 @@ def letter_pdf(property_: Property, tenant: Tenant, revision: RentRevision, land
         Line(data["sender"], bold=True),
         *[Line(text) for text in landlord_lines(landlord, property_)],
         Line(f"{city}, le {issued}" if city else f"Le {issued}", align="right", space_before=6),
-        Line(tenant.name, bold=True, align="right", space_before=18),
+        Line(_addressed(tenant), bold=True, align="right", space_before=18),
         *[Line(text, align="right") for text in tenant_address(tenant, property_)],
         *([Line(tenant.email, align="right")] if tenant.email else []),
         Line(f"Objet : Révision annuelle du loyer {data['what']}", bold=True, space_before=24),
@@ -117,8 +117,17 @@ def letter_pdf(property_: Property, tenant: Tenant, revision: RentRevision, land
     return render(lines, title=f"Révision du loyer au {effective}")
 
 
+def _addressed(tenant: Tenant) -> str:
+    from app.services import civility  # noqa: PLC0415
+
+    return civility.addressed(tenant.name, civility.gender_of(tenant))
+
+
 def person_name_of(tenant: Tenant) -> str:
-    return tenant.name.strip() or "Madame, Monsieur"
+    """« Madame Martin » (from the tenant's contact), the name alone, or « Madame, Monsieur »."""
+    from app.services import civility  # noqa: PLC0415
+
+    return civility.called(tenant) or "Madame, Monsieur"
 
 
 def filename(revision: RentRevision) -> str:

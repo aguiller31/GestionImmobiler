@@ -83,11 +83,16 @@ signature, notifications) are not environment variables: each user sets them in 
 
 | Variable | Default | Range | Purpose |
 | --- | --- | --- | --- |
-| `NOTIFY_HOUR` | `8` | −1–23 (−1 = off) | Hour of the daily push digest. |
+| `NOTIFY_HOUR` | `8` | −1–23 (−1 = off) | Hour of the daily push digest, and of the Monday e-mail summary (INT-013). |
 | `PUSH_CONTACT` | `mailto:noreply@example.com` | `mailto:` or `https://` | Contact sent to push services (Apple requires a real one). |
 | `PRIVACY_RETENTION_YEARS` | `5` | 1–30 | Years after the end of a lease before a former tenant is listed for anonymization. |
 | `ADMIN_USERNAME` | empty | User name | Only this user (case and accents ignored) manages users. Empty, or no such user yet: everyone may. |
 | `APP_SELF_UPDATE` | `0` | `0`/`1` | Opens « Outils → Mise à jour » to the administrator: fetch a branch, review its commits, check it out and/or fast-forward it, restart. Needs `ADMIN_USERNAME`, a signed-in session and a git checkout. See [operations.md](operations.md#updating-from-the-interface). |
+| `DEMO_ENABLED` | `1` | `0`/`1` | « Découvrir la démo » on the sign-in page: a demo with fictitious data, run as a separate process that never sees your data. `0` hides it and builds or starts nothing. See [installation.md](installation.md#demo-data). |
+| `DEMO_DIR` | `<data dir>/demo` | Path | Where the demo keeps its data (rebuilt each month, not backed up). |
+| `DEMO_IDLE_MIN` | `20` | 0–1440 | Minutes without a visit before the demo process stops (it frees about 110 MB); `0` keeps it running once started. |
+| `DEMO_MODE` | `0` | `0`/`1` | Demo mode, set by `python -m scripts.demo`: banner and guided tour (`/demo`), nothing sent to another server, no passwords, data restored from `<data dir>.pristine` at every start and by « Réinitialiser ». Never on a real installation. See [installation.md](installation.md#demo-data). |
+| `APP_UPDATE_CHECK_SEC` | `30` | `0` or 10–86400 | With `APP_SELF_UPDATE=1`: how often every branch of `origin` is fetched to tell the administrator about new commits (banner once, phone notification, count in the menu). `0` turns the check off. See [operations.md](operations.md#watching-for-new-commits). |
 
 ## Profiles
 

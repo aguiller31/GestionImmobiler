@@ -5,6 +5,7 @@
       <a class="compact secondary outline" role="button" href="/properties/{{ property.id }}/diagnostics">Diagnostics</a>
       <a class="compact secondary outline" role="button" href="/properties/{{ property.id }}/contracts">Assurances et abonnements</a>
       <a class="compact secondary outline" role="button" href="/properties/{{ property.id }}/claims">Sinistres</a>
+      {% if property.kind.value not in ("parking", "cellar") %}<a class="compact secondary outline" role="button" href="/properties/{{ property.id }}/lease-details" title="Habitat, chauffage, annexes, équipements : repris dans chaque bail">Descriptif pour le bail</a>{% endif %}
       <button class="secondary compact" type="button" hx-get="/properties/{{ property.id }}/edit?partial=true" hx-target="#property-info" hx-swap="outerHTML">Modifier</button>
     </div>
   </div>
@@ -13,10 +14,11 @@
     {% set owner_entity = entity_of(property) %}
     {% if owner_entity %}<div><dt>Détenu par</dt><dd><a href="/entities#entity-{{ owner_entity.id }}">{{ owner_entity.name }}</a></dd></div>{% endif %}
     {% if property.lot %}<div><dt>Lot</dt><dd>{{ property.lot }}</dd></div>{% endif %}
-    {% if property.surface_m2 is not none %}<div><dt>Surface</dt><dd>{{ property.surface_m2 }} m²</dd></div>{% endif %}
+    {% if property.surface_m2 is not none %}<div><dt>Surface</dt><dd>{{ property.surface_m2|number_fr }} m²</dd></div>{% endif %}
     {% if property.floor %}<div><dt>Étage</dt><dd>{{ property.floor }}</dd></div>{% endif %}
     {% if property.rent_reference_max_cents %}<div><dt>Encadrement des loyers</dt><dd>{{ property.rent_reference_max_cents|euros }} €/m² (majoré){% if rent_cap(property) %}, soit {{ rent_cap(property)|euros }} € hors charges au plus{% endif %}</dd></div>{% endif %}
     {% if property.purchase_price_cents is not none %}<div><dt>Prix d’achat</dt><dd>{{ property.purchase_price_cents|euros }} €</dd></div>{% endif %}
+    {% if notary_fees(property) is not none %}<div><dt>Frais de notaire</dt><dd>{{ notary_fees(property)|euros }} €{% if property.notary_fees_bp is not none %} ({{ notary_fees_text(property) }} du prix){% endif %}{% if acquisition_cost(property) %}, soit {{ acquisition_cost(property)|euros }} € au total{% endif %}</dd></div>{% endif %}
     {% if property.purchase_date %}<div><dt>Date d’achat</dt><dd>{{ property.purchase_date.strftime('%d/%m/%Y') }}</dd></div>{% endif %}
     {% if property.notes %}<div class="wide"><dt>Notes</dt><dd class="preserve-lines">{{ property.notes }}</dd></div>{% endif %}
   </dl>

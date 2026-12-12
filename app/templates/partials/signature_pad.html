@@ -1,0 +1,20 @@
+{# A signature to draw (static/js/signature_pad.js). ``fields`` is extra HTML for the form
+   (name, approval…), placed above the drawing area. #}
+{% macro signature_pad(action, role, label, name='', saved=false, submit='Signer', approve=false) -%}
+<form method="post" action="{{ action }}" class="signature-pad-form" data-signature-pad>
+  <input type="hidden" name="role" value="{{ role }}">
+  <input type="hidden" name="image" value="">
+  <label>{{ label }} <input name="name" value="{{ name }}" maxlength="200" required autocomplete="name"></label>
+  {% if saved %}<label class="inline-label"><input type="checkbox" name="use_saved" value="1" onchange="this.form.classList.toggle('uses-saved', this.checked)"> Utiliser ma signature enregistrée</label>{% endif %}
+  <div class="signature-pad-area">
+    <canvas tabindex="0" aria-label="Zone de signature : signez avec le doigt, un stylet ou la souris"></canvas>
+    <span class="signature-pad-line" aria-hidden="true">Signez ici</span>
+  </div>
+  <p class="notice warning" data-signature-hint hidden tabindex="-1">Signez dans le cadre avant de valider.</p>
+  {% if approve %}<label class="inline-label"><input type="checkbox" name="approved" value="1" required> J’ai lu l’état des lieux et je l’approuve</label>{% endif %}
+  <div class="form-actions">
+    <button type="button" class="secondary outline" data-signature-clear>Effacer</button>
+    <button type="submit">{{ submit }}</button>
+  </div>
+</form>
+{%- endmacro %}

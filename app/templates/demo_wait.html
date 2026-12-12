@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="robots" content="noindex">
+    {% if waiting %}<meta http-equiv="refresh" content="2">{% endif %}
+    <title>{{ title }} — Gestion immobilière</title>
+    <script>try { var theme = localStorage.getItem("theme") || "auto"; document.documentElement.dataset.theme = theme === "dark" || (theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light"; } catch (e) {}</script>
+    <link rel="stylesheet" href="/static/css/app.css?v={{ asset_version }}">
+    <link rel="stylesheet" href="/static/css/design.css?v={{ asset_version }}">
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  </head>
+  <body class="offline-page">
+    <main class="container">
+      <article class="offline-card demo-wait" {% if waiting %}aria-busy="true"{% else %}role="alert"{% endif %}>
+        <img src="/static/pwa/icon-192.png" alt="" width="64" height="64">
+        <h1>{{ title }}</h1>
+        <p>{{ text }}</p>
+        {% if waiting %}
+          <progress aria-label="{{ title }}"></progress>
+          <p class="muted"><small>La page s’actualise seule. Les données sont fictives et rien n’est envoyé.</small></p>
+        {% else %}
+          <div class="row-actions">
+            <a role="button" href="/demo/essayer">Réessayer</a>
+            <a role="button" class="secondary outline" href="/demo/quitter">Retour</a>
+          </div>
+        {% endif %}
+      </article>
+    </main>
+  </body>
+</html>

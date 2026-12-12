@@ -425,10 +425,13 @@ def test_gallery_dialog_puts_the_item_room_first_and_saves_the_ticked_photos(ses
     with TestClient(app) as client:
         client.cookies.set("current_user_id", str(user.id))
         page = client.get(f"/properties/{property_.id}/inventory").text
-        assert 'id="inventory-photo-dialog"' in page and 'class="inventory-gallery-button no-print"' in page
+        assert 'id="inventory-photo-dialog"' in page and 'class="inventory-gallery-button" data-dialog="photo-picker"' in page
         picker = client.get(f"/properties/{property_.id}/inventory/items/{item.id}/photo-picker").text
         assert picker.index(f'value="{oven.id}"') < picker.index(f'value="{living.id}"')
-        assert "pièce de l’objet" in picker and "Autres pièces (1)" in picker
+        assert "pièce de l’objet" in picker and "Séjour <small" in picker and "<details" not in picker
+        # Every room is shown at once; a new photo can be taken from the dialog, sent to the item's row.
+        assert "Nouvelle photo" in picker and f'data-chips-before="#inventory-row-{item.id} .inventory-camera"' in picker
+        assert f'id="photo-picker-upload-{item.id}"' in picker and f'form="photo-picker-upload-{item.id}"' in picker
         # One save links the ticked photos and unlinks the others.
         response = client.post(f"/properties/{property_.id}/inventory/items/{item.id}/photos/set",
                                data={"photo_ids": [str(fridge.id), str(oven.id)]},

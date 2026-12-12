@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, quote, urlencode, urlsplit
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlmodel import Session, select
+from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.templating import Jinja2Templates
 
@@ -37,10 +38,13 @@ from app.services.inventory import (
     load_templates,
     move_item,
     photo_choices,
+    photo_link,
     rename_room,
     reorder_room,
     reorder_item,
     set_item_photos,
+    set_photo_edits,
+    report_photos,
     unlink_purchase_document,
     update_item,
 )
@@ -147,6 +151,9 @@ def _inventory_context(
         "items_by_room": items_by_room,
         "photo_counts": inventory["photo_counts"],
         "photos_by_item": inventory["photos_by_item"],
+        "photo_views": inventory["photo_views"],
+        "report_photos": report_photos(inventory["rooms"], items_by_room, inventory["photos_by_item"],
+                                       inventory["photo_views"]) if include_photos else {},
         "totals": inventory["totals"],
         "conditions": list(InventoryCondition),
         "condition_labels": INVENTORY_CONDITION_LABELS,
@@ -220,6 +227,30 @@ def _after_change(request: Request, session: Session, property_, message: str = 
     filters = _filters_from(request.headers.get("referer", ""), property_.id)
     suffix = f"?{urlencode(filters)}" if filters else ""
     return RedirectResponse(f"/properties/{property_.id}/inventory{suffix}", status_code=303)
+
+
+def _after_item_change(request: Request, session: Session, property_, item_id: int, message: str = ""):
+    """Answer a change of one item (its fields, its photos) by redrawing that item's row only.
+
+    Redrawing the whole inventory (every row, every thumbnail) after each change made the page
+    stall on a long inventory, above all on a phone. The row is sent alone and swapped in place
+    (HX-Retarget), with the totals out of band; without HTMX, or when the row is hidden by the
+    filters, the whole block is.
+    """
+    if not request.headers.get("HX-Request"):
+        return _after_change(request, session, property_, message)
+    filters = _filters_from(request.headers.get("HX-Current-URL", ""), property_.id)
+    context = _inventory_context(request, session, property_, **filters)
+    item = next((row for rows in context["items_by_room"].values() for row in rows if row.id == item_id), None)
+    if item is None:
+        return _after_change(request, session, property_, message)
+    response = templates.TemplateResponse(request=request, name="partials/inventory_row_response.html",
+                                          context={**context, "item": item})
+    response.headers["HX-Retarget"] = f"#inventory-row-{item_id}"
+    response.headers["HX-Reswap"] = "outerHTML"
+    if message:
+        response.headers["HX-Trigger"] = json.dumps({"app-toast": message})  # ASCII-escaped
+    return response
 
 
 def _service_error(exc: Exception) -> HTTPException:
@@ -544,7 +575,23 @@ async def inventory_edit_item(
         )
     except (ValueError, LookupError) as exc:
         raise _service_error(exc) from exc
-    return _after_change(request, session, property_, "Modifications enregistrées.")
+    return _after_item_change(request, session, property_, item_id, "Modifications enregistrées.")
+
+
+@router.get("/properties/{property_id}/inventory/items/{item_id}/panel", response_class=HTMLResponse)
+def inventory_item_panel(property_id: int, item_id: int, request: Request, session: Session = Depends(get_session)):
+    """Everything about one item in a dialog: fields, photos, move, duplicate, delete."""
+    _user, property_ = _property(request, session, property_id)
+    context = _inventory_context(request, session, property_)
+    item = session.exec(
+        select(InventoryItem).where(InventoryItem.id == item_id, InventoryItem.property_id == property_.id)
+    ).first()
+    if item is None:
+        raise HTTPException(status_code=404, detail="Objet introuvable")
+    return templates.TemplateResponse(request=request, name="partials/inventory_item_panel.html", context={
+        **context, "item": item, "room": session.get(InventoryRoom, item.room_id),
+        "photo_ids": context["photos_by_item"].get(item.id, []),
+    })
 
 
 @router.post("/properties/{property_id}/inventory/items/{item_id}/quantity")
@@ -609,7 +656,9 @@ async def inventory_move_item(
     _user, property_ = _property(request, session, property_id)
     form = await request.form()
     try:
-        move_item(session, property_.id, item_id, int(form.get("room_id", "")))
+        if not str(form.get("room_id", "")).isdigit():
+            raise ValueError("Choisissez la pièce de destination.")
+        move_item(session, property_.id, item_id, int(str(form.get("room_id"))))
     except (ValueError, LookupError) as exc:
         raise _service_error(exc) from exc
     return _after_change(request, session, property_, "Objet déplacé.")
@@ -673,32 +722,41 @@ async def inventory_upload_photos(
     ]
     if not uploads:
         raise HTTPException(status_code=400, detail="Choisissez au moins une photo.")
-    errors = []
-    for uploaded in uploads:
-        try:
-            if uploaded.size is not None and uploaded.size > settings.max_upload_size_bytes:
-                raise ValueError("Le fichier dépasse la taille maximale autorisée.")
-            photo, _message = upload_photo(
-                session,
-                property_.id,
-                user.id,
-                uploaded.filename,
-                uploaded.file,
-                settings.data_dir,
-                settings.max_upload_size_bytes,
-                room=room.name,
-                caption=item.label,
-                library_root=settings.library_path,
-            )
-            if photo is not None:
-                attach_photo(session, property_.id, item_id, photo.id)
-        except ValueError as exc:
-            errors.append(f"{uploaded.filename} : {exc}")
-        finally:
+
+    def store() -> list[str]:
+        # Pillow work (decoding, thumbnails): in a worker thread, so that the server keeps
+        # answering the other requests (thumbnails, other actions) while a photo is processed.
+        errors = []
+        for uploaded in uploads:
+            try:
+                if uploaded.size is not None and uploaded.size > settings.max_upload_size_bytes:
+                    raise ValueError("Le fichier dépasse la taille maximale autorisée.")
+                photo, _message = upload_photo(
+                    session,
+                    property_.id,
+                    user.id,
+                    uploaded.filename,
+                    uploaded.file,
+                    settings.data_dir,
+                    settings.max_upload_size_bytes,
+                    room=room.name,
+                    caption=item.label,
+                    library_root=settings.library_path,
+                )
+                if photo is not None:
+                    attach_photo(session, property_.id, item_id, photo.id)
+            except ValueError as exc:
+                errors.append(f"{uploaded.filename} : {exc}")
+        return errors
+
+    try:
+        errors = await run_in_threadpool(store)
+    finally:
+        for uploaded in uploads:
             await uploaded.close()
     if errors:
         raise HTTPException(status_code=400, detail=" ".join(errors))
-    return _after_change(request, session, property_, "Photo(s) ajoutée(s).")
+    return _after_item_change(request, session, property_, item_id, "Photo(s) ajoutée(s).")
 
 
 @router.get("/properties/{property_id}/inventory/items/{item_id}/photo-picker", response_class=HTMLResponse)
@@ -728,7 +786,37 @@ async def inventory_set_photos(property_id: int, item_id: int, request: Request,
         parts.append(f"{added} photo{'s' if added > 1 else ''} liée{'s' if added > 1 else ''}")
     if removed:
         parts.append(f"{removed} déliée{'s' if removed > 1 else ''}")
-    return _after_change(request, session, property_, (", ".join(parts) or "Aucun changement") + ".")
+    return _after_item_change(request, session, property_, item_id, (", ".join(parts) or "Aucun changement") + ".")
+
+
+@router.get("/properties/{property_id}/inventory/items/{item_id}/photos/{photo_id}/editor", response_class=HTMLResponse)
+def inventory_photo_editor(property_id: int, item_id: int, photo_id: int, request: Request,
+                           session: Session = Depends(get_session)):
+    """Zoom, crop and draw on a photo for an item (dialog); nothing is saved until « Enregistrer »."""
+    from app.services import photo_edits  # noqa: PLC0415
+
+    _user, property_ = _property(request, session, property_id)
+    try:
+        item, photo, link = photo_link(session, property_.id, item_id, photo_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return templates.TemplateResponse(request=request, name="partials/inventory_photo_editor.html", context={
+        "property": property_, "item": item, "photo": photo, "linked": link is not None,
+        "edits": link.edits if link else None, "colors": photo_edits.COLORS,
+    })
+
+
+@router.post("/properties/{property_id}/inventory/items/{item_id}/photos/{photo_id}/edits")
+async def inventory_photo_edits(property_id: int, item_id: int, photo_id: int, request: Request,
+                                session: Session = Depends(get_session)):
+    _user, property_ = _property(request, session, property_id)
+    raw = str((await request.form()).get("edits", ""))
+    try:
+        link = set_photo_edits(session, property_.id, item_id, photo_id, raw)
+    except (ValueError, LookupError) as exc:
+        raise _service_error(exc) from exc
+    return _after_item_change(request, session, property_, item_id,
+                         "Photo recadrée ou annotée." if link.edits else "Photo liée telle quelle.")
 
 
 @router.post("/properties/{property_id}/inventory/items/{item_id}/photos/link")
@@ -741,7 +829,7 @@ async def inventory_link_photo(property_id: int, item_id: int, request: Request,
         attach_photo(session, property_.id, item_id, int(raw))
     except (ValueError, LookupError) as exc:
         raise _service_error(exc) from exc
-    return _after_change(request, session, property_, "Photo liée à l’objet.")
+    return _after_item_change(request, session, property_, item_id, "Photo liée à l’objet.")
 
 
 @router.post("/properties/{property_id}/inventory/items/{item_id}/photos/{photo_id}/delete")
@@ -754,7 +842,7 @@ def inventory_detach_photo(
 ):
     _user, property_ = _property(request, session, property_id)
     detach_photo(session, property_.id, item_id, photo_id)
-    return _after_change(request, session, property_, "Photo déliée.")
+    return _after_item_change(request, session, property_, item_id, "Photo déliée.")
 
 
 @router.post("/properties/{property_id}/inventory/items/{item_id}/purchase-document")

@@ -125,6 +125,9 @@ def save_tenant(
     session.add(tenant)
     session.commit()
     session.refresh(tenant)
+    from app.services.guarantees import follow_lease  # noqa: PLC0415
+
+    follow_lease(session, tenant)  # guarantors become « ancien garant » with the lease
     return tenant
 
 
@@ -156,7 +159,16 @@ def parse_event_form(form) -> dict[str, object]:
         raise ValueError("Le titre de l’événement est obligatoire (150 caractères maximum).")
     if description and len(description) > 5000:
         raise ValueError("La description ne peut pas dépasser 5 000 caractères.")
-    return {"kind": kind, "date": event_date, "title": title, "description": description}
+    from app.services.agenda import parse_details, parse_time  # noqa: PLC0415
+
+    start_time = parse_time(form.get("start_time"), "début")
+    end_time = parse_time(form.get("end_time"), "fin")
+    if end_time and not start_time:
+        raise ValueError("Indiquez l’heure de début avant l’heure de fin.")
+    if start_time and end_time and end_time <= start_time:
+        raise ValueError("L’heure de fin doit suivre l’heure de début.")
+    return {"kind": kind, "date": event_date, "title": title, "description": description,
+            "start_time": start_time, "end_time": end_time, **parse_details(form)}
 
 
 def save_event(

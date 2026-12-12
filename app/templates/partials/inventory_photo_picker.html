@@ -1,58 +1,77 @@
 {# Gallery of the property in a dialog: tap the photos to tick them, save once.
-   The photos taken in the item's room come first; those already linked are ticked. #}
+   Suggested photos come first, then the item's room, then the other rooms (all shown, small
+   tiles, filtered as you type). A new photo can be taken or imported from here: it is sent to the
+   item's row at once (same route as the row's camera button) and the dialog closes. #}
 {% from "partials/icons.html" import icon %}
 {% macro tile(photo) -%}
-  <label class="photo-tile" title="{{ photo.caption or photo.original_name or 'Photo du bien' }}">
+  {% set name = photo.caption or photo.original_name or '' %}
+  <div class="photo-tile-wrap" data-photo-name="{{ name|lower }}">
+  <label class="photo-tile" title="{{ name or 'Photo du bien' }}">
     <input type="checkbox" name="photo_ids" value="{{ photo.id }}" {% if photo.id in linked %}checked{% endif %}>
-    <img loading="lazy" src="/properties/{{ property.id }}/photos/{{ photo.id }}/thumbnail" alt="{{ photo.caption or photo.original_name or 'Photo du bien' }}">
+    <img loading="lazy" decoding="async" src="/properties/{{ property.id }}/photos/{{ photo.id }}/thumbnail" alt="{{ name or 'Photo du bien' }}">
     <span class="photo-tile-check" aria-hidden="true">{{ icon('check') }}</span>
-    {% if photo.caption or photo.original_name %}<span class="photo-tile-name">{{ photo.caption or photo.original_name }}</span>{% endif %}
+    {% if name %}<span class="photo-tile-name">{{ name }}</span>{% endif %}
   </label>
+  <button type="button" class="photo-tile-edit" title="Agrandir, recadrer ou annoter"
+          aria-label="Agrandir, recadrer ou annoter {{ name or 'la photo' }}"
+          hx-get="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photos/{{ photo.id }}/editor"
+          hx-target="#inventory-photo-dialog" hx-swap="innerHTML">{{ icon('edit') }}</button>
+  </div>
 {%- endmacro %}
-<form class="photo-dialog-form" method="post"
+{% set total = suggested|length + same_room|length + other_count %}
+<form class="photo-dialog-form photo-picker" method="post" data-photo-picker
       action="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photos/set"
       hx-post="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photos/set"
       hx-target="#inventory-content" hx-swap="outerHTML"
-      hx-on::after-request="if (event.detail.successful) this.closest('dialog').close()"
-      oninput="this.querySelector('[data-count]').textContent = this.querySelectorAll('input[name=photo_ids]:checked').length">
+      hx-on::after-request="if (event.detail.successful && event.detail.elt === this) this.closest('dialog').close()"
+      oninput="if (event.target.name === 'photo_ids') this.querySelector('[data-count]').textContent = this.querySelectorAll('input[name=photo_ids]:checked').length">
   <header class="photo-dialog-header">
     <h2 id="photo-dialog-title">Photos de « {{ item.label }} »</h2>
     <button type="button" class="secondary outline compact" onclick="this.closest('dialog').close()" aria-label="Fermer">✕</button>
   </header>
+  <div class="photo-picker-tools">
+    <label class="photo-picker-new" title="Prendre une photo ou en importer depuis l’appareil">{{ icon('image') }} Nouvelle photo
+      <input class="sr-only" type="file" name="files" accept="image/*" multiple form="photo-picker-upload-{{ item.id }}"
+             data-instant-photos data-chips-before="#inventory-row-{{ item.id }} .inventory-camera">
+    </label>
+    {% if total > 8 %}
+      <label class="photo-picker-search"><span class="sr-only">Filtrer les photos</span>
+        <input type="search" placeholder="Filtrer par nom ou légende" data-photo-search autocomplete="off">
+      </label>
+    {% endif %}
+  </div>
   <div class="photo-dialog-body">
-    <p class="muted"><small>Touchez les photos à lier ; touchez à nouveau pour délier.</small></p>
     {% if suggested %}
-      <section class="photo-dialog-suggested">
-        <h3>Suggérées <small class="muted">— légende ou nom de fichier proche de « {{ item.label }} »</small></h3>
+      <section>
+        <h3>Suggérées <small class="muted">— nom proche de « {{ item.label }} »</small></h3>
         <div class="photo-tiles">{% for photo in suggested %}{{ tile(photo) }}{% endfor %}</div>
       </section>
     {% endif %}
     {% if same_room %}
       <section>
-        <h3>{{ room.name }} <small class="muted">— {{ 'autres photos de la ' if suggested else '' }}pièce de l’objet</small></h3>
+        <h3>{{ room.name }} <small class="muted">— pièce de l’objet</small></h3>
         <div class="photo-tiles">{% for photo in same_room %}{{ tile(photo) }}{% endfor %}</div>
       </section>
-    {% elif room and not suggested %}
-      <p class="muted"><small>Aucune photo prise dans la pièce « {{ room.name }} ».</small></p>
     {% endif %}
-    {% if other_rooms %}
-      <details class="photo-dialog-others" {% if not same_room and not suggested %}open{% endif %}>
-        <summary>Autres pièces ({{ other_count }})</summary>
-        {% for room_name, photos in other_rooms %}
-          <section>
-            <h3>{{ room_name }}</h3>
-            <div class="photo-tiles">{% for photo in photos %}{{ tile(photo) }}{% endfor %}</div>
-          </section>
-        {% endfor %}
-      </details>
-    {% endif %}
-    {% if not suggested and not same_room and not other_rooms %}
-      <p class="muted">La galerie du bien est vide. Utilisez le bouton « Photo » de l’objet pour en prendre une.</p>
+    {% for room_name, photos in other_rooms %}
+      <section>
+        <h3>{{ room_name }} <small class="muted">({{ photos|length }})</small></h3>
+        <div class="photo-tiles">{% for photo in photos %}{{ tile(photo) }}{% endfor %}</div>
+      </section>
+    {% endfor %}
+    {% if not total %}
+      <p class="photo-picker-empty muted">La galerie du bien est vide. Touchez « Nouvelle photo » pour en prendre une.</p>
+    {% else %}
+      <p class="photo-picker-none muted" hidden>Aucune photo ne correspond.</p>
     {% endif %}
   </div>
   <footer class="photo-dialog-footer">
-    <span class="muted"><strong data-count>{{ linked|length }}</strong> photo(s) sélectionnée(s)</span>
+    <span class="muted">Cochées : <strong data-count>{{ linked|length }}</strong></span>
     <button type="button" class="secondary outline" onclick="this.closest('dialog').close()">Annuler</button>
     <button type="submit">Enregistrer</button>
   </footer>
 </form>
+<form id="photo-picker-upload-{{ item.id }}" hidden method="post" enctype="multipart/form-data"
+      action="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photos"
+      hx-post="/properties/{{ property.id }}/inventory/items/{{ item.id }}/photos"
+      hx-target="#inventory-row-{{ item.id }}" hx-swap="outerHTML"></form>

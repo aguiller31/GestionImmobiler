@@ -32,7 +32,7 @@ def test_parking_page_has_no_inventory_and_lists_badges(client_for, session):
     page = client.get(f"/properties/{parking.id}").text
     assert f'href="/properties/{parking.id}/inventory"' not in page
     assert "États des lieux</h2>" not in page and "Locations courtes" not in page
-    assert "Clés, badges et télécommandes" in page and 'role="tablist"' in page
+    assert "Clés, badges et télécommandes" in page and 'data-tab-link="suivi"' in page
     assert page.index('id="sec-access"') < page.index('id="sec-tenants"')  # first thing for a parking
 
     response = client.post(f"/properties/{parking.id}/access-items", follow_redirects=False, data={
@@ -58,8 +58,18 @@ def test_box_and_flat_keep_inventory_and_tabs(client_for, session):
     assert f'href="/properties/{box.id}/inventory"' in client.get(f"/properties/{box.id}").text
     page = client.get(f"/properties/{flat.id}").text
     assert f'href="/properties/{flat.id}/inventory"' in page and "Locations courtes" in page
-    for key in ("apercu", "suivi", "echanges", "documents", "projets", "historique"):
-        assert f'id="panel-{key}"' in page
+    for key in ("apercu", "suivi", "echanges", "projets", "historique"):
+        assert f'id="panel-{key}"' in page and f'data-tab-link="{key}"' in page
+    # One tab bar: the parts of the overview sit in the property's bar, with its other areas.
+    assert 'role="tablist"' not in page and page.count('class="property-tabs"') == 1
+    assert page.index('id="sec-documents"') < page.index('id="panel-suivi"')  # recent documents in the overview
+    assert '<details class="key-info-add-wrap" open>' in page  # nothing yet: the add form is open
+    client.post(f"/properties/{flat.id}/key-info", data={"label": "Syndic", "value": "Syndic Fictif"})
+    page = client.get(f"/properties/{flat.id}").text
+    assert '<details class="key-info-add-wrap">' in page  # folded once there is something to show
+    assert '<details class="key-info-add-wrap" open>' in client.post(
+        f"/properties/{flat.id}/key-info", data={"label": "Code", "value": "1234"}, headers={"HX-Request": "true"}).text
+    assert f'href="/properties/{flat.id}/invoices"' in client.get(f"/properties/{flat.id}/invoices").text
     assert page.index('id="sec-tenants"') < page.index('id="sec-access"')
     edit = client.get(f"/properties/{box.id}/edit").text
     assert 'name="enclosed" checked' in edit

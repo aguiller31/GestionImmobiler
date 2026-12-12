@@ -36,13 +36,19 @@ and the key information.
 **Statement.** The application SHALL generate a lease PDF holding the lease terms (parties,
 property, rent, charges, deposit, duration), with defaults taken from the property. The lease MAY
 be downloaded or saved as a document of the property. A parking space SHALL get a contract under
-the Civil Code instead of a residential lease.
+the Civil Code instead of a residential lease. The description of the home (rooms, habitat, legal
+regime, lot and shares, construction period, fiscal id, heating, hot water, annexes, common
+equipment, internet, DPE class, occupants, furniture, equipment) SHALL be kept on the property
+(« Descriptif pour le bail ») and fill every lease of the property; changing it in a lease SHALL
+update the property.
 
 **Verified by:**
 - `tests/test_lease_doc.py::test_parse_form_defaults_follow_the_property`
 - `tests/test_lease_doc.py::test_lease_pdf_contains_the_lease_terms`
 - `tests/test_lease_doc.py::test_lease_page_download_and_save`
 - `tests/test_lease_doc.py::test_parking_gets_a_civil_code_contract`
+- `tests/test_lease_doc.py::test_home_description_is_kept_on_the_property_and_fills_every_lease`
+- `tests/test_lease_doc.py::test_migration_moves_the_latest_lease_description_to_the_property`
 
 ### TEN-005 Draft lease and lease to sign
 
@@ -284,6 +290,77 @@ ticked.
 - `tests/test_lease_clauses.py::test_draft_ends_with_the_signing_page_highlighted`
 - `tests/test_lease_clauses.py::test_inventory_can_stand_in_the_annex_only`
 
+### TEN-027 Lease file with its annexes
+
+**Statement.** « Dossier du bail » SHALL join in one PDF a contents page, the lease to sign and,
+in the lease's order, the file of each annex ticked on the lease form. Each file SHALL be found
+without typing: the document linked to the latest diagnostic of that kind, the signed scan of the
+tenant's entry report, else the newest document whose name holds the annex's usual words; the
+inventory of a furnished home SHALL be printed from the inventory when no document is found.
+Each choice SHALL be changeable among the property's PDF, JPEG and PNG documents, or left out,
+and kept for next time. A left-out annex SHALL be named on the contents page as handed over
+apart. Images SHALL become a page each; the PDF SHALL carry one bookmark per piece. A file that
+cannot be read SHALL stop the generation with its name. The file SHALL be downloaded, saved in
+« Locataires et baux », or attached to an e-mail draft to the tenant.
+
+**Verified by:**
+- `tests/test_lease_bundle.py::test_bundle_finds_each_annex_file_and_joins_them_after_the_lease`
+
+### TEN-028 Signed lease and annexes sent by e-mail
+
+**Statement.** In « Dossier du bail », an annex SHALL also be markable « Transmise par e-mail après
+la signature »: it is then left out of the PDF and named on the contents page under the annexes
+sent by e-mail (never the lease itself). « Envoi après la signature » SHALL prepare one e-mail
+draft carrying, as separate attachments: the scanned signed lease (found by its name, never a
+« projet »), each guarantor's signed surety deed, the annexes marked « Transmise par e-mail » (each
+file found as in the lease file) and any other document of the property ticked by hand. Each file
+SHALL be changeable among the property's documents and each piece untickable; the recipients
+SHALL be the tenant, the co-tenants still there and the guarantors with an e-mail address, each
+untickable, plus addresses typed by hand (checked). The message SHALL be editable and followed by
+the list of attachments and the landlord's signature. The choices SHALL be kept for next time.
+Nothing ticked, no recipient, an unknown document, an invalid address or files over 20 MB SHALL
+be refused with a message.
+
+**Verified by:**
+- `tests/test_lease_bundle.py::test_annexes_sent_by_email_and_the_mail_after_signing`
+
+### TEN-029 Inventory with photos sent after the signing
+
+**Statement.** When the home has an inventory, « Envoi après la signature » SHALL offer the
+inventory printed by the application as one of its files, unticked until chosen (ticked by default
+when the lease file marks the inventory « Transmise par e-mail »): rooms, items, quantities and
+conditions, each room followed by its items' photos with their crop and drawing applied, a photo
+shown the same way for several items printed once and captioned with all of them. Photos SHALL be
+scaled down (900 px at most) to keep the e-mail light; a photo whose file is gone is left out. A
+document of the property MAY be chosen instead, and the PDF SHALL be viewable before sending.
+
+**Verified by:**
+- `tests/test_lease_bundle.py::test_inventory_with_photos_in_the_mail_after_signing`
+
+### TEN-052 List of recoverable charges printed for the lease
+
+**Statement.** The lease annex « Liste des charges récupérables » SHALL be printable by the
+application: the annex of the décret n° 87-713 du 26 août 1987 word for word (sections I to VIII),
+followed by a summary of its articles 2 and 3 (staff costs at 75 %, 40 % or in full, replacement of
+equipment, individual installations), headed with the property and the tenant. When no file of the
+property is found for it, the lease file SHALL use it by default; « Envoi après la signature » SHALL
+offer it the same way when the annex is marked « Transmise par e-mail ». A document of the property
+MAY be chosen instead, and the PDF SHALL be viewable on its own.
+
+**Verified by:**
+- `tests/test_lease_bundle.py::test_list_of_recoverable_charges_printed_for_the_lease`
+
+### TEN-053 List of recoverable charges adapted to the home
+
+**Statement.** For each lease, the landlord MAY leave out of the printed list the sections of the
+decree without object for the home (at least one SHALL be kept); the list SHALL then name them as
+not reproduced. The notes on articles 2 and 3 MAY be hidden, and a précision of the landlord (2,000
+characters at most) MAY be added after the list. Nothing SHALL be added to the decree's list, which
+is limitative. The choices SHALL be kept with the lease.
+
+**Verified by:**
+- `tests/test_lease_bundle.py::test_list_of_recoverable_charges_can_leave_out_sections_without_object`
+
 ### TEN-026 When the household waste tax is claimed
 
 **Statement.** The household waste tax (TEOM), a recoverable charge for which no date is set by
@@ -318,7 +395,42 @@ in the agenda.
 **Verified by:**
 - `tests/test_deposit.py::test_page_save_pdf_and_agenda`
 
+### TEN-032 Tenant's home insurance certificate
+
+**Statement.** For a current lease of a dwelling (not a parking space nor a cellar), the agenda and
+the tenant card SHALL ask for the tenant's home insurance certificate a year after the last one
+received, or on the next lease anniversary when none was recorded; it SHALL be late once that day
+has passed. « Reçue » SHALL record today's date (a date in the future is refused) and move the
+reminder a year later.
+
+**Verified by:**
+- `tests/test_tenant_insurance.py::test_insurance_certificate_is_asked_every_year`
+- `tests/test_tenant_insurance.py::test_insurance_reminder_in_agenda_and_received_from_the_card`
+
 ## Personal data
+
+### TEN-033 End-of-lease protocol
+
+**Statement.** « Départ du locataire » on a lease SHALL produce a « Protocole de fin de location »
+to be signed by the landlord and the tenant (« Lu et approuvé »), prefilled and editable: the
+notice date and its usual end (one month for a parking space, a cellar, a furnished home, a
+mobility or student lease; three months otherwise), the end agreed, and, when it comes before the
+end of the notice, the early end by mutual consent (article 1193 of the Code civil; for a home,
+the landlord accepting a notice shorter than article 15 of the loi du 6 juillet 1989) with the
+optional waiver of the rest of the notice; the keys, badges and remotes of the tenant handed back
+(ticked one by one); the rent and charges of the last month in proportion to its days, what was
+paid for it and later, and the refund or the amount still owed; the deposit returned (from the
+deposit statement unless typed); the total paid to the tenant and how; and an optional « solde de
+tout compte ». « Enregistrer la fin du bail » SHALL record the end and notice dates and the items
+ticked as handed back, and « Préparer l’e-mail » SHALL save a draft with the protocol attached. A
+parking space or a cellar rented on its own SHALL cite the Code civil, not the 1989 law, and its
+deposit statement SHALL have no legal deadline nor late-return increase.
+
+**Verified by:**
+- `tests/test_exit_agreement.py::test_protocol_prorates_the_last_month_and_returns_the_deposit`
+- `tests/test_exit_agreement.py::test_untick_an_item_amounts_typed_and_tenant_still_owing`
+- `tests/test_exit_agreement.py::test_deposit_of_a_parking_has_no_1989_deadline`
+- `tests/test_exit_agreement.py::test_protocol_page_pdf_and_recording_the_end`
 
 ### TEN-040 Retention
 
@@ -357,3 +469,18 @@ the link SHALL open nothing else in the application.
 
 **Verified by:**
 - `tests/test_portal.py::test_portal_pages_work_without_signing_in`
+
+### TEN-054 Files after the signing as a zip, compressed
+
+**Statement.** « Envoi après la signature » SHALL download the ticked files (signed lease, deeds,
+annexes, printed inventory and charges list, other documents) as one zip file, without size
+limit and without any recipient. « Compresser les documents » SHALL make each PDF and picture
+lighter first (pictures at most 1654 pixels on their longest side, re-encoded as JPEG), keeping a
+file as it is when it would not be lighter or cannot be read. « Joindre un seul fichier zip à
+l’e-mail » SHALL attach one zip instead of one file per document, the message listing what it
+holds; the 20 MB limit SHALL apply to what is attached once compressed and packed. Both choices
+SHALL be kept for the next time. Nothing is stored on the server.
+
+**Verified by:**
+- `tests/test_lease_bundle.py::test_files_after_signing_downloaded_or_sent_as_a_zip_and_compressed`
+

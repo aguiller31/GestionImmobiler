@@ -97,3 +97,61 @@ def test_sensitive_document_text_is_not_read(session, tmp_path, monkeypatch):
         session.add(document)
         session.commit()
         assert "EDF" not in client.get(f"/properties/{property_.id}/documents/{document.id}/suggestions").text
+
+
+def test_documents_just_imported_are_listed_alone_and_stay_after_an_edit(session, tmp_path, monkeypatch):
+    """After an upload the list shows the documents just imported, its address says so, and an edit
+    of one of them leaves the others listed; « Voir tous les documents » leaves that view (DOC-045)."""
+    user = create_user(session, "Alice")
+    property_ = create_property_for(session, user, "Bien")
+    base = f"/properties/{property_.id}/documents"
+    with _client(session, tmp_path, monkeypatch) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        client.post(f"{base}/upload", files=[("files", ("ancien.pdf", render([Line("Ancien")], title="a"),
+                                                       "application/pdf"))])
+        response = client.post(f"{base}/upload", headers={"HX-Request": "true"}, files=[
+            ("files", ("scan 001.pdf", render([Line("EDF"), Line("Total TTC : 10,00 €")], title="x"), "application/pdf")),
+            ("files", ("scan 002.pdf", render([Line("Veolia Eau")], title="y"), "application/pdf")),
+        ])
+        new = [document for document in session.exec(select(Document)).all() if document.display_name != "ancien.pdf"]
+        ids = ",".join(str(document.id) for document in sorted(new, key=lambda item: item.id))
+        assert response.headers["HX-Push-Url"] == f"{base}?imported={ids}"
+        assert "2 documents que vous venez d’importer" in response.text and "ancien.pdf" not in response.text
+
+        page = client.get(f"{base}?imported={ids}").text
+        assert "scan 001.pdf" in page and "scan 002.pdf" in page and "ancien.pdf" not in page
+        assert "Classement suggéré" in page  # their suggestions are still offered
+        assert f"imported={ids.replace(',', '%2C')}" in page  # kept by the sort and the pages
+        edited = client.post(f"{base}/{new[0].id}/edit", headers={"HX-Request": "true", "Referer": f"{base}?imported={ids}"},
+                             data={"display_name": "Facture EDF.pdf", "category": "Autre"})
+        assert edited.status_code == 200 and "Facture EDF.pdf" in edited.text
+        page = client.get(f"{base}?imported={ids}").text
+        assert "Facture EDF.pdf" in page and "scan 002.pdf" in page and "ancien.pdf" not in page
+        assert "ancien.pdf" in client.get(base).text
+        assert client.get(f"{base}?imported=abc").status_code == 200
+
+
+def test_document_without_date_takes_its_import_date(session, tmp_path, monkeypatch):
+    """A document imported or saved without a date is dated by its import day, marked as a default;
+    a date read in the file is still suggested, and a date typed in replaces it (DOC-046)."""
+    user = create_user(session, "Alice")
+    property_ = create_property_for(session, user, "Bien")
+    base = f"/properties/{property_.id}/documents"
+    pdf = render([Line("Veolia Eau"), Line("Facture du 03/10/2025")], title="Facture")
+    with _client(session, tmp_path, monkeypatch) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        client.post(f"{base}/upload", files=[("files", ("scan.pdf", pdf, "application/pdf"))])
+        document = session.exec(select(Document)).one()
+        assert (document.doc_date, document.date_is_default) == (date.today(), True)
+        assert "Date d’import : aucune date renseignée" in client.get(base).text
+        assert "03/10/2025" in client.get(f"{base}/{document.id}/suggestions").text
+
+        def edit(day: str):
+            client.post(f"{base}/{document.id}/edit", headers={"HX-Request": "true"},
+                        data={"display_name": "scan.pdf", "category": "Autre", "doc_date": day})
+            session.refresh(document)
+            return document.doc_date, document.date_is_default
+
+        assert edit(date.today().isoformat()) == (date.today(), True)  # the form sent it back unchanged
+        assert edit("2025-10-03") == (date(2025, 10, 3), False)
+        assert edit("") == (document.uploaded_at.date(), True)

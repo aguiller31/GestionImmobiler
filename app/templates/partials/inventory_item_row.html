@@ -1,0 +1,32 @@
+{# One inventory item as a light, read-only row: what it is, how many, its state, its photos.
+   Everything else is edited in a panel (partials/inventory_item_panel.html) opened by a tap on the
+   item, so that a long inventory stays light: a dozen elements per row instead of fifteen forms,
+   and the buttons that open a dialog carry a short data-dialog path (relative to the row's
+   data-item-url) handled by one listener (static/js/photo_edit.js) instead of HTMX attributes.
+   Included by inventory_content.html; also sent alone after a change of one item
+   (routes/inventory.py, _after_item_change) so that only this row is redrawn. #}
+{%- if photo_view is not defined %}{% from "partials/icons.html" import icon %}{% from "partials/photo_view.html" import photo_view %}{% endif -%}
+{%- set item_photos = photos_by_item.get(item.id, []) -%}
+{%- set item_url = "/properties/" ~ property.id ~ "/inventory/items/" ~ item.id %}
+<tr id="inventory-row-{{ item.id }}" class="inventory-row{% if not item.is_active %} is-inactive{% endif %}" data-item-url="{{ item_url }}">
+<td class="inventory-cell-check"><input type="checkbox" name="item_ids" value="{{ item.id }}" form="bulk-condition-form" aria-label="Sélectionner {{ item.label }}"></td>
+<td class="inventory-cell-item"><button type="button" class="inventory-open" data-dialog="panel" aria-haspopup="dialog">
+<span class="inventory-label">{{ item.label }}{% if item.quantity != 1 %}<span class="inventory-qty-inline" aria-hidden="true"> ×{{ item.quantity }}</span>{% endif %}</span>
+{%- if item.brand_model or item.notes %}<small class="inventory-sub">{{ item.brand_model or '' }}{% if item.brand_model and item.notes %} · {% endif %}{{ (item.notes or '')|truncate(90) }}</small>{% endif %}
+{%- if not item.is_active %}<small class="inventory-sub">Plus dans le logement</small>{% endif -%}
+</button></td>
+<td class="inventory-cell-quantity">{{ item.quantity }}</td>
+<td class="inventory-cell-category">{{ category_labels[item.category] }}</td>
+<td class="inventory-cell-condition"><span class="condition-tag condition-{{ item.condition.value }}"><span aria-hidden="true">{{ condition_icons[item.condition] }}</span> {{ condition_labels[item.condition] }}</span></td>
+<td class="inventory-cell-document">
+{%- if item.purchase_document_id and item.purchase_document_id in document_map -%}
+<a class="inventory-document-chip" href="/properties/{{ property.id }}/documents/{{ item.purchase_document_id }}/preview" title="Justificatif d’achat">{{ icon('file') }}<span>{{ document_map[item.purchase_document_id].display_name }}</span></a>
+{%- endif -%}
+</td>
+<td class="inventory-cell-photos no-print"><div class="inventory-item-photos">
+{%- for photo_id in item_photos[:3] %}<button type="button" class="inventory-photo-chip" data-dialog="photos/{{ photo_id }}/editor" title="Agrandir, recadrer ou annoter">{{ photo_view(property.id, photo_id, photo_views.get(item.id ~ '-' ~ photo_id), 'Photo de ' ~ item.label, cover=true) }}</button>{% endfor -%}
+{%- if item_photos|length > 3 %}<button type="button" class="inventory-photo-more" data-dialog="panel" aria-label="Voir les {{ item_photos|length }} photos">+{{ item_photos|length - 3 }}</button>{% endif %}
+<form class="inventory-camera" method="post" enctype="multipart/form-data" action="{{ item_url }}/photos" hx-post="{{ item_url }}/photos"><label class="inventory-camera-button" title="Prendre une photo">{{ icon('image') }}<input class="sr-only" type="file" name="files" accept="image/*" capture="environment" multiple data-instant-photos aria-label="Prendre une photo de {{ item.label }}"></label></form>
+<button type="button" class="inventory-gallery-button" data-dialog="photo-picker" title="Choisir dans la galerie du bien" aria-label="Galerie : photos de {{ item.label }}">{{ icon('folder') }}</button>
+</div></td>
+</tr>

@@ -1,0 +1,27 @@
+{# One element of a check-in/out report being filled: name, condition in one tap, « Vérifié », its
+   photos and the camera. Quantity, comment, problems and the photos of the inventory are in the
+   item's panel (partials/inspection_item_panel.html), opened by « Détails », so that a report of
+   hundreds of elements stays light on a phone. A change of condition or of « Vérifié » is saved
+   at once and answers the progress bar. Used by inspection_fill.html and sent alone after a
+   change made in the panel or a new element. #}
+{%- set base = "/properties/" ~ property.id ~ "/inspections/" ~ inspection.id %}
+{%- set item_url = base ~ "/items/" ~ item.id %}
+<article id="item-{{ item.id }}" class="inspection-item{% if item.checked %} is-checked{% endif %}" data-item-url="{{ item_url }}">
+<form class="inspection-item-quick" method="post" action="{{ item_url }}" hx-post="{{ item_url }}" hx-trigger="change" hx-target="#inspection-progress" hx-swap="outerHTML">
+<div class="inspection-item-head">
+<h3>{{ item.label }}{% if item.quantity != 1 %} <small>×{{ item.quantity }}</small>{% endif %}</h3>
+<label class="inspection-check"><input type="hidden" name="checked" value="false"><input type="checkbox" name="checked" value="on"{% if item.checked %} checked{% endif %} onchange="this.closest('article').classList.toggle('is-checked', this.checked)"> Vérifié</label>
+</div>
+<fieldset class="inspection-conditions"><legend class="sr-only">État de {{ item.label }}</legend>
+{%- for condition in conditions %}<label class="condition-{{ condition.value }}"><input type="radio" name="condition" value="{{ condition.value }}"{% if item.condition == condition %} checked{% endif %}><span><b aria-hidden="true">{{ condition_icons[condition] }}</b>{{ condition_labels[condition] }}</span></label>{% endfor -%}
+</fieldset>
+</form>
+{%- if item.comment %}<p class="inspection-item-comment">{{ item.comment }}</p>{% endif %}
+<div class="inspection-item-tools">
+{% set links = photos_by_item.get(item.id, []) %}{% set strip_id = "item-photos-" ~ item.id %}{% set item_label = item.label %}{% include "partials/inspection_photo_strip.html" %}
+<form class="inspection-camera-form" method="post" enctype="multipart/form-data" action="{{ base }}/photos" hx-post="{{ base }}/photos" hx-encoding="multipart/form-data" hx-target="#item-photos-{{ item.id }}" hx-swap="outerHTML">
+<input type="hidden" name="item_id" value="{{ item.id }}"><label class="inventory-camera-button" title="Prendre une photo">{{ icon('image') }}<input class="sr-only" type="file" name="photo" accept="image/*" capture="environment" data-instant-photos data-chips-into="#item-photos-{{ item.id }}" aria-label="Prendre une photo de {{ item.label }}"></label>
+</form>
+<button type="button" class="secondary outline compact inspection-details" data-dialog="panel" aria-haspopup="dialog">Détails{% set inventory_count = inventory_photo_counts.get(item.inventory_item_id, 0) if item.inventory_item_id else 0 %}{% if inventory_count %} <span class="badge info" title="Photos de l’inventaire à réutiliser">{{ icon('image') }} {{ inventory_count }}</span>{% endif %}</button>
+</div>
+</article>

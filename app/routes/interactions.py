@@ -25,7 +25,7 @@ from app.models import (
     PropertyMember,
 )
 from app.routes.contacts import _member_contact, _member_property, _require_user, templates
-from app.services import mailer, push
+from app.services import demo, mailer, push
 from app.services import call_import, interactions as svc, mail_imap
 from app.services import timeline as timeline_svc
 from app.services.contacts import (
@@ -39,6 +39,7 @@ from app.services.contacts import (
     update_email,
     update_phone,
 )
+from app.services.formatting import s
 
 router = APIRouter()
 TMP_MAX_AGE = timedelta(days=1)
@@ -398,7 +399,7 @@ async def create_property_interaction(
         )
     except (ValueError, LookupError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return RedirectResponse(f"/properties/{property_id}", status_code=303)
+    return RedirectResponse(f"/properties/{property_id}#sec-exchanges", status_code=303)
 
 
 @router.get("/properties/{property_id}/timeline", response_class=HTMLResponse)
@@ -690,7 +691,7 @@ def calls_directory(
 
 
 def _mail_page(request, session, user, message=None, error=None, status_code=200):
-    from app.services import calendar_sync
+    from app.services import bank_accounts, calendar_sync
     from app.services.users import list_users
 
     return templates.TemplateResponse(
@@ -708,6 +709,7 @@ def _mail_page(request, session, user, message=None, error=None, status_code=200
             "push_key": push.public_key_b64(settings.data_dir),
             "push_devices": push.devices(session, user.id),
             "notify_hour": settings.notify_hour,
+            "bank_accounts": bank_accounts.accounts(session, user.id), "iban_spaced": bank_accounts.spaced,
         },
         status_code=status_code,
     )
@@ -866,7 +868,7 @@ def mail_sync_account(account_id: int, request: Request, session: Session = Depe
         engine, account.id, contact_ids, user.id, timeout=settings.mail_timeout_sec
     )
     message = (
-        f"Synchronisation lancée pour {len(contact_ids)} contact(s)." if started
+        f"Synchronisation lancée pour {len(contact_ids)} contact{s(len(contact_ids))}." if started
         else "Une synchronisation est déjà en cours."
     )
     return _mail_page(request, session, user, message=message)
@@ -1034,6 +1036,8 @@ async def notifications_unsubscribe(request: Request, session: Session = Depends
 @router.post("/settings/notifications/test")
 def notifications_test(request: Request, session: Session = Depends(get_session)):
     user = _require_user(request, session)
+    if demo.active():
+        return JSONResponse({"error": demo.OFFLINE}, status_code=409)
     count = push.notify_user(
         session, settings, user.id, "Notifications activées",
         "Vous recevrez ici les échéances du jour et les alertes du serveur.", "/settings/account#notifications",

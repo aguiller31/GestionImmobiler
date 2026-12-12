@@ -87,12 +87,22 @@ def test_refusal_gives_only_a_neutral_reason_and_closes_the_candidate(session, o
     lea = candidates.add(session, home.id, {"name": "Léa Petit", "status": "visited"})
     letter = _letter(session, owner, "refuse", f"c{lea.id}")
     output, ctx = _text(session, owner, letter)
-    assert "pour le temps pris pour la visite" in output.body and "retenu un autre dossier" in output.body
+    assert "pour le temps que vous avez pris pour la visite" in output.body and "retenu un autre dossier" in output.body
+    assert "Je le regrette sincèrement" in output.body and "espériez" not in output.body
     assert "Visale" not in output.body and "effacées d’ici trois mois" in output.body
     assert any("discriminatoire" in text for _, text in svc.checks(letter, ctx, svc.values(letter, ctx)))
     letter.options = json.dumps({**svc.stored(letter), "reason": "balance"})
     output, _ = _text(session, owner, letter)
     assert "trop lourd au regard des ressources" in output.body and "garantie Visale" in output.body
+    # Every reason ends with a regret of its own in the warm tone, and with the reason alone in the sober one;
+    # the words stay neutral about the landlord's gender.
+    for reason in ("other", "rented", "incomplete", "balance", "none"):
+        letter.options = json.dumps({**svc.stored(letter), "reason": reason, "tone": "warm"})
+        warm, _ = _text(session, owner, letter)
+        letter.options = json.dumps({**svc.stored(letter), "reason": reason, "tone": "sober"})
+        sober, _ = _text(session, owner, letter)
+        assert "regrette" in warm.body and "regrette" not in sober.body, reason
+        assert not any(word in warm.body for word in ("désolé", "navré", "Je sais que")), reason
     with pytest.raises(ValueError):
         svc.parse("refuse", ctx, {"tone": "warm", "closing": "auto", "reason": "origine"})
     svc.mark_sent(session, owner, letter)
@@ -302,6 +312,48 @@ def test_thanks_for_documents_lists_what_is_missing(session, owner, home):
     assert "il me manque" not in output.body and "DossierFacile" not in output.body
 
 
+def test_a_recipient_in_no_list_is_typed_by_hand(session, owner, home, client_for):
+    client = client_for(owner)
+    assert 'value="o">Autre (saisir le destinataire)' in client.get("/letters").text
+    response = client.post("/letters", data={"kind": "free", "recipient": "o"}, follow_redirects=False)
+    letter = session.get(Letter, int(response.headers["location"].rsplit("/", 1)[1]))
+    assert letter.other_name == "" and svc.recipient_value(letter) == "o"
+    page = client.get(f"/letters/{letter.id}").text
+    assert 'name="other_name"' in page and 'name="other_address"' in page and f'<option value="{home.id}"' in page
+    form = {"recipient": "o", "other_name": "Mme Claire Durand", "other_address": "8 allée des Pins\r\n\r\n31400 Toulouse ",
+            "other_email": "Claire.Durand@Example.org", "other_property": str(home.id), "tone": "warm",
+            "subject_text": "Votre appel", "message": "Merci pour votre appel au sujet de [bien]."}
+    assert client.post(f"/letters/{letter.id}", data=form, follow_redirects=False).status_code == 303
+    session.refresh(letter)
+    assert (letter.other_name, letter.other_address, letter.other_email, letter.property_id) == (
+        "Mme Claire Durand", "8 allée des Pins\n31400 Toulouse", "claire.durand@example.org", home.id)
+    output, ctx = _text(session, owner, letter)
+    assert ctx.email == "claire.durand@example.org" and ctx.has_recipient
+    assert output.body.startswith(f"Bonjour Mme Claire Durand,\n\nMerci pour votre appel au sujet de {home.name}.")
+    assert "Mme Claire Durand" in client.get("/letters").text  # listed by the typed name
+    # Checked: a broken e-mail, someone else's property.
+    assert client.post(f"/letters/{letter.id}", data={**form, "other_email": "pas-un-mail"}).status_code == 400
+    other_owner = create_user(session, "bruno")
+    elsewhere = _property(session, other_owner, name="Ailleurs")
+    assert client.post(f"/letters/{letter.id}", data={**form, "other_property": str(elsewhere.id)}).status_code in (400, 403, 404)
+    session.refresh(letter)
+    assert letter.property_id == home.id
+    # Back to someone of the lists: the typed recipient is dropped.
+    plumber = svc.recipients(session, owner.id, "free")[0]["value"]
+    client.post(f"/letters/{letter.id}", data={"recipient": plumber, "message": "Bonjour"}, follow_redirects=False)
+    session.refresh(letter)
+    assert letter.other_name is None and letter.other_address is None
+    # Every kind of letter can go to a typed recipient, with the address on the printed letter.
+    for kind in svc.KINDS:
+        typed = svc.create(session, owner, kind, "o")
+        typed.other_name, typed.other_address, typed.property_id = "M. Paul Roux", "1 rue Haute\n31000 Toulouse", home.id
+        output, ctx = _text(session, owner, typed)
+        assert ctx.recipient_name == "M. Paul Roux" and output.body
+        if output.letter:
+            text = "".join(page.extract_text() for page in PdfReader(BytesIO(svc.letter_pdf(typed, ctx, output))).pages)
+            assert "M. Paul Roux" in text and "1 rue Haute" in text
+
+
 def test_free_message_to_any_contact_with_placeholders_and_logged_in_exchanges(session, owner, home, client_for):
     from app.models import Interaction
     from app.services.contacts import create_contact
@@ -327,3 +379,43 @@ def test_free_message_to_any_contact_with_placeholders_and_logged_in_exchanges(s
     lea = candidates.add(session, home.id, {"name": "Léa Petit", "email": "lea@example.org"}, owner.id)
     offered = [item["value"] for item in svc.for_contact(session, owner.id, lea.contact_id)["choices"]]
     assert f"visit|c{lea.id}|" in offered and f"received|c{lea.id}|" in offered and f"refuse|c{lea.id}|" in offered
+
+
+def test_a_date_can_be_a_delay_after_the_registered_letter_is_received(session, owner, client_for):
+    parking = _property(session, owner, kind="parking", name="Place 7")
+    driver = save_tenant(session, parking.id, {"name": "Tom Roux", "rent_cents": 8000, "charges_cents": 0,
+                                                "deposit_cents": 0, "lease_start": date(2025, 1, 1)})
+    letter = _letter(session, owner, "notice", f"t{driver.id}", notice_months="1", end_date_after="1m", delivery="lrar")
+    output, ctx = _text(session, owner, letter)
+    values = svc.values(letter, ctx)
+    # Estimated from today plus the days of delivery, for the checks, the tasks and the variables.
+    assert values["end_date_after"] == "1m" and values["end_date"] == date(2026, 4, 5)
+    assert "prendra fin un mois après la réception de cette lettre recommandée" in output.letter[0]
+    assert "un mois après la réception de cette lettre recommandée" in output.body
+    notes = svc.checks(letter, ctx, values)
+    assert any(level == "info" and "Fin estimée au 05/04/2026" in text for level, text in notes)
+    # Shorter than the notice of the contract: a warning.
+    letter = _letter(session, owner, "notice", f"t{driver.id}", notice_months="2", end_date_after="15d", delivery="hand")
+    output, ctx = _text(session, owner, letter)
+    assert "quinze jours après la remise de cette lettre en main propre" in output.letter[0]
+    assert any(level == "warning" and "plus court que le préavis" in text
+               for level, text in svc.checks(letter, ctx, svc.values(letter, ctx)))
+    # Once sent, the estimate starts from the day sent: the exit task is due then.
+    svc.mark_sent(session, owner, letter, date(2026, 3, 10))
+    assert svc.values(letter, svc.context(session, owner, letter))["end_date"] == date(2026, 3, 28)
+
+    # The editor offers the delays; an unknown one is refused; a template keeps the delay.
+    client = client_for(owner)
+    letter = _letter(session, owner, "notice", f"t{driver.id}")
+    page = client.get(f"/letters/{letter.id}").text
+    assert 'name="end_date_after"' in page and "1 mois après réception" in page
+    response = client.post(f"/letters/{letter.id}", data={"end_date_after": "1m", "notice_months": "1", "tone": "sober",
+                                                           "closing": "auto", "delivery": "lrar"})
+    assert response.status_code in (200, 303)
+    session.refresh(letter)
+    assert svc.stored(letter)["end_date_after"] == "1m"
+    with pytest.raises(ValueError):
+        svc.parse("notice", svc.context(session, owner, letter), {"end_date_after": "1an", "notice_months": "1",
+                                                                  "tone": "sober", "closing": "auto", "delivery": "lrar"})
+    template = svc.save_as_template(session, owner, letter, "Fin de parking — un mois")
+    assert svc.stored(template)["end_date_after"] == "1m"

@@ -199,13 +199,18 @@ def suggest(session: Session, user_id: int, credits: list[Credit]) -> list[Credi
             score, reasons = 0, []
             if credit.amount_cents == tenant.rent_cents + tenant.charges_cents:
                 score, reasons = score + 2, reasons + ["montant du loyer"]
+            elif tenant.rent_due_day and credit.amount_cents == rent_svc.total_due(
+                    None, tenant, rent_svc.month_key(tenant.lease_start)):
+                score, reasons = score + 2, reasons + ["premier loyer et dépôt de garantie"]
             words = [word for word in normalize(tenant.name).split() if len(word) >= 3]
             if words and any(word in label for word in words):
                 score, reasons = score + 3, reasons + ["nom du locataire"]
             if score > best_score:
                 best, best_score, credit.reasons = tenant, score, reasons
         credit.tenant_id = best.id if best and best_score >= 2 else None
-        credit.month = _month_for(credit.booked_on)
+        credit.month = (rent_svc.month_key(best.lease_start)
+                        if credit.tenant_id and "premier loyer et dépôt de garantie" in credit.reasons
+                        else _month_for(credit.booked_on))
     return credits
 
 

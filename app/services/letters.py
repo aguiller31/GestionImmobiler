@@ -31,6 +31,7 @@ from datetime import date, datetime, timedelta
 from sqlmodel import Session, select
 
 from app.models import Candidate, Contact, Letter, Property, PropertyKind, PropertyMember, Tenant, User
+from app.services import text_template
 from app.services.charges import parse_amount
 from app.services.formatting import euros
 from app.timeutil import utcnow
@@ -52,6 +53,7 @@ KIND_HINTS = {
     "free": "Votre propre texte, à un candidat, un locataire ou n’importe quel contact ; idéal comme modèle.",
 }
 CANDIDATE_KINDS = ("visit", "received", "accept", "refuse")
+OTHER = "o"  # recipient value of « Autre » (typed by hand)
 STATUSES = {"draft": "Brouillon", "sent": "Envoyé"}
 TONES = (("warm", "Chaleureux"), ("sober", "Sobre"))
 CLOSINGS = (("auto", "Selon le ton"), ("Bien à vous", "Bien à vous"), ("Bien cordialement", "Bien cordialement"),
@@ -68,7 +70,7 @@ MONTHS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "ao�
 # Lease template: lease form options that describe a tenant or one lease, not kept.
 LEASE_TEMPLATE_SKIP = {"tenant_birth", "nationality", "occupation", "tenant_current_address", "marital", "fiscal_id",
                        "previous_rent", "previous_rent_date", "last_revision", "signed_at", "irl_quarter", "irl_value",
-                       "mobility_reason", "mobility_months", "surety_blank", "surface", "lot", "tantiemes",
+                       "mobility_reason", "mobility_months", "surety_blank", "bundle", "surface", "lot", "tantiemes",
                        "tantiemes_total", "rooms", "description", "dpe_class", "energy_estimate", "energy_year"}
 
 
@@ -92,6 +94,35 @@ def _fr(day: date | None) -> str:
     return day.strftime("%d/%m/%Y") if day else ""
 
 
+# A date may be set « X après la réception de la lettre » instead of a day: the option
+# ``<key>_after`` holds the delay, the date itself is then an estimate (sent on, or today, plus the
+# days of delivery) used for the checks, the tasks and the variables.
+AFTER_RECEIPT = (("", "à une date précise"), ("8d", "8 jours après réception"), ("15d", "15 jours après réception"),
+                 ("1m", "1 mois après réception"), ("2m", "2 mois après réception"), ("3m", "3 mois après réception"),
+                 ("6m", "6 mois après réception"))
+DELIVERY_DAYS = 3  # a registered letter is usually delivered within three days
+_AFTER_WORDS = {"8d": "huit jours", "15d": "quinze jours", "1m": "un mois", "2m": "deux mois", "3m": "trois mois",
+                "6m": "six mois"}
+_RECEIPT = {"lrar": "la réception de cette lettre recommandée", "bailiff": "la signification de cette lettre",
+            "hand": "la remise de cette lettre en main propre"}
+
+
+def after_receipt(start: date, delay: str) -> date:
+    """The day ``delay`` after ``start`` (the day of receipt)."""
+    if delay.endswith("m"):
+        return add_months(start, int(delay[:-1]))
+    return start + timedelta(days=int(delay[:-1]))
+
+
+def when(v: dict, key: str) -> str:
+    """« le 1er mars 2027 » or « un mois après la réception de cette lettre recommandée »."""
+    delay = v.get(f"{key}_after") or ""
+    if delay in _AFTER_WORDS:
+        return f"{_AFTER_WORDS[delay]} après {_RECEIPT.get(v.get('delivery', ''), 'la réception de ce courrier')}"
+    day = v.get(key)
+    return f"le {long_date(day)}" if day else "le …"
+
+
 # ---------------------------------------------------------------------------------------------
 # Context: who writes, to whom, about what
 
@@ -103,6 +134,7 @@ class Context:
     tenant: Tenant | None = None
     candidate: Candidate | None = None
     contact: Contact | None = None  # a recipient who is neither a candidate nor a tenant
+    other: dict = field(default_factory=dict)  # a recipient typed by hand: name, address, email
     guarantors: list = field(default_factory=list)
     docs: dict = field(default_factory=dict)  # the candidate's file: progress, received labels
     cotenants: list[str] = field(default_factory=list)
@@ -119,7 +151,13 @@ class Context:
         return getattr(self.property_.kind, "value", self.property_.kind) if self.property_ else ""
 
     @property
+    def by_hand(self) -> bool:
+        return self.candidate is None and self.tenant is None and self.contact is None and bool(self.other)
+
+    @property
     def recipient_name(self) -> str:
+        if self.by_hand:
+            return (self.other.get("name") or "").strip()
         if self.contact is not None and self.candidate is None and self.tenant is None:
             return (self.contact.display_name or "").strip()
         person = self.candidate or self.tenant
@@ -127,20 +165,47 @@ class Context:
 
     @property
     def first_name(self) -> str:
+        if self.by_hand:  # « Mme Durand », « Agence du Centre »: kept whole
+            return self.recipient_name
         if self.contact is not None and self.candidate is None and self.tenant is None and self.contact.first_name:
             return self.contact.first_name.strip()
         return self.recipient_name.split(" ")[0] if self.recipient_name else ""
 
     @property
     def email(self) -> str | None:
+        if self.by_hand:
+            return self.other.get("email") or None
         if self.contact is not None and self.candidate is None and self.tenant is None:
             return self.contact.email
         person = self.candidate or self.tenant
         return person.email if person else None
 
     @property
+    def person(self):
+        """The record whose contact gives the recipient's gender (none for a recipient typed by hand)."""
+        if self.by_hand:
+            return None
+        if self.contact is not None and self.candidate is None and self.tenant is None:
+            return self.contact
+        return self.candidate or self.tenant
+
+    @property
+    def gender(self) -> str:
+        from app.services import civility  # noqa: PLC0415
+
+        return civility.gender_of(self.person)
+
+    @property
+    def called(self) -> str:
+        """« Madame Martin », or the name alone when the gender is not known."""
+        from app.services import civility  # noqa: PLC0415
+
+        return civility.called(self.person, self.recipient_name) if self.person is not None else self.recipient_name
+
+    @property
     def has_recipient(self) -> bool:
-        return self.candidate is not None or self.tenant is not None or self.contact is not None
+        return (self.candidate is not None or self.tenant is not None or self.contact is not None
+                or bool(self.recipient_name))
 
 
 def context(session: Session, landlord: User, letter: Letter, today: date | None = None) -> Context:
@@ -153,6 +218,8 @@ def context(session: Session, landlord: User, letter: Letter, today: date | None
     ctx.tenant = session.get(Tenant, letter.tenant_id) if letter.tenant_id else None
     ctx.candidate = session.get(Candidate, letter.candidate_id) if letter.candidate_id else None
     ctx.contact = session.get(Contact, letter.contact_id) if letter.contact_id else None
+    if letter.other_name is not None:
+        ctx.other = {"name": letter.other_name, "address": letter.other_address or "", "email": letter.other_email or ""}
     if ctx.candidate is not None:
         ctx.guarantors = candidates_svc.guarantors_of(session, ctx.candidate.id)
         if letter.kind == "received" and ctx.property_ is not None:
@@ -263,6 +330,7 @@ class Opt:
     hint: str | None = None
     limit: int = 300
     group: str = ""
+    relative: bool = False  # a date: may be « X après réception » (AFTER_RECEIPT)
 
 
 def _closing_opts(warm_default: str = "warm") -> list[Opt]:
@@ -493,7 +561,8 @@ def _notice_opts(ctx: Context) -> list[Opt]:
             *_closing_opts("sober"),
             Opt("notice_months", "Préavis prévu au contrat", "choice", (("1", "un mois"), ("2", "deux mois"), ("3", "trois mois")),
                 "1", group="Fin du contrat"),
-            Opt("end_date", "Fin de la location", "date", default=add_months(ctx.today, 1), group="Fin du contrat"),
+            Opt("end_date", "Fin de la location", "date", default=add_months(ctx.today, 1), group="Fin du contrat",
+                relative=True, hint="Une date précise, ou un délai compté à partir de la réception de la lettre."),
             Opt("motive_detail", "Raison, si vous souhaitez la donner (facultatif)", "longtext", limit=600, group="Fin du contrat"),
             *common_mail,
             Opt("mail", "Dans l’e-mail", "multi", (("thank", "remercier pour la location"), ("keys", "rappeler de rendre clés et badges"),
@@ -547,9 +616,17 @@ def _notice_opts(ctx: Context) -> list[Opt]:
     ]
 
 
-def opts(kind: str, ctx: Context) -> list[Opt]:
+def builtin_opts(kind: str, ctx: Context) -> list[Opt]:
+    """The options as the application offers them."""
     return {"accept": _accept_opts, "refuse": _refuse_opts, "notice": _notice_opts, "visit": _visit_opts,
             "received": _received_opts, "free": _free_opts}[kind](ctx)
+
+
+def opts(kind: str, ctx: Context) -> list[Opt]:
+    """The options as the landlord set them in « Mes modèles » (services/user_templates.py)."""
+    from app.services import user_templates  # noqa: PLC0415
+
+    return user_templates.apply_letter(kind, builtin_opts(kind, ctx), ctx.landlord)
 
 
 def groups(kind: str, ctx: Context) -> list[tuple[str, list[Opt]]]:
@@ -587,6 +664,12 @@ def values(letter: Letter, ctx: Context) -> dict:
         value = saved.get(opt.key, opt.default)
         if opt.type == "date":
             value = _date_value(value) or _date_value(opt.default)
+            if opt.relative:
+                delay = saved.get(f"{opt.key}_after") or ""
+                delay = delay if delay in dict(AFTER_RECEIPT) else ""
+                result[f"{opt.key}_after"] = delay
+                if delay:
+                    value = after_receipt((letter.sent_on or ctx.today) + timedelta(days=DELIVERY_DAYS), delay)
         elif opt.type == "multi":
             known = {key for key, _ in opt.choices}
             value = [item for item in (value if isinstance(value, list) else []) if item in known]
@@ -618,6 +701,11 @@ def parse(kind: str, ctx: Context, form) -> dict:
             if raw and _date_value(raw) is None:
                 raise ValueError(f"{opt.label} : date invalide.")
             result[opt.key] = raw or None
+            if opt.relative:
+                delay = str(form.get(f"{opt.key}_after", "")).strip()
+                if delay not in dict(AFTER_RECEIPT):
+                    raise ValueError(f"{opt.label} : délai inconnu.")
+                result[f"{opt.key}_after"] = delay
         elif opt.type == "amount":
             raw = str(form.get(opt.key, "")).strip()
             result[opt.key] = parse_amount(raw, opt.label.lower()) if raw else None
@@ -664,8 +752,27 @@ def _address(ctx: Context) -> str:
 
 
 def _greeting(ctx: Context, values_: dict) -> str:
-    name = ctx.first_name if values_.get("tone") == "warm" else ctx.recipient_name
+    name = ctx.first_name if values_.get("tone") == "warm" else ctx.called
     return f"Bonjour {name}," if name else "Bonjour,"
+
+
+# The letters where the bank details are given by default (a payment follows).
+RIB_KINDS = {"accept"}
+
+
+def rib_default(session: Session, user: User, letter: Letter) -> str:
+    """The bank account ticked first in the letter's e-mail: the default one for a proposal."""
+    from app.services import bank_accounts  # noqa: PLC0415
+
+    account = bank_accounts.default(session, user.id) if letter.kind in RIB_KINDS else None
+    return str(account.id) if account else ""
+
+
+def signature_text(kind: str, ctx: Context, values_: dict) -> str:
+    """The closing and signature ending the e-mail (the bank details go just before)."""
+    from app.services import user_templates  # noqa: PLC0415
+
+    return _signature(ctx, user_templates.builtin_values(kind, values_, ctx.landlord))
 
 
 def _signature(ctx: Context, values_: dict) -> str:
@@ -768,31 +875,65 @@ def _accept(ctx: Context, v: dict) -> Output:
 
 
 def _refuse(ctx: Context, v: dict) -> Output:
+    """A refusal that stays kind: thanks, a neutral reason said plainly, then a sincere regret.
+
+    Warm tone: the reason is followed by a regret written for that reason (never a guess at the
+    reader's feelings); sober tone: the reason alone. Gender-neutral (« je le regrette », not
+    « navré »), since the landlord's gender is not known.
+    """
     warm = v["tone"] == "warm"
     place = _place(ctx)
+    noun = {"parking": "la place", "cellar": "la cave", "house": "la maison"}.get(ctx.kind_value, "le logement")
     paragraphs = []
     thanks = v["thanks"]
+    much = "Merci beaucoup" if warm else "Merci"
     if "visit" in thanks and "file" in thanks:
-        paragraphs.append(f"Merci pour l’intérêt que vous avez porté à {place}, pour le temps pris pour la visite et pour votre dossier.")
+        paragraphs.append(f"{much} pour l’intérêt que vous avez porté à {place}, pour le temps que vous avez pris "
+                          "pour la visite et pour le soin apporté à votre dossier." if warm else
+                          f"Merci pour l’intérêt que vous avez porté à {place}, pour le temps pris pour la visite et pour votre dossier.")
     elif "visit" in thanks:
-        paragraphs.append(f"Merci pour l’intérêt que vous avez porté à {place} et pour le temps pris pour la visite.")
+        paragraphs.append(f"{much} pour l’intérêt que vous avez porté à {place} et pour le temps "
+                          f"{'que vous avez pris' if warm else 'pris'} pour la visite.")
     elif "file" in thanks:
-        paragraphs.append(f"Merci pour l’intérêt que vous avez porté à {place} et pour votre dossier.")
-    reason = {
-        "other": "J’ai reçu plusieurs candidatures et j’ai finalement retenu un autre dossier.",
-        "rented": {"parking": "La place n’est malheureusement plus disponible : elle vient d’être louée.",
-                   "cellar": "La cave n’est malheureusement plus disponible : elle vient d’être louée.",
-                   "house": "La maison n’est malheureusement plus disponible : elle vient d’être louée."}.get(
-                       ctx.kind_value, "Le logement n’est malheureusement plus disponible : il vient d’être loué."),
-        "incomplete": "Faute d’avoir pu réunir à temps toutes les pièces du dossier, je ne peux pas donner suite à votre candidature.",
-        "balance": "Après étude, le montant du loyer me paraît trop lourd au regard des ressources indiquées dans votre dossier ; "
-                   "je ne peux donc pas donner une suite favorable à votre candidature.",
-        "none": "Je ne suis malheureusement pas en mesure de donner une suite favorable à votre candidature.",
-    }[v["reason"]]
-    paragraphs.append(reason + (" Je sais que ce n’est pas la réponse que vous espériez." if warm else ""))
+        paragraphs.append(f"{much} pour l’intérêt que vous avez porté à {place} et pour votre dossier.")
+    rented = {"parking": "La place n’est malheureusement plus disponible : elle vient d’être louée.",
+              "cellar": "La cave n’est malheureusement plus disponible : elle vient d’être louée.",
+              "house": "La maison n’est malheureusement plus disponible : elle vient d’être louée."}.get(
+                  ctx.kind_value, "Le logement n’est malheureusement plus disponible : il vient d’être loué.")
+    reasons = {
+        "other": (
+            "J’ai reçu plusieurs candidatures et j’ai finalement retenu un autre dossier.",
+            "J’ai reçu plusieurs candidatures, toutes sérieuses, et le choix a été difficile : j’ai finalement "
+            "retenu un autre dossier. Je le regrette sincèrement, d’autant que votre candidature avait toute sa place.",
+        ),
+        "rented": (
+            rented,
+            f"{rented} Je le regrette sincèrement, et je vous prie de m’excuser de ne pas avoir pu vous "
+            "répondre plus tôt.",
+        ),
+        "incomplete": (
+            "Faute d’avoir pu réunir à temps toutes les pièces du dossier, je ne peux pas donner suite à votre candidature.",
+            "Toutes les pièces du dossier n’ont malheureusement pas pu être réunies à temps, et je ne peux donc pas "
+            "retenir votre candidature. Je le regrette vraiment, car je sais combien ces démarches demandent "
+            "du temps et de l’énergie.",
+        ),
+        "balance": (
+            "Après étude, le montant du loyer me paraît trop lourd au regard des ressources indiquées dans votre dossier ; "
+            "je ne peux donc pas donner une suite favorable à votre candidature.",
+            "Après une étude attentive de votre dossier, le loyer me semble trop lourd au regard des ressources "
+            "indiquées, et je ne voudrais pas qu’il vous mette en difficulté. Je ne peux donc pas donner une suite "
+            "favorable à votre candidature, et je le regrette sincèrement.",
+        ),
+        "none": (
+            "Je ne suis malheureusement pas en mesure de donner une suite favorable à votre candidature.",
+            "Après réflexion, je ne suis malheureusement pas en mesure de donner une suite favorable à votre "
+            "candidature. Croyez bien que je le regrette.",
+        ),
+    }
+    paragraphs.append(reasons[v["reason"]][1 if warm else 0])
     extra = []
     if "visale" in v["after"] and v["reason"] == "balance":
-        extra.append("Un conseil si cela peut vous aider : la garantie Visale d’Action Logement, gratuite, rassure "
+        extra.append("Un conseil, si cela peut vous être utile : la garantie Visale d’Action Logement, gratuite, rassure "
                      "beaucoup de propriétaires et renforce un dossier (visale.fr).")
     if "keep" in v["after"]:
         extra.append("Si un autre de mes biens se libère prochainement, puis-je revenir vers vous ?")
@@ -803,10 +944,12 @@ def _refuse(ctx: Context, v: dict) -> Output:
     if v["personal"]:
         paragraphs.append(v["personal"])
     if "wish" in v["after"]:
-        paragraphs.append("Je vous souhaite sincèrement de trouver très vite le logement qui vous convient."
-                          if warm else "Je vous souhaite de trouver rapidement un logement.")
+        wanted = {"la place": "la place", "la cave": "la cave"}.get(noun, "le logement")
+        paragraphs.append(f"Je vous souhaite de tout cœur de trouver très vite {wanted} qui vous convient, et "
+                          "bonne continuation dans vos recherches." if warm
+                          else f"Je vous souhaite de trouver rapidement {wanted} qui vous convient.")
     name = ctx.property_.name if ctx.property_ else ""
-    return Output(f"Votre candidature — {name}", _compose(ctx, v, paragraphs))
+    return Output(f"Votre candidature — {name}" if name else "Votre candidature", _compose(ctx, v, paragraphs))
 
 
 def _within(value: str) -> str:
@@ -993,14 +1136,14 @@ def _notice(ctx: Context, v: dict) -> Output:
     if kind == "standalone":
         months = {"1": "un mois", "2": "deux mois", "3": "trois mois"}[v["notice_months"]]
         letter.append(f"Par la présente, je mets fin au contrat de location de {_what(ctx)} situé{'e' if ctx.kind_value == 'cellar' else ''} "
-                      f"{address}, conclu le {start}, en respectant le préavis de {months} prévu au contrat. "
-                      f"La location prendra fin le {end_text}.")
+                      f"{address}, conclu le {start}, en respectant le préavis {'d’' if months.startswith('un') else 'de '}{months} prévu au contrat. "
+                      f"La location prendra fin {when(v, 'end_date')}.")
         if v["motive_detail"]:
             letter.append(v["motive_detail"])
         letter.append("Je vous remercie de libérer les lieux à cette date et de me remettre l’ensemble des clés, badges et "
                       "télécommandes qui vous ont été confiés.")
         paragraphs.append(f"Je vous écris pour vous prévenir que je mets fin à la location de {_what(ctx)} ({address}) : "
-                          f"en respectant le préavis de {months} prévu au contrat, elle prendra fin le {end_text}. "
+                          f"en respectant le préavis {'d’' if months.startswith('un') else 'de '}{months} prévu au contrat, elle prendra fin {when(v, 'end_date')}. "
                           + _delivery_sentence(v["delivery"]))
         if v["motive_detail"]:
             paragraphs.append(v["motive_detail"])
@@ -1082,8 +1225,9 @@ def _notice(ctx: Context, v: dict) -> Output:
         if grounds:
             paragraphs.append(f"Cette décision fait suite à {_join(grounds)}, dont nous avons déjà parlé.")
     elif warm:
-        paragraphs.append("Je sais que ce n’est jamais une nouvelle agréable. Cette décision n’a rien à voir avec vous : "
-                          "elle tient à ma situation.")
+        paragraphs.append("Je mesure ce que ce changement représente pour vous, et je le regrette sincèrement. "
+                          "Cette décision ne tient en rien à vous ni à la façon dont vous avez occupé le logement : "
+                          "elle tient uniquement à ma situation.")
     if "early" in mail:
         paragraphs.append("Si vous trouvez un logement avant cette date, vous pourrez partir plus tôt : vous ne paierez "
                           "le loyer et les charges que jusqu’à votre départ.")
@@ -1126,14 +1270,78 @@ def _compose(ctx: Context, v: dict, paragraphs: list[str]) -> str:
 
 
 def generate(letter: Letter, ctx: Context, values_: dict | None = None) -> Output:
+    """The e-mail (and letter) of a courrier. The application writes it from the options; the
+    landlord's own message of « Mes modèles », if they wrote one for this kind, replaces the
+    e-mail's subject and body; a text retouched by hand in the letter replaces both."""
+    from app.services import user_templates  # noqa: PLC0415
+
     v = values_ if values_ is not None else values(letter, ctx)
+    base = user_templates.builtin_values(letter.kind, v, ctx.landlord)
     output = {"accept": _accept, "refuse": _refuse, "notice": _notice, "visit": _visit, "received": _received,
-              "free": _free}[letter.kind](ctx, v)
+              "free": _free}[letter.kind](ctx, base)
+    variables = text_variables(letter.kind, ctx, v, output)
+    own = user_templates.own_text(ctx.landlord, letter.kind)
+    if own.get("on") and own.get("body"):
+        _own_message(output, own, variables)
+    else:
+        _add_phrases(output, ctx, base, variables["phrases"])
     if letter.subject:
-        output.subject = fill(letter.subject, ctx, v)
+        output.subject = fill(letter.subject, ctx, v, variables)
     if letter.body:
-        output.body = fill(letter.body, ctx, v)
+        output.body = fill(letter.body, ctx, v, variables)
     return output
+
+
+def text_variables(kind: str, ctx: Context, v: dict, output: Output | None = None) -> dict:
+    """The values of the variables a text of « Mes modèles » may use (services/template_vars.py)."""
+    from app.services import template_vars, user_templates  # noqa: PLC0415
+
+    base = user_templates.builtin_values(kind, v, ctx.landlord)
+    result = template_vars.letter_values(ctx, v, opts(kind, ctx))
+    greeting, signature = _greeting(ctx, base), _signature(ctx, base)
+    body = output.body if output is not None else ""
+    if body.startswith(greeting):
+        body = body[len(greeting):]
+    if body.endswith(signature):
+        body = body[: -len(signature)]
+    result.update(salutation=greeting, signature=signature, texte_application=body.strip())
+    phrases = []
+    for text in user_templates.chosen_phrases(ctx.landlord, kind, v):
+        try:
+            phrases.append(text_template.render(text, result))
+        except text_template.TemplateError:
+            phrases.append(text)
+    result["phrases"] = "\n\n".join(phrase for phrase in phrases if phrase)
+    return result
+
+
+def _own_message(output: Output, own: dict, variables: dict) -> None:
+    body = own["body"]
+    try:
+        output.body = text_template.render(body, variables)
+        if "phrases" not in text_template.names(body) and variables["phrases"]:
+            signature = variables["signature"]
+            if output.body.endswith(signature):
+                head = output.body[: -len(signature)].rstrip("\n")
+                output.body = "\n\n".join([head, variables["phrases"], signature])
+            else:
+                output.body = "\n\n".join([output.body, variables["phrases"]])
+        if own.get("subject"):
+            output.subject = text_template.render(own["subject"], variables)
+    except text_template.TemplateError:  # saved before a variable disappeared: the application's text
+        pass
+
+
+def _add_phrases(output: Output, ctx: Context, v: dict, phrases: str) -> None:
+    """The landlord's own phrases ticked for this letter, before the e-mail's signature."""
+    if not phrases:
+        return
+    signature = _signature(ctx, v)
+    if signature and output.body.endswith(signature):
+        head = output.body[: -len(signature)].rstrip("\n")
+        output.body = "\n\n".join([head, phrases, signature])
+    else:
+        output.body = "\n\n".join([output.body, phrases])
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1145,7 +1353,14 @@ def _placeholder_values(ctx: Context, v: dict) -> dict[str, str]:
             "property_name": ctx.property_.name if ctx.property_ else "", "address": _address(ctx)}
 
 
-def fill(text: str, ctx: Context, v: dict) -> str:
+def fill(text: str, ctx: Context, v: dict, variables: dict | None = None) -> str:
+    """A text retouched by hand: its variables and conditions (« {prénom} », « {si …} »), or, if
+    it is not a valid template (braces typed for themselves), the four placeholders only."""
+    if variables is not None and "{" in text:
+        try:
+            return text_template.render(text, variables)
+        except text_template.TemplateError:
+            pass
     known = _placeholder_values(ctx, v)
     for placeholder, key in PLACEHOLDERS.items():
         if known[key]:
@@ -1177,6 +1392,12 @@ def checks(letter: Letter, ctx: Context, v: dict) -> list[tuple[str, str]]:
         return result
     if not ctx.email:
         result.append(("warning", f"{ctx.recipient_name} n’a pas d’adresse e-mail : copiez le texte ou imprimez-le."))
+    from app.services import user_templates  # noqa: PLC0415
+
+    stale = user_templates.obsolete_phrases(ctx.landlord, letter.kind, v)
+    if stale:
+        result.append(("warning", "Phrases marquées obsolètes dans « Mes modèles », toujours ajoutées au message : vérifiez-les : "
+                               + " ; ".join(f"« {text[:60]}{'…' if len(text) > 60 else ''} »" for text in stale) + "."))
     if letter.kind == "received" and ctx.docs and not ctx.docs.get("done") and v.get("state") == "auto":
         result.append(("info", "Aucune pièce n’est cochée pour ce candidat : cochez celles reçues dans l’onglet « Candidats » "
                                "du bien pour qu’elles apparaissent ici."))
@@ -1201,6 +1422,16 @@ def checks(letter: Letter, ctx: Context, v: dict) -> list[tuple[str, str]]:
     if kind == "standalone":
         result.append(("info", "Contrat du Code civil : le préavis est celui prévu au contrat. Envoyez la lettre en "
                                "recommandé avec accusé de réception ou remettez-la contre signature."))
+        delay = v.get("end_date_after")
+        if delay:
+            short = (delay.endswith("d") or int(delay[:-1]) < int(v.get("notice_months") or 1))
+            result.append(("warning" if short else "info",
+                           (f"Le délai choisi est plus court que le préavis prévu au contrat ({v.get('notice_months')} mois). "
+                            if short else "")
+                           + f"Fin estimée au {_fr(end)}, en comptant {DELIVERY_DAYS} jours d’acheminement : la date "
+                             "exacte dépend du jour où la lettre est reçue (avis de réception)."))
+        elif end and add_months(ctx.today, int(v.get("notice_months") or 1)) > end:
+            result.append(("warning", "La date de fin laisse moins que le préavis prévu au contrat après l’envoi."))
         return result
     due = deadline(ctx, end) if end else None
     if end and due:
@@ -1273,6 +1504,7 @@ def _not_a_term(ctx: Context, end: date) -> bool:
 
 
 def letter_pdf(letter: Letter, ctx: Context, output: Output) -> bytes:
+    from app.services import civility  # noqa: PLC0415
     from app.services import signature as signature_svc  # noqa: PLC0415
     from app.services.identity import display_name, landlord_lines, tenant_address  # noqa: PLC0415
     from app.services.revision_letter import city_of  # noqa: PLC0415
@@ -1285,19 +1517,27 @@ def letter_pdf(letter: Letter, ctx: Context, output: Output) -> bytes:
     v = values(letter, ctx)
     delivery = {"lrar": "Lettre recommandée avec accusé de réception", "bailiff": "Acte remis par commissaire de justice",
                 "hand": "Remise en main propre contre émargement"}.get(v.get("delivery", ""), "")
-    recipients = [tenant.name, *ctx.cotenants] if tenant else [ctx.recipient_name]
+    gender = ctx.gender if not ctx.cotenants else civility.UNKNOWN  # several tenants: « Madame, Monsieur »
+    recipients = ([civility.addressed(tenant.name, gender), *ctx.cotenants] if tenant
+                  else [civility.addressed(ctx.recipient_name, gender)] if ctx.recipient_name else [])
+    if ctx.by_hand and ctx.other.get("address"):
+        to_lines = ctx.other["address"].split("\n")
+    else:
+        to_lines = tenant_address(tenant, ctx.property_) if tenant else []
+    premises = _address(ctx)
     lines = [
         Line(sender, bold=True),
         *[Line(text) for text in landlord_lines(landlord, ctx.property_)],
         Line(f"{city}, le {issued}" if city else f"Le {issued}", align="right", space_before=6),
         *[Line(name, bold=True, align="right", space_before=18 if index == 0 else 0) for index, name in enumerate(recipients)],
-        *([Line(text, align="right") for text in tenant_address(tenant, ctx.property_)] if tenant else []),
+        *[Line(text, align="right") for text in to_lines],
         *([Line(delivery, align="right", space_before=8)] if delivery else []),
         Line(f"Objet : {output.letter_title}", bold=True, space_before=24),
-        Line(f"Adresse de la location : {_address(ctx)}"),
-        Line("Madame, Monsieur,", space_before=16),
+        *([Line(f"Adresse de la location : {premises}")] if premises else []),
+        Line(civility.salutation(gender), space_before=16),
         *[Line(paragraph, space_before=8) for paragraph in output.letter],
-        Line("Je vous prie d’agréer, Madame, Monsieur, l’expression de mes salutations distinguées.", space_before=10),
+        Line(f"Je vous prie d’agréer, {civility.closing_address(gender)}, l’expression de mes salutations distinguées.",
+             space_before=10),
         Line("", space_before=8),
         *signature_svc.pdf_lines(landlord),
         Line(sender, bold=True),
@@ -1325,6 +1565,11 @@ def _now() -> datetime:
 
 def user_property_ids(session: Session, user_id: int) -> list[int]:
     return list(session.exec(select(PropertyMember.property_id).where(PropertyMember.user_id == user_id)).all())
+
+
+def own_properties(session: Session, user_id: int) -> list[Property]:
+    ids = user_property_ids(session, user_id)
+    return list(session.exec(select(Property).where(Property.id.in_(ids)).order_by(Property.name)).all()) if ids else []
 
 
 def recipients(session: Session, user_id: int, kind: str) -> list[dict]:
@@ -1360,7 +1605,13 @@ def set_recipient(session: Session, letter: Letter, user_id: int, value: str) ->
     """« c12 »: candidate 12, « t5 »: tenant 5, « k3 »: contact 3 (free message), « »: nobody;
     only within the user's properties and contacts."""
     letter.candidate_id = letter.tenant_id = letter.contact_id = None
+    if value != OTHER:
+        letter.other_name = letter.other_address = letter.other_email = None
     if not value:
+        return
+    if value == OTHER:
+        if letter.other_name is None:
+            letter.other_name = ""
         return
     allowed = {item["value"]: item for item in recipients(session, user_id, letter.kind)}
     if value not in allowed:
@@ -1376,7 +1627,30 @@ def set_recipient(session: Session, letter: Letter, user_id: int, value: str) ->
         letter.contact_id = number
 
 
+def set_other(session: Session, letter: Letter, user_id: int, form) -> None:
+    """The recipient typed by hand (« Autre »): name, address, e-mail and, if any, the property
+    the letter is about (one of the user's)."""
+    from app.services.contact_points import normalize_email  # noqa: PLC0415
+
+    letter.other_name = str(form.get("other_name", "")).strip()[:200]
+    address = str(form.get("other_address", "")).replace("\r\n", "\n").strip()
+    letter.other_address = "\n".join(line.strip() for line in address.split("\n") if line.strip())[:1000] or None
+    email = str(form.get("other_email", "")).strip()
+    if email:
+        email = normalize_email(email)
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+            raise ValueError("L’adresse e-mail du destinataire n’est pas valide.")
+    letter.other_email = email[:254] or None
+    raw = str(form.get("other_property", "")).strip()
+    if "other_property" in form:
+        if raw and (not raw.isdigit() or int(raw) not in user_property_ids(session, user_id)):
+            raise ValueError("Bien introuvable.")
+        letter.property_id = int(raw) if raw else None
+
+
 def recipient_value(letter: Letter) -> str:
+    if letter.other_name is not None and not (letter.candidate_id or letter.tenant_id or letter.contact_id):
+        return OTHER
     if letter.candidate_id:
         return f"c{letter.candidate_id}"
     if letter.tenant_id:
@@ -1438,6 +1712,8 @@ def save(session: Session, user: User, letter: Letter, form) -> Letter:
     """Autosave from the editor: recipient, title, options and, when given, the text retouched."""
     if "recipient" in form and not letter.is_template:
         set_recipient(session, letter, user.id, str(form.get("recipient", "")))
+        if letter.other_name is not None and "other_name" in form:
+            set_other(session, letter, user.id, form)
     ctx = context(session, user, letter)
     title = str(form.get("title", "")).strip()[:150]
     letter.title = title or default_title(letter.kind, ctx)
@@ -1570,7 +1846,8 @@ def listing(session: Session, user_id: int, property_id: int | None = None) -> d
         statement = statement.where((Letter.property_id == property_id) | (Letter.is_template == True))  # noqa: E712
     result: dict[str, list[dict]] = {"draft": [], "sent": [], "template": [], "lease": []}
     for letter, property_name, candidate_name, tenant_name, contact_name in session.exec(statement).all():
-        row = {"letter": letter, "property": property_name, "recipient": candidate_name or tenant_name or contact_name,
+        row = {"letter": letter, "property": property_name,
+               "recipient": candidate_name or tenant_name or contact_name or letter.other_name,
                "kind_label": KINDS.get(letter.kind, "Bail")}
         if letter.kind == "lease":
             result["lease"].append(row)

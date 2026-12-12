@@ -33,6 +33,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from sqlmodel import Session, select
 
 from app.models import PushSubscription, User
+from app.services.formatting import s
 
 logger = logging.getLogger(__name__)
 
@@ -111,7 +112,11 @@ def encrypt(payload: bytes, p256dh: str, auth: str, salt: bytes | None = None, s
 
 
 def send(config, subscription: PushSubscription, title: str, body: str, url: str = "/", opener=None) -> int:
-    """Send one notification; returns the push service's HTTP status."""
+    """Send one notification; returns the push service's HTTP status (0: not sent, demo mode)."""
+    from app.services import demo
+
+    if demo.active(config):
+        return 0
     payload = json.dumps({"title": title, "body": body, "url": url}, ensure_ascii=False).encode()
     data = encrypt(payload, subscription.p256dh, subscription.auth)
     key = vapid_key(config.data_dir)
@@ -191,14 +196,14 @@ def digest(session: Session, user: User, today: date) -> tuple[str, str] | None:
     from app.services.properties import list_user_properties
 
     properties = [item for item in list_user_properties(session, user.id) if not item.archived]
-    items = [item for item in agenda.upcoming(session, properties, today, horizon_days=0) if item["date"] <= today]
+    items = [item for item in agenda.upcoming(session, properties, today, horizon_days=0, reply_days=agenda.reply_days(user)) if item["date"] <= today]
     if not items:
         return None
     late = sum(1 for item in items if item.get("overdue"))
     title = f"{len(items)} échéance{'s' if len(items) > 1 else ''} aujourd’hui" + (f", dont {late} en retard" if late else "")
     lines = [f"• {item['title']} ({item['property_name']})" for item in items[:4]]
     if len(items) > 4:
-        lines.append(f"… et {len(items) - 4} autre(s)")
+        lines.append(f"… et {len(items) - 4} autre{s(len(items) - 4)}")
     return title, "\n".join(lines)
 
 
@@ -221,6 +226,11 @@ def send_digests(session: Session, config, now: datetime | None = None, opener=N
         message = digest(session, user, now.date())
         if message:
             sent += notify_user(session, config, user.id, message[0], message[1], "/agenda", opener)
+        # What to do and bring for today's and tomorrow's appointments (services/checklists.py).
+        from app.services import checklists
+
+        for title, body, url in checklists.reminders(session, user, now.date()):
+            sent += notify_user(session, config, user.id, title, body, url, opener)
     status["digest"] = now.date().isoformat()
     (Path(config.data_dir) / STATUS_FILE).write_text(json.dumps(status), encoding="utf-8")
     return sent
@@ -244,6 +254,13 @@ def start_push_scheduler(engine, config) -> None:
                     send_digests(session, config)
             except Exception:
                 logger.exception("push digest failed")
+            try:
+                from app.services import digest as weekly_digest
+
+                with Session(engine) as session:
+                    weekly_digest.send_weekly(session, config)
+            except Exception:
+                logger.exception("weekly summary failed")
 
     _thread = threading.Thread(target=loop, name="push-digest", daemon=True)
     _thread.start()

@@ -9,7 +9,7 @@
     {% for link in photos_by_meter.get(meter.id, []) %}{% set photo = photos.get(link.photo_id) %}{% if photo %}{% set caption = link.caption %}{% include "partials/inspection_photo.html" %}{% endif %}{% endfor %}
   </div>
   <form class="inspection-photo-upload" method="post" enctype="multipart/form-data" action="/properties/{{ property.id }}/inspections/{{ inspection.id }}/photos"
-        hx-post="/properties/{{ property.id }}/inspections/{{ inspection.id }}/photos" hx-encoding="multipart/form-data" hx-target="#meter-photos-{{ meter.id }}" hx-swap="beforeend">
+        hx-post="/properties/{{ property.id }}/inspections/{{ inspection.id }}/photos" hx-encoding="multipart/form-data" hx-target="#meter-photos-{{ meter.id }}" hx-swap="outerHTML">
     <input type="hidden" name="meter_id" value="{{ meter.id }}">
     <label class="inspection-camera">📷 Photo du compteur <input type="file" name="photo" accept="image/*" capture="environment" required></label>
     <button class="secondary compact" type="submit">Ajouter</button>

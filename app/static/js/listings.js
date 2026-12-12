@@ -60,7 +60,7 @@ document.addEventListener("DOMContentLoaded", () => {
     button.addEventListener("click", async () => {
       const target = document.getElementById(button.dataset.copyTarget);
       if (!target) return;
-      const value = "value" in target ? target.value : target.textContent;
+      const value = "value" in target ? target.value : target.textContent.trim();
       try {
         await navigator.clipboard.writeText(value);
       } catch {

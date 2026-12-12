@@ -73,6 +73,44 @@ when their sum reaches the amount due. Finances SHALL count the amounts actually
 - `tests/test_landlord_tools.py::test_partial_payment_routes_and_receipt`
 - `tests/test_landlord_tools.py::test_finances_count_partial_payments`
 
+### RENT-015 Rent strip
+
+**Statement.** A tenant's rents SHALL show as one line of the last twelve months, oldest on the left,
+each month marked received, partly received, late, due today or to come (by a sign as well as a
+colour). A month SHALL open its detail (amounts due and received, date) with its actions: mark it
+received or cancel, record a partial amount, open its receipt. Older months SHALL be folded.
+
+**Verified by:**
+- `tests/test_landlord_tools.py::test_rent_strip_shows_the_last_twelve_months_on_one_line_with_detail_on_click`
+
+### RENT-009 First month paid at signing
+
+**Statement.** When rent is followed from the start of the lease, its first month SHALL be due on
+the day the lease starts (signing), whatever the due day, and SHALL ask the rent and charges in
+proportion to the days of the lease in that month plus the security deposit. It SHALL be listed
+as soon as the lease is recorded, even when the lease starts later, SHALL NOT be late before that
+day, SHALL be shown as « à encaisser aujourd’hui » on that day and as late from the next day. The
+card SHALL show the detail (period, prorated rent and charges, deposit, total). Its notice SHALL
+ask the same total for the signing day. Once received, the amounts SHALL be kept with the month;
+the rent and charges SHALL be counted first in what is received, and the deposit SHALL NOT be
+counted as rent in the finances or the receipts. A bank credit of that total SHALL be suggested for
+the first month.
+
+**Verified by:**
+- `tests/test_rent.py::test_first_month_is_due_at_signing_prorated_with_the_deposit`
+- `tests/test_rent.py::test_first_month_of_a_lease_starting_on_the_first_is_whole`
+- `tests/test_bank.py::test_transfer_at_signing_goes_to_the_first_month`
+- `tests/test_rent_mail.py::test_reminders_list_overdue_months_and_are_sent`
+
+### RENT-014 Last month in proportion
+
+**Statement.** When a lease ends before the last day of a month, the rent and charges due for that
+month SHALL be in proportion to the days of the lease in it (from its start when it begins the same
+month), rounded to the cent, and frozen with the payment like any month; the month SHALL say so.
+
+**Verified by:**
+- `tests/test_rent.py::test_last_month_of_a_lease_is_prorated_to_its_end`
+
 ## Receipts, notices and reminders
 
 ### RENT-010 Receipts
@@ -158,6 +196,16 @@ the year, prorate them by days of occupation, compare them with the provisions a
 - `tests/test_landlord_tools.py::test_charge_statement_prorates_by_days_and_compares_provisions`
 - `tests/test_landlord_tools.py::test_charge_settlement_routes`
 
+### RENT-033 First months regularised with the next year
+
+**Statement.** The regularisation of a lease's first year, when the lease is still running at its
+end, MAY be deferred to the next year: the next year's statement SHALL then add the deferred
+period's share and provisions and start at the lease's start; the deferral SHALL be undone only
+while the next year's regularisation is not settled, and SHALL be refused for any other year.
+
+**Verified by:**
+- `tests/test_landlord_tools.py::test_first_months_regularisation_deferred_to_next_year`
+
 ### RENT-031 Rent control cap
 
 **Statement.** A property MAY have a reference rent and an increased reference rent per m²
@@ -168,3 +216,21 @@ exceeds it.
 **Verified by:**
 - `tests/test_rent_control.py::test_parse_reference_rents`
 - `tests/test_rent_control.py::test_cap_alert_and_lease`
+
+### RENT-032 Bank accounts and RIB in the e-mails asking for a payment
+
+**Statement.** Each user SHALL be able to record several bank accounts in « Mes réglages » (name,
+holder, IBAN checked with its ISO 13616 key, optional BIC and bank) and attach to each the RIB
+document of the bank (PDF, PNG or JPEG, 5 MB at most); one SHALL be the default. Another user SHALL
+see nothing of them. The e-mails prepared for a letter (the proposal ticks the default account
+first), the lease's draft, the lease dossier, the annexes after signing and the charges
+regularisation (new « Préparer l'e-mail au locataire », ticked when the tenant owes) SHALL offer the
+user's accounts: the account chosen SHALL be written before the signature (holder, IBAN spaced, BIC,
+bank) and its RIB document attached; none chosen, nothing is added. The rent notices and reminders
+sent by e-mail SHALL give the default account's details (without the document); receipts SHALL NOT.
+
+**Verified by:**
+- `tests/test_bank_accounts.py::test_iban_check_and_formatting`
+- `tests/test_bank_accounts.py::test_several_accounts_per_user_with_their_rib`
+- `tests/test_bank_accounts.py::test_bank_details_in_the_proposal_and_the_lease_e_mails`
+- `tests/test_bank_accounts.py::test_bank_details_in_the_charges_regularisation_and_rent_notices`

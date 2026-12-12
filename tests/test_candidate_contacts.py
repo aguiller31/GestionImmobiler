@@ -97,3 +97,30 @@ def test_retained_candidate_guarantors_become_contacts(session):
     assert rows[1].contact_id == known.id and _roles(session, known.id) == [ContactRole.GUARANTOR]
     assert session.exec(select(ContactProperty.start_date).where(
         ContactProperty.contact_id == anne.id)).one() == date(2026, 4, 1)
+
+
+def test_guarantor_role_ends_with_the_lease(session):
+    from app.services import contact_roles, deposit
+    from app.services.tenancy import save_tenant
+
+    owner, home = _setup(session)
+    lea = candidates.add(session, home.id, {"name": "Léa Petit", "email": "lea@example.org"}, owner.id)
+    candidates.add_guarantor(session, lea, {"name": "Anne Petit", "email": "anne@example.org"})
+    tenant = candidates.retain(session, home, lea, {"lease_start": date(2025, 4, 1).isoformat(), "rent": "520"}, owner.id)
+    anne_id = session.exec(select(LeaseGuarantee.contact_id).where(LeaseGuarantee.tenant_id == tenant.id)).one()
+
+    def role():
+        session.expire_all()
+        return session.exec(select(ContactProperty).where(ContactProperty.contact_id == anne_id,
+                                                          ContactProperty.role == ContactRole.GUARANTOR)).one()
+
+    assert role().end_date is None and not contact_roles.is_former(role())
+    save_tenant(session, home.id, {"lease_end": date(2026, 3, 31)}, tenant)
+    assert role().end_date == date(2026, 3, 31) and contact_roles.is_former(role(), date(2026, 4, 1))
+    assert not contact_roles.is_former(role(), date(2026, 3, 1))  # still guarantor until the end
+    save_tenant(session, home.id, {"lease_end": None}, tenant)  # end date removed: guarantor again
+    assert role().end_date is None
+    # The keys returned end the lease too (deposit page).
+    deposit.save(session, tenant, {"deductions": [], "conform": True, "keys_returned": date(2026, 5, 2),
+                                   "returned_on": None})
+    assert role().end_date == date(2026, 5, 2)

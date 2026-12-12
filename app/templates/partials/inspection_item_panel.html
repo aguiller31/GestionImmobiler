@@ -1,0 +1,101 @@
+{# The details of one element of a report, in the dialog: quantity and comment, its photos (remove),
+   the photos of the matching inventory item to look at and reuse instead of taking a new one, and
+   a problem to record. Opened by « Détails » on the element (partials/inspection_item_card.html). #}
+{% from "partials/icons.html" import icon %}
+{% from "partials/photo_view.html" import photo_view %}
+{%- set base = "/properties/" ~ property.id ~ "/inspections/" ~ inspection.id %}
+{%- set item_url = base ~ "/items/" ~ item.id %}
+<div class="photo-dialog-form item-panel inspection-panel">
+  <header class="photo-dialog-header">
+    <div>
+      <h2 id="photo-dialog-title">{{ item.label }}</h2>
+      <small class="muted">{{ room.name }} · {{ category_labels[item.category] }}</small>
+    </div>
+    <button type="button" class="secondary outline compact" onclick="this.closest('dialog').close()" aria-label="Fermer">✕</button>
+  </header>
+  <div class="photo-dialog-body">
+    <form id="inspection-panel-{{ item.id }}" class="item-panel-fields" method="post" action="{{ item_url }}" hx-post="{{ item_url }}"
+          hx-target="#item-{{ item.id }}" hx-swap="outerHTML" data-close-dialog>
+      <input type="hidden" name="panel" value="1">
+      <label>Quantité <input type="number" name="quantity" min="0" max="1000000" inputmode="numeric" value="{{ item.quantity }}"></label>
+      <label class="wide">Commentaire <textarea name="comment" rows="3" maxlength="3000" placeholder="Rayure sur la porte, joint noirci…">{{ item.comment or '' }}</textarea></label>
+    </form>
+
+    <section class="item-panel-photos" aria-labelledby="inspection-panel-photos-{{ item.id }}">
+      <h3 id="inspection-panel-photos-{{ item.id }}">Photos de l’état des lieux ({{ links|length }})</h3>
+      {% if links %}
+        <div class="item-panel-photo-list">
+          {% for link in links %}
+            <figure class="item-panel-photo">
+              <a class="item-panel-photo-open" href="/properties/{{ property.id }}/photos/{{ link.photo_id }}/display" target="_blank" rel="noopener"
+                 data-preview="/properties/{{ property.id }}/photos/{{ link.photo_id }}/display"><img loading="lazy" src="/properties/{{ property.id }}/photos/{{ link.photo_id }}/thumbnail" alt="Photo de {{ item.label }}"></a>
+              <form method="post" action="{{ base }}/photos/{{ link.id }}/delete" hx-post="{{ base }}/photos/{{ link.id }}/delete"
+                    hx-target="#item-photos-{{ item.id }}" hx-swap="outerHTML"
+                    hx-on::after-request="if (event.detail.successful) this.closest('figure').remove()">
+                <button class="secondary outline compact" type="submit">Retirer</button>
+              </form>
+            </figure>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="muted">Aucune photo pour l’instant.</p>
+      {% endif %}
+      <div class="item-panel-photo-actions">
+        <label class="photo-picker-new">{{ icon('image') }} Prendre une photo
+          <input class="sr-only" type="file" name="photo" accept="image/*" capture="environment" form="inspection-panel-upload-{{ item.id }}"
+                 data-instant-photos data-chips-into="#item-photos-{{ item.id }}">
+        </label>
+      </div>
+    </section>
+
+    {% if inventory_photos %}
+      <section class="item-panel-photos inspection-inventory-photos" aria-labelledby="inspection-inventory-photos-{{ item.id }}">
+        <h3 id="inspection-inventory-photos-{{ item.id }}">Photos de l’inventaire</h3>
+        <p class="muted">Touchez une photo pour l’agrandir. « Utiliser » l’ajoute à l’état des lieux sans en reprendre une.</p>
+        <div class="inspection-preview" data-preview-target hidden>
+          <img alt="Aperçu de la photo de l’inventaire">
+          <button type="button" class="secondary outline compact" data-preview-close>Fermer l’aperçu</button>
+        </div>
+        {% for group, photos_ in inventory_photos %}
+          {% if group %}<h4>{{ group }}</h4>{% endif %}
+          <div class="item-panel-photo-list">
+            {% for entry in photos_ %}
+              <figure class="item-panel-photo{% if entry.photo_id in linked_ids %} is-used{% endif %}">
+                <button type="button" class="item-panel-photo-open" data-preview="/properties/{{ property.id }}/photos/{{ entry.photo_id }}/display"
+                        aria-label="Agrandir la photo {{ entry.label }}">{{ photo_view(property.id, entry.photo_id, entry.view, 'Photo de ' ~ entry.label, cover=true) }}</button>
+                {% if entry.photo_id in linked_ids %}
+                  <span class="badge success">{{ icon('check') }} Utilisée</span>
+                {% else %}
+                  <form method="post" action="{{ item_url }}/photos/link" hx-post="{{ item_url }}/photos/link"
+                        hx-target="#item-photos-{{ item.id }}" hx-swap="outerHTML"
+                        hx-on::after-request="if (event.detail.successful) { const f = this.closest('figure'); f.classList.add('is-used'); this.outerHTML = '<span class=&quot;badge success&quot;>Utilisée</span>'; }">
+                    <input type="hidden" name="photo_id" value="{{ entry.photo_id }}">
+                    <button class="compact" type="submit">Utiliser</button>
+                  </form>
+                {% endif %}
+              </figure>
+            {% endfor %}
+          </div>
+        {% endfor %}
+      </section>
+    {% endif %}
+
+    <details class="item-panel-more">
+      <summary>Signaler un problème</summary>
+      <form method="post" action="{{ base }}/issues" hx-post="{{ base }}/issues" hx-target="#issue-feedback-{{ item.id }}" hx-swap="innerHTML">
+        <input type="hidden" name="room_id" value="{{ room.id }}"><input type="hidden" name="item_id" value="{{ item.id }}">
+        <label>Description <textarea name="description" rows="2" maxlength="3000" required></textarea></label>
+        <button class="secondary compact" type="submit">Enregistrer le problème</button>
+      </form>
+      <div id="issue-feedback-{{ item.id }}"></div>
+    </details>
+  </div>
+  <footer class="photo-dialog-footer">
+    <button type="button" class="secondary outline" onclick="this.closest('dialog').close()">Annuler</button>
+    <button type="submit" form="inspection-panel-{{ item.id }}">Enregistrer</button>
+  </footer>
+</div>
+<form id="inspection-panel-upload-{{ item.id }}" hidden method="post" enctype="multipart/form-data" action="{{ base }}/photos" hx-post="{{ base }}/photos"
+      hx-encoding="multipart/form-data" hx-target="#item-photos-{{ item.id }}" hx-swap="outerHTML">
+  <input type="hidden" name="item_id" value="{{ item.id }}">
+</form>

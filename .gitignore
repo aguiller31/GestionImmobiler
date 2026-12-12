@@ -228,3 +228,6 @@ data/
 reports/
 # Local backups (APP_BACKUP_DIR default)
 backups/
+
+# Demo mode data (python -m scripts.demo)
+demo-data/

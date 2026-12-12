@@ -245,6 +245,9 @@ def move_documents(
             _apply_folder_defaults(session, document, folder)
     session.add_all(documents)
     session.commit()
+    from app.services import contact_rules  # noqa: PLC0415
+
+    contact_rules.apply_safely(session, list(documents))
     return documents
 
 

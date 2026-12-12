@@ -138,7 +138,11 @@ def search_document_text(
         return []
     if session.execute(text("SELECT 1 FROM sqlite_master WHERE name = 'document_fts'")).first() is None:
         return []  # index not built in this database (yet): no text results rather than an error
-    phrase = '"' + query.strip().replace('"', '""')[:200] + '"'
+    # Every word, in any order (each quoted, so that FTS operators typed by the user stay plain text).
+    words = [word.replace('"', '""') for word in query.strip()[:200].split() if word.strip('"')][:12]
+    if not words:
+        return []
+    phrase = " ".join(f'"{word}"' for word in words)
     conditions = [
         "document_fts MATCH :query",
         "dt.status = 'ok'",
@@ -227,6 +231,26 @@ def _index_one(
     except Exception as exc:
         logger.warning("Text indexing failed for document %s: %s", document.id, exc)
         _record_result(session, document.id, "", "error")
+
+
+def index_pending(engine: Engine, config: Settings) -> int:
+    """Index every document still waiting, now (the demo data is indexed before it is copied)."""
+    if not initialize_text_index(engine, config.fts_enabled):
+        return 0
+    count = 0
+    with Session(engine) as session:
+        while True:
+            document = session.exec(
+                select(Document)
+                .outerjoin(DocumentText, DocumentText.document_id == Document.id)
+                .where(DocumentText.document_id.is_(None), Document.trashed_at.is_(None))
+                .order_by(Document.id)
+                .limit(1)
+            ).first()
+            if document is None:
+                return count
+            _index_one(session, document, config.data_dir, config)
+            count += 1
 
 
 def _index_loop(

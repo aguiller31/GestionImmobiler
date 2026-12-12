@@ -14,12 +14,12 @@ French; the code and this documentation are in English.
 | **Properties** | Apartments, houses, parking spaces and cellars, each with the features that apply; key information, emergency sheet, keys and badges, diagnostics with legal validity, insurances and subscriptions, rent control cap, sharing with other users (owner, manager, read only). |
 | **Documents** | A real folder tree on disk (Nextcloud-friendly), uploads of any size, suggested filing read from the name and the PDF text, full-text search, bulk actions, trash, photo gallery with full-screen viewer. |
 | **Leases** | The standard lease of the loi du 6 juillet 1989 (furnished or not, bail mobilité) or a Code civil contract for a parking space, with every standard clause and many options; a highlighted draft to send and the lease to sign; guarantor information sheets and guarantee deed; co-tenants, guarantors, Visale; deposit return with its legal deadline; tenant portal. |
-| **Rent** | Monthly tracking with overdue alerts, partial payments, receipts, notices and reminders as PDF and e-mail, bank statement matching, IRL revision with its letter, charges settlement. |
+| **Rent** | Monthly tracking with overdue alerts, partial payments, receipts, notices and reminders as PDF and e-mail, bank statement matching, IRL revision with its letter, charges settlement, your IBANs and bank RIBs added to the e-mails asking for a payment. |
 | **Candidates** | Documents to ask adapted to each situation and dated from today, checks without storing any document, guarantors, income ratio, tailored e-mails, one click from candidate to lease. |
 | **Letters** | Visit proposal, thanks for the documents, acceptance, refusal, notice to leave and free messages written from ticked options, also from a contact's exchanges, adapted to the property and the lease, with drafts, duplicates, templates and lease templates; the notice as a PDF letter with its legal checks. |
 | **Inventory and check-in reports** | Rooms from templates, items with photos (suggested from their names), import and export; phone-friendly entry and exit reports, comparison, costs, readable A4 prints. |
 | **Finances** | Expenses from invoices, yearly summary and CSV, net yield and cash flow, loan schedules to the cent, tax return figures (2044, LMNP), FEC export, SCI and indivisions. |
-| **Everyday** | Agenda of every deadline (.ics and Nextcloud sync), tasks, maintenance contracts, insurance claims, contacts with their e-mail and call history, push notifications, installable app that works offline. |
+| **Everyday** | Agenda of every deadline (.ics and Nextcloud sync), tasks, per-user lists of what to do and bring for signings, inspections and visits (reminders the day before and on the day), maintenance contracts, insurance claims, contacts with their e-mail and call history, push notifications, installable app that works offline. |
 | **Operations** | Nightly verified (optionally encrypted) backups, full export, health checks with alerts, optional sign-in with passwords, authenticator codes and passkeys, read-only API and signed webhooks, RGPD tools. |
 
 It prepares documents and figures; it is not legal, tax or accounting advice.
@@ -45,7 +45,10 @@ APP_DATA_DIR=./data MAIL_SYNC_INTERVAL_MIN=0 uvicorn app.main:app --host 127.0.0
 ```
 
 Open <http://127.0.0.1:8000>: the dashboard asks for your first name, then guides you. To look
-around with fictitious data first, see [demo data](docs/installation.md#demo-data).
+around with fictitious data first, run `python -m scripts.demo` and open
+<http://localhost:8000/demo> for a guided tour (see [demo mode](docs/installation.md#demo-data)).
+Once a password is set, the sign-in page also offers « Découvrir la démo »: the demo starts by itself,
+in a separate process that never sees your data (`DEMO_ENABLED=0` to remove it).
 
 For production:
 

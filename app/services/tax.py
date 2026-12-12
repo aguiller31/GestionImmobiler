@@ -12,6 +12,7 @@ It prepares the figures; it does not replace the official forms or an accountant
 from __future__ import annotations
 
 from app.models import ExpenseCategory
+from app.services import deductibility
 
 MICRO_FONCIER_LIMIT = 1_500_000
 MICRO_FONCIER_ALLOWANCE_BP = 3000
@@ -39,13 +40,18 @@ def unfurnished(summary: dict) -> dict:
     ids = {row["property"].id for row in rows}
     by_category: dict[ExpenseCategory, int] = {}
     unclassified = 0
+    other = 0  # « Autre » and utilities given a rate by the landlord
     for expense in summary["expenses"]:
-        if expense.property_id not in ids or expense.recoverable:
+        if expense.property_id not in ids:
             continue
-        if expense.category in (ExpenseCategory.OTHER, ExpenseCategory.UTILITIES):
+        deductible = deductibility.amount(expense, furnished=False)
+        if expense.deductible_bp is None and not expense.recoverable and \
+                expense.category in (ExpenseCategory.OTHER, ExpenseCategory.UTILITIES):
             unclassified += expense.amount_cents
-        else:
-            by_category[expense.category] = by_category.get(expense.category, 0) + expense.amount_cents
+        elif expense.category in (ExpenseCategory.OTHER, ExpenseCategory.UTILITIES):
+            other += deductible
+        elif deductible:
+            by_category[expense.category] = by_category.get(expense.category, 0) + deductible
     rented = [row for row in rows if row["rent"]]
     gross = sum(row["rent"] for row in rows)
     lines = [{"code": "211", "label": "Loyers bruts encaissés", "cents": gross}]
@@ -54,6 +60,9 @@ def unfurnished(summary: dict) -> dict:
     units = f"{len(rented)} local" if len(rented) < 2 else f"{len(rented)} locaux"
     deductions.insert(1, {"code": "222", "label": f"Autres frais de gestion (forfait de 20 € × {units})",
                           "cents": MANAGEMENT_FLAT_FEE * len(rented)})
+    if other:
+        deductions.append({"code": "", "label": "Autres dépenses déclarées déductibles (à reporter sur la ligne adaptée)",
+                           "cents": other})
     total_deductions = sum(line["cents"] for line in deductions)
     interest = by_category.get(ExpenseCategory.LOAN_INTEREST, 0)
     net = gross - total_deductions
@@ -93,7 +102,9 @@ def depreciation(property_, year: int) -> int:
     """Straight-line depreciation of the building for the year (prorated the first year)."""
     from datetime import date
 
-    price, bought = property_.purchase_price_cents, property_.purchase_date
+    from app.services.properties import acquisition_cost
+
+    price, bought = acquisition_cost(property_), property_.purchase_date
     if not price or bought is None or bought.year > year:
         return 0
     base = price - price * LAND_SHARE_BP // 10_000
@@ -114,7 +125,7 @@ def furnished(summary: dict) -> dict:
     long_term = sum(row["rent"] + row["charges"] for row in rows if _furnished(row["property"]))
     stays_gross = sum(row["stays"] + row.get("stays_fees", 0) for row in rows)
     receipts = long_term + stays_gross
-    expenses = sum(e.amount_cents for e in summary["expenses"] if e.property_id in ids)
+    expenses = sum(deductibility.amount(e, furnished=True) for e in summary["expenses"] if e.property_id in ids)
     expenses += sum(row.get("stays_fees", 0) for row in rows)
     before = receipts - expenses
     available = sum(depreciation(row["property"], year) for row in rows)

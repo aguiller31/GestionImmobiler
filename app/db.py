@@ -7,6 +7,12 @@ from app.config import settings
 from app import models  # noqa: F401
 
 
+def _fold(value):
+    from app.services.text import normalize  # noqa: PLC0415
+
+    return normalize(value) if isinstance(value, str) else ""
+
+
 def create_db_engine(database_path: str, *, echo: bool = False) -> Engine:
     engine = create_engine(
         f"sqlite:///{database_path}",
@@ -22,6 +28,9 @@ def create_db_engine(database_path: str, *, echo: bool = False) -> Engine:
         cursor.execute("PRAGMA journal_mode=WAL")
         cursor.execute("PRAGMA busy_timeout=30000")
         cursor.close()
+        # fold(text): lower case, accents and dashes removed (services/text.normalize), so that
+        # searches find « Électricité » with « electricite ».
+        connection.create_function("fold", 1, _fold, deterministic=True)
 
     return engine
 
@@ -434,10 +443,137 @@ def _migration_candidate_contacts(connection) -> None:
     _add_column(connection, "letters", "contact_id", "INTEGER REFERENCES contacts(id) ON DELETE CASCADE")
 
 
+def _migration_carddav(connection) -> None:
+    # Contacts sent to the user's Nextcloud address book.
+    _add_column(connection, "calendar_accounts", "contacts_addressbook", "VARCHAR(100)")
+    _add_column(connection, "calendar_accounts", "contacts_href", "VARCHAR(1000)")
+    _add_column(connection, "contacts", "carddav_sent_at", "DATETIME")
+
+
+def _migration_letter_other_recipient(connection) -> None:
+    # A letter's recipient typed by hand (« Autre »).
+    _add_column(connection, "letters", "other_name", "VARCHAR(200)")
+    _add_column(connection, "letters", "other_address", "TEXT")
+    _add_column(connection, "letters", "other_email", "VARCHAR(254)")
+
+
+def _migration_weekly_digest(connection) -> None:
+    # Weekly e-mail summary, chosen by each user.
+    _add_column(connection, "users", "weekly_digest", "BOOLEAN NOT NULL DEFAULT 0")
+
+
+def _migration_candidate_reply_days(connection) -> None:
+    # Agenda reminder to answer the candidates (services/agenda.py), after 7 days by default.
+    _add_column(connection, "users", "candidate_reply_days", "INTEGER NOT NULL DEFAULT 7")
+
+
+def _migration_property_lease_details(connection) -> None:
+    # The home's description for its leases moves from each lease to the property: start from the
+    # most recent lease that has one.
+    import json
+
+    from app.services.lease_doc import PROPERTY_FIELDS
+
+    _add_column(connection, "properties", "lease_details", "TEXT")
+    columns = {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(tenants)").fetchall()}
+    if not {"property_id", "lease_options", "lease_start"} <= columns:
+        return  # a very old schema: nothing typed in a lease yet
+    rows = connection.exec_driver_sql(
+        "SELECT property_id, lease_options FROM tenants WHERE lease_options IS NOT NULL "
+        "ORDER BY lease_start, id"
+    ).fetchall()
+    latest: dict[int, dict] = {}
+    for property_id, raw in rows:
+        try:
+            options = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(options, dict):
+            continue
+        values = {key: options[key] for key in PROPERTY_FIELDS if isinstance(options.get(key), str) and options[key]}
+        picks = {key: value for key, value in (options.get("picks") or {}).items() if key in PROPERTY_FIELDS}
+        if values or picks:
+            latest[property_id] = {**values, "picks": picks}
+    for property_id, details in latest.items():
+        connection.exec_driver_sql(
+            "UPDATE properties SET lease_details = ? WHERE id = ? AND lease_details IS NULL",
+            (json.dumps(details, ensure_ascii=False), property_id),
+        )
+
+
+def _migration_tenant_insurance(connection) -> None:
+    # Yearly reminder of the tenant's home insurance certificate.
+    _add_column(connection, "tenants", "insurance_checked_on", "DATE")
+
+
+def _migration_inventory_photo_edits(connection) -> None:
+    # Crop and drawing of an inventory photo, stored as numbers rather than a new image.
+    _add_column(connection, "inventory_item_photos", "edits", "TEXT")
+
+
+def _migration_first_payment_deposit(connection) -> None:
+    # The first month of a lease is paid at signing with the security deposit.
+    _add_column(connection, "rent_payments", "deposit_cents", "INTEGER")
+
+
 def _migration_guarantor_contacts(connection) -> None:
     # A guarantor taken over from a candidate becomes a contact, linked to the guarantee.
     _add_column(connection, "lease_guarantees", "contact_id", "INTEGER REFERENCES contacts(id) ON DELETE SET NULL")
 
+
+def _migration_event_task_details(connection) -> None:
+    # Time, place and people of an event or a task, and notes on a task.
+    for table, column in (("events", "start_time"), ("events", "end_time"), ("events", "location"),
+                          ("events", "people"), ("tasks", "due_time"), ("tasks", "location"),
+                          ("tasks", "people"), ("tasks", "notes")):
+        _add_column(connection, table, column, "TEXT")
+
+
+
+def _migration_user_template_prefs(connection) -> None:
+    # Each user's changes to the lease and letter options (« Mes modèles »).
+    _add_column(connection, "users", "template_prefs", "TEXT")
+
+
+def _migration_default_document_date(connection) -> None:
+    # A document without a date takes its import date, marked as a default (models.Document).
+    _add_column(connection, "documents", "date_is_default", "BOOLEAN NOT NULL DEFAULT 0")
+    columns = {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(documents)")}
+    if {"doc_date", "uploaded_at"} <= columns:
+        connection.exec_driver_sql(
+            "UPDATE documents SET doc_date = date(uploaded_at), date_is_default = 1 WHERE doc_date IS NULL"
+        )
+
+
+def _migration_contact_gender(connection) -> None:
+    # « Madame », « Monsieur » or « Madame, Monsieur » in letters and e-mails (services/civility.py).
+    _add_column(connection, "contacts", "gender", "VARCHAR(10) NOT NULL DEFAULT 'unknown'")
+
+
+def _migration_deferred_settlement(connection) -> None:
+    # The charges of a lease's first months regularised with the next year (services/charges.py).
+    _add_column(connection, "charge_settlements", "deferred", "BOOLEAN NOT NULL DEFAULT 0")
+
+
+def _migration_notary_fees(connection) -> None:
+    # Notary fees of the purchase, as an amount or a percentage (services/properties.py).
+    _add_column(connection, "properties", "notary_fees_cents", "INTEGER")
+    _add_column(connection, "properties", "notary_fees_bp", "INTEGER")
+
+
+def _migration_expense_deductible(connection) -> None:
+    # Deductible share of an expense, typed or automatic (services/deductibility.py).
+    _add_column(connection, "expenses", "deductible_bp", "INTEGER")
+
+
+
+def _migration_user_has_signature(connection) -> None:
+    # Whether a signature image is saved, read on every page (services/signature.py).
+    _add_column(connection, "users", "has_signature", "BOOLEAN NOT NULL DEFAULT 0")
+    if connection.exec_driver_sql(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'user_signatures'").first():
+        connection.exec_driver_sql(
+            "UPDATE users SET has_signature = 1 WHERE id IN (SELECT user_id FROM user_signatures)")
 
 MIGRATIONS = [
     (1, _migration_add_folder_columns),
@@ -475,6 +611,22 @@ MIGRATIONS = [
     (33, _migration_lease_from_candidate),
     (34, _migration_candidate_contacts),
     (35, _migration_guarantor_contacts),
+    (36, _migration_first_payment_deposit),
+    (37, _migration_inventory_photo_edits),
+    (38, _migration_tenant_insurance),
+    (39, _migration_carddav),
+    (40, _migration_letter_other_recipient),
+    (41, _migration_weekly_digest),
+    (42, _migration_property_lease_details),
+    (43, _migration_event_task_details),
+    (44, _migration_user_template_prefs),
+    (45, _migration_candidate_reply_days),
+    (46, _migration_default_document_date),
+    (47, _migration_contact_gender),
+    (48, _migration_deferred_settlement),
+    (49, _migration_notary_fees),
+    (50, _migration_expense_deductible),
+    (51, _migration_user_has_signature),
 ]
 
 

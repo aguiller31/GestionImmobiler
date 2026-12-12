@@ -76,7 +76,15 @@ def build_message(
     return message
 
 
+def _refuse_in_demo() -> None:
+    from app.services import demo
+
+    if demo.active():
+        raise ValueError(demo.OFFLINE)
+
+
 def send(account: MailAccount, message: EmailMessage, timeout: int = 30, smtp_factory=None) -> None:
+    _refuse_in_demo()
     password = account_password(account)
     if not password:
         raise ValueError("Mot de passe d’application manquant pour ce compte.")
@@ -111,6 +119,7 @@ def send_as_user(
     timeout: int = 30,
     smtp_factory=None,
 ) -> EmailMessage:
+    _refuse_in_demo()
     account = user_account(session, user.id)
     if account is None:
         raise ValueError("Ajoutez d’abord votre compte e-mail dans « Mes réglages » pour envoyer des e-mails.")
@@ -128,6 +137,7 @@ def save_draft(account: MailAccount, message: EmailMessage, timeout: int = 30, i
     """Store the message in the account's drafts (IMAP APPEND), to be checked and sent from the
     mailbox. The only write the application makes over IMAP; the folder is the one flagged
     \\Drafts (« [Gmail]/Brouillons »), else « Drafts »."""
+    _refuse_in_demo()
     from app.services.mail_imap import close_mailbox, find_special_folder
 
     password = account_password(account)
@@ -169,6 +179,7 @@ def save_draft_as_user(
     attachments: list[tuple[str, bytes]] = (), timeout: int = 30, imap_factory=None,
 ) -> str | None:
     """Save a draft in the user's mailbox; returns the link to Gmail's drafts, if Gmail."""
+    _refuse_in_demo()
     account = user_account(session, user.id)
     if account is None:
         raise ValueError("Ajoutez d’abord votre compte e-mail dans « Mes réglages » pour préparer un e-mail.")

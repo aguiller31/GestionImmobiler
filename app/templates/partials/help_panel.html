@@ -1,0 +1,30 @@
+{# Content of the « ? » side panel. Needs `topic`, `topics`, `general` and `path`. #}
+<div class="help-content" data-help-topic="{{ topic.key }}">
+  <h2 id="help-title">{{ topic.title }}</h2>
+  <p class="help-intro">{{ topic.intro }}</p>
+  {% for heading, text in topic.sections %}
+    <section class="help-section">
+      <h3>{{ heading }}</h3>
+      <p>{{ text }}</p>
+    </section>
+  {% endfor %}
+  <p class="help-markers-hint">
+    <span class="help-marker-sample" aria-hidden="true">?</span>
+    Les « ? » sur la page expliquent l’élément voisin : survolez-les ou touchez-les.
+  </p>
+  {% if topic.key != general.key %}
+    <section class="help-section">
+      <h3>{{ general.sections[0][0] }}</h3>
+      <p>{{ general.sections[0][1] }}</p>
+    </section>
+  {% endif %}
+  <details class="help-topics">
+    <summary>Aide des autres pages</summary>
+    <ul>
+      {% for item in topics if item.key != topic.key %}
+        <li><button type="button" class="link-button" hx-get="/help?topic={{ item.key }}&amp;path={{ path|urlencode }}"
+                    hx-target="#help-body" hx-swap="innerHTML">{{ item.title }}</button></li>
+      {% endfor %}
+    </ul>
+  </details>
+</div>

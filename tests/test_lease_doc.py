@@ -93,3 +93,52 @@ def test_parking_gets_a_civil_code_contract(client_for, session):
     assert response.status_code == 200 and b"Code civil" in response.content
     response = client.post(f"{base}/amendment", data={"action": "download", "subject": "Changement de place", "text": "Place 43."})
     assert b"Location du 01/10/2026" in response.content
+
+
+def test_home_description_is_kept_on_the_property_and_fills_every_lease(client_for, lease, session):
+    owner, property_, tenant = lease
+    client = client_for(owner)
+    base = f"/properties/{property_.id}/tenants/{tenant.id}"
+    # Typed in a lease: saved on the property too.
+    client.post(f"{base}/lease", data={"action": "keep", "picks_sent": "1", "heating__pick": ["individuel", "électrique"],
+                                       "hot_water": "ballon de 150 L", "period": "de 1975 à 1989", "lot": "B12"})
+    session.refresh(property_)
+    details = lease_doc.property_details(property_)
+    assert details["picks"]["heating"] == ["individuel", "électrique"] and details["hot_water"] == "ballon de 150 L"
+    assert property_.lot == "B12"
+    # A later lease of the same property starts from it.
+    other = save_tenant(session, property_.id, {"name": "Tom Roux", "rent_cents": 53000, "charges_cents": 4000,
+                                               "deposit_cents": 0, "lease_start": date(2027, 9, 1)})
+    options = lease_doc.load_options(property_, other)
+    assert lease_doc.field(options, "heating") == "individuel, électrique" and options["period"] == "de 1975 à 1989"
+    assert options["lot"] == "B12"
+    # Edited on the property's own page: every lease follows, the lease's other choices stay.
+    page = client.get(f"/properties/{property_.id}/lease-details")
+    assert page.status_code == 200 and "Descriptif pour le bail" in page.text and "ballon de 150 L" in page.text
+    assert "Descriptif pour le bail" in client.get(f"/properties/{property_.id}").text
+    response = client.post(f"/properties/{property_.id}/lease-details",
+                           data={"heating__pick": "collectif", "hot_water": "", "rooms": "2", "habitat": "collectif",
+                                 "regime": "copropriété", "tantiemes": "120", "tantiemes_total": "1000"},
+                           follow_redirects=False)
+    assert response.headers["location"].endswith("saved=1")
+    session.refresh(property_)
+    options = lease_doc.load_options(property_, tenant)
+    assert lease_doc.field(options, "heating") == "collectif" and options["rooms"] == "2" and options["tantiemes"] == "120"
+    assert options["furnished"] and options["duration"] == "1y"
+    response = client.post(f"/properties/{property_.id}/lease-details", data={"tantiemes": "douze"}, follow_redirects=False)
+    assert "error=" in response.headers["location"]
+
+
+def test_migration_moves_the_latest_lease_description_to_the_property(lease, session):
+    from app.db import _migration_property_lease_details
+
+    _, property_, tenant = lease
+    tenant.lease_options = '{"heating": "gaz", "picks": {"internet": ["fibre optique"]}, "clauses": "Pas de fête."}'
+    session.add(tenant)
+    session.commit()
+    connection = session.connection()
+    _migration_property_lease_details(connection)
+    session.commit()
+    session.expire_all()
+    details = lease_doc.property_details(session.get(type(property_), property_.id))
+    assert details["heating"] == "gaz" and details["picks"] == {"internet": ["fibre optique"]} and "clauses" not in details

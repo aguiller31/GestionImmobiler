@@ -52,7 +52,7 @@
     <label>Notes privées <textarea name="notes" rows="3" maxlength="10000">{{ listing.notes or '' }}</textarea></label>
   </fieldset>
 
-  <fieldset><legend>Photos ({{ selected_ids|length }} sélectionnée(s))</legend>
+  <fieldset><legend>Photos ({{ selected_ids|length|plural("sélectionnée") }})</legend>
     <p class="muted">La première photo sélectionnée sera la couverture. Les liens ne créent aucune copie.</p>
     <div id="selected-listing-photos" class="listing-photo-list" data-property-id="{{ property.id }}">
       {% for photo in photos if photo.id in selected_ids %}

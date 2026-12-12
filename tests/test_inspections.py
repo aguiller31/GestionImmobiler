@@ -30,6 +30,7 @@ from app.models import (
     MemberRole,
     Photo,
     PropertyMember,
+    Tenant,
     User,
 )
 from app.config import settings
@@ -38,6 +39,7 @@ from app.routes.inspections import APP_DIR, router
 from app.services.inspections import (
     CONDITION_RANK,
     add_item,
+    blank_form,
     add_issue,
     apply_to_inventory,
     compare,
@@ -224,6 +226,33 @@ def test_finalize_blocks_unchecked_and_locks_edits_until_confirmed_reopen(sessio
     assert session.get(Inspection, inspection.id).status == InspectionStatus.FINALIZED
 
 
+def test_finalize_route_redirects_both_plain_and_htmx_submissions(session, database_engine):
+    user, property_ = create_inspection_property(session)
+    add_inventory(session, property_, "Cuisine", "Four", 1, InventoryCondition.GOOD)
+    first = create_entry(session, property_.id, None, date.today(), user.id)
+    app = FastAPI()
+    app.include_router(router)
+    app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+
+    def override_session():
+        with Session(database_engine) as route_session:
+            yield route_session
+
+    app.dependency_overrides[get_session] = override_session
+    target = f"/properties/{property_.id}/inspections/{first.id}"
+    with TestClient(app) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        htmx = client.post(f"{target}/finalize", data={"ignore_unchecked": "on"},
+                           headers={"HX-Request": "true"}, follow_redirects=False)
+        assert htmx.status_code == 204
+        assert htmx.headers["HX-Redirect"] == target
+        client.post(f"{target}/reopen", data={"confirmed": "yes"}, follow_redirects=False)
+        plain = client.post(f"{target}/finalize", data={"ignore_unchecked": "on"},
+                            follow_redirects=False)
+    assert plain.status_code == 303
+    assert plain.headers["location"] == target
+
+
 def test_apply_inventory_preview_and_changes_are_opt_in(session):
     user, property_ = create_inspection_property(session)
     existing = add_inventory(
@@ -282,7 +311,7 @@ def test_tenant_issue_costs_are_integer_cents_and_pdf_archive_is_legacy(session)
 
     tenant = Tenant(
         property_id=property_.id,
-        name="Thibault Leroux",
+        name="Camille Fictive",
         rent_cents=70000,
         charges_cents=0,
         deposit_cents=85000,
@@ -433,7 +462,7 @@ def test_inspection_pages_keep_query_counts_constant_with_100_items(
         assert forbidden.status_code == 404
         assert "Objet 099" in fill.text
         assert "Objet 099" in comparison.text
-        assert fill_queries == 17  # + the Gmail address (mailto links)
+        assert fill_queries == 18  # + the Gmail address (mailto links), + the inventory photo counts
         assert compare_queries == 23  # + the Gmail address
         assert small_fill_queries < 20
         assert small_compare_queries < 30
@@ -598,4 +627,164 @@ def test_report_prints_wrapping_tables_and_full_size_photos(session, database_en
     assert 'class="inspection-report print-document"' in report
     assert '<table class="print-table"><colgroup>' in report
     # The condition picked for a line is marked for sighted and screen-reader users alike.
-    assert 'condition-button selected' in fill and 'aria-pressed="true"' in fill
+    assert 'name="condition" value="good" checked><span>' in fill  # a checked radio, styled filled and bold
+
+
+def test_long_report_is_light_loads_rooms_on_demand_and_reuses_inventory_photos(session):
+    from app.models import InventoryItemPhoto
+
+    user, property_ = create_inspection_property(session)
+    rooms = ["Entrée", "Séjour", "Cuisine", "Chambre"]
+    for room_index, room_name in enumerate(rooms):
+        for number in range(15):
+            add_inventory(session, property_, room_name, f"{room_name} {number}", 1, InventoryCondition.GOOD, number)
+    sofa = add_inventory(session, property_, "Séjour", "Canapé", 1, InventoryCondition.GOOD, 99)
+    armchair = add_inventory(session, property_, "Séjour", "Fauteuil", 1, InventoryCondition.GOOD, 100)
+    photos = []
+    for index in range(3):
+        photo = Photo(property_id=property_.id, room="Séjour", mime="image/jpeg", width=1, height=1,
+                      uploaded_by=user.id, sha256=f"{index}" * 64)
+        session.add(photo)
+        session.commit()
+        photos.append(photo)
+    session.add_all([
+        InventoryItemPhoto(item_id=sofa.id, photo_id=photos[0].id),
+        InventoryItemPhoto(item_id=sofa.id, photo_id=photos[1].id, edits='{"ratio":1,"crop":[0.1,0.1,0.5,0.5]}'),
+        InventoryItemPhoto(item_id=armchair.id, photo_id=photos[1].id),  # shared: offered once
+        InventoryItemPhoto(item_id=armchair.id, photo_id=photos[2].id),
+    ])
+    session.commit()
+    inspection = create_entry(session, property_.id, None, date.today(), user.id)
+    item = session.exec(select(InspectionItem).where(
+        InspectionItem.inspection_id == inspection.id, InspectionItem.inventory_item_id == sofa.id)).one()
+    base = f"/properties/{property_.id}/inspections/{inspection.id}"
+    app = FastAPI()
+    app.include_router(router)
+    app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+    app.dependency_overrides[get_session] = lambda: session
+    hx = {"HX-Request": "true"}
+    with TestClient(app) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        page = client.get(base).text
+        # The first two rooms are drawn, the later ones load when they come into view.
+        assert page.count('<article id="item-') == 32 and page.count('hx-trigger="revealed"') == 2
+        lazy_room = session.exec(select(InspectionRoom).where(
+            InspectionRoom.inspection_id == inspection.id, InspectionRoom.name == "Cuisine")).one()
+        loaded = client.get(f"{base}/rooms/{lazy_room.id}/items").text
+        assert loaded.lstrip().startswith(f'<div id="inspection-items-room-{lazy_room.id}"') and "Cuisine 14" in loaded
+        # A card: condition radios and « Vérifié » saved on change; the rest in the panel.
+        card = page[page.index(f'id="item-{item.id}"'):]
+        card = card[:card.index("</article>")]
+        assert card.count('type="radio"') == 6 and "<textarea" not in card and 'data-dialog="panel"' in card
+        assert 'title="Photos de l’inventaire à réutiliser"' in card
+        panel = client.get(f"{base}/items/{item.id}/panel").text
+        assert "Photos de l’inventaire" in panel and "Autres objets de la pièce « Séjour »" in panel
+        offered = [photo.id for photo in photos if f'name="photo_id" value="{photo.id}"' in panel]
+        assert offered == [photo.id for photo in photos]  # the shared photo once
+        assert 'class="photo-edited"' in panel  # shown with its inventory crop
+        # « Utiliser »: linked to the element without a new upload; the strip comes back alone.
+        used = client.post(f"{base}/items/{item.id}/photos/link", data={"photo_id": photos[2].id}, headers=hx)
+        assert used.status_code == 200 and used.headers["HX-Retarget"] == f"#item-photos-{item.id}"
+        assert f"/photos/{photos[2].id}/display" in used.text
+        assert client.post(f"{base}/items/{item.id}/photos/link", data={"photo_id": "x"}).status_code == 400
+        link = session.exec(select(InspectionPhoto).where(InspectionPhoto.item_id == item.id)).one()
+        assert f"{photos[2].id}" in client.get(f"{base}/items/{item.id}/panel").text.split("Photos de l’inventaire")[0]
+        # Saving the panel redraws the card with the progress bar out of band.
+        saved = client.post(f"{base}/items/{item.id}", data={"panel": "1", "quantity": "2", "comment": "Tache"}, headers=hx)
+        assert saved.headers["HX-Retarget"] == f"#item-{item.id}" and "Tache" in saved.text and "×2" in saved.text
+        assert 'id="inspection-progress"' in saved.text and 'hx-swap-oob="outerHTML"' in saved.text
+        checked = client.post(f"{base}/items/{item.id}", data={"condition": "worn", "checked": ["false", "on"]}, headers=hx)
+        assert "Avancement : 1/62" in checked.text
+        # Removing a photo from the report keeps it in the gallery.
+        removed = client.post(f"{base}/photos/{link.id}/delete", headers=hx)
+        assert removed.status_code == 200 and f"/photos/{photos[2].id}/" not in removed.text
+        assert session.get(Photo, photos[2].id) is not None
+    session.refresh(item)
+    assert (item.quantity, item.comment, item.condition, item.checked) == (2, "Tache", InventoryCondition.WORN, True)
+
+
+def test_blank_paper_form_lists_inventory_rooms_items_quantities_and_condition_boxes(session, database_engine):
+    user, property_ = create_inspection_property(session)
+    add_inventory(session, property_, "Cuisine", "Verres", 6, InventoryCondition.GOOD)
+    add_inventory(session, property_, "Cuisine", "Murs", 1, InventoryCondition.GOOD)
+    gone = add_inventory(session, property_, "Cuisine", "Vieux grille-pain", 1, InventoryCondition.BROKEN)
+    gone.is_active = False
+    session.add(gone)
+    session.commit()
+    tenant = Tenant(property_id=property_.id, name="Locataire Fictif", rent_cents=50000, charges_cents=0, deposit_cents=0, lease_start=date(2026, 1, 1))
+    session.add(tenant)
+    session.commit()
+
+    rooms = blank_form(session, property_.id)
+    assert [room["name"] for room in rooms] == ["Cuisine"]
+    labels = [item["label"] for item in rooms[0]["items"]]
+    # The inventory's own « Murs » replaces the standard line; removed items are left out.
+    assert labels.count("Murs") == 1 and "Vieux grille-pain" not in labels
+    assert labels[0] == "Sol" and {"label": "Verres", "quantity": 6, "condition": InventoryCondition.GOOD,
+                                   "notes": ""} in rooms[0]["items"]
+    assert [item["label"] for item in blank_form(session, property_.id, surfaces=False)[0]["items"]] == ["Verres", "Murs"]
+
+    app = FastAPI()
+    app.include_router(router)
+    app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+
+    def override_session():
+        with Session(database_engine) as route_session:
+            yield route_session
+
+    app.dependency_overrides[get_session] = override_session
+    with TestClient(app) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        page = client.get(f"/properties/{property_.id}/inspections/blank-form").text
+        named = client.get(f"/properties/{property_.id}/inspections/blank-form",
+                           params={"kind": "exit", "tenant_id": tenant.id, "extra_lines": 1, "surfaces": "false"}).text
+        listing = client.get(f"/properties/{property_.id}/inspections").text
+    assert 'class="inspection-report print-document blank-form"' in page
+    assert "<td>Verres</td><td class=\"center\">6</td>" in page
+    # 8 lines (6 surfaces with Murs from the inventory, Verres) + 2 free lines, 6 boxes each.
+    assert page.count('<span class="paper-box" aria-hidden="true"></span>') == (6 + 1 + 2) * 6
+    assert "d’entrée <span class=\"paper-box\"></span> de sortie" in page
+    assert "Notes sur la pièce" in page and "Observations générales" in page
+    assert "État des lieux de sortie" in named and "Locataire Fictif" in named
+    # Décret n° 2016-382: the landlord, a representative if any; on exit the tenant's new address
+    # and the entry report's date; the 10 days to complete it only on entry.
+    assert "<dt>Bailleur</dt>" in page and "Mandataire" in page
+    assert "nouvelle adresse du locataire" in named and "date de l’état des lieux d’entrée" in named
+    assert "dans les 10 jours" in page and "dans les 10 jours" not in named
+    assert named.count('<span class="paper-box" aria-hidden="true"></span>') == (2 + 1) * 6
+    assert f'action="/properties/{property_.id}/inspections/blank-form"' in listing
+    assert 'value="contradictory"' in listing
+
+
+def test_contradictory_paper_form_states_the_landlords_conditions(session, database_engine):
+    user, property_ = create_inspection_property(session)
+    add_inventory(session, property_, "Séjour", "Canapé", 1, InventoryCondition.WORN)
+    lamp = add_inventory(session, property_, "Séjour", "Lampe", 2, InventoryCondition.BROKEN)
+    lamp.notes = "Interrupteur cassé"
+    session.add(lamp)
+    session.commit()
+
+    app = FastAPI()
+    app.include_router(router)
+    app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+
+    def override_session():
+        with Session(database_engine) as route_session:
+            yield route_session
+
+    app.dependency_overrides[get_session] = override_session
+    with TestClient(app) as client:
+        client.cookies.set("current_user_id", str(user.id))
+        page = client.get(f"/properties/{property_.id}/inspections/blank-form",
+                          params={"layout": "contradictory", "extra_lines": 1}).text
+        boxes = client.get(f"/properties/{property_.id}/inspections/blank-form", params={"layout": "other"}).text
+    assert 'class="blank-items blank-contradictory"' in page and '<span class="paper-box" aria-hidden="true">' not in page
+    assert "<th class=\"center\">Bailleur</th><th class=\"center\">Locataire</th><th class=\"center\">Constat final</th><th>Observations</th>" in page
+    # The landlord's column holds the inventory's condition; the tenant's and the final one are empty.
+    assert '<td>Canapé</td><td class="center">1</td>\n                <td class="center blank-landlord">Usage</td><td></td><td></td>' in page
+    assert '<td class="center blank-landlord">HS</td><td></td><td></td>\n                <td class="blank-obs">Interrupteur cassé</td>' in page
+    # The standard surfaces have no condition yet: the landlord writes it.
+    assert '<td>Murs</td><td class="center"></td>\n                <td class="center blank-landlord"></td>' in page
+    assert "ne rien écrire si vous êtes d’accord" in page and "Notes sur la pièce" in page
+    assert "commissaire de justice" in page and "art. 3-2" in page and "commissaire de justice" not in boxes
+    assert 'class="blank-items blank-contradictory"' not in boxes and '<span class="paper-box" aria-hidden="true">' in boxes

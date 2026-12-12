@@ -32,6 +32,10 @@ are made by ordered migrations in `app/db.py`.
 | `ApiToken`, `Webhook` | API keys (hash) and webhook endpoints (URL, secret, last status). |
 | `PushSubscription` | Web Push endpoints and keys per device. |
 | `ActivityLog` | History of actions per property (timeline, webhooks). |
+| `BankAccount` | A user's bank account: name, holder, IBAN, BIC, bank, default flag, RIB document of the bank (bytes). |
+| `Checklist` | A user's own list of things to do and bring for one kind of appointment (JSON items). |
+| `ChecklistRun` | Per user and agenda entry (its uid): the items ticked and the list chosen, if not the one guessed. |
+| `TemplateShare` | A copy of parts of « Mes modèles » (JSON) sent by a user to another, until answered. |
 
 ### Properties
 
@@ -62,7 +66,7 @@ are made by ordered migrations in `app/db.py`.
 
 | Table | Purpose |
 | --- | --- |
-| `Tenant` | A lease: tenant name and contact, rent, charges, deposit, dates, due day, tracking start, revision settings, automatic e-mails, portal token hash, deposit return. |
+| `Tenant` | A lease: tenant name and contact, rent, charges, deposit, dates, due day, tracking start, revision settings, date of the last home insurance certificate (`insurance_checked_on`, migration 38), automatic e-mails, portal token hash, deposit return. |
 | `CoTenant` | Co-tenants with share and leave date. |
 | `LeaseGuarantee` | Guarantees (person, Visale, GLI) with limit and end date; a guarantor's contact. |
 | `RentPayment` | One row per month: paid flag, amount received, snapshot of rent and charges paid. |
@@ -85,19 +89,19 @@ are made by ordered migrations in `app/db.py`.
 
 | Table | Purpose |
 | --- | --- |
-| `Contact` | Person or company, private to its owner; `temporary` when created for a rental candidate (deleted with them unless they become the tenant). |
+| `Contact` | Person or company, private to its owner; `temporary` when created for a rental candidate (deleted with them unless they become the tenant); `carddav_sent_at` when last sent to Nextcloud (migration 39). |
 | `ContactAlias`, `ContactEmail`, `ContactPhone` | Alternative names, several e-mails and phones with a main one. |
 | `ContactProperty` | Role of a contact on a property (tenant, syndic, plumber...), possibly former. |
 | `DocumentContact` | Contact ↔ document with a role. |
 | `Interaction`, `InteractionDocument` | E-mails, calls, visits and notes with their attachments. |
 | `MailAccount` | Gmail / IMAP and SMTP settings per user. |
-| `CalendarAccount`, `CalendarItem` | Nextcloud CalDAV settings and the items sent. |
+| `CalendarAccount`, `CalendarItem` | Nextcloud settings of a user (CalDAV, and the address book for contacts: `contacts_addressbook`, `contacts_href`, migration 39) and the items sent. |
 
 ### Inventory, inspections, letting
 
 | Table | Purpose |
 | --- | --- |
-| `InventoryRoom`, `InventoryItem`, `InventoryItemPhoto` | Furnished inventory by room, with photos. |
+| `InventoryRoom`, `InventoryItem`, `InventoryItemPhoto` | Furnished inventory by room, with photos. `InventoryItemPhoto.edits` holds the crop and drawing of the photo for that item (JSON in fractions of the photo, `services/photo_edits.py`; migration 37). |
 | `Inspection`, `InspectionRoom`, `InspectionItem`, `InspectionMeter`, `InspectionIssue`, `InspectionPhoto` | Entry and exit inspections. |
 | `Listing`, `ListingPhoto`, `ListingPublication` | Rental listings and their publications. |
 | `Candidate`, `CandidateGuarantor` | Candidates (with their contact), their guarantors and the documents checked. |
@@ -148,6 +152,16 @@ are made by ordered migrations in `app/db.py`.
 | 33 | `lease_from_candidate` | Saved lease form (`Tenant.lease_options`), lease of a retained candidate (`Candidate.tenant_id`) |
 | 34 | `candidate_contacts` | Temporary contacts (`Contact.temporary`), candidate's contact (`Candidate.contact_id`), letters to any contact (`Letter.contact_id`) |
 | 35 | `guarantor_contacts` | Guarantor's contact on a lease guarantee (`LeaseGuarantee.contact_id`) |
+| 36 | `first_payment_deposit` | Deposit asked with the first month of a lease (`RentPayment.deposit_cents`) |
+| 37 | `inventory_photo_edits` | Crop and drawing of an item's photo (`InventoryItemPhoto.edits`) |
+| 38 | `tenant_insurance` | Date the tenant's home insurance certificate was last received (`Tenant.insurance_checked_on`) |
+| 39 | `carddav` | Contacts sent to Nextcloud (`CalendarAccount.contacts_addressbook`, `contacts_href`; `Contact.carddav_sent_at`) |
+| 40 | `letter_other_recipient` | Recipient typed by hand on a letter (`Letter.other_name`, `other_address`, `other_email`) |
+| 41 | `weekly_digest` | Weekly e-mail summary chosen by the user (`User.weekly_digest`) |
+| 42 | `property_lease_details` | Home description for its leases on the property (`Property.lease_details`), copied from the latest lease |
+| 43 | `event_task_details` | Time, place and people of events and tasks |
+| 44 | `user_template_prefs` | « Mes modèles » of each user (`User.template_prefs`) |
+| 45 | `candidate_reply_days` | Days before the agenda reminds to answer a candidate (`User.candidate_reply_days`, 7 by default) |
 
 ### Writing a migration
 

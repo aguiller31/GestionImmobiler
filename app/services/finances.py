@@ -31,6 +31,8 @@ from app.models import (
     Tag,
     Tenant,
 )
+from app.services import deductibility
+from app.services.properties import acquisition_cost
 from app.services.rent import paid_amounts
 from app.services.tenancy import _parse_money
 from app.services.text import normalize
@@ -96,6 +98,7 @@ def parse_expense_form(form, session: Session, property_id: int) -> dict:
         "category": category,
         "amount_cents": amount_cents,
         "recoverable": str(form.get("recoverable", "")) in {"1", "true", "on"},
+        **({"deductible_bp": deductibility.parse_rate(form.get("deductible"))} if "deductible" in form else {}),
         "document_id": document_id,
     }
 
@@ -229,9 +232,12 @@ def invoice_candidates(session: Session, property_id: int, year: int) -> list[di
         Document.category.in_(INVOICE_CATEGORIES),
         (
             (Document.doc_date >= start) & (Document.doc_date <= end)
+            & Document.date_is_default.is_(False)
             & Document.id.not_in(added_this_year)
         )
-        | (Document.doc_date.is_(None) & Document.id.not_in(added_ever)),
+        # Undated (or only dated by their import day): proposed until added once.
+        | ((Document.doc_date.is_(None) | Document.date_is_default.is_(True))
+           & Document.id.not_in(added_ever)),
         Document.id.not_in(paid_by_contract),
     )
     if excluded_tags:
@@ -241,7 +247,7 @@ def invoice_candidates(session: Session, property_id: int, year: int) -> list[di
             )
         )
     documents = session.exec(
-        query.order_by(Document.doc_date.is_(None), Document.doc_date, Document.id)
+        query.order_by(Document.date_is_default, Document.doc_date, Document.id)
         .limit(MAX_INVOICE_CANDIDATES)
     ).all()
     contracts = session.exec(select(PropertyContract).where(
@@ -356,6 +362,8 @@ def yearly_summary(session: Session, properties: list[Property], year: int) -> d
         for item in properties
     }
     expenses: list[Expense] = []
+    # Month by month (rents by the month they pay, expenses by their date), for the chart.
+    months = [{"income": 0, "expenses": 0} for _ in range(12)]
     if property_ids:
         paid = session.exec(
             select(RentPayment, Tenant)
@@ -372,6 +380,7 @@ def yearly_summary(session: Session, properties: list[Property], year: int) -> d
             row = rows[tenant.property_id]
             row["rent"] += rent
             row["charges"] += charges
+            months[int(payment.month[5:7]) - 1]["income"] += rent + charges
             if payment.is_paid:
                 row["months_paid"] += 1
         expenses = list(
@@ -388,6 +397,7 @@ def yearly_summary(session: Session, properties: list[Property], year: int) -> d
         for expense in expenses:
             row = rows[expense.property_id]
             row["expenses"] += expense.amount_cents
+            months[expense.spent_on.month - 1]["expenses"] += expense.amount_cents
             if expense.recoverable:
                 row["recoverable"] += expense.amount_cents
             row["by_category"][expense.category] = (
@@ -402,7 +412,7 @@ def yearly_summary(session: Session, properties: list[Property], year: int) -> d
     for row in rows.values():
         row["income"] = row["rent"] + row["charges"] + row["stays"]
         row["result"] = row["income"] - row["expenses"]
-        price = row["property"].purchase_price_cents
+        price = acquisition_cost(row["property"])
         row["gross_yield"] = round(row["rent"] * 100 / price, 2) if price else None
         for key in ("rent", "charges", "stays", "income", "expenses", "result"):
             totals[key] += row[key]
@@ -412,9 +422,93 @@ def yearly_summary(session: Session, properties: list[Property], year: int) -> d
         "year": year,
         "rows": list(rows.values()),
         "totals": totals,
+        "collection": collection(session, property_ids, year),
+        "months": months,
         "expenses": expenses,
         "category_labels": CATEGORY_LABELS,
     }
+
+
+def collection(session: Session, property_ids: list[int], year: int, today: date | None = None) -> dict:
+    """Collection rate of a year: what was received for the months already due (rent and
+    charges, not the deposit) over what was due for them. Two queries.
+
+    ``{"due", "received", "rate"}`` — cents, and percent (one decimal) or None when nothing was due.
+    """
+    from app.services import rent as rent_svc
+
+    today = today or date.today()
+    due = received = 0
+    if property_ids:
+        tenants = session.exec(select(Tenant).where(Tenant.property_id.in_(property_ids),
+                                                    Tenant.rent_due_day.is_not(None))).all()
+        payments = rent_svc._payments_by_tenant(session, [tenant.id for tenant in tenants])
+        for tenant in tenants:
+            rows = payments.get(tenant.id, {})
+            for month in rent_svc.tracked_months(tenant, today):
+                if month.year != year or rent_svc.month_due_date(tenant, month) >= today:
+                    continue  # another year, or not due yet
+                key = rent_svc.month_key(month)
+                row = rows.get(key)
+                due += sum(rent_svc.due_amounts(row, tenant, key))
+                if row is not None:
+                    received += sum(paid_amounts(row, tenant))
+    rate = round(min(received, due) * 100 / due, 1) if due else None
+    return {"due": due, "received": received, "rate": rate}
+
+
+def compare(current: dict, previous: dict) -> dict:
+    """Change of each total from the previous year: {key: {"previous", "delta", "percent"}}
+    (percent None when the previous year is zero)."""
+    result = {}
+    for key in ("rent", "charges", "stays", "income", "expenses", "result"):
+        before, now = previous["totals"][key], current["totals"][key]
+        result[key] = {"previous": before, "delta": now - before,
+                       # Beyond ±300 % a percentage says little (a nearly empty year): the amount instead.
+                       "percent": round((now - before) * 100 / abs(before))
+                       if before and abs(now - before) <= 3 * abs(before) else None}
+    return result
+
+
+MONTH_INITIALS = ("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")
+
+
+def _nice_step(top: int) -> int:
+    """A round gridline step (in cents) giving three to five lines up to ``top``."""
+    raw = max(top / 4, 1)
+    magnitude = 10 ** (len(str(int(raw))) - 1)
+    for factor in (1, 2, 2.5, 5, 10):
+        if factor * magnitude >= raw:
+            return int(factor * magnitude)
+    return int(10 * magnitude)
+
+
+def month_chart(months: list[dict], width: int = 720, height: int = 220) -> dict | None:
+    """Geometry of the monthly bar chart (income and expenses side by side), or None when the
+    year is empty. Bars are anchored on the baseline; values in cents for the tooltips."""
+    top = max([max(month["income"], month["expenses"]) for month in months] + [0])
+    if top <= 0:
+        return None
+    left, bottom, top_pad = 56, 24, 8
+    plot_h = height - bottom - top_pad
+    step = _nice_step(top)
+    ceiling = step * -(-top // step)
+    slot = (width - left) / 12
+    bar = min(14.0, (slot - 10) / 2)
+    bars, labels = [], []
+    for index, month in enumerate(months):
+        centre = left + slot * index + slot / 2
+        labels.append({"x": round(centre, 1), "text": MONTH_INITIALS[index]})
+        for offset, kind in ((-bar - 1, "income"), (1, "expenses")):
+            value = month[kind]
+            h = round(value * plot_h / ceiling, 1)
+            bars.append({"kind": kind, "month": index, "value": value, "x": round(centre + offset, 1),
+                         "y": round(top_pad + plot_h - h, 1), "w": round(bar, 1), "h": h})
+    grid = [{"y": round(top_pad + plot_h - value * plot_h / ceiling, 1), "value": value,
+             "label": f"{value // 100:,}".replace(",", "\u202f") + "\u00a0€"}
+            for value in range(0, ceiling + 1, step)]
+    return {"width": width, "height": height, "left": left, "baseline": top_pad + plot_h,
+            "bars": bars, "labels": labels, "grid": grid, "months": MONTH_INITIALS}
 
 
 def _text(value: str) -> str:

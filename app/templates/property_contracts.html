@@ -74,7 +74,7 @@
                       {% if not read_only %}
                         <form method="post" action="/properties/{{ property.id }}/contracts/{{ c.id }}/payments/{{ e.id }}/invoice" class="inline-form">
                           <label class="sr-only" for="invoice-{{ e.id }}">Facture du paiement du {{ e.spent_on.strftime('%d/%m/%Y') }}</label>
-                          <select id="invoice-{{ e.id }}" name="invoice_id">
+                          <select id="invoice-{{ e.id }}" name="invoice_id" data-searchable>
                             <option value="">{{ 'Retirer la facture' if e.document_id else 'Lier une facture…' }}</option>
                             {% if e.document_id %}<option value="{{ e.document_id }}" selected>{{ document_names.get(e.document_id, 'Facture liée') }}</option>{% endif %}
                             {% for doc in free_invoices %}<option value="{{ doc.id }}">{{ doc.display_name }}{% if doc.doc_date %} — {{ doc.doc_date.strftime('%d/%m/%Y') }}{% endif %}</option>{% endfor %}
@@ -97,7 +97,7 @@
                       <label>Montant (€)<input name="amount" inputmode="decimal" value="{{ ((c.cost_cents / 100)|round(2))|string|replace('.', ',') if c.cost_cents else '' }}" required></label>
                       <label>Payé le<input type="date" name="paid_on" required></label>
                       <label>Facture <small class="muted">(facultatif)</small>
-                        <select name="invoice_id"><option value="">Aucune</option>{% for doc in free_invoices %}<option value="{{ doc.id }}">{{ doc.display_name }}{% if doc.doc_date %} — {{ doc.doc_date.strftime('%d/%m/%Y') }}{% endif %}</option>{% endfor %}</select></label>
+                        <select name="invoice_id" data-searchable><option value="">Aucune</option>{% for doc in free_invoices %}<option value="{{ doc.id }}">{{ doc.display_name }}{% if doc.doc_date %} — {{ doc.doc_date.strftime('%d/%m/%Y') }}{% endif %}</option>{% endfor %}</select></label>
                       <button type="submit" class="compact">Enregistrer</button>
                     </form>
                   </details>
@@ -138,7 +138,7 @@
       <label>Téléphone<input name="phone" type="tel" maxlength="50" value="{{ form.get('phone', '') }}" placeholder="ex. n° sinistres / dépannage"></label>
       <label>Espace client<input name="website" maxlength="300" value="{{ form.get('website', '') }}" placeholder="https://…"></label>
       <label>Document
-        <select name="document_id"><option value="">Aucun</option>{% for doc in documents %}<option value="{{ doc.id }}"{% if form.get('document_id') == doc.id|string %} selected{% endif %}>{{ doc.display_name }}</option>{% endfor %}</select>
+        <select name="document_id" data-searchable><option value="">Aucun</option>{% for doc in documents %}<option value="{{ doc.id }}"{% if form.get('document_id') == doc.id|string %} selected{% endif %}>{{ doc.display_name }}</option>{% endfor %}</select>
       </label>
       <label class="wide">Infos clés
         <textarea name="key_info" rows="3" maxlength="2000" placeholder="Garanties, franchise, n° de compteur, PDL…">{{ form.get('key_info', '') }}</textarea>

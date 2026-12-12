@@ -45,6 +45,7 @@
       <label>Type <select name="kind"><option value="person">Personne</option><option value="organization">Organisation</option></select></label>
       <label>Prénom <input name="first_name" maxlength="100"></label>
       <label>Nom de famille <input name="last_name" maxlength="100"></label>
+      <label>Genre <select name="gender"><option value="unknown">Non renseigné</option><option value="female">Femme</option><option value="male">Homme</option><option value="other">Autre</option></select></label>
       <label>Organisation <input name="organization_name" maxlength="200"></label>
       <label>E-mail <input name="email" type="email" maxlength="254"></label>
       <label>Téléphone <input name="phone" maxlength="50"></label>
@@ -61,35 +62,38 @@
   </details>
 
   <section id="contacts-results" class="contact-list" aria-label="Résultats">
-    {% for contact in contacts %}
-      <article>
-        <div class="card-title-row">
-          <h2><a href="/contacts/{{ contact.id }}">{{ contact.display_name }}</a></h2>
-          <span class="badge">{{ "Personne" if contact.kind.value == "person" else "Organisation" }}</span>
-          {% if contact.temporary %}<span class="badge warning" title="Créé pour un candidat : supprimé avec lui, gardé s’il devient locataire">Temporaire</span>{% endif %}
-        </div>
-        <p>
-          {% if contact.email %}<a href="mailto:{{ contact.email }}">{{ contact.email }}</a>{% endif %}
-          {% if contact.phone %}{% if contact.email %} · {% endif %}<a href="tel:{{ contact.phone }}">{{ contact.phone }}</a>{% endif %}
-          <br><small class="muted">Dernier échange : {{ last_contacts.get(contact.id, "Aucun échange") }}</small>
-        </p>
-        {% if roles_by_contact.get(contact.id) %}
-          <p>{% for association in roles_by_contact[contact.id] %}
-            <span class="badge{% if role_is_former(association) %} muted{% endif %}">{{ role_label(association) }}</span>
-          {% endfor %}</p>
-        {% endif %}
-        <small>{{ document_counts.get(contact.id, 0) }} document(s)</small>
-      </article>
+    {% if contacts %}
+    <p class="muted contact-count">{{ contacts|length }} contact{{ "s" if contacts|length > 1 }}</p>
+    <table class="contact-table">
+      <thead><tr><th scope="col">Nom</th><th scope="col">Rôles</th><th scope="col">Coordonnées</th><th scope="col">Dernier échange</th></tr></thead>
+      <tbody>
+      {% for contact in contacts %}
+        {% set docs = document_counts.get(contact.id, 0) %}
+        <tr>
+          <th scope="row" class="contact-name">
+            <a href="/contacts/{{ contact.id }}">{{ contact.display_name }}</a>
+            {% if contact.kind.value != "person" %}<span class="badge muted">Organisation</span>{% endif %}
+            {% if contact.temporary %}<span class="badge warning" title="Créé pour un candidat : supprimé avec lui, gardé s’il devient locataire">Temporaire</span>{% endif %}
+            {% if docs %}<small class="muted">{{ docs }} document{{ "s" if docs > 1 }}</small>{% endif %}
+          </th>
+          <td class="contact-roles">{% for association in roles_by_contact.get(contact.id, []) %}<span class="badge{% if role_is_former(association) %} muted{% endif %}">{{ role_label(association) }}</span>{% endfor %}</td>
+          <td class="contact-ways">
+            {% if contact.phone %}<a class="nowrap" href="tel:{{ contact.phone }}">{{ contact.phone }}</a>{% endif %}
+            {% if contact.email %}<a class="contact-email" href="mailto:{{ contact.email }}" title="{{ contact.email }}">{{ contact.email }}</a>{% endif %}
+          </td>
+          <td class="contact-last muted">{{ last_contacts.get(contact.id, "—") }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% elif query or selected_role or property_id %}
+      <p class="empty-state">Aucun contact ne correspond à cette recherche. <a href="/contacts">Voir tous les contacts</a></p>
     {% else %}
-      {% if query or selected_role or property_id %}
-        <p class="empty-state">Aucun contact ne correspond à cette recherche. <a href="/contacts">Voir tous les contacts</a></p>
-      {% else %}
-        <div class="empty-state">
-          {{ icon('users', size='xl') }}
-          <strong>Aucun contact pour l’instant</strong>
-          <p>Ajoutez l’agence, le syndic ou un artisan avec le bouton « Nouveau contact ».</p>
-        </div>
-      {% endif %}
-    {% endfor %}
+      <div class="empty-state">
+        {{ icon('users', size='xl') }}
+        <strong>Aucun contact pour l’instant</strong>
+        <p>Ajoutez l’agence, le syndic ou un artisan avec le bouton « Nouveau contact ».</p>
+      </div>
+    {% endif %}
   </section>
 {% endblock %}

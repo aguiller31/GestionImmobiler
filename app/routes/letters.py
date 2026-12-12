@@ -10,6 +10,7 @@ from sqlmodel import Session
 
 from app.db import get_session
 from app.routes.web import _editable_property, _member_property, _render, _require_user
+from app.services import bank_accounts
 from app.services import letters as letters_svc
 from app.services.activity import log_activity
 
@@ -66,6 +67,10 @@ def _editor(request, session, user, letter, error=None, status_code=200, templat
         saved_time=datetime.now().strftime("%H:%M") if saved else request.query_params.get("saved"),
         mailed=request.query_params.get("mailed"),
         contact_id=letters_svc.recipient_contact_id(session, letter) if not letter.is_template else None,
+        other=letters_svc.OTHER, own_properties=letters_svc.own_properties(session, user.id),
+        after_receipt=letters_svc.AFTER_RECEIPT,
+        rib_accounts=bank_accounts.accounts(session, user.id),
+        rib_default=letters_svc.rib_default(session, user, letter),
     )
     response.status_code = status_code
     return response
@@ -89,10 +94,13 @@ async def save_letter(letter_id: int, request: Request, session: Session = Depen
         raise HTTPException(status_code=404)
     form = await request.form()
     htmx = request.headers.get("HX-Request") == "true"
-    previous = letter.property_id, letter.candidate_id, letter.tenant_id
+    previous = letter.property_id, letter.candidate_id, letter.tenant_id, letters_svc.recipient_value(letter)
     wanted = str(form.get("recipient", letters_svc.recipient_value(letter)))
-    target = next((item["property_id"] for item in letters_svc.recipients(session, user.id, letter.kind)
-                   if item["value"] == wanted), letter.property_id)
+    if wanted == letters_svc.OTHER and str(form.get("other_property", "")).isdigit():
+        target = int(str(form.get("other_property")))
+    else:
+        target = next((item["property_id"] for item in letters_svc.recipients(session, user.id, letter.kind)
+                       if item["value"] == wanted), letter.property_id)
     if target is not None:
         _editable_property(session, target, user.id)
     try:
@@ -103,7 +111,8 @@ async def save_letter(letter_id: int, request: Request, session: Session = Depen
             response = _editor(request, session, user, letter, error=str(exc), template="partials/letter_preview.html")
             return response
         return _editor(request, session, user, letter, error=str(exc), status_code=400)
-    recipient_changed = (letter.property_id, letter.candidate_id, letter.tenant_id) != previous
+    recipient_changed = (letter.property_id, letter.candidate_id, letter.tenant_id,
+                         letters_svc.recipient_value(letter)) != previous
     if htmx and not recipient_changed:
         return _editor(request, session, user, letter, template="partials/letter_preview.html", saved=True)
     if htmx:  # the options depend on the recipient (kind of property, lease): reload the page
@@ -186,19 +195,25 @@ def letter_pdf(letter_id: int, request: Request, session: Session = Depends(get_
 
 
 @router.post("/letters/{letter_id}/mail-draft")
-def letter_mail_draft(letter_id: int, request: Request, session: Session = Depends(get_session)):
-    """The e-mail, with the letter attached when there is one, in the drafts of the user's mailbox."""
-    from app.services import mailer
+async def letter_mail_draft(letter_id: int, request: Request, session: Session = Depends(get_session)):
+    """The e-mail, with the letter attached when there is one, in the drafts of the user's mailbox;
+    with the bank details of the account chosen (« rib ») and its RIB document."""
+    from app.services import bank_accounts, mailer
 
     user = _require_user(request, session)
     letter = _letter(session, user, letter_id)
+    form = await request.form()
     ctx = letters_svc.context(session, user, letter)
-    output = letters_svc.generate(letter, ctx)
+    values = letters_svc.values(letter, ctx)
+    output = letters_svc.generate(letter, ctx, values)
     attachments = []
     if output.letter and ctx.tenant is not None:
         attachments.append((letters_svc.pdf_filename(letter, ctx), letters_svc.letter_pdf(letter, ctx, output)))
+    account = bank_accounts.get(session, user.id, form.get("rib"))
+    body, attachments = bank_accounts.add_to_mail(output.body, attachments, account,
+                                                  before=letters_svc.signature_text(letter.kind, ctx, values))
     try:
-        url = mailer.save_draft_as_user(session, user, [ctx.email] if ctx.email else [], output.subject, output.body,
+        url = mailer.save_draft_as_user(session, user, [ctx.email] if ctx.email else [], output.subject, body,
                                         attachments)
     except ValueError as exc:
         return RedirectResponse(f"/letters/{letter_id}?error={quote(str(exc))}", status_code=303)

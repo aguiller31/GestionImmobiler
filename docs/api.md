@@ -4,6 +4,9 @@ The application offers a small **read-only** JSON API for scripts and dashboards
 that push every recorded action to an HTTPS endpoint. Both are managed in « Outils → API et
 webhooks » (`/settings/api`). Requirements: [INT-020, INT-021](specs/13-integrations.md).
 
+The machine-readable description of every route is at `/openapi.json` (signed in). The generated
+`/docs` and `/redoc` pages are turned off because they load their scripts from a CDN.
+
 ## Authentication
 
 1. Create a key in « API et webhooks ». It is shown once (prefix `imm_`); only its SHA-256 is

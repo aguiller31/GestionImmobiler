@@ -9,12 +9,14 @@ Scope: rental listings, candidates and their application documents, loan applica
 
 **Statement.** A new listing SHALL be prefilled from the property (kind, surface, address, rent of
 the current lease, key information) and its photos in their order. Template placeholders SHALL be
-substituted, unknown ones SHALL be kept as typed. The furnished inventory MAY be inserted, grouped by
+substituted, unknown ones SHALL be kept as typed; a value left empty SHALL leave no gap (no
+« pièce(s) » without a number, no « Disponible le . »), and numbers and dates SHALL be French. The furnished inventory MAY be inserted, grouped by
 room with quantities.
 
 **Verified by:**
 - `tests/test_listings.py::test_prefill_uses_property_current_tenant_key_info_and_photo_order`
 - `tests/test_listings.py::test_template_substitution_keeps_unknown_placeholders`
+- `tests/test_listings.py::test_description_leaves_no_gap_and_uses_french_numbers_and_dates`
 - `tests/test_listings.py::test_inventory_is_inserted_by_room_and_quantity`
 
 ### LET-002 Platforms and readiness
@@ -53,7 +55,8 @@ numbered names. The listing cards SHALL be loaded with a constant number of quer
 combinable situations and a link to their online file (HTTPS only). The application SHALL compute
 the ratio of income to rent, including the guarantors' incomes. The candidates pages SHALL list them
 by status. A candidate's guarantors MAY be added, edited (name, relation, income, phone, e-mail,
-keeping their checks) and removed.
+keeping their checks) and removed. Each candidate SHALL have one panel, opened from their row,
+holding their documents, letters, guarantors, retention and edit form.
 
 **Verified by:**
 - `tests/test_candidates.py::test_add_validates_and_computes_ratio`
@@ -90,6 +93,18 @@ accommodation) is optional.
 - `tests/test_candidates.py::test_forbidden_documents_are_flagged`
 - `tests/test_candidates.py::test_save_keeps_default_as_none`
 - `tests/test_candidates.py::test_documents_pages`
+
+### LET-017 Documents asked according to the candidate
+
+**Statement.** A line or a section title of the lists of documents MAY end with « [si …] », one or
+more cases separated by commas or « ou » (accents, case and plurals ignored): salarié, CDD, intérim,
+alternant, étudiant, indépendant, demandeur d’emploi, retraité, garant, sans garant, Visale. The
+line or the section SHALL then be asked only of a candidate whose situations or guarantee match one
+of these cases, and shown without its bracket. A case not understood SHALL refuse the list with the
+possible cases. The lists SHALL also be editable from « Mes modèles ».
+
+**Verified by:**
+- `tests/test_user_templates.py::test_documents_asked_only_in_the_cases_written_in_brackets`
 
 ### LET-013 Progress
 
@@ -173,3 +188,19 @@ unique names, and sensitive documents only when the user asks for them.
 
 **Verified by:**
 - `tests/test_applications.py::test_zip_layout_sensitive_toggle_and_collision`
+
+### LET-023 Reminders to answer candidates and to send refusals
+
+**Statement.** Each user SHALL set, on the candidates page, a number of days (0 to 60, 7 by
+default, 0: no reminder) after which the agenda reminds them to answer a candidate still waiting
+(« Répondre à … »), counted from the last news from them: the candidate added or changed, a visit
+held, the last letter sent to them; no reminder SHALL be given while a visit is planned, nor for
+refused or withdrawn candidates. Once a candidate is retained, the agenda SHALL remind to send a
+refusal to the candidates who applied before and are still waiting (« Envoyer un refus aux N autres
+candidats », dated the day of the choice, late afterwards), until they are all refused or withdrawn;
+those SHALL then get no « Répondre à » reminder. Like any agenda entry, these reminders SHALL go to
+the dashboard, the morning notification, the weekly summary, the `.ics` export and Nextcloud.
+
+**Verified by:**
+- `tests/test_candidate_reminders.py::test_a_reminder_to_answer_a_candidate_after_some_days`
+- `tests/test_candidate_reminders.py::test_a_reminder_to_send_refusals_once_a_candidate_is_retained`

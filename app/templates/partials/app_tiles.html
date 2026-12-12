@@ -1,0 +1,28 @@
+{# Areas of the application shown as tiles (services/launcher.py): the whole tile opens the area,
+   « ? » (or hovering the tile with a mouse) shows a detailed help in a popover. A tile with
+   ``tab`` opens a part of the property's overview in place (ui.js, [data-tab-link]). #}
+{% from "partials/icons.html" import icon %}
+{% macro app_tiles(apps, prefix, label, size="") -%}
+<ul class="app-tiles{% if size %} app-tiles-{{ size }}{% endif %}" aria-label="{{ label }}">
+  {% for app in apps %}
+    {% set tip = prefix ~ "-tip-" ~ app.key %}
+    <li class="app-tile{% if app.alert %} has-alert{% endif %}" data-app-tile>
+      <a class="app-tile-link" href="{{ app.href }}"{% if app.tab %} data-tab-link="{{ app.tab }}" data-tile{% endif %} aria-describedby="{{ tip }}">
+        <span class="app-tile-icon">{{ icon(app.icon) }}</span>
+        <span class="app-tile-text">
+          <span class="app-tile-title">{{ app.label }}</span>
+          <span class="app-tile-summary">{{ app.summary }}</span>
+          {% if app.status or app.alert %}
+            <span class="app-tile-status">{% if app.alert %}<span class="badge overdue">{{ app.alert }}</span> {% endif %}{{ app.status or '' }}</span>
+          {% endif %}
+        </span>
+      </a>
+      <button type="button" class="app-tile-help" popovertarget="{{ tip }}" aria-label="En savoir plus : {{ app.label }}">?</button>
+      <div id="{{ tip }}" class="app-tile-tip" popover role="tooltip">
+        <strong>{{ app.label }}</strong>
+        <p>{{ app.details }}</p>
+      </div>
+    </li>
+  {% endfor %}
+</ul>
+{%- endmacro %}

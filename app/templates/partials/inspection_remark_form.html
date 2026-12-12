@@ -1,0 +1,9 @@
+{# The tenant's request to complete a signed entry report (portal and signing link). #}
+<form method="post" action="{{ remark_action }}">
+  <label>Ce qui manque ou n’est pas exact
+    <textarea name="text" rows="3" required minlength="5" maxlength="3000" placeholder="ex. Tache d’humidité au plafond de la salle de bains, non mentionnée."></textarea>
+  </label>
+  {% if window.heating %}<label class="inline-label"><input type="checkbox" name="heating" value="1"{% if not window.general %} checked required{% endif %}> Concerne le chauffage</label>{% endif %}
+  <button type="submit">Ajouter à l’état des lieux</button>
+  <p class="muted"><small>Possible jusqu’au {{ window.until.strftime('%d/%m/%Y') }}{% if window.heating_until > window.until %}, et jusqu’au {{ window.heating_until.strftime('%d/%m/%Y') }} pour le chauffage{% endif %} (article 3-2 de la loi du 6 juillet 1989).</small></p>
+</form>

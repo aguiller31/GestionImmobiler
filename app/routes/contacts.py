@@ -9,6 +9,7 @@ from starlette.templating import Jinja2Templates
 
 from app.db import get_session
 from app.models import (
+    DocumentCategory,
     ApplicationDocument,
     Contact,
     ContactAlias,
@@ -39,7 +40,7 @@ from app.services.contacts import (
     find_candidates,
     link_application_documents,
     link_document,
-    link_folder_documents,
+    link_documents,
     link_leases,
     link_property,
     list_contacts_for_property,
@@ -50,9 +51,12 @@ from app.services.contacts import (
     suggest_document_links,
 )
 from app.services import contact_roles as roles_svc
+from app.services import civility, contact_rules, contact_sync
 from app.services.text import normalize
 from app.services.contact_points import normalize_phone
 from urllib.parse import quote
+
+from app.services.documents import FILE_TYPES as DOCUMENT_FILE_TYPES
 from app.services.interactions import ago_label, last_contact_info
 from app.services.text_index import text_index_available
 from app.services.users import list_users
@@ -268,6 +272,7 @@ async def quick_add_contact(
             organization_name=str(form.get("organization_name", "")),
             email=str(form.get("email", "")),
             phone=str(form.get("phone", "")),
+            gender=str(form.get("gender", "")),
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -440,9 +445,46 @@ def contact_page(
             "linked": linked,
             "error": error[:300],
             "delete_error": request.query_params.get("delete_error", "")[:500],
+            "link_error": request.query_params.get("link_error", "")[:300],
+            "rule_saved": request.query_params.get("rule") == "saved",
+            "link_rules": [{"rule": rule, "text": contact_rules.describe(session, rule),
+                            "query": contact_rules.query_string(rule)}
+                           for rule in contact_rules.for_contact(session, contact.id, user.id)],
+            "categories": list(DocumentCategory),
+            "file_types": DOCUMENT_FILE_TYPES,
             "deletion_blockers": deletion_blockers(session, contact),
+            "nextcloud_ready": _nextcloud_account(session, user.id) is not None,
+            "nextcloud_message": request.query_params.get("nextcloud", "")[:300],
         },
     )
+
+
+def _nextcloud_account(session: Session, user_id: int):
+    """The user's own Nextcloud account, when complete (contacts are sent only there)."""
+    from app.services import calendar_sync  # noqa: PLC0415
+
+    account = calendar_sync.get_account(session, user_id)
+    return account if account is not None and account.app_password else None
+
+
+@router.post("/contacts/{contact_id}/nextcloud")
+def send_contact_to_nextcloud(contact_id: int, request: Request, session: Session = Depends(get_session)):
+    """Copy the contact to the user's Nextcloud address book (created or updated)."""
+    from app.config import settings  # noqa: PLC0415
+    from app.services import carddav  # noqa: PLC0415
+
+    user = _require_user(request, session)
+    contact = _member_contact(session, contact_id, user.id)
+    account = _nextcloud_account(session, user.id)
+    if account is None:
+        raise HTTPException(status_code=400, detail="Aucun compte Nextcloud n’est configuré : renseignez-le "
+                                                    "dans Mes réglages pour envoyer vos contacts.")
+    try:
+        message = carddav.send_contact(session, account, contact, timeout=settings.caldav_timeout_sec)
+    except carddav.CalDavError as exc:
+        return RedirectResponse(f"/contacts/{contact_id}?error={quote(f'Envoi vers Nextcloud impossible : {exc}')}",
+                                status_code=303)
+    return RedirectResponse(f"/contacts/{contact_id}?nextcloud={quote(message)}", status_code=303)
 
 
 @router.post("/contacts/{contact_id}/edit")
@@ -490,6 +532,8 @@ async def edit_contact(
     contact.display_name = display_name
     contact.first_name = fields["first_name"] or None
     contact.last_name = fields["last_name"] or None
+    if "gender" in form:
+        contact.gender = civility.clean(str(form.get("gender", "")))
     contact.organization_name = fields["organization_name"] or None
     contact.email = email
     contact.phone = phone
@@ -498,6 +542,7 @@ async def edit_contact(
     session.add(contact)
     apply_primary_points(session, contact, old_email, old_phone)
     rename_on_leases(session, contact, old_name)
+    contact_sync.from_contact(session, contact, old_name)
     session.commit()
     return RedirectResponse(f"/contacts/{contact_id}", status_code=303)
 
@@ -668,6 +713,7 @@ async def add_document_contact(
                 organization_name=str(form.get("organization_name", "")),
                 email=str(form.get("email", "")),
                 phone=str(form.get("phone", "")),
+                gender=str(form.get("gender", "")),
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -768,33 +814,63 @@ def unlink_contact_document(
     return RedirectResponse(f"/contacts/{contact_id}", status_code=303)
 
 
-@router.post("/contacts/{contact_id}/link-folder")
-async def bulk_link_folder(
-    contact_id: int, request: Request, session: Session = Depends(get_session)
-):
+@router.post("/contacts/{contact_id}/documents")
+async def link_one_document(contact_id: int, request: Request, session: Session = Depends(get_session)):
+    """« Lier un document » from the contact's page: any document of the user's properties."""
     user = _require_user(request, session)
     _member_contact(session, contact_id, user.id)
     form = await request.form()
     try:
-        folder_id = int(str(form.get("folder_id", "")))
+        document_id = int(str(form.get("document_id", "")))
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail="Dossier invalide.") from exc
-    folder = session.get(Folder, folder_id)
-    if folder is None:
-        raise HTTPException(status_code=404, detail="Dossier introuvable")
-    _member_property(session, folder.property_id, user.id)
+        raise HTTPException(status_code=400, detail="Choisissez un document.") from exc
+    document = session.get(Document, document_id)
+    if document is None or document.trashed_at is not None:
+        raise HTTPException(status_code=404, detail="Document introuvable")
+    _member_property(session, document.property_id, user.id)
+    role = _parse_role(str(form.get("role", "")) or None)
     try:
-        role = _parse_role(str(form.get("role", "")) or None)
-        count = link_folder_documents(
-            session, contact_id, folder_id, role=role
-        )
-        if count:
-            link_property(
-                session, contact_id, folder.property_id, role or ContactRole.OTHER
-            )
+        link_document(session, document_id, contact_id, role=role, source=DocumentContactSource.MANUAL,
+                      status=DocumentContactStatus.CONFIRMED)
+        link_property(session, contact_id, document.property_id, role or ContactRole.OTHER)
     except (ValueError, LookupError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return RedirectResponse(f"/contacts/{contact_id}?linked={count}", status_code=303)
+    return RedirectResponse(f"/contacts/{contact_id}?linked=1#appears-in", status_code=303)
+
+
+@router.post("/contacts/{contact_id}/link-search")
+async def bulk_link_search(
+    contact_id: int, request: Request, session: Session = Depends(get_session)
+):
+    """Link at once every document a search of the documents finds (the same search as the page
+    of all documents), and the contact to each property they belong to; « Garder cette recherche »
+    saves it, so the documents it finds later are linked too (services/contact_rules.py)."""
+    user = _require_user(request, session)
+    contact = _member_contact(session, contact_id, user.id)
+    form = await request.form()
+    try:
+        filters = contact_rules.clean(form)
+        role = _parse_role(str(form.get("role", "")) or None)
+        document_ids = contact_rules.matching_ids(session, user.id, filters)
+        count = contact_rules.link_found(session, contact_id, document_ids, role)
+        if form.get("save") == "on":
+            contact_rules.add(session, contact, user.id, filters, role)
+    except (ValueError, LookupError) as exc:
+        return RedirectResponse(f"/contacts/{contact_id}?link_error={quote(str(exc))}#lier", status_code=303)
+    saved = "&rule=saved" if form.get("save") == "on" else ""
+    return RedirectResponse(f"/contacts/{contact_id}?linked={count}{saved}#lier", status_code=303)
+
+
+@router.post("/contacts/{contact_id}/link-rules/{rule_id}/delete")
+def delete_link_rule(contact_id: int, rule_id: int, request: Request, session: Session = Depends(get_session)):
+    """Stop linking the new documents of a saved search (the links made stay)."""
+    user = _require_user(request, session)
+    _member_contact(session, contact_id, user.id)
+    try:
+        contact_rules.delete(session, contact_id, user.id, rule_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return RedirectResponse(f"/contacts/{contact_id}#lier", status_code=303)
 
 
 @router.post("/contacts/{contact_id}/link-application")

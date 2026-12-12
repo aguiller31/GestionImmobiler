@@ -17,7 +17,7 @@ from app.db import get_session
 from app.services import auth, sharing
 
 PUBLIC_PREFIXES = ("/login", "/static/", "/health", "/manifest.webmanifest", "/sw.js", "/offline",
-                   "/favicon.ico", "/locataire/", "/api/")
+                   "/favicon.ico", "/locataire/", "/api/", "/demo/essayer", "/demo/quitter")
 
 
 @contextmanager
@@ -64,6 +64,28 @@ class EmptyQueryMiddleware:
             kept = [(key, value) for key, value in pairs if value != ""]
             if len(kept) != len(pairs):
                 scope = dict(scope, query_string=urlencode(kept).encode("latin-1"))
+        await self.app(scope, receive, send)
+
+
+class SignatureChoiceMiddleware:
+    """``?signature=0`` on a page or a PDF leaves the user's signature (and « Lu et approuvé »)
+    out of the documents it produces (services/signature.py)."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and b"signature=" in scope.get("query_string", b""):
+            values = [value for key, value in parse_qsl(scope["query_string"].decode("latin-1")) if key == "signature"]
+            if values and values[-1] == "0":
+                from app.services import signature  # noqa: PLC0415
+
+                token = signature.set_wanted(False)
+                try:
+                    await self.app(scope, receive, send)
+                finally:
+                    signature.reset_wanted(token)
+                return
         await self.app(scope, receive, send)
 
 

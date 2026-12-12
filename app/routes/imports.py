@@ -56,6 +56,7 @@ from app.services.json_import import (
     percent_to_basis_points,
 )
 from app.services.folders import apply_template, effective_defaults
+from app.services.formatting import plural, s
 from app.services.library import allocate_property_directory
 from app.services import inventory_import
 from app.services.text import normalize
@@ -202,7 +203,7 @@ def record_batch(session: Session, user: User, property_id: int | None, scope: s
                  changes: list[dict], summary: str | None = None) -> ImportBatch:
     batch = ImportBatch(
         user_id=user.id, property_id=property_id, scope=scope, raw_json=raw,
-        summary=summary or f"{len(changes)} changement(s)", changes=json.dumps(changes, ensure_ascii=False),
+        summary=summary or plural(len(changes), "changement"), changes=json.dumps(changes, ensure_ascii=False),
     )
     session.add(batch)
     return batch
@@ -211,12 +212,12 @@ def record_batch(session: Session, user: User, property_id: int | None, scope: s
 def inventory_summary(result: inventory_import.InventoryPlan) -> str:
     parts = []
     if result.mode == "replace":
-        parts.append(f"inventaire remplacé ({result.removed_items} objet(s) retiré(s))")
-    parts.append(f"{result.added_items} objet(s) ajouté(s)")
+        parts.append(f"inventaire remplacé ({result.removed_items} objet{s(result.removed_items)} retiré{s(result.removed_items)})")
+    parts.append(f"{result.added_items} objet{s(result.added_items)} ajouté{s(result.added_items)}")
     if result.updated_items:
         parts.append(f"{result.updated_items} mis à jour")
     if result.new_rooms:
-        parts.append(f"{result.new_rooms} pièce(s) créée(s)")
+        parts.append(f"{result.new_rooms} pièce{s(result.new_rooms)} créée{s(result.new_rooms)}")
     return "Inventaire : " + ", ".join(parts)
 
 
@@ -361,7 +362,7 @@ def _export_property(session: Session, property_: Property) -> dict:
         contacts.append({
             "kind": contact.kind.value, "display_name": contact.display_name,
             "first_name": contact.first_name, "last_name": contact.last_name,
-            "organization_name": contact.organization_name, "email": contact.email,
+            "organization_name": contact.organization_name, "gender": contact.gender if contact.gender != "unknown" else None, "email": contact.email,
             "phone": contact.phone, "address": contact.address, "aliases": aliases,
             "roles": [{"role": role.role.value, "start_date": role.start_date, "end_date": role.end_date, "former": role.former} for role in roles],
             "appears_in": appears, "notes": contact.notes, "source": "", "confidence": "high",
@@ -479,7 +480,7 @@ def _preview_differences(session: Session, section: str, item: dict, record, pro
         },
         "contacts": {
             "kind": "kind", "display_name": "display_name", "first_name": "first_name",
-            "last_name": "last_name", "organization_name": "organization_name",
+            "last_name": "last_name", "organization_name": "organization_name", "gender": "gender",
             "email": "email", "phone": "phone", "address": "address", "notes": "notes",
         },
     }.get(section, {})
@@ -514,6 +515,10 @@ def _preview_differences(session: Session, section: str, item: dict, record, pro
         if incoming is None or incoming == "" or incoming == []:
             continue
         current = getattr(record, model_field)
+        if comparable(current) == incoming:
+            continue
+        if _default_date(record, model_field):
+            current = None
         if current is None or current == "":
             after = incoming
         else:
@@ -707,8 +712,8 @@ def _inventory_preview(session: Session, rooms: list[dict], property_id: int | N
     if mode == "replace" and (result.removed_items or result.removed_rooms):
         rows.append({
             "key": "inventory:replace", "section": "inventory", "index": -1,
-            "label": f"Inventaire actuel — {result.removed_rooms} pièce(s) et {result.removed_items} objet(s) "
-                     f"supprimé(s), {result.removed_photo_links} lien(s) photo retiré(s)",
+            "label": f"Inventaire actuel — {result.removed_rooms} pièce{s(result.removed_rooms)} et {result.removed_items} objet{s(result.removed_items)} "
+                     f"supprimé{s(result.removed_rooms + result.removed_items)}, {result.removed_photo_links} lien{s(result.removed_photo_links)} photo retiré{s(result.removed_photo_links)}",
             "action": "delete", "confidence": "—", "source": "",
             "fields": {"pièces supprimées": result.removed_rooms, "objets supprimés": result.removed_items,
                        "liens photo retirés": result.removed_photo_links},
@@ -731,8 +736,8 @@ def _inventory_preview(session: Session, rooms: list[dict], property_id: int | N
             action = "unchanged"
         rows.append({
             "key": f"inventory:{index}", "section": "inventory", "index": index,
-            "label": f"{planned['name']} — {len(planned['add'])} objet(s) ajouté(s), "
-                     f"{len(planned['update'])} mis à jour, {planned['unchanged']} inchangé(s)",
+            "label": f"{planned['name']} — {len(planned['add'])} objet{s(len(planned['add']))} ajouté{s(len(planned['add']))}, "
+                     f"{len(planned['update'])} mis à jour, {planned['unchanged']} inchangé{s(planned['unchanged'])}",
             "action": action, "confidence": "high", "source": "",
             "fields": json.loads(json.dumps(room, default=_jsonable)), "matches": [], "sensitive": False,
             "unknown_folder": None, "checked": action != "unchanged", "ambiguous_reference": False,
@@ -825,6 +830,13 @@ def _invalid_preview_rows(errors: list[str]) -> list[dict]:
     return rows
 
 
+def _default_date(record, field: str) -> bool:
+    """A document date that is only its import date, or a contact's unknown gender, counts as not given."""
+    if field == "gender":
+        return getattr(record, "gender", None) == "unknown"
+    return field == "doc_date" and bool(getattr(record, "date_is_default", False))
+
+
 def _assign_nonempty(record, values: dict, fields: dict, policy: str, changes: list[dict]):
     before = _snapshot(record)
     for source, target in fields.items():
@@ -832,7 +844,7 @@ def _assign_nonempty(record, values: dict, fields: dict, policy: str, changes: l
         if value is None or value == "":
             continue
         current = getattr(record, target)
-        empty = current is None or current == ""
+        empty = current is None or current == "" or _default_date(record, target)
         if policy == "skip_existing" and not empty:
             continue
         if policy == "fill_empty_only" and not empty:
@@ -841,6 +853,8 @@ def _assign_nonempty(record, values: dict, fields: dict, policy: str, changes: l
             value = type(current)(value)
         if current != value:
             setattr(record, target, value)
+        if target == "doc_date" and _default_date(record, target):
+            record.date_is_default = False
     if _snapshot(record) != before:
         key = f"{record.__tablename__}:{_record_identity(record)}"
         existing = next((change for change in changes if change["key"] == key), None)
@@ -1081,11 +1095,12 @@ def _apply_data(session: Session, data: dict, selected: set[str], property_id: i
                         kind=ContactKind(item.get("kind", "person")), display_name=item["display_name"],
                         first_name=item.get("first_name"), last_name=item.get("last_name"),
                         organization_name=item.get("organization_name"), email=item.get("email"),
+                        gender=item.get("gender") or "unknown",
                         phone=item.get("phone"), address=item.get("address"), notes=item.get("notes"),
                         user_id=user.id, created_by=user.id,
                     )
                 else:
-                    values = {key: item.get(key) for key in ("display_name", "first_name", "last_name", "organization_name", "email", "phone", "address", "notes")}
+                    values = {key: item.get(key) for key in ("display_name", "first_name", "last_name", "organization_name", "gender", "email", "phone", "address", "notes")}
                     _assign_nonempty(record, values, {key: key for key in values}, policy, changes)
                 if created:
                     _save(session, record, changes, created=True)

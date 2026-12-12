@@ -114,8 +114,8 @@ def create_photo_derivatives(
                 image.thumbnail(THUMBNAIL_SIZE, Image.Resampling.LANCZOS)
                 _save_jpeg(image, thumbnail_path, ".photo-thumb-", 80)
             return taken_at, width, height, mime
-    except (OSError, Image.DecompressionBombError) as exc:
-        raise ValueError(f"Impossible de traiter l’image : {exc}") from exc
+    except (OSError, Image.DecompressionBombError, ZeroDivisionError, SyntaxError) as exc:
+        raise ValueError(f"Impossible de traiter l’image : {exc or exc.__class__.__name__}") from exc
 
 
 def upload_photo(

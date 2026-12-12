@@ -108,12 +108,14 @@
       <div class="table-wrap"><table>
         <thead><tr><th>Date</th><th>Bien</th><th>Contenu</th><th>Résumé</th><th></th></tr></thead>
         <tbody>
+          {% set property_names = {} %}
+          {% for item in properties %}{% set _ = property_names.update({item.id: item.name}) %}{% endfor %}
           {% for batch in batches %}
             <tr>
               <td>{{ batch.created_at.strftime('%d/%m/%Y %H:%M') }}</td>
-              <td>{{ batch.property_id or '—' }}</td>
-              <td>{{ batch.scope }}</td>
-              <td>{{ batch.summary }} · {{ batch.status }}</td>
+              <td>{% if batch.property_id %}{{ property_names.get(batch.property_id, 'Bien n° ' ~ batch.property_id) }}{% else %}—{% endif %}</td>
+              <td>{{ 'Tout' if batch.scope == 'bundle' else scopes.get(batch.scope, batch.scope) }}</td>
+              <td>{% set count = (batch.summary or '').split(' ')[0] %}{% if count.isdigit() and batch.summary.endswith(' changement(s)') %}{{ count|int|plural('changement') }}{% else %}{{ batch.summary }}{% endif %}{% if batch.status == 'undone' %} · <span class="badge">annulé</span>{% endif %}</td>
               <td>
                 {% if batch.status == 'applied' %}
                   <form action="/imports/{{ batch.id }}/undo" method="post">

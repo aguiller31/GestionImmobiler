@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ kind_labels[inspection.kind] }} — {{ property.name }}{% endblock %}
 {% block content %}
+{% from "partials/icons.html" import icon %}
   <p><a href="/properties/{{ property.id }}/inspections">← États des lieux</a></p>
   <div class="page-heading inspection-heading">
     <div>
@@ -12,6 +13,7 @@
       <a role="button" class="secondary" href="/properties/{{ property.id }}/inspections/{{ inspection.id }}/issues">Problèmes ({{ issues|length }})</a>
       {% if inspection.kind.value == 'exit' and inspection.linked_entry_id %}<a role="button" class="secondary" href="/properties/{{ property.id }}/inspections/{{ inspection.id }}/compare">Comparer à l’entrée</a>{% endif %}
       <a role="button" class="secondary" href="/properties/{{ property.id }}/inspections/{{ inspection.id }}/report">Rapport imprimable</a>
+      {% if inspection.status.value == 'finalized' %}<a role="button" href="/properties/{{ property.id }}/inspections/{{ inspection.id }}/signatures">{{ icon('edit') }} Signer</a>{% endif %}
     </nav>
   </div>
 
@@ -71,77 +73,45 @@
       {% for room in rooms %}<a href="#room-{{ room.id }}">{{ room.name }}</a>{% endfor %}
     </nav>
   {% endif %}
+  <div class="inspection-rooms" data-dialog-target="#inspection-dialog">
   {% for room in rooms %}
     <section class="inspection-room card" id="room-{{ room.id }}">
-      <div class="card-title-row"><h2>{{ room.name }}</h2><a href="#inspection-top">Haut de page ↑</a></div>
+      <div class="card-title-row"><h2>{{ room.name }} <small class="muted">({{ items_by_room.get(room.id, [])|length }})</small></h2><a href="#inspection-top">Haut de page ↑</a></div>
       {% if inspection.status.value == 'draft' %}
-        <form class="inspection-room-fields" method="post" action="/properties/{{ property.id }}/inspections/{{ inspection.id }}/rooms/{{ room.id }}"
-              hx-post="/properties/{{ property.id }}/inspections/{{ inspection.id }}/rooms/{{ room.id }}" hx-trigger="change, keyup changed delay:500ms" hx-swap="none">
-          <label>État général
-            <select name="general_condition"><option value="">Non renseigné</option>{% for condition in conditions %}<option value="{{ condition.value }}" {% if room.general_condition == condition %}selected{% endif %}>{{ condition_icons[condition] }} {{ condition_labels[condition] }}</option>{% endfor %}</select>
-          </label>
-          <label>Notes de la pièce <textarea name="notes" rows="2" maxlength="5000">{{ room.notes or '' }}</textarea></label>
-        </form>
-        <form class="inspection-photo-upload" method="post" enctype="multipart/form-data" action="/properties/{{ property.id }}/inspections/{{ inspection.id }}/photos"
-              hx-post="/properties/{{ property.id }}/inspections/{{ inspection.id }}/photos" hx-encoding="multipart/form-data" hx-target="#room-photos-{{ room.id }}" hx-swap="beforeend">
-          <input type="hidden" name="room_id" value="{{ room.id }}">
-          <label class="inspection-camera">📷 Ajouter une photo de la pièce <input type="file" name="photo" accept="image/*" capture="environment" required></label>
-          <button class="secondary compact" type="submit">Envoyer la photo</button>
-        </form>
+        <details class="inspection-room-details">
+          <summary>État général, notes et photos de la pièce</summary>
+          <form class="inspection-room-fields" method="post" action="/properties/{{ property.id }}/inspections/{{ inspection.id }}/rooms/{{ room.id }}"
+                hx-post="/properties/{{ property.id }}/inspections/{{ inspection.id }}/rooms/{{ room.id }}" hx-trigger="change, keyup changed delay:500ms" hx-swap="none">
+            <label>État général
+              <select name="general_condition"><option value="">Non renseigné</option>{% for condition in conditions %}<option value="{{ condition.value }}" {% if room.general_condition == condition %}selected{% endif %}>{{ condition_icons[condition] }} {{ condition_labels[condition] }}</option>{% endfor %}</select>
+            </label>
+            <label>Notes de la pièce <textarea name="notes" rows="2" maxlength="5000">{{ room.notes or '' }}</textarea></label>
+          </form>
+          <div class="inspection-item-tools">
+            {% set links = room_photos.get(room.id, []) %}{% set strip_id = "room-photos-" ~ room.id %}{% set item_label = room.name %}{% include "partials/inspection_photo_strip.html" %}
+            <form class="inspection-camera-form" method="post" enctype="multipart/form-data" action="/properties/{{ property.id }}/inspections/{{ inspection.id }}/photos"
+                  hx-post="/properties/{{ property.id }}/inspections/{{ inspection.id }}/photos" hx-encoding="multipart/form-data" hx-target="#room-photos-{{ room.id }}" hx-swap="outerHTML">
+              <input type="hidden" name="room_id" value="{{ room.id }}">
+              <label class="photo-picker-new">{{ icon('image') }} Photo de la pièce <input class="sr-only" type="file" name="photo" accept="image/*" capture="environment" data-instant-photos data-chips-into="#room-photos-{{ room.id }}"></label>
+            </form>
+          </div>
+        </details>
       {% else %}
         <p>{{ condition_labels[room.general_condition] if room.general_condition else 'État général non renseigné' }}</p>
         {% if room.notes %}<p>{{ room.notes }}</p>{% endif %}
+        {% set links = room_photos.get(room.id, []) %}{% set strip_id = "room-photos-" ~ room.id %}{% set item_label = room.name %}{% include "partials/inspection_photo_strip.html" %}
       {% endif %}
-      <div id="room-photos-{{ room.id }}" class="inspection-thumbnails">
-        {% for link in photos_by_room.get(room.id, []) %}{% set photo = photos.get(link.photo_id) %}{% if photo %}{% set caption = link.caption or room.name %}{% include "partials/inspection_photo.html" %}{% endif %}{% endfor %}
-      </div>
 
-      <div id="inspection-items-room-{{ room.id }}" class="inspection-items">
-        {% for item in items_by_room.get(room.id, []) %}
-          <article id="item-{{ item.id }}" class="inspection-item">
-            <div class="card-title-row"><h3>{{ item.label }}</h3><span class="badge">{{ category_labels[item.category] }}</span></div>
-            {% if inspection.status.value == 'draft' %}
-              <form class="inspection-item-fields" method="post" action="/properties/{{ property.id }}/inspections/{{ inspection.id }}/items/{{ item.id }}"
-                    hx-post="/properties/{{ property.id }}/inspections/{{ inspection.id }}/items/{{ item.id }}" hx-trigger="change, keyup changed delay:500ms, submit" hx-target="#inspection-progress" hx-swap="outerHTML">
-                {% include "partials/inspection_condition_buttons.html" %}
-                <div class="quantity-stepper">
-                  <label>Quantité <input id="inspection-quantity-{{ item.id }}" type="number" name="quantity" min="0" max="1000000" inputmode="numeric" value="{{ item.quantity }}"></label>
-                  <button type="submit" name="delta" value="-1" aria-label="Diminuer la quantité">−</button>
-                  <button type="submit" name="delta" value="1" aria-label="Augmenter la quantité">+</button>
-                </div>
-                <label class="inspection-comment">Commentaire <textarea name="comment" rows="2" maxlength="3000">{{ item.comment or '' }}</textarea></label>
-                <div class="inspection-checked">
-                  <input type="hidden" name="checked" value="false">
-                  <label class="inline-label"><input type="checkbox" name="checked" value="on" {% if item.checked %}checked{% endif %}> Vérifié</label>
-                </div>
-              </form>
-              <div class="inspection-item-fields">
-                <form class="inspection-photo-upload" method="post" enctype="multipart/form-data" action="/properties/{{ property.id }}/inspections/{{ inspection.id }}/photos"
-                      hx-post="/properties/{{ property.id }}/inspections/{{ inspection.id }}/photos" hx-encoding="multipart/form-data" hx-target="#item-photos-{{ item.id }}" hx-swap="beforeend">
-                  <input type="hidden" name="room_id" value="{{ room.id }}"><input type="hidden" name="item_id" value="{{ item.id }}">
-                  <label class="inspection-camera">📷 Photo <input type="file" name="photo" accept="image/*" capture="environment" required></label>
-                  <button class="secondary compact" type="submit">Ajouter</button>
-                </form>
-                <details class="inspection-add-issue"><summary>Ajouter un problème</summary>
-                  <form method="post" action="/properties/{{ property.id }}/inspections/{{ inspection.id }}/issues"
-                        hx-post="/properties/{{ property.id }}/inspections/{{ inspection.id }}/issues" hx-target="#issue-feedback-{{ item.id }}" hx-swap="innerHTML">
-                    <input type="hidden" name="room_id" value="{{ room.id }}"><input type="hidden" name="item_id" value="{{ item.id }}">
-                    <label>Description <textarea name="description" rows="2" maxlength="3000" required></textarea></label>
-                    <button class="secondary compact" type="submit">Enregistrer le problème</button>
-                  </form>
-                  <div id="issue-feedback-{{ item.id }}"></div>
-                </details>
-              </div>
-            {% else %}
-              <p>Quantité : {{ item.quantity }} · {{ condition_labels[item.condition] if item.condition else 'État non renseigné' }} · {{ 'Vérifié' if item.checked else 'Non vérifié' }}</p>
-              {% if item.comment %}<p>{{ item.comment }}</p>{% endif %}
-            {% endif %}
-            <div id="item-photos-{{ item.id }}" class="inspection-thumbnails">
-              {% for link in photos_by_item.get(item.id, []) %}{% set photo = photos.get(link.photo_id) %}{% if photo %}{% set caption = link.caption or item.label %}{% include "partials/inspection_photo.html" %}{% endif %}{% endfor %}
-            </div>
-          </article>
-        {% endfor %}
-      </div>
+      {% if loop.index0 < 2 %}
+        {% include "partials/inspection_room_items.html" %}
+      {% else %}
+        {# Later rooms are loaded when they come into view: a report of hundreds of elements opens at once. #}
+        <div id="inspection-items-room-{{ room.id }}" class="inspection-items is-loading"
+             hx-get="/properties/{{ property.id }}/inspections/{{ inspection.id }}/rooms/{{ room.id }}/items"
+             hx-trigger="revealed" hx-swap="outerHTML">
+          <p class="muted">Chargement des {{ items_by_room.get(room.id, [])|length }} éléments…</p>
+        </div>
+      {% endif %}
 
       {% if inspection.status.value == 'draft' %}
         <details class="inspection-add-item"><summary>Ajouter un élément absent de la liste</summary>
@@ -158,8 +128,9 @@
   {% else %}
     <p class="muted">Aucun détail : cet état des lieux est lié à un document d’archive.</p>
   {% endfor %}
+  </div>
 
-  <section class="card inspection-finish">
+  <section class="card inspection-finish" id="finish">
     <h2>Clôture et documents</h2>
     <p><a href="/properties/{{ property.id }}/inspections/{{ inspection.id }}/issues">Consulter les problèmes et retenues proposées</a></p>
     <p><a href="/properties/{{ property.id }}/inspections/{{ inspection.id }}/report">Ouvrir le rapport imprimable</a></p>
@@ -168,8 +139,10 @@
         <label class="inline-label"><input type="checkbox" name="ignore_unchecked"> Finaliser malgré les éléments non vérifiés</label>
         <button type="submit">Finaliser et verrouiller</button>
       </form>
+      <p class="muted"><small>Une fois finalisé, l’état des lieux se signe à l’écran sur place, ou à distance par un lien envoyé au locataire.</small></p>
     {% else %}
-      <form method="post" action="/properties/{{ property.id }}/inspections/{{ inspection.id }}/reopen" onsubmit="return confirm('Réouvrir cet état des lieux finalisé ?');">
+      <p><a role="button" href="/properties/{{ property.id }}/inspections/{{ inspection.id }}/signatures">{{ icon('edit') }} Signer électroniquement (sur place ou à distance)</a></p>
+      <form method="post" action="/properties/{{ property.id }}/inspections/{{ inspection.id }}/reopen" onsubmit="return confirm('Réouvrir cet état des lieux finalisé ? Ses signatures électroniques seront effacées.');">
         <input type="hidden" name="confirmed" value="yes"><button class="secondary" type="submit">Réouvrir pour modification</button>
       </form>
       <form method="post" action="/properties/{{ property.id }}/inspections/{{ inspection.id }}/apply-inventory"
@@ -180,11 +153,14 @@
     {% endif %}
     <form method="post" enctype="multipart/form-data" action="/properties/{{ property.id }}/inspections/{{ inspection.id }}/signed-scan">
       <label>Joindre un nouveau scan signé (PDF) <input type="file" name="document" accept="application/pdf,.pdf"></label>
-      <label>Ou associer un PDF existant <select name="document_id"><option value="">Aucun</option>{% for document in documents %}<option value="{{ document.id }}">{{ document.display_name }}</option>{% endfor %}</select></label>
+      <label>Ou associer un PDF existant <select name="document_id" data-searchable><option value="">Aucun</option>{% for document in documents %}<option value="{{ document.id }}">{{ document.display_name }}</option>{% endfor %}</select></label>
       <button class="secondary" type="submit">Joindre le scan signé</button>
     </form>
     {% if inspection.source_document_id %}<p><a href="/properties/{{ property.id }}/documents/{{ inspection.source_document_id }}/preview">Voir le document associé</a></p>{% endif %}
   </section>
+  <dialog id="inspection-dialog" class="photo-dialog no-print" aria-labelledby="photo-dialog-title"
+          hx-on::after-swap="if (!this.open) this.showModal()"></dialog>
   {% include "partials/photo_viewer.html" %}
   <script defer src="{{ url_for('static', path='js/photos.js') }}"></script>
+  <script defer src="{{ url_for('static', path='js/photo_edit.js') }}?v={{ asset_version }}"></script>
 {% endblock %}

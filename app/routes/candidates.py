@@ -66,6 +66,24 @@ def candidates_page(property_id: int, request: Request, session: Session = Depen
     return _page(request, session, user, _member_property(session, property_id, user.id))
 
 
+@router.post("/properties/{property_id}/candidates/reply-days")
+async def candidate_reply_days(property_id: int, request: Request, session: Session = Depends(get_session)):
+    """The user's delay before the agenda reminds them to answer a candidate (0: never)."""
+    user = _require_user(request, session)
+    _member_property(session, property_id, user.id)
+    form = await request.form()
+    try:
+        days = int(str(form.get("days", "")).strip())
+    except ValueError:
+        days = -1
+    if not 0 <= days <= 60:
+        raise HTTPException(status_code=400, detail="Indiquez un nombre de jours entre 0 et 60.")
+    user.candidate_reply_days = days
+    session.add(user)
+    session.commit()
+    return RedirectResponse(f"/properties/{property_id}/candidates?reply_days=saved", status_code=303)
+
+
 @router.post("/properties/{property_id}/candidates", response_class=HTMLResponse)
 async def add_candidate(property_id: int, request: Request, session: Session = Depends(get_session)):
     user = _require_user(request, session)

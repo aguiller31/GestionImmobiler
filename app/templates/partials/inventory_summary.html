@@ -1,0 +1,5 @@
+<p id="inventory-summary" class="inventory-summary" aria-live="polite"{% if oob %} hx-swap-oob="outerHTML"{% endif %}>
+  {{ totals.item_count }} objets · {{ totals.total_quantity }} unités ·
+  Valeur d’achat indicative :
+  {{ totals.total_purchase_value_cents|euros }} €
+</p>

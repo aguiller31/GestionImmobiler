@@ -1,7 +1,7 @@
 <div id="library-scan-status"
      {% if scan_status.running %}hx-get="/settings/library/scan-status" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
   {% if scan_status.running %}
-    <p role="status">Analyse de la bibliothèque… {{ scan_status.processed }} / {{ scan_status.total }} fichier(s)</p>
+    <p role="status">Analyse de la bibliothèque… {{ scan_status.processed }} / {{ scan_status.total|plural("fichier") }}</p>
     <progress value="{{ scan_status.processed }}" max="{{ scan_status.total or 1 }}"></progress>
   {% elif scan_status.error %}
     <p class="notice error" role="alert">Échec du scan : {{ scan_status.error }}</p>
@@ -15,7 +15,16 @@
       <li>Introuvables : {{ result.missing }}</li>
       <li>Ambigus : {{ result.ambiguous }}</li>
       <li>Ignorés / inchangés : {{ result.skipped }}</li>
+      {% if result.errors %}<li>Non importés : {{ result.errors|length }}</li>{% endif %}
     </ul>
+    {% if result.errors %}
+      <details class="notice warning" open>
+        <summary>{{ result.errors|length|plural("fichier n’a pas pu être importé", "fichiers n’ont pas pu être importés") }} : les autres l’ont été.</summary>
+        <ul>{% for item in result.errors[:50] %}<li><code>{{ item.rel_path }}</code> — {{ item.error }}</li>{% endfor %}</ul>
+        {% if result.errors|length > 50 %}<p class="muted">… et {{ result.errors|length - 50 }} autres (voir le journal du serveur).</p>{% endif %}
+        <p class="muted"><small>Ouvrez ou ré-enregistrez ces fichiers sur votre ordinateur (ou supprimez-les), puis relancez le scan.</small></p>
+      </details>
+    {% endif %}
   {% else %}
     <p>Aucun scan effectué pendant cette exécution.</p>
   {% endif %}

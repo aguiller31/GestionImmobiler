@@ -75,3 +75,18 @@ def test_bank_pages(client_for, session, lease):
     })
     assert "1 paiement enregistré" in recorded.text
     assert len(session.exec(select(BankTransaction)).all()) == 1
+
+
+def test_transfer_at_signing_goes_to_the_first_month(session):
+    owner = create_user(session, "Claire")
+    values = parse_property_form({"kind": "apartment", "name": "T2", "address": "Toulouse"}, owner, session)
+    home = create_property(session, owner.id, values)
+    tenant = save_tenant(session, home.id, {
+        "name": "Hugo Roux", "rent_cents": 62000, "charges_cents": 3100, "deposit_cents": 62000,
+        "lease_start": date(2026, 6, 16), "rent_due_day": 5,
+    })
+    # 15 days of 30: 31 000 + 1 550, plus the deposit, transferred on the signing day.
+    credit = bank.Credit(booked_on=date(2026, 6, 16), amount_cents=31000 + 1550 + 62000, label="VIR SEPA")
+    [found] = bank.suggest(session, owner.id, [credit])
+    assert found.tenant_id == tenant.id and found.month == "2026-06"
+    assert "premier loyer et dépôt de garantie" in found.reasons

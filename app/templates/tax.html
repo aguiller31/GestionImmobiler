@@ -81,8 +81,9 @@
           </tbody>
         </table>
       </div>
+      <p class="muted"><small>Chaque dépense compte pour sa part déductible (colonne « Déductible » des finances du bien : automatique selon la catégorie, ou le taux que vous avez saisi). Les charges récupérables ne sont pas déduites.</small></p>
       {% if f.unclassified %}
-        <p class="notice warning">{{ icon('alert') }} {{ f.unclassified|euros }} € de dépenses sont classées « Autre » ou « Factures courantes » et ne sont pas comptées : choisissez leur catégorie dans Finances si elles sont déductibles.</p>
+        <p class="notice warning">{{ icon('alert') }} {{ f.unclassified|euros }} € de dépenses sont classées « Autre » ou « Factures courantes » et ne sont pas comptées : dans Finances, choisissez leur catégorie ou indiquez leur part déductible si elles le sont.</p>
       {% endif %}
     {% endif %}
   </section>
@@ -117,7 +118,7 @@
             {% if m.stays %}<tr><td>Locations courtes (montants payés par les voyageurs)</td><td class="amount">{{ m.stays|euros }} €</td></tr>{% endif %}
             <tr><td>Charges déductibles (dépenses saisies, commissions)</td><td class="amount">− {{ m.expenses|euros }} €</td></tr>
             <tr><th scope="row">Résultat avant amortissement</th><td class="amount">{{ m.before_depreciation|euros }} €</td></tr>
-            <tr><td>Amortissement du bâti déduit <small class="muted">(prix d’achat − 15 % de terrain, sur 30 ans)</small></td><td class="amount">− {{ m.depreciation_used|euros }} €</td></tr>
+            <tr><td>Amortissement du bâti déduit <small class="muted">(prix d’achat et frais de notaire − 15 % de terrain, sur 30 ans)</small></td><td class="amount">− {{ m.depreciation_used|euros }} €</td></tr>
             <tr><th scope="row">Résultat imposable au réel</th><td class="amount"><strong>{{ m.reel|euros }} €</strong></td></tr>
           </tbody>
         </table>

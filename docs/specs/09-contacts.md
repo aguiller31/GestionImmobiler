@@ -10,9 +10,12 @@ interactions imported from Gmail (IMAP) and phone call logs, the timeline, outgo
 **Statement.** The contacts pages SHALL list the user's contacts with their roles on properties
 and, for each property, the contacts of all its members and the emergency numbers. The list and
 detail pages SHALL use a number of queries that does not grow with the number of documents.
+The list SHALL show one dense line per contact (name, roles, phone and e-mail, last exchange),
+stacked on phones, and counts SHALL use French plurals rather than « (s) ».
 
 **Verified by:**
 - `tests/test_contacts.py::test_contacts_pages_show_member_contacts_and_emergency_numbers`
+- `tests/test_contacts.py::test_plural_filter_follows_french_rules`
 - `tests/test_contacts.py::test_contact_list_and_detail_query_counts_do_not_scale_with_documents`
 
 ### CON-002 Links to documents, folders, applications and leases
@@ -102,10 +105,28 @@ SHALL be removed.
 contact of the user, with their e-mail, phone, a note naming the tenant (and the relation given)
 and the « Garant » role on the property from the start of the lease; the guarantee of the lease
 SHALL link to that contact. When the user already has a contact with the guarantor's e-mail
-address, that contact SHALL be used instead of a new one.
+address, that contact SHALL be used instead of a new one. The « Garant » role SHALL end with the
+lease (its end date, typed or set by the keys returned), reading « Ancien garant » afterwards, or
+with the last of the leases the contact guarantees on the property; removing the end date SHALL
+make it current again.
 
 **Verified by:**
 - `tests/test_candidate_contacts.py::test_retained_candidate_guarantors_become_contacts`
+- `tests/test_candidate_contacts.py::test_guarantor_role_ends_with_the_lease`
+
+### CON-010 Adding a lease's guarantors to the contacts
+
+**Statement.** A guarantor (caution solidaire) of a lease that is not a contact yet SHALL offer
+« Ajouter aux contacts », and a lease with several such guarantors SHALL offer to add them all at
+once. A guarantor added by hand SHALL be added to the contacts too, unless the user unticks it.
+The guarantor SHALL be merged with the user's contact that has the same e-mail address, else the
+same name (case ignored): its missing e-mail, phone and address SHALL be completed and a note
+naming the tenant added; otherwise a contact SHALL be created. Either way the contact SHALL get the
+« Garant » role on the property from the lease start and follow the lease as in CON-009. Visale and
+insurances SHALL NOT become contacts.
+
+**Verified by:**
+- `tests/test_guarantees.py::test_guarantors_of_a_lease_are_added_to_contacts_and_merged`
 
 ## Interactions
 
@@ -224,3 +245,58 @@ SHALL be explained.
 - `tests/test_mailer.py::test_smtp_server_is_derived_from_imap_or_given`
 - `tests/test_mailer.py::test_send_as_user_builds_and_sends_with_attachments`
 - `tests/test_mailer.py::test_send_as_user_explains_missing_account_or_address`
+
+### CON-011 Documents of a search linked at once
+
+**Statement.** On a contact page, « Lier en une fois les documents d'une recherche » SHALL take the
+search of the page of all documents (property, folder with its subfolders, words, category, tag,
+name, file type, date range) and link every document it finds, on every page (2,000 at most),
+confirmed, with the chosen role, and link the contact to each property of those documents. A
+search without any criterion SHALL be refused, and a folder or property of someone else SHALL not
+be searched. « Voir ces documents » SHALL open the page of all documents with the same search.
+
+**Verified by:**
+- `tests/test_contacts.py::test_documents_of_a_search_linked_at_once_from_the_contact`
+
+### CON-012 Saved searches link the documents added later
+
+**Statement.** « Garder cette recherche » SHALL save the search on the contact, for the user who
+made it (several per contact, 20 at most, the same search kept once), with its role. Each
+document added (upload, library scan) or changed (edit, applied suggestion, move, tag) that a saved
+search finds SHALL be linked to the contact, and the contact to its property; checking SHALL cost
+one query for the searches and one per search, and SHALL never stop the upload or the change. The
+contact page SHALL list the saved searches in words, each with a link to see its documents and
+« Ne plus lier », which keeps the links already made. Merging contacts SHALL keep the searches.
+
+**Verified by:**
+- `tests/test_contacts.py::test_saved_search_links_the_documents_added_or_changed_later`
+
+### CON-013 Gender of a contact
+
+**Statement.** A contact SHALL have a gender: Femme, Homme, Autre or Non renseigné (the default),
+set on its form and in the JSON import and export. The letters, the rent e-mails, the rent
+revision letter, the lease and the surety deed SHALL address a tenant, candidate or guarantor
+through their contact: « Madame Martin », « Bonjour Madame Martin, », « Madame, » and « née » for a
+woman, « Monsieur », « Monsieur, » and « né » for a man, and « Madame, Monsieur, », the name alone and
+« né(e) » when the gender is other or not known, or when a letter goes to several tenants. Your
+own texts SHALL take the variables `{civilité}`, `{nom_civilité}` and `{genre}`.
+
+**Verified by:**
+- `tests/test_civility.py::test_gender_labels_and_agreement`
+- `tests/test_civility.py::test_contact_gender_addresses_letters_and_e_mails`
+
+### CON-014 Tenants and guarantors follow their contact card
+
+**Statement.** The contact card SHALL be the reference for the people of a lease. An edit of a
+contact SHALL reach the leases' guarantors linked to it (name, e-mail, phone, address), the
+tenants linked to it (e-mail, phone, and the name when it showed the old one) and its candidates.
+An edit of a guarantor on « Locataires et historique » SHALL reach its contact (name, e-mail,
+phone, address; the previous e-mail and phone kept as secondary values), and an edit of a tenant
+SHALL reach its contact (e-mail, phone, and the name when the contact showed the old one); the
+other copies of that contact SHALL follow. Saving a contact SHALL link the guarantors left without
+a contact on the properties where it is a guarantor, by name or e-mail. Only the user's own
+contacts SHALL be changed.
+
+**Verified by:**
+- `tests/test_guarantees.py::test_guarantor_and_tenant_follow_their_contact_card_both_ways`
+

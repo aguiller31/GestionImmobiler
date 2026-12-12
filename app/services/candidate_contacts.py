@@ -119,22 +119,15 @@ def keep(session: Session, candidate: Candidate, user_id: int | None) -> Contact
 def guarantor(session: Session, person, candidate: Candidate, user_id: int | None,
               start=None) -> Contact | None:
     """A guarantor of the candidate who becomes the tenant: a lasting contact (the user's own
-    when one has the same e-mail address), with the « Garant » role on the property."""
-    from app.services.contacts import create_contact, link_property  # noqa: PLC0415
+    when one has the same e-mail address or name, completed), with the « Garant » role."""
+    from app.services.contacts import link_property  # noqa: PLC0415
+    from app.services.guarantees import guarantor_contact  # noqa: PLC0415
 
     if user_id is None:
         return None
-    contact = _existing(session, user_id, person.email)
-    if contact is None:
-        relation = f" ({person.relation})" if person.relation else ""
-        contact = create_contact(session, ContactKind.PERSON, person.name[:200], user_id, email=person.email,
-                                 phone=person.phone, notes=f"Garant de {candidate.name}{relation}.")
-    else:
-        if contact.temporary:  # also a candidate elsewhere: now a lasting contact
-            contact.temporary = False
-            session.add(contact)
-        if person.phone:
-            _add_phone_row(session, contact.id, person.phone)
+    relation = f" ({person.relation})" if person.relation else ""
+    contact, _ = guarantor_contact(session, user_id, person.name, email=person.email, phone=person.phone,
+                                   note=f"Garant de {candidate.name}{relation}.")
     link_property(session, contact.id, candidate.property_id, ContactRole.GUARANTOR, start_date=start)
     return contact
 

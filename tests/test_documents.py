@@ -195,6 +195,55 @@ def test_document_filters_and_invoice_totals(session, tmp_path):
     assert invoices_by_year(session, property_.id) == {2025: 1_250}
 
 
+def test_search_finds_every_word_in_name_tags_supplier_notes_category_ignoring_case_and_accents(
+    session, tmp_path, client_for, monkeypatch
+):
+    from app.services.documents import list_user_documents
+
+    user = create_user(session, "Alice")
+    home = create_property_for(session, user, "Appartement Capitole")
+    garage = create_property_for(session, user, "Garage Balma")
+    data_dir = tmp_path / "data"
+    bill, _ = upload(session, home, user, data_dir, "scan_0042.pdf", b"%PDF-1.7\nedf")
+    tax, _ = upload(session, home, user, data_dir, "Avis 2024.pdf", b"%PDF-1.7\ntax")
+    other, _ = upload(session, garage, user, data_dir, "Contrat.pdf", b"%PDF-1.7\ngarage")
+    update_document(session, bill, "Facture énergie", DocumentCategory.UTILITY_BILLS.value, "2024-03-01", "",
+                    "EDF Électricité", "Relevé du compteur d’hiver", "Électricité, Annuel",
+                    library_root=data_dir / "library")
+    update_document(session, tax, "Avis 2024", DocumentCategory.TAXES.value, "2024-10-15", "", "", "", "taxe foncière",
+                    library_root=data_dir / "library")
+    update_document(session, other, "Contrat", DocumentCategory.INSURANCE.value, "", "", "", "", "",
+                    library_root=data_dir / "library")
+
+    def found(search, **filters):
+        documents, _ = list_documents(session, home.id, search=search, **filters)
+        return {document.id for document in documents}
+
+    assert found("electricite") == {bill.id}            # tag and supplier, without accents
+    assert found("ELECTRICITÉ annuel") == {bill.id}     # every word, any case
+    assert found("annuel facture") == {bill.id}         # words in any order, name + tag
+    assert found("compteur") == {bill.id}               # notes
+    assert found("energie") == {bill.id}                # display name, without accents
+    assert found("fonciere 2024") == {tax.id}           # tag + name
+    assert found("impots") == {tax.id}                  # category label
+    assert found("facture taxe") == set()               # all the words are needed
+    assert found("") == {bill.id, tax.id}
+    # All the properties at once: the property's name is searched too, and a tag can be chosen.
+    rows, total = list_user_documents(session, [home.id, garage.id], search="balma")
+    assert total == 1 and rows[0][0].id == other.id
+    rows, total = list_user_documents(session, [home.id, garage.id], tag="taxe foncière")
+    assert [row[0].id for row in rows] == [tax.id]
+    client = client_for(user)
+    page = client.get("/documents", params={"search": "électricité"}).text
+    assert "Facture énergie" in page and "Avis 2024" not in page and '<option value="taxe foncière"' in page
+    assert "Avis 2024" in client.get("/documents", params={"tag": "taxe foncière"}).text
+    assert "Facture énergie" in client.get(f"/properties/{home.id}/documents", params={"search": "edf"}).text
+    # The global search finds documents by name and tags even when their text is not indexed.
+    monkeypatch.setattr(web, "text_index_status", lambda *_args: {"enabled": False})
+    results = client.get("/search", params={"query": "fonciere"}).text
+    assert "Avis 2024 — Appartement Capitole" in results and "Par nom, tag, fournisseur ou catégorie (1)" in results
+
+
 def test_zip_contains_selected_files_without_compression(session, tmp_path):
     user = create_user(session, "Alice")
     property_ = create_property_for(session, user, "Bien")
@@ -323,6 +372,10 @@ def test_document_routes_upload_preview_range_rename_and_zip(
         )
         assert preview_page.status_code == 200
         assert "<iframe" in preview_page.text
+        assert f"/documents/{document.id}/download" in preview_page.text  # « Télécharger » on the page
+        listing = client.get(f"/properties/{property_.id}/documents").text
+        # The name opens the preview; the actions keep « Télécharger ».
+        assert f'href="/properties/{property_.id}/documents/{document.id}/preview" title="Ouvrir l’aperçu"' in listing
         download = client.get(
             f"/properties/{property_.id}/documents/{document.id}/download"
         )
@@ -375,3 +428,84 @@ def test_document_routes_upload_preview_range_rename_and_zip(
         with zipfile.ZipFile(io.BytesIO(zip_response.content)) as archive:
             assert archive.namelist() == ["Renommé é.pdf.pdf"]
             assert archive.read(archive.namelist()[0]) == payload
+
+        sheet = client.post(
+            f"/properties/{property_.id}/documents/upload",
+            headers={"HX-Request": "true"},
+            files=[("files", ("loyers.csv", b"mois;montant\n", "text/csv"))],
+        )
+        assert sheet.status_code == 200
+        sheet_doc = session.exec(select(Document).where(Document.display_name == "loyers.csv")).one()
+        sheet_page = client.get(f"/properties/{property_.id}/documents/{sheet_doc.id}/preview")
+        assert sheet_page.status_code == 200 and "Pas d’aperçu pour ce type de fichier" in sheet_page.text
+
+
+def test_document_tables_filter_and_sort_by_column(session, tmp_path, client_for):
+    """Each column of the document tables has its filter (name, file type, category, date range,
+    supplier, amount range, tag, property) and its title sorts the list; the filters stay in the
+    pagination and sort links and an empty result keeps the filter row."""
+    from app.services.documents import ColumnFilters, list_user_documents
+
+    user = create_user(session, "Alice")
+    home = create_property_for(session, user, "Appartement Capitole")
+    garage = create_property_for(session, user, "Garage Balma")
+    data_dir = tmp_path / "data"
+    picture = io.BytesIO()
+    Image.new("RGB", (4, 4), "white").save(picture, format="PNG")
+    plumber, _ = upload(session, home, user, data_dir, "plombier.pdf", b"%PDF-1.7\nplumber")
+    boiler, _ = upload(session, home, user, data_dir, "chaudiere.pdf", b"%PDF-1.7\nboiler")
+    photo, _ = upload(session, home, user, data_dir, "compteur.png", picture.getvalue())
+    parking, _ = upload(session, garage, user, data_dir, "bail parking.pdf", b"%PDF-1.7\nparking")
+    library_root = data_dir / "library"
+    update_document(session, plumber, "Facture plombier", DocumentCategory.INVOICES_WORKS.value, "2025-03-10", "120,00",
+                    "Plomberie Martin", "", "", library_root=library_root)
+    update_document(session, boiler, "Entretien chaudière", DocumentCategory.INVOICES_WORKS.value, "2026-01-20", "480",
+                    "Chauffage Durand", "", "Chauffage", library_root=library_root)
+    update_document(session, photo, "Relevé compteur", DocumentCategory.OTHER.value, "2026-02-01", "", "", "", "",
+                    library_root=library_root)
+    update_document(session, parking, "Bail parking", DocumentCategory.LEASE_TENANTS.value, "2025-06-01", "", "", "", "",
+                    library_root=library_root)
+
+    def found(**columns):
+        documents, _ = list_documents(session, home.id, column_filters=ColumnFilters(**columns))
+        return {document.id for document in documents}
+
+    assert found(name="plombier") == {plumber.id}
+    assert found(name="CHAUDIERE") == {boiler.id}               # case and accents ignored
+    assert found(file_type="image") == {photo.id}
+    assert found(file_type="pdf") == {plumber.id, boiler.id}
+    assert found(file_type="other") == set()
+    assert found(date_from="2026-01-01") == {boiler.id, photo.id}
+    assert found(date_from="2025-01-01", date_to="2025-12-31") == {plumber.id}
+    assert found(supplier="durand") == {boiler.id}
+    assert found(amount_min="200") == {boiler.id}
+    assert found(amount_min="100", amount_max="150,5") == {plumber.id}
+    for bad in ({"date_from": "10/03/2025"}, {"amount_max": "beaucoup"}, {"file_type": "exe"}):
+        try:
+            found(**bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(bad)
+    rows, total = list_user_documents(session, [home.id, garage.id], column_filters=ColumnFilters(date_to="2025-12-31"),
+                                      sort="name_desc")
+    assert [row[0].id for row in rows] == [plumber.id, parking.id] and total == 2
+
+    client = client_for(user)
+    base = f"/properties/{home.id}/documents"
+    page = client.get(base, params={"name": "plombier", "sort": "name"}).text
+    assert "Facture plombier" in page and "Entretien chaudière" not in page
+    assert 'class="column-filters"' in page and 'aria-sort="ascending"' in page
+    assert 'href="' + base + '?name=plombier&amp;sort=name_desc"' in page   # a second click reverses
+    page = client.get(base, params={"category": DocumentCategory.INVOICES_WORKS.value, "tag": "Chauffage"}).text
+    assert "Entretien chaudière" in page and "Facture plombier" not in page
+    page = client.get(base, params={"name": "introuvable"}).text
+    assert "Aucun document ne correspond à ces critères" in page and 'class="column-filters"' in page
+    assert client.get(base, params={"date_to": "hier"}).status_code == 400
+    invoices = client.get(f"/properties/{home.id}/invoices", params={"amount_min": "200", "sort": "amount_asc"}).text
+    assert "Entretien chaudière" in invoices and "Facture plombier" not in invoices and 'name="supplier"' in invoices
+    every = client.get("/documents", params={"property_id": str(garage.id), "file_type": "pdf"}).text
+    assert "Bail parking" in every and "Facture plombier" not in every
+    every = client.get("/documents", params={"date_from": "2026-01-01", "sort": "date_asc"}).text
+    assert every.index("Entretien chaudière") < every.index("Relevé compteur") and "Bail parking" not in every
+    assert "/documents?date_from=2026-01-01&amp;sort=name" in every

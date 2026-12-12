@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="robots" content="noindex">
+    <title>{{ title }} — Gestion immobilière</title>
+    <script>try { var theme = localStorage.getItem("theme") || "auto"; document.documentElement.dataset.theme = theme === "dark" || (theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light"; } catch (e) {}</script>
+    <link rel="stylesheet" href="/static/css/app.css?v={{ asset_version }}">
+    <link rel="stylesheet" href="/static/css/design.css?v={{ asset_version }}">
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  </head>
+  <body class="offline-page">
+    <main class="container">
+      <article class="offline-card error-card" role="alert">
+        <img src="/static/pwa/icon-192.png" alt="" width="72" height="72">
+        <h1>{{ title }}</h1>
+        <p>{{ message }}</p>
+        {% if status not in (403, 404) %}<p class="muted">Rien n’a été enregistré.</p>{% endif %}
+        <div class="row-actions">
+          <button type="button" onclick="history.length > 1 ? history.back() : location.assign('/')">Retour</button>
+          <a role="button" class="secondary outline" href="/">Accueil</a>
+        </div>
+        <p class="muted"><small>Code {{ status }}</small></p>
+      </article>
+    </main>
+  </body>
+</html>

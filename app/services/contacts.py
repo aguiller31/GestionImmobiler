@@ -119,6 +119,9 @@ def _mirror_on_leases(session: Session, contact: Contact) -> None:
         if tenant.email != contact.email or tenant.phone != contact.phone:
             tenant.email, tenant.phone = contact.email, contact.phone
             session.add(tenant)
+    from app.services import contact_sync  # noqa: PLC0415
+
+    contact_sync.mirror(session, contact)  # the guarantors of the leases and the candidates too
 
 
 _TENANT_ROLES = (ContactRole.TENANT, ContactRole.FORMER_TENANT)
@@ -579,7 +582,10 @@ def create_contact(
     phone: str | None = None,
     address: str | None = None,
     notes: str | None = None,
+    gender: str | None = None,
 ) -> Contact:
+    from app.services.civility import clean as clean_gender  # noqa: PLC0415
+
     try:
         kind = ContactKind(kind)
     except ValueError as exc:
@@ -613,6 +619,7 @@ def create_contact(
         display_name=display_name,
         first_name=first_name,
         last_name=last_name,
+        gender=clean_gender(gender),
         organization_name=organization_name,
         email=email or None,
         phone=phone or None,
@@ -916,6 +923,11 @@ def merge_contacts(session: Session, keep_id: int, drop_id: int) -> Contact:
             session.delete(alias)
     if normalize(keep.display_name) != normalize(drop.display_name):
         add_alias(session, keep_id, drop.display_name, commit=False)
+    from app.models import ContactDocumentRule  # noqa: PLC0415
+
+    for rule in session.exec(select(ContactDocumentRule).where(ContactDocumentRule.contact_id == drop_id)).all():
+        rule.contact_id = keep_id
+        session.add(rule)
     session.delete(drop)
     session.commit()
     session.refresh(keep)
@@ -960,7 +972,13 @@ def link_folder_documents(
             Document.trashed_at.is_(None),
         )
     ).all()
-    for document_id in documents:
+    return link_documents(session, contact_id, list(documents), role=role)
+
+
+def link_documents(session: Session, contact_id: int, document_ids: list[int], *,
+                   role: ContactRole | str | None = None) -> int:
+    """Link these documents to the contact at once, confirmed (a link already there is kept)."""
+    for document_id in document_ids:
         link_document(
             session,
             document_id,
@@ -971,7 +989,7 @@ def link_folder_documents(
             commit=False,
         )
     session.commit()
-    return len(documents)
+    return len(document_ids)
 
 
 def link_application_documents(

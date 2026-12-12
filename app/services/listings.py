@@ -14,6 +14,7 @@ from sqlalchemy import func
 from sqlmodel import Session, select
 
 from app.inventory_enums import InventoryCategory
+from app.services.formatting import euros, number_fr, plural
 from app.models import (
     InventoryItem,
     InventoryRoom,
@@ -143,9 +144,19 @@ def create_from_property(
 
 def description_from_template(session: Session, listing: Listing) -> str:
     template = load_config()["template"]["description"]
+    size = [
+        f"{number_fr(listing.surface_m2)} m²" if listing.surface_m2 else "",
+        plural(listing.rooms_count, "pièce") if listing.rooms_count else "",
+        plural(listing.bedrooms_count, "chambre") if listing.bedrooms_count else "",
+    ]
     values = {
         "title": listing.title or "",
-        "surface_m2": _display_value(listing.surface_m2),
+        "size_line": " · ".join(part for part in size if part),
+        "rent_line": "",
+        "deposit_line": f"Dépôt de garantie : {_money(listing.deposit_cents)} €" if listing.deposit_cents else "",
+        "available_line": f"Disponible le {listing.available_from.strftime('%d/%m/%Y')}."
+        if listing.available_from else "",
+        "surface_m2": number_fr(listing.surface_m2) if listing.surface_m2 is not None else "",
         "rooms_count": _display_value(listing.rooms_count),
         "bedrooms_count": _display_value(listing.bedrooms_count),
         "public_location": listing.public_location or "",
@@ -163,11 +174,14 @@ def description_from_template(session: Session, listing: Listing) -> str:
         if listing.furnished
         else "",
     }
-    return re.sub(
+    if listing.rent_cents:
+        values["rent_line"] = f"Loyer : {values['rent']} €{values['charges_line']}"
+    text = re.sub(
         r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}",
         lambda match: values.get(match.group(1), match.group(0)),
         template,
     )
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
 def furniture_text(session: Session, property_id: int) -> str:
@@ -252,7 +266,7 @@ def readiness(session: Session, listing: Listing) -> dict:
         ("Description dans la limite", bool(listing.description.strip()) and len(listing.description) <= config["description_max_length"]),
         ("Loyer renseigné", listing.rent_cents is not None),
         (
-            f"Au moins {config.get('minimum_photos', 1)} photo(s)",
+            f"Au moins {plural(config.get('minimum_photos', 1), 'photo')}",
             len(photo_count) >= config.get("minimum_photos", 1),
         ),
         ("Classe énergie renseignée", bool(listing.energy_class)),
@@ -398,7 +412,7 @@ def create_photo_zip(
 
 
 def _money(cents: int | None) -> str:
-    return "" if cents is None else f"{cents // 100},{cents % 100:02d}"
+    return "" if cents is None else euros(cents)
 
 
 def _display_value(value: object) -> str:

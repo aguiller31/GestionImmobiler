@@ -9,6 +9,13 @@ proportion of their days, and vacant days stay with the landlord.
 Provisions are the ones *called* (due) for the months of the lease in the
 year, not the ones received: a month left unpaid stays in the rent tracking,
 so it is not counted twice.
+
+The first, partial year of a lease (a tenant arrived in December) can be left to the next year's
+regularisation, which then covers both periods, each prorated on its own expenses. The law asks
+for a yearly regularisation of the provisions (loi du 6 juillet 1989, art. 23) but sets no date:
+the landlord may claim charges for three years (art. 7-1), and when the regularisation comes after
+the end of the year following the one the charges were due for, the tenant may pay it in twelve
+monthly instalments (art. 23, last paragraph).
 """
 
 from __future__ import annotations
@@ -48,9 +55,14 @@ def _split(amount: int, weight: int, total_weight: int) -> int:
     return (amount * weight + total_weight // 2) // total_weight if total_weight else 0
 
 
-def property_statements(session: Session, property_: Property, year: int) -> dict:
+def can_defer(tenant: Tenant, year: int) -> bool:
+    """Only the first year of a lease still running at its end can wait for the next one."""
+    return tenant.lease_start.year == year and (tenant.lease_end is None or tenant.lease_end.year > year)
+
+
+def property_statements(session: Session, property_: Property, year: int, carry: bool = True) -> dict:
     """Regularisation of every lease of the property overlapping ``year``
-    (4 queries)."""
+    (4 queries, plus the previous year's when a lease's first year was deferred to this one)."""
     first, last = _year_bounds(year)
     tenants = [
         tenant for tenant in session.exec(
@@ -74,11 +86,21 @@ def property_statements(session: Session, property_: Property, year: int) -> dic
             .where(RentPayment.month >= f"{year:04d}-01", RentPayment.month <= f"{year:04d}-12")
         ).all():
             payments.setdefault(row.tenant_id, {})[row.month] = row
+        deferred_before: set[int] = set()
         for row in session.exec(
             select(ChargeSettlement)
-            .where(ChargeSettlement.tenant_id.in_(tenant_ids), ChargeSettlement.year == year)
+            .where(ChargeSettlement.tenant_id.in_(tenant_ids), ChargeSettlement.year.in_((year, year - 1)))
         ).all():
-            settlements[row.tenant_id] = row
+            if row.year == year:
+                settlements[row.tenant_id] = row
+            elif row.deferred and carry:
+                deferred_before.add(row.tenant_id)
+    else:
+        deferred_before = set()
+    carried: dict[int, dict] = {}
+    if deferred_before:
+        previous = property_statements(session, property_, year - 1, carry=False)
+        carried = {item["tenant"].id: item for item in previous["statements"] if item["tenant"].id in deferred_before}
 
     total = sum(expense.amount_cents for expense in expenses)
     by_category: dict = {}
@@ -99,23 +121,33 @@ def property_statements(session: Session, property_: Property, year: int) -> dic
         share = sum(item["share"] for item in categories)
         months = _lease_months(tenant, year)
         rows = payments.get(tenant.id, {})
-        provisions = sum(due_amounts(rows.get(month), tenant)[1] for month in months)
+        provisions = sum(due_amounts(rows.get(month), tenant, month)[1] for month in months)
         lease_start = max(first, tenant.lease_start)
         lease_end = min(last, tenant.lease_end) if tenant.lease_end else last
+        own_share = share
+        before = carried.get(tenant.id)
+        if before is not None:  # the first months, deferred from last year
+            share += before["share_cents"]
+            provisions += before["provisions_cents"]
+        row = settlements.get(tenant.id)
+        deferred = row is not None and row.deferred
         statements.append({
             "tenant": tenant,
-            "period_start": lease_start,
+            "carried": before,
+            "deferred": deferred,
+            "can_defer": can_defer(tenant, year),
+            "period_start": before["period_start"] if before else lease_start,
             "period_end": lease_end,
             "days": weight,
             "days_in_year": days_in_year,
             "shared_days": shared_days,
-            "months": len(months),
+            "months": len(months) + (before["months"] if before else 0),
             "categories": categories,
             "share_cents": share,
             "provisions_cents": provisions,
             "balance_cents": share - provisions,
-            "suggested_provision_cents": _split(share, days_in_year, weight * 12) if weight else 0,
-            "settlement": settlements.get(tenant.id),
+            "suggested_provision_cents": _split(own_share, days_in_year, weight * 12) if weight else 0,
+            "settlement": None if deferred else row,
         })
     return {
         "year": year,
@@ -164,6 +196,7 @@ def record_settlement(
         raise ValueError("Cette régularisation est déjà réglée : annulez le règlement pour la modifier.")
     row = row or ChargeSettlement(tenant_id=tenant.id, year=year, charges_share_cents=0,
                                   provisions_cents=0, balance_cents=0)
+    row.deferred = False
     row.charges_share_cents = share_cents
     row.provisions_cents = provisions_cents
     row.balance_cents = share_cents - provisions_cents
@@ -175,9 +208,42 @@ def record_settlement(
 
 
 def get_settlement(session: Session, tenant_id: int, year: int) -> ChargeSettlement | None:
-    return session.exec(
+    """The regularisation recorded for the year (not a deferral, which holds no amount)."""
+    row = session.exec(
         select(ChargeSettlement).where(ChargeSettlement.tenant_id == tenant_id, ChargeSettlement.year == year)
     ).first()
+    return None if row is not None and row.deferred else row
+
+
+def defer(session: Session, tenant: Tenant, year: int, user_id: int | None) -> ChargeSettlement:
+    """Leave the lease's first year to the next year's regularisation."""
+    if not can_defer(tenant, year):
+        raise ValueError("Seule la première année d’un bail en cours peut être reportée sur l’année suivante.")
+    row = session.exec(
+        select(ChargeSettlement).where(ChargeSettlement.tenant_id == tenant.id, ChargeSettlement.year == year)
+    ).first()
+    if row is not None and not row.deferred and row.settled_at is not None:
+        raise ValueError("Cette régularisation est déjà réglée : annulez le règlement pour la reporter.")
+    row = row or ChargeSettlement(tenant_id=tenant.id, year=year, charges_share_cents=0,
+                                  provisions_cents=0, balance_cents=0)
+    row.deferred, row.charges_share_cents, row.provisions_cents, row.balance_cents = True, 0, 0, 0
+    row.created_by = user_id
+    session.add(row)
+    session.commit()
+    return row
+
+
+def undefer(session: Session, tenant: Tenant, year: int) -> None:
+    """Regularise the first year on its own again."""
+    row = session.exec(
+        select(ChargeSettlement).where(ChargeSettlement.tenant_id == tenant.id, ChargeSettlement.year == year)
+    ).first()
+    if row is not None and row.deferred:
+        nxt = get_settlement(session, tenant.id, year + 1)
+        if nxt is not None and nxt.settled_at is not None:
+            raise ValueError(f"La régularisation {year + 1}, qui inclut ces mois, est déjà réglée.")
+        session.delete(row)
+        session.commit()
 
 
 def set_settled(session: Session, row: ChargeSettlement, settled: bool) -> ChargeSettlement:

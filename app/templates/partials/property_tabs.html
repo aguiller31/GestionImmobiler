@@ -1,31 +1,63 @@
-{# Areas of a property, shown on top of every page of that property (base.html). #}
+{# The one tab bar of a property, on top of each of its pages (base.html). « Accueil » shows every
+   area as a tile with its help (partials/app_tiles.html). The first entries are
+   parts of the overview page (« À faire », « Échanges »…): there, ui.js shows them in place
+   ([data-tab-link]); from another page they open the overview on that part (#tab-key). The
+   least used areas sit in « Autres ». #}
 {% from "partials/icons.html" import icon %}
 {% set base_url = "/properties/" ~ property.id %}
 {% set rest = path[base_url|length:] %}
-{% set areas = [
-  ("", "home", "Aperçu"),
-  ("/documents", "file", "Documents"),
-  ("/photos", "image", "Photos"),
-  ("/invoices", "receipt", "Factures"),
-  ("/finances", "euro", "Finances"),
-  ("/contracts", "key", "Contrats"),
-  ("/inventory", "box", "Inventaire"),
-  ("/inspections", "clipboard", "États des lieux"),
-  ("/candidates", "users", "Candidats"),
-  ("/emergency", "alert", "Fiche d’urgence"),
-  ("/sharing", "users", "Partage"),
-] %}
+{% set on_overview = rest == "" %}
 {% set kind_features = property_features(property) %}
-{% set areas = areas|reject("in", [] if kind_features.inventory else [("/inventory", "box", "Inventaire")])|reject("in", [] if kind_features.inspections else [("/inspections", "clipboard", "États des lieux")])|list %}
-<div class="property-bar no-print">
+{# (key, href suffix, icon, label, count) — key set for the parts of the overview page #}
+{% set counts = {
+  "suivi": (tasks.open|length if tasks is defined and tasks and tasks.open is defined else 0),
+  "echanges": (property_contacts|length if property_contacts is defined and property_contacts else 0),
+} %}
+{% set main = [
+  ("accueil", "", "grid", "Accueil"),
+  ("apercu", "", "home", "Aperçu"),
+  ("suivi", "", "calendar", "À faire"),
+  ("echanges", "", "users", "Échanges"),
+  (none, "/documents", "file", "Documents"),
+  (none, "/photos", "image", "Photos"),
+  (none, "/finances", "euro", "Finances"),
+  (none, "/contracts", "key", "Contrats"),
+] %}
+{% if kind_features.inventory %}{% set main = main + [(none, "/inventory", "box", "Inventaire")] %}{% endif %}
+{% if kind_features.inspections %}{% set main = main + [(none, "/inspections", "clipboard", "États des lieux")] %}{% endif %}
+{% set main = main + [(none, "/candidates", "users", "Candidats")] %}
+{% set more = [
+  (none, "/invoices", "receipt", "Factures"),
+  ("projets", "", "bank", "Prêts et annonces"),
+  ("historique", "", "clipboard", "Historique"),
+  (none, "/emergency", "alert", "Fiche d’urgence"),
+  (none, "/sharing", "users", "Partage"),
+] %}
+{% macro entry(key, suffix, name, label) -%}
+  {% if key %}
+    {% set active = on_overview and key == "accueil" %}
+    <a href="{{ base_url }}{% if key != 'accueil' %}#tab-{{ key }}{% endif %}" data-tab-link="{{ key }}"{% if active %} aria-current="page"{% endif %}>{{ icon(name) }} {{ label }}{% if counts.get(key) %} <span class="tab-count">{{ counts[key] }}</span>{% endif %}</a>
+  {% else %}
+    {% set active = rest.startswith(suffix) %}
+    <a href="{{ base_url }}{{ suffix }}"{% if active %} aria-current="page"{% endif %}>{{ icon(name) }} {{ label }}</a>
+  {% endif %}
+{%- endmacro %}
+<div class="property-bar no-print{% if on_overview %} on-overview{% endif %}">
   <a class="property-bar-name" href="{{ base_url }}">{{ property.name }}</a>
   {% if my_role is defined and my_role and my_role.value == "viewer" %}
     <span class="badge" title="Vous pouvez consulter ce bien, pas le modifier">Lecture seule</span>
   {% endif %}
-  <nav aria-label="Espaces du bien {{ property.name }}" class="property-tabs">
-    {% for suffix, name, label in areas %}
-      {% set active = (rest == suffix) if not suffix else rest.startswith(suffix) %}
-      <a href="{{ base_url }}{{ suffix }}"{% if active %} aria-current="page"{% endif %}>{{ icon(name) }} {{ label }}</a>
-    {% endfor %}
-  </nav>
+  <div class="property-bar-row">
+    <nav aria-label="Espaces du bien {{ property.name }}" class="property-tabs">
+      {% for key, suffix, name, label in main %}{{ entry(key, suffix, name, label) }}{% endfor %}
+    </nav>
+    {% set active_more = [] %}
+    {% for key, suffix, name, label in more if not key and rest.startswith(suffix) %}{% set _ = active_more.append(label) %}{% endfor %}
+    <details class="dropdown property-more" data-property-more>
+      <summary{% if active_more %} aria-current="page"{% endif %}>{{ active_more[0] if active_more else 'Autres' }}</summary>
+      <div class="dropdown-menu">
+        {% for key, suffix, name, label in more %}{{ entry(key, suffix, name, label) }}{% endfor %}
+      </div>
+    </details>
+  </div>
 </div>

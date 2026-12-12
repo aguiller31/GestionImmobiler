@@ -154,3 +154,82 @@ def test_update_page_is_for_the_signed_in_admin_only(client_for, session, repos,
     assert "Second version" in page and "1 nouveauté" in page and 'action="/settings/updates/apply"' in page
     stranger = client_for()
     assert stranger.post("/settings/updates/apply", data={"branch": "main", "pull": "1"}).status_code in (401, 403)
+
+
+def test_watcher_reports_each_new_commit_once_on_every_branch(repos, monkeypatch):
+    config = SimpleNamespace(data_dir=repos.config.data_dir)
+    run(repos.dev, "checkout", "-q", "-b", "next")
+    commit(repos.dev, "OLD.md", "old\n", "Older work")
+    run(repos.dev, "push", "-q", "origin", "next")
+    # First check: only takes note of the branches (nothing reported at install).
+    assert updates.check_news(config, repos.server) == [] and updates.news(config) == []
+    # A commit on another branch than the one in service.
+    commit(repos.dev, "NEW.md", "new\n", "Try the new screen")
+    run(repos.dev, "push", "-q", "origin", "next")
+    [item] = updates.check_news(config, repos.server)
+    assert (item["branch"], item["ahead"], item["subject"]) == ("next", 2, "Try the new screen")
+    assert updates.check_news(config, repos.server) == []  # never twice for the same commit
+    # The banner shows it once; the update page still lists it.
+    assert [row["branch"] for row in updates.take_notice(config)] == ["next"]
+    assert updates.take_notice(config) == [] and len(updates.news(config)) == 1
+    updates.dismiss(config)
+    assert updates.news(config) == [] and updates.check_news(config, repos.server) == []
+    # A new commit on main: reported again.
+    run(repos.dev, "checkout", "-q", "main")
+    commit(repos.dev, "README.md", "v2\n", "Second version")
+    run(repos.dev, "push", "-q", "origin", "HEAD:main")
+    assert [row["branch"] for row in updates.check_news(config, repos.server)] == ["main"]
+    # Applied: no longer news.
+    monkeypatch.setattr(updates, "_pip", lambda root: None)
+    updates.apply(SimpleNamespace(data_dir=config.data_dir, backup_dir=None), "main", checkout=False, pull=True,
+                  log=[].append, root=repos.server)
+    updates.check_news(config, repos.server, fetch_first=False)
+    assert [row["branch"] for row in updates.news(config)] == []
+
+
+def test_watcher_banner_and_ignore_for_the_admin(client_for, session, database_engine, repos, monkeypatch):
+    from app.routes import updates as route
+    from app.routes import web
+
+    antoine, marie = create_user(session, "Antoine"), create_user(session, "Marie")
+    on = replace(route.settings, admin_username="antoine", self_update=True, data_dir=repos.config.data_dir)
+    monkeypatch.setattr(route, "settings", on)
+    monkeypatch.setattr(web, "settings", on)
+    updates._save_watch(on, {"seen": {"next": "abc"}, "news": {"next": {
+        "branch": "next", "sha": "abc1234", "ahead": 3, "subject": "New screen", "at": "2026-12-08T10:00:00",
+        "shown": False}}})
+    assert "Mise à jour disponible" not in client_for(marie).get("/").text
+    assert client_for(marie).post("/settings/updates/dismiss").status_code == 403
+    admin = client_for(antoine)
+    page = admin.get("/").text
+    assert "Mise à jour disponible" in page and "New screen" in page and "Mise à jour (1 nouveauté)" in page
+    page = admin.get("/").text
+    assert "Mise à jour disponible" not in page and "Mise à jour (1 nouveauté)" in page  # banner once
+    assert admin.post("/settings/updates/dismiss", headers={"HX-Request": "true"}).status_code == 200
+    assert "nouveauté)" not in admin.get("/").text and updates.news(on) == []
+    # The administrator's devices get a notification too.
+    from app.services import push
+
+    sent = []
+    monkeypatch.setattr(push, "notify_user", lambda session, config, user_id, title, body, url: sent.append((user_id, body, url)))
+    updates._notify_admin(database_engine, on, [{"branch": "next", "ahead": 3, "subject": "New screen"}])
+    assert sent == [(antoine.id, "Nouveautés sur next (3) : New screen", "/settings/updates")]
+
+
+def test_watcher_thread_needs_the_feature_and_a_repository(repos, monkeypatch):
+    calls = []
+    monkeypatch.setattr(updates.threading, "Thread", lambda **kwargs: calls.append(kwargs) or SimpleNamespace(
+        start=lambda: None, is_alive=lambda: True, join=lambda timeout=None: None))
+    base = SimpleNamespace(self_update=True, admin_username="antoine", update_check_sec=30,
+                           data_dir=repos.config.data_dir)
+    updates.start_update_watcher(None, replace_ns(base, update_check_sec=0), repos.server)
+    updates.start_update_watcher(None, replace_ns(base, self_update=False), repos.server)
+    updates.start_update_watcher(None, base, repos.server / "missing")
+    assert calls == []
+    updates.start_update_watcher(None, base, repos.server)
+    assert [call["name"] for call in calls] == ["update-watch"]
+    updates.stop_update_watcher()
+
+
+def replace_ns(namespace, **changes):
+    return SimpleNamespace(**{**vars(namespace), **changes})

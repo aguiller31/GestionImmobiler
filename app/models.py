@@ -16,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    event,
     text,
 )
 from sqlmodel import Field, SQLModel
@@ -155,6 +156,9 @@ class User(SQLModel, table=True):
     call_import_dir: str | None = Field(default=None, max_length=500)
     # Landlord postal address printed on rent receipts (quittances).
     postal_address: str | None = Field(default=None, max_length=300)
+    # A handwritten signature is saved (user_signatures): known without loading the image, so
+    # every page can offer « Avec ma signature » without a query (services/signature.py).
+    has_signature: bool = Field(default=False)
     # Profile printed on documents (receipts, leases, letters): « Prénom Nom », phone, e-mail.
     first_name: str | None = Field(default=None, max_length=100)
     last_name: str | None = Field(default=None, max_length=100)
@@ -168,6 +172,13 @@ class User(SQLModel, table=True):
     # None = the default list.
     candidate_docs_tenant: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     candidate_docs_guarantor: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    # « Mes modèles » (services/user_templates.py): the lease's suggestions and clauses, the
+    # letters' defaults and phrases, as this user changed them. None = as the application offers.
+    template_prefs: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    # Weekly e-mail summary (services/digest.py): unpaid rents and the week's deadlines, on Mondays.
+    weekly_digest: bool = Field(default=False)
+    # Agenda reminder to answer a candidate after so many days without news from us (0: none).
+    candidate_reply_days: int = Field(default=7)
 
 
 class Contact(SQLModel, table=True):
@@ -187,6 +198,8 @@ class Contact(SQLModel, table=True):
     display_name: str = Field(max_length=200, index=True)
     first_name: str | None = Field(default=None, max_length=100)
     last_name: str | None = Field(default=None, max_length=100)
+    # female, male, other or unknown (services/civility.py): « Madame », « Monsieur » in letters.
+    gender: str = Field(default="unknown", sa_column=Column(String(10), nullable=False, server_default="unknown"))
     organization_name: str | None = Field(default=None, max_length=200)
     email: str | None = Field(default=None, max_length=254, index=True)
     phone: str | None = Field(default=None, max_length=50)
@@ -218,6 +231,8 @@ class Contact(SQLModel, table=True):
     # Created for a rental candidate (services/candidate_contacts.py): deleted with the candidate
     # unless they become a tenant.
     temporary: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default=text("0")))
+    # Last sent to the owner's Nextcloud address book (services/carddav.py).
+    carddav_sent_at: datetime | None = Field(default=None)
 
 
 class ContactAlias(SQLModel, table=True):
@@ -279,6 +294,25 @@ class ContactProperty(SQLModel, table=True):
     notes: str | None = Field(default=None, max_length=2000)
     # The contact no longer holds this role (« ancien syndic »): see services/contact_roles.py.
     former: bool = Field(default=False)
+
+
+class ContactDocumentRule(SQLModel, table=True):
+    """A search of the documents saved on a contact: the documents it finds, now and later, are
+    linked to the contact (services/contact_rules.py)."""
+
+    __tablename__ = "contact_document_rules"
+
+    id: int | None = Field(default=None, primary_key=True)
+    contact_id: int = Field(
+        sa_column=Column(Integer, ForeignKey("contacts.id", ondelete="CASCADE"), nullable=False, index=True)
+    )
+    user_id: int = Field(
+        sa_column=Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    )
+    # The search, as the fields of the page of all documents (JSON object of non-empty values).
+    filters: str = Field(default="{}")
+    role: str | None = Field(default=None, max_length=40)
+    created_at: datetime = Field(default_factory=utcnow, sa_column=Column(DateTime, nullable=False))
 
 
 class DocumentContact(SQLModel, table=True):
@@ -381,8 +415,15 @@ class Property(SQLModel, table=True):
     surface_m2: float | None = Field(default=None)
     floor: str | None = Field(default=None, max_length=50)
     purchase_price_cents: int | None = Field(default=None)
+    # Notary fees (« frais de notaire »): an amount, or a share of the price in basis points
+    # (750 = 7,5 %); see services/properties.notary_fees.
+    notary_fees_cents: int | None = Field(default=None)
+    notary_fees_bp: int | None = Field(default=None)
     purchase_date: date | None = Field(default=None)
     is_furnished: bool | None = Field(default=None)
+    # Description of the home for its leases (habitat, heating, annexes, equipment… as JSON, with
+    # the suggestions ticked): typed once here, it fills every lease (services/lease_doc.py).
+    lease_details: str | None = Field(default=None)
     # A parking space closed by walls and a door (« box »): it then has an inventory and check-in reports.
     enclosed: bool = Field(default=False)
     # Rent control (encadrement des loyers), monthly rent per m² excluding charges, in cents.
@@ -512,6 +553,8 @@ class InventoryItemPhoto(SQLModel, table=True):
         )
     )
     sort_order: int = Field(default=0)
+    # Crop and drawing for this item (JSON, services/photo_edits.py): the photo file is untouched.
+    edits: str | None = Field(default=None)
 
 
 class Inspection(SQLModel, table=True):
@@ -996,6 +1039,8 @@ class Tenant(SQLModel, table=True):
     last_rent_revision: date | None = Field(default=None)
     # Anniversary on which the landlord chose not to revise the rent.
     revision_skipped_on: date | None = Field(default=None)
+    # Day the tenant's home insurance certificate was last received (asked again a year later).
+    insurance_checked_on: date | None = Field(default=None)
     # Send by e-mail, automatically, the payment notice before each due date and the receipt
     # once the month is paid.
     auto_notice: bool = Field(default=False)
@@ -1042,6 +1087,9 @@ class RentPayment(SQLModel, table=True):
     # paid (is_paid) once it reaches rent + charges. None on rows from before
     # v10: a paid month counts as fully received.
     received_cents: int | None = Field(default=None, ge=0)
+    # The security deposit asked with the first month of a lease (paid at signing with the
+    # rent of the first days); never counted as rent.
+    deposit_cents: int | None = Field(default=None, ge=0)
 
 
 class Event(SQLModel, table=True):
@@ -1069,6 +1117,11 @@ class Event(SQLModel, table=True):
     date: date
     title: str = Field(max_length=150)
     description: str | None = Field(default=None, max_length=5000)
+    # Optional details: times « HH:MM » (local), where, and who takes part.
+    start_time: str | None = Field(default=None, max_length=5)
+    end_time: str | None = Field(default=None, max_length=5)
+    location: str | None = Field(default=None, max_length=200)
+    people: str | None = Field(default=None, max_length=300)
 
 
 class Document(SQLModel, table=True):
@@ -1121,6 +1174,8 @@ class Document(SQLModel, table=True):
         )
     )
     doc_date: date | None = Field(default=None)
+    # True while doc_date is only the import date put in by default (no date was given).
+    date_is_default: bool = Field(default=False)
     amount_cents: int | None = Field(default=None)
     supplier: str | None = Field(default=None, max_length=200)
     uploaded_by: int = Field(
@@ -1137,6 +1192,14 @@ class Document(SQLModel, table=True):
     )
     notes: str | None = Field(default=None)
     is_sensitive: bool = Field(default=False)
+
+
+@event.listens_for(Document, "before_insert")
+def _default_document_date(_mapper, _connection, document: Document) -> None:
+    """A document imported without a date is dated by its import day, marked as a default."""
+    if document.doc_date is None:
+        document.doc_date = date.today()
+        document.date_is_default = True
 
 
 class DocumentText(SQLModel, table=True):
@@ -1622,6 +1685,9 @@ class Expense(SQLModel, table=True):
     amount_cents: int = Field(ge=0)
     # Charges the landlord can ask back from the tenant (charges récupérables).
     recoverable: bool = Field(default=False)
+    # Deductible share in basis points (10 000 = 100 %); None: automatic, from the category and
+    # the property's regime (services/deductibility.py).
+    deductible_bp: int | None = Field(default=None)
     company: str | None = Field(default=None, max_length=200)
     company_address: str | None = Field(default=None, max_length=300)
     notes: str | None = Field(default=None)
@@ -1650,6 +1716,10 @@ class Task(SQLModel, table=True):
     property_id: int = Field(sa_column=_fk("properties.id", "CASCADE", nullable=False))
     title: str = Field(max_length=200)
     due_date: date | None = Field(default=None)
+    due_time: str | None = Field(default=None, max_length=5)  # « HH:MM », local
+    location: str | None = Field(default=None, max_length=200)
+    people: str | None = Field(default=None, max_length=300)
+    notes: str | None = Field(default=None, max_length=2000)
     done_at: datetime | None = Field(default=None)  # naive UTC
     created_at: datetime = Field(
         default_factory=utcnow, sa_column=Column(DateTime, nullable=False)
@@ -1677,6 +1747,9 @@ class ChargeSettlement(SQLModel, table=True):
     created_by: int | None = Field(
         default=None, sa_column=_fk("users.id", "SET NULL", nullable=True, index=False)
     )
+    # The first (partial) year of a lease left to the next year's regularisation, which then
+    # covers both (services/charges.py): no amount is kept on this row.
+    deferred: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default="0"))
 
 
 class CalendarAccount(SQLModel, table=True):
@@ -1702,6 +1775,9 @@ class CalendarAccount(SQLModel, table=True):
     # Accept a self-signed / unknown HTTPS certificate (local servers).
     allow_insecure_tls: bool = Field(default=False)
     app_url: str | None = Field(default=None, max_length=500)  # links back to the app
+    # Address book contacts are sent to (services/carddav.py); None: Nextcloud's « Contacts ».
+    contacts_addressbook: str | None = Field(default=None, max_length=100)
+    contacts_href: str | None = Field(default=None, max_length=1000)  # resolved when first sending
     last_sync_at: datetime | None = Field(default=None)
     last_error: str | None = Field(default=None, max_length=500)
     last_error_at: datetime | None = Field(default=None)
@@ -2002,6 +2078,56 @@ class UserSignature(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=utcnow)
 
 
+class BankAccount(SQLModel, table=True):
+    """A bank account of a user (services/bank_accounts.py), whose details are given in the
+    e-mails asking for a payment, with the RIB document of the bank attached when there is one
+    (kept here, small: a PDF or an image)."""
+
+    __tablename__ = "bank_accounts"
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    label: str = Field(max_length=80)
+    holder: str = Field(max_length=150)
+    iban: str = Field(max_length=34)  # without spaces, upper case
+    bic: str | None = Field(default=None, max_length=11)
+    bank: str | None = Field(default=None, max_length=120)
+    is_default: bool = Field(default=False)
+    doc: bytes | None = Field(default=None, sa_column=Column(LargeBinary, nullable=True))
+    doc_name: str | None = Field(default=None, max_length=200)
+    doc_mime: str | None = Field(default=None, max_length=60)
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class Checklist(SQLModel, table=True):
+    """A user's own list of things to do and to bring for one kind of appointment (lease signing,
+    inspections, visits…), in place of the application's list (services/checklists.py)."""
+
+    __tablename__ = "checklists"
+    __table_args__ = (UniqueConstraint("user_id", "kind", name="uq_checklist_user_kind"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    kind: str = Field(max_length=20)
+    items: str = Field(sa_column=Column(Text, nullable=False))  # JSON [{"text", "bring"}]
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class ChecklistRun(SQLModel, table=True):
+    """What a user ticked for one appointment of the agenda (``ref``: its uid, « event-12 »),
+    and the list chosen for it when not the one guessed (``kind`` « none »: no list)."""
+
+    __tablename__ = "checklist_runs"
+    __table_args__ = (UniqueConstraint("user_id", "ref", name="uq_checklist_run_user_ref"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    ref: str = Field(max_length=80)
+    kind: str | None = Field(default=None, max_length=20)
+    done: str | None = Field(default=None, sa_column=Column(Text, nullable=True))  # JSON [text]
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
 class AccessItem(SQLModel, table=True):
     """A key, badge or remote of a property, and who holds it (a tenant, or the landlord)."""
 
@@ -2061,6 +2187,11 @@ class Letter(SQLModel, table=True):
     candidate_id: int | None = Field(default=None, sa_column=_fk("candidates.id", "CASCADE", nullable=True))
     # Any other contact (message written from their « Échanges »).
     contact_id: int | None = Field(default=None, sa_column=_fk("contacts.id", "CASCADE", nullable=True))
+    # A recipient typed by hand (« Autre »), who is in none of the lists: name (an empty string
+    # means « Autre » was chosen but not filled in yet), postal address and e-mail.
+    other_name: str | None = Field(default=None, max_length=200)
+    other_address: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    other_email: str | None = Field(default=None, max_length=254)
     options: str = Field(default="{}", sa_column=Column(Text, nullable=False, server_default="{}"))
     subject: str | None = Field(default=None, max_length=200)
     body: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
@@ -2069,3 +2200,68 @@ class Letter(SQLModel, table=True):
     sent_on: date | None = Field(default=None)
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
+
+
+class TemplateShare(SQLModel, table=True):
+    """Templates of « Mes modèles » sent by a user to another one (services/template_sharing.py):
+    a copy of the parts chosen when sent (``payload``, JSON), offered to the recipient who adds
+    them to their own, replaces theirs or ignores them; the row goes once answered."""
+
+    __tablename__ = "template_shares"
+
+    id: int | None = Field(default=None, primary_key=True)
+    from_user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    to_user_id: int = Field(sa_column=_fk("users.id", "CASCADE", nullable=False))
+    payload: str = Field(default="{}", sa_column=Column(Text, nullable=False, server_default="{}"))
+    message: str | None = Field(default=None, max_length=500)
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class InspectionSignature(SQLModel, table=True):
+    """A signature of a check-in/out report, drawn on screen on the day (« on_site ») or from the
+    signing link sent to the tenant (« remote »). ``report_hash`` is the SHA-256 of the report's
+    content when it was signed (services/inspection_signing.py), so that a later change shows."""
+
+    __tablename__ = "inspection_signatures"
+
+    id: int | None = Field(default=None, primary_key=True)
+    inspection_id: int = Field(sa_column=_fk("inspections.id", "CASCADE", nullable=False))
+    role: str = Field(max_length=10)  # landlord, tenant
+    name: str = Field(max_length=200)
+    jpeg: bytes = Field(sa_column=Column(LargeBinary, nullable=False))
+    width: int
+    height: int
+    method: str = Field(default="on_site", max_length=10)  # on_site, remote
+    report_hash: str = Field(max_length=64)
+    ip: str | None = Field(default=None, max_length=45)
+    signed_at: datetime = Field(default_factory=utcnow)
+
+
+class InspectionSigningLink(SQLModel, table=True):
+    """A link sent to the tenant to read and sign a report from home. Only the token's SHA-256 is
+    kept; the link works once, until it expires."""
+
+    __tablename__ = "inspection_signing_links"
+
+    id: int | None = Field(default=None, primary_key=True)
+    inspection_id: int = Field(sa_column=_fk("inspections.id", "CASCADE", nullable=False))
+    token_hash: str = Field(max_length=64, index=True)
+    name: str = Field(max_length=200)
+    email: str | None = Field(default=None, max_length=254)
+    created_at: datetime = Field(default_factory=utcnow)
+    expires_at: datetime
+    used_at: datetime | None = Field(default=None)
+
+
+class InspectionRemark(SQLModel, table=True):
+    """What the tenant asks to add to a signed entry report: within 10 days, or during the first
+    month of the heating period for the heating (article 3-2 of the loi du 6 juillet 1989)."""
+
+    __tablename__ = "inspection_remarks"
+
+    id: int | None = Field(default=None, primary_key=True)
+    inspection_id: int = Field(sa_column=_fk("inspections.id", "CASCADE", nullable=False))
+    author: str = Field(max_length=200)
+    text: str = Field(max_length=3000)
+    heating: bool = Field(default=False)
+    created_at: datetime = Field(default_factory=utcnow)

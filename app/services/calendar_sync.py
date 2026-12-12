@@ -41,9 +41,11 @@ from app.models import (
     Property,
     PropertyMember,
     Task,
+    User,
 )
-from app.services.agenda import _fold, _ics_escape, upcoming
+from app.services.agenda import _fold, _ics_escape, ics_span, reply_days, upcoming
 from app.services.text import normalize
+from app.services.formatting import s
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +89,10 @@ def parse_account_form(form, existing: CalendarAccount | None = None) -> dict:
         "sync_deadlines": form.get("sync_deadlines") == "1",
         "sync_tasks": form.get("sync_tasks") == "1",
         "allow_insecure_tls": form.get("allow_insecure_tls") == "1",
+        "contacts_addressbook": str(form.get("contacts_addressbook", "")).strip() or None,
     }
+    if values["contacts_addressbook"] and len(values["contacts_addressbook"]) > 100:
+        raise ValueError("Le nom du carnet d’adresses ne peut pas dépasser 100 caractères.")
     if not values["username"] or len(values["username"]) > 254:
         raise ValueError("Indiquez votre identifiant Nextcloud.")
     for field in ("events_calendar", "tasks_calendar"):
@@ -104,11 +109,14 @@ def parse_account_form(form, existing: CalendarAccount | None = None) -> dict:
         values["server_url"] != existing.server_url or values["username"] != existing.username
     ):
         values["events_href"] = values["tasks_href"] = None  # another server: find the calendars again
+        values["contacts_href"] = None
     if existing is not None:
         if normalize(values["events_calendar"]) != normalize(existing.events_calendar):
             values["events_href"] = None
         if normalize(values["tasks_calendar"]) != normalize(existing.tasks_calendar):
             values["tasks_href"] = None
+        if normalize(values["contacts_addressbook"] or "") != normalize(existing.contacts_addressbook or ""):
+            values["contacts_href"] = None
     return values
 
 
@@ -176,6 +184,10 @@ class Client:
 
     def request(self, method: str, url: str, body: str | bytes | None = None,
                 headers: dict | None = None, ok=(200, 201, 204, 207)):
+        from app.services import demo
+
+        if demo.active():
+            raise CalDavError(demo.OFFLINE)
         if isinstance(body, str):
             body = body.encode("utf-8")
         token = base64.b64encode(
@@ -332,21 +344,27 @@ def _link(account: CalendarAccount, path: str) -> str:
     return (account.app_url or "").rstrip("/") + path if account.app_url else ""
 
 
-def event_ics(uid: str, day: date, title: str, property_: Property, detail: str | None, link: str) -> str:
-    description = "\n".join(part for part in (detail, link) if part)
+def event_ics(uid: str, day: date, title: str, property_: Property, detail: str | None, link: str,
+              start_time: str | None = None, end_time: str | None = None, location: str | None = None,
+              people: str | None = None, checklist: dict | None = None) -> str:
+    from app.services import checklists
+
+    description = "\n".join(part for part in (
+        detail, f"Avec : {people}" if people else "", checklists.text(checklist) if checklist else "", link) if part)
     lines = [
         "BEGIN:VEVENT",
         f"UID:{uid}",
         f"DTSTAMP:{_stamp()}",
-        f"DTSTART;VALUE=DATE:{day.strftime('%Y%m%d')}",
-        f"DTEND;VALUE=DATE:{(day + timedelta(days=1)).strftime('%Y%m%d')}",
+        *ics_span(day, start_time, end_time),
         f"SUMMARY:{_ics_escape(title + ' — ' + property_.name)}",
-        f"LOCATION:{_ics_escape(property_.address)}",
+        f"LOCATION:{_ics_escape(location or property_.address)}",
         f"CATEGORIES:{_ics_escape(property_.name)}",
-        "TRANSP:TRANSPARENT",
+        # A timed appointment shows as busy; an all-day reminder does not.
+        "TRANSP:OPAQUE" if start_time else "TRANSP:TRANSPARENT",
     ]
     if description:
         lines.append(f"DESCRIPTION:{_ics_escape(description)}")
+    lines += checklists.ics_alarms({"title": title, "time": start_time, "checklist": checklist})
     lines.append("END:VEVENT")
     return _calendar(lines)
 
@@ -359,15 +377,20 @@ def task_ics(uid: str, task: Task, property_: Property, link: str) -> str:
         f"SUMMARY:{_ics_escape(task.title + ' — ' + property_.name)}",
         f"CATEGORIES:{_ics_escape(property_.name)}",
     ]
-    if task.due_date:
+    if task.due_date and task.due_time:
+        lines.append(f"DUE:{task.due_date.strftime('%Y%m%d')}T{task.due_time.replace(':', '')}00")
+    elif task.due_date:
         lines.append(f"DUE;VALUE=DATE:{task.due_date.strftime('%Y%m%d')}")
+    if task.location:
+        lines.append(f"LOCATION:{_ics_escape(task.location)}")
     if task.done_at:
         lines += ["STATUS:COMPLETED", "PERCENT-COMPLETE:100",
                   f"COMPLETED:{task.done_at.strftime('%Y%m%dT%H%M%SZ')}"]
     else:
         lines.append("STATUS:NEEDS-ACTION")
-    if link:
-        lines.append(f"DESCRIPTION:{_ics_escape(link)}")
+    description = "\n".join(part for part in (task.notes, f"Avec : {task.people}" if task.people else "", link) if part)
+    if description:
+        lines.append(f"DESCRIPTION:{_ics_escape(description)}")
     lines.append("END:VTODO")
     return _calendar(lines)
 
@@ -427,22 +450,33 @@ def desired_items(session: Session, account: CalendarAccount, today: date | None
     items: dict[str, dict] = {}
     if not ids:
         return items
+    from app.services import checklists
+
     if account.sync_events:
-        for event in session.exec(
+        events = session.exec(
             select(Event).where(Event.property_id.in_(ids), Event.date >= today - timedelta(days=EVENTS_SINCE_DAYS))
-        ).all():
+        ).all()
+        # The list of things to do and bring (services/checklists.py), only for coming events.
+        lists = {item["uid"]: item["checklist"] for item in checklists.attach(session, account.user_id, [
+            {"uid": f"event-{event.id}", "kind": "event", "title": event.title,
+             "event_kind": getattr(event.kind, "value", event.kind)} for event in events if event.date >= today])}
+        for event in events:
             uid = f"event-{event.id}@gestion-immobiliere"
             items[uid] = {"kind": "event", "source_id": event.id, "ics": event_ics(
                 uid, event.date, event.title, by_id[event.property_id], event.description,
-                _link(account, f"/properties/{event.property_id}#sec-events"))}
+                _link(account, f"/properties/{event.property_id}#sec-events"),
+                event.start_time, event.end_time, event.location, event.people,
+                checklist=lists.get(f"event-{event.id}"))}
     if account.sync_deadlines:
-        for item in upcoming(session, properties, today, horizon_days=DEADLINE_HORIZON_DAYS):
-            if item["kind"] in {"event", "task"}:
-                continue
+        deadlines = [item for item in upcoming(session, properties, today, horizon_days=DEADLINE_HORIZON_DAYS,
+                                             reply_days=reply_days(session.get(User, account.user_id)))
+                     if item["kind"] not in {"event", "task"}]
+        for item in checklists.attach(session, account.user_id, deadlines):
             uid = f"{item['uid']}@gestion-immobiliere"
             items[uid] = {"kind": "deadline", "source_id": None, "ics": event_ics(
                 uid, item["date"], item["title"], by_id[item["property_id"]], item["detail"],
-                _link(account, item["url"]))}
+                _link(account, item["url"]), item.get("time"), item.get("end_time"), item.get("location"),
+                item.get("people"), checklist=item["checklist"])}
     if account.sync_tasks:
         since = _utcnow() - timedelta(days=DONE_TASKS_DAYS)
         for task in session.exec(
@@ -590,7 +624,7 @@ def sync_account(session: Session, account: CalendarAccount, *, timeout: int = 2
 def check_connection(account: CalendarAccount, *, timeout: int = 20, transport=None) -> str:
     calendars = Client(account, timeout=timeout, transport=transport).calendars()
     names = ", ".join(sorted(item["name"] for item in calendars)[:8])
-    return f"Connexion réussie : {len(calendars)} agenda(s) trouvé(s){' (' + names + ')' if names else ''}."
+    return f"Connexion réussie : {len(calendars)} agenda{s(len(calendars))} trouvé{s(len(calendars))}{' (' + names + ')' if names else ''}."
 
 
 def forget_items(session: Session, account: CalendarAccount) -> None:

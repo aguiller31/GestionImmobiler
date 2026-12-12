@@ -19,6 +19,7 @@ from app.models import (
     InspectionRoom,
     InspectionStatus,
     InventoryItem,
+    InventoryItemPhoto,
     InventoryRoom,
     Photo,
     Property,
@@ -687,6 +688,56 @@ def unlink_photo(session: Session, inspection_id: int, link_id: int) -> None:
     session.commit()
 
 
+def inventory_photo_counts(session: Session, inspection_id: int) -> dict[int, int]:
+    """Number of photos of each inventory item the report's elements come from (one query)."""
+    from sqlalchemy import func  # noqa: PLC0415
+
+    rows = session.exec(
+        select(InventoryItemPhoto.item_id, func.count(InventoryItemPhoto.photo_id))
+        .join(InspectionItem, InspectionItem.inventory_item_id == InventoryItemPhoto.item_id)
+        .where(InspectionItem.inspection_id == inspection_id)
+        .group_by(InventoryItemPhoto.item_id)
+    ).all()
+    return dict(rows)
+
+
+def inventory_photos_for_item(session: Session, item: InspectionItem) -> list[tuple[str, list[dict]]]:
+    """Photos of the inventory to reuse for an element of a report, instead of taking new ones.
+
+    First those of the inventory item the element comes from, then those of the other items of
+    the same inventory room, each photo once, with the crop and drawing it has in the inventory
+    (to show it the same way). Empty for an element added during the visit.
+    """
+    from app.services import photo_edits  # noqa: PLC0415
+
+    source = session.get(InventoryItem, item.inventory_item_id) if item.inventory_item_id else None
+    if source is None:
+        return []
+    rows = session.exec(
+        select(InventoryItemPhoto.item_id, InventoryItemPhoto.photo_id, InventoryItemPhoto.edits, InventoryItem.label)
+        .join(InventoryItem, InventoryItem.id == InventoryItemPhoto.item_id)
+        .where(InventoryItem.room_id == source.room_id)
+        .order_by(InventoryItem.sort_order, InventoryItem.id, InventoryItemPhoto.sort_order, InventoryItemPhoto.id)
+    ).all()
+    own: list[dict] = []
+    others: list[dict] = []
+    seen: set[int] = set()
+    for owner in (True, False):
+        for item_id, photo_id, edits, label in rows:
+            if (item_id == source.id) != owner or photo_id in seen:
+                continue
+            seen.add(photo_id)
+            entry = {"photo_id": photo_id, "label": label, "view": photo_edits.view(edits) if edits else None}
+            (own if owner else others).append(entry)
+    groups = []
+    if own:
+        groups.append(("Cet objet" if others else "", own))
+    if others:
+        room = session.get(InventoryRoom, source.room_id)
+        groups.append((f"Autres objets de la pièce « {room.name} »" if room else "Autres objets de la pièce", others))
+    return groups
+
+
 def list_inspections(
     session: Session, property_id: int, tenant_id: int | None = None
 ) -> list[Inspection]:
@@ -763,6 +814,10 @@ def get_inspection_bundle(session: Session, inspection_id: int) -> dict:
         "photos": photos,
         "photos_by_item": _group_links(links, "item_id"),
         "photos_by_room": _group_links(links, "room_id"),
+        # Photos of the room itself, not of one of its elements or problems (fill page).
+        "room_photos": _group_links(
+            [link for link in links if link.item_id is None and link.issue_id is None], "room_id"
+        ),
         "photos_by_issue": _group_links(links, "issue_id"),
         "photos_by_meter": {
             meter.id: [
@@ -948,3 +1003,43 @@ def attach_source_document(
 
 def cost_cents_to_euros(cents: int | None) -> str:
     return f"{Decimal(cents or 0) / 100:.2f}"
+
+
+# Surfaces every room has, added to a blank paper form unless the inventory already lists them.
+BLANK_FORM_SURFACES = ("Sol", "Murs", "Plafond", "Portes", "Fenêtres", "Prises et interrupteurs")
+
+
+def blank_form(session: Session, property_id: int, surfaces: bool = True) -> list[dict]:
+    """The rooms of a paper report to fill by hand, from the property's inventory.
+
+    One entry per inventory room, in its order: ``{"name", "items": [{"label", "quantity",
+    "condition", "notes"}]}``. The items are the active inventory items with their quantity, their
+    condition and notes in the inventory (what the landlord states on the contradictory form;
+    ``None`` for the standard surfaces); with ``surfaces``, the room's
+    floor, walls, ceiling… come first unless the inventory already has an item of that name.
+    Two queries whatever the size of the inventory.
+    """
+    rooms = list(session.exec(
+        select(InventoryRoom).where(InventoryRoom.property_id == property_id)
+        .order_by(InventoryRoom.sort_order, InventoryRoom.id)
+    ).all())
+    items = session.exec(
+        select(InventoryItem)
+        .where(InventoryItem.property_id == property_id, InventoryItem.is_active.is_(True))
+        .order_by(InventoryItem.sort_order, InventoryItem.id)
+    ).all()
+    by_room: dict[int, list[InventoryItem]] = {}
+    for item in items:
+        by_room.setdefault(item.room_id, []).append(item)
+    result = []
+    for room in rooms:
+        room_items = by_room.get(room.id, [])
+        known = {item.label_norm for item in room_items}
+        entries = []
+        if surfaces:
+            entries = [{"label": label, "quantity": None, "condition": None, "notes": ""} for label in BLANK_FORM_SURFACES
+                       if normalize(label) not in known]
+        entries += [{"label": item.label, "quantity": item.quantity, "condition": item.condition,
+                     "notes": (item.notes or "").strip()} for item in room_items]
+        result.append({"name": room.name, "items": entries})
+    return result

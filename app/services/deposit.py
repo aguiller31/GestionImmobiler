@@ -93,10 +93,12 @@ def parse_form(form) -> dict:
 
 
 def statement(tenant: Tenant, deductions: list[dict], conform: bool, keys_returned: date | None,
-              returned_on: date | None, today: date | None = None) -> dict:
+              returned_on: date | None, today: date | None = None, standalone: bool = False) -> dict:
+    """``standalone``: a parking space or a cellar rented on its own follows its contract and
+    the Code civil: no legal deadline nor late-return increase of article 22."""
     today = today or date.today()
     keys = keys_returned or tenant.lease_end
-    due = deadline(keys, conform) if keys else None
+    due = deadline(keys, conform) if keys and not standalone else None
     paid_on = returned_on or today
     months = late_months(due, paid_on) if due else 0
     penalty = months * tenant.rent_cents // 10
@@ -115,6 +117,7 @@ def statement(tenant: Tenant, deductions: list[dict], conform: bool, keys_return
         "penalty_cents": penalty,
         "total_to_pay_cents": max(0, refund) + penalty,
         "returned_on": returned_on,
+        "standalone": standalone,
     }
 
 
@@ -126,6 +129,9 @@ def save(session: Session, tenant: Tenant, values: dict) -> None:
     tenant.deposit_keys_returned = values["keys_returned"]
     tenant.deposit_returned_on = values["returned_on"]
     session.add(tenant)
+    from app.services.guarantees import follow_lease  # noqa: PLC0415
+
+    follow_lease(session, tenant, commit=False)  # the keys returned may have ended the lease
     session.commit()
 
 
@@ -142,7 +148,8 @@ def statement_pdf(landlord: User, property_: Property, tenant: Tenant, data: dic
         Line(f"Bailleur : {', '.join([display_name(landlord, property_), *landlord_lines(landlord, property_)])}", space_before=14),
         Line(f"Locataire : {', '.join([tenant.name, *tenant_address(tenant, property_)])}"),
         Line(f"Bail du {fr(tenant.lease_start)} au {fr(tenant.lease_end)} — clés remises le {fr(data['keys_returned'])}"),
-        Line("État des lieux de sortie " + ("conforme à celui d’entrée : délai d’un mois."
+        Line("Restitution selon les conditions du contrat de location (Code civil)." if data.get("standalone") else
+             "État des lieux de sortie " + ("conforme à celui d’entrée : délai d’un mois."
                                             if data["conform"] else "différent de celui d’entrée : délai de deux mois.")
              + f" Restitution due au plus tard le {fr(data['deadline'])}."),
         Line(f"Dépôt de garantie versé : {_euros(data['deposit_cents'])}", bold=True, space_before=12),

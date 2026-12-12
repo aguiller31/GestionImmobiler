@@ -1,13 +1,15 @@
 [template]
+# Placeholders without a value leave no gap: {size_line}, {rent_line}, {deposit_line} and {available_line}
+# disappear when empty, and blank lines are merged.
 description = """À louer : {title}
 
-{surface_m2} m² · {rooms_count} pièce(s) · {bedrooms_count} chambre(s)
+{size_line}
 {public_location}
-Loyer : {rent} €{charges_line}
-Dépôt de garantie : {deposit} €
+{rent_line}
+{deposit_line}
 
 {furniture_list}
-Disponible le {available_from}."""
+{available_line}"""
 
 [platforms.leboncoin]
 verification = "À vérifier sur la plateforme"

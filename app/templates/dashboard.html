@@ -5,7 +5,7 @@
   {% set kind_labels = {'apartment': 'Appartement', 'parking': 'Parking', 'cellar': 'Cave', 'other': 'Autre'} %}
   <div class="page-heading dashboard-heading">
     <div>
-      <h1>Mes biens</h1>
+      <h1>Accueil</h1>
       {% if current_user %}<p class="page-intro">Bonjour {{ current_user.name }}{% if properties %}, voici où en sont vos locations.{% else %}.{% endif %}</p>{% endif %}
     </div>
     {% if current_user %}<a role="button" href="/properties/new">{{ icon('plus') }} Ajouter un bien</a>{% endif %}
@@ -48,7 +48,7 @@
     {% endif %}
     {% if rent_alerts %}
       <article class="rent-alert" role="alert" aria-labelledby="rent-alerts-title">
-        <h2 id="rent-alerts-title">{{ icon('alert') }} Loyers en retard ({{ rent_alerts|length }})</h2>
+        <h2 id="rent-alerts-title" data-help="Loyers dont la date est passée sans paiement complet. Enregistrez un paiement ou envoyez une relance depuis le bien.">{{ icon('alert') }} Loyers en retard ({{ rent_alerts|length }})</h2>
         <ul class="rent-alert-list">
           {% for alert in rent_alerts %}
             <li>
@@ -66,8 +66,18 @@
       </article>
     {% endif %}
 
+    {% from "partials/app_tiles.html" import app_tiles %}
+    {% if home_apps %}
+      <section class="app-home" aria-labelledby="app-home-title">
+        <h2 id="app-home-title">Que voulez-vous faire ?</h2>
+        <p class="muted">Chaque partie de l’application est présentée ici. Cliquez sur une tuile pour l’ouvrir, ou sur « ? » (ou survolez-la) pour savoir à quoi elle sert. Le menu de gauche mène aux mêmes endroits.</p>
+        {{ app_tiles(home_apps, "home", "Parties de l’application") }}
+      </section>
+    {% endif %}
+
     <div class="dashboard-layout">
       <div class="dashboard-main">
+        <h2 id="mes-biens" class="section-title">Mes biens <small class="muted">— chacun a sa page d’accueil avec ses propres espaces</small></h2>
     {% if properties %}
         <div class="property-grid">
           {% for property in properties %}
@@ -79,12 +89,12 @@
                 {% if cover %}
                   <img class="property-card-cover" src="/properties/{{ property.id }}/photos/{{ cover.id }}/thumbnail" alt="" loading="lazy">
                 {% else %}
-                  <span class="property-card-placeholder">{{ icon('box' if property.kind.value in ('parking', 'cellar') else 'home', size='xl') }}</span>
+                  <span class="property-card-placeholder">{{ property_art(property) }}</span>
                 {% endif %}
               </a>
               <div class="property-card-body">
                 <h2><a href="/properties/{{ property.id }}">{{ property.name }}</a>{% if property.archived %} <span class="badge">Archivé</span>{% endif %}</h2>
-                <p class="muted">{{ kind_labels[property.kind.value] }}{% if property.surface_m2 %}, {{ property.surface_m2 }} m²{% endif %} — {{ property.address }}</p>
+                <p class="muted">{{ kind_labels[property.kind.value] }}{% if property.surface_m2 %}, {{ property.surface_m2|number_fr }} m²{% endif %} — {{ property.address }}</p>
                 <p class="card-status">
                   {% if tenant %}
                     <span class="badge rented">Loué</span> <span>{{ tenant.name }}</span> <span class="amount">{{ tenant.rent_cents|euros }} €/mois</span>
@@ -115,7 +125,7 @@
     {% if upcoming %}
         <section class="dashboard-upcoming panel-section" aria-labelledby="upcoming-title">
           <div class="card-title-row">
-            <h2 id="upcoming-title">À venir</h2>
+            <h2 id="upcoming-title" data-help="Tâches datées, fins de bail, révisions de loyer, diagnostics et contrats des 30 prochains jours ; les retards d’abord.">Échéances</h2>
             <a href="/agenda">Tout l’agenda</a>
           </div>
           {% with items=upcoming, compact=true %}{% include "partials/agenda_list.html" %}{% endwith %}
@@ -149,5 +159,11 @@
   
       </aside>
     </div>
+    {% if home_tools %}
+      <section class="app-home app-home-tools" aria-labelledby="app-tools-title">
+        <h2 id="app-tools-title">Outils</h2>
+        {{ app_tiles(home_tools, "tools", "Outils", size="small") }}
+      </section>
+    {% endif %}
   {% endif %}
 {% endblock %}

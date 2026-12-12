@@ -37,12 +37,22 @@
                 <div class="form-actions wide"><button type="submit" class="compact">Enregistrer</button></div>
               </form>
             </details>
+            {% if item.kind == 'person' and not item.contact_id %}
+              <button type="button" class="link-button" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/guarantees/{{ item.id }}/contact"
+                      hx-target="#tenant-list" hx-swap="innerHTML"
+                      title="Crée le contact, ou complète celui qui a le même e-mail ou le même nom, avec le rôle « Garant »">Ajouter aux contacts</button> ·
+            {% endif %}
             <button type="button" class="link-button" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/guarantees/{{ item.id }}/delete"
                     hx-target="#tenant-list" hx-swap="innerHTML" hx-confirm="Retirer cette garantie ?">Retirer</button>
           {% endif %}
         </li>
       {% endfor %}
     </ul>
+    {% set unlinked = tenant_guarantees|selectattr('kind', 'equalto', 'person')|rejectattr('contact_id')|list %}
+    {% if unlinked|length > 1 and not read_only %}
+      <button type="button" class="secondary outline compact" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/guarantors-to-contacts"
+              hx-target="#tenant-list" hx-swap="innerHTML">Ajouter les {{ unlinked|length }} garants aux contacts</button>
+    {% endif %}
   {% else %}
     <p class="muted"><small>Un garant (caution solidaire), un visa Visale ou une assurance loyers impayés protègent contre les impayés. Les garants apparaissent dans le bail généré.</small></p>
   {% endif %}
@@ -78,6 +88,7 @@
       <label>Adresse
         <input name="address" maxlength="300">
       </label>
+      <label class="wide"><input type="checkbox" name="as_contact" value="1" checked> Ajouter aussi le garant à mes contacts <small class="muted">(complète le contact qui a le même e-mail ou le même nom)</small></label>
       <div class="form-actions wide">
         <button type="submit" class="compact">Ajouter la garantie</button>
       </div>

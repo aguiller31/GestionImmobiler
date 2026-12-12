@@ -52,7 +52,8 @@ def api_tenants(property_id: int, request: Request, session: Session = Depends(g
 @router.get("/api/v1/agenda")
 def api_agenda(request: Request, days: int = 90, session: Session = Depends(get_session)):
     user = _api_user(request, session)
-    items = agenda_svc.upcoming(session, list_user_properties(session, user.id), horizon_days=max(1, min(days, 730)))
+    items = agenda_svc.upcoming(session, list_user_properties(session, user.id), horizon_days=max(1, min(days, 730)),
+                                 reply_days=agenda_svc.reply_days(user))
     keys = ("date", "kind", "title", "detail", "property_id", "property_name", "overdue")
     return {"items": [{key: item[key] for key in keys} for item in items]}
 

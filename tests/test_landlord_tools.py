@@ -1,6 +1,7 @@
 """Rent receipts, rent revisions (IRL), expenses and yearly summary, tasks and agenda."""
 
 from datetime import date, timedelta
+from urllib.parse import unquote
 
 import pytest
 from fastapi import FastAPI
@@ -180,6 +181,28 @@ def test_partial_payment_routes_and_receipt(session, client):
     assert client.post(f"{base}/rent-received", data={"month": "2026-02", "amount": "10"}).status_code == 404
 
 
+def test_rent_strip_shows_the_last_twelve_months_on_one_line_with_detail_on_click(session, client):
+    alice = create_user(session, "Alice")
+    home = _property(session, alice, "Appart")
+    tenant = _tenant(session, home.id, lease_start=date(2024, 1, 1), rent_tracking_since=date(2024, 1, 1))
+    today = date.today()
+    last = date(today.year, today.month, 1)
+    previous = (last - timedelta(days=1)).replace(day=1)
+    rent.set_payment(session, tenant, previous.strftime("%Y-%m"), True, alice.id)
+    rent.set_received(session, tenant, last.strftime("%Y-%m"), 10000, alice.id)
+    client.cookies.set("current_user_id", str(alice.id))
+    page = client.get(f"/properties/{home.id}").text
+    strip = page.split('<ol class="rent-strip"')[1].split("</ol>")[0]
+    assert strip.count('class="rent-cell ') == 12  # one line: the last twelve months
+    cells = strip.split('class="rent-cell ')[1:]
+    assert cells[-1].startswith("partial") and cells[-2].startswith("paid")  # oldest on the left
+    month = last.strftime("%Y-%m")
+    assert f'popovertarget="rent-{tenant.id}-{month}"' in strip
+    detail = strip.split(f'<div popover id="rent-{tenant.id}-{month}"')[1].split("</li>")[0]
+    assert "Le reste est reçu" in detail and f"/rent/{month}/amount" in detail and "Reçu</a>" in detail
+    assert "Mois plus anciens" in page  # 2024 and before, folded
+
+
 def test_finances_count_partial_payments(session):
     user = create_user(session, "Alice")
     home = _property(session, user, "Appart")
@@ -332,7 +355,7 @@ def test_expense_form_validation(session):
             finances.parse_expense_form({**base, **broken}, session, home.id)
 
 
-def test_yearly_summary_in_three_queries(session, database_engine):
+def test_yearly_summary_in_five_queries(session, database_engine):
     user = create_user(session, "Alice")
     home = _property(session, user, "Appart", purchase_price="200000")
     garage = _property(session, user, "Parking")
@@ -353,7 +376,7 @@ def test_yearly_summary_in_three_queries(session, database_engine):
         session.refresh(item)
 
     summary, queries = _count_queries(database_engine, lambda: finances.yearly_summary(session, properties, 2026))
-    assert queries == 3  # payments, expenses, short stays
+    assert queries == 5  # payments, expenses, short stays; tenants and their months for the collection rate
     rows = {row["property"].name: row for row in summary["rows"]}
     assert rows["Appart"]["rent"] == 100000 and rows["Appart"]["charges"] == 10000
     assert rows["Appart"]["expenses"] == 120000 and rows["Appart"]["recoverable"] == 30000
@@ -364,6 +387,53 @@ def test_yearly_summary_in_three_queries(session, database_engine):
     csv_text = finances.summary_csv(summary)
     assert "Appart;1000,00;100,00;1200,00;-100,00;0,5" in csv_text
     assert "'=HYPERLINK" in csv_text  # formula neutralised
+    # Month by month, for the chart: rents by the month they pay, expenses by their date.
+    assert summary["months"][0]["income"] == 55000 and summary["months"][4]["expenses"] == 90000
+    assert summary["months"][11] == {"income": 0, "expenses": 0}
+
+
+def test_collection_rate_counts_only_months_already_due(session, client):
+    user = create_user(session, "Alice")
+    home = _property(session, user, "Appart")
+    # 550 € a month due on the 5th; January paid, February half paid, March not paid.
+    tenant = _tenant(session, home.id, lease_start=date(2025, 1, 1), rent_tracking_since=date(2026, 1, 1))
+    rent.set_payment(session, tenant, "2026-01", True, user.id, today=date(2026, 3, 10))
+    rent.set_received(session, tenant, "2026-02", 27500, user.id, today=date(2026, 3, 10))
+    paid = finances.collection(session, [home.id], 2026, today=date(2026, 3, 10))
+    assert paid == {"due": 165000, "received": 82500, "rate": 50.0}
+    # On 3 March, March is not due yet: only January and February count.
+    assert finances.collection(session, [home.id], 2026, today=date(2026, 3, 3))["due"] == 110000
+    assert finances.collection(session, [home.id], 2024, today=date(2026, 3, 10))["rate"] is None
+    assert finances.collection(session, [], 2026)["rate"] is None
+    client.cookies.set("current_user_id", str(user.id))
+    assert "Taux d’encaissement" in client.get("/finances?year=2026").text
+
+
+def test_finances_compare_with_last_year_and_chart_the_months(session, client):
+    user = create_user(session, "Alice")
+    home = _property(session, user, "Appart")
+    session.add_all([
+        Expense(property_id=home.id, spent_on=date(2025, 3, 1), category=ExpenseCategory.WORKS,
+                label="Peinture", amount_cents=100000),
+        Expense(property_id=home.id, spent_on=date(2026, 3, 1), category=ExpenseCategory.WORKS,
+                label="Robinet", amount_cents=80000),
+        Expense(property_id=home.id, spent_on=date(2026, 7, 1), category=ExpenseCategory.WORKS,
+                label="Volet", amount_cents=40000),
+    ])
+    session.commit()
+    now = finances.yearly_summary(session, [home], 2026)
+    change = finances.compare(now, finances.yearly_summary(session, [home], 2025))
+    assert change["expenses"] == {"previous": 100000, "delta": 20000, "percent": 20}
+    assert change["rent"]["percent"] is None and change["rent"]["delta"] == 0
+    chart = finances.month_chart(now["months"])
+    march = next(bar for bar in chart["bars"] if bar["month"] == 2 and bar["kind"] == "expenses")
+    july = next(bar for bar in chart["bars"] if bar["month"] == 6 and bar["kind"] == "expenses")
+    assert march["h"] == 2 * july["h"] and march["y"] + march["h"] == chart["baseline"]
+    assert [line["label"] for line in chart["grid"]][-1] == "800\u00a0€"
+    assert finances.month_chart([{"income": 0, "expenses": 0}] * 12) is None
+    client.cookies.set("current_user_id", str(user.id))
+    page = client.get("/finances?year=2026").text
+    assert "Mois par mois" in page and "+20 % par rapport à 2025" in page and "Voir les montants" in page
 
 
 def test_finance_pages_and_expense_routes(session, client):
@@ -428,7 +498,7 @@ def test_task_routes(session, client):
     assert session.exec(select(Task)).first() is None
 
 
-def test_upcoming_gathers_every_deadline_in_six_queries(session, database_engine):
+def test_upcoming_gathers_every_deadline_in_seven_queries(session, database_engine):
     user = create_user(session, "Alice")
     home = _property(session, user, "Appart")
     today = date(2026, 12, 5)
@@ -446,11 +516,12 @@ def test_upcoming_gathers_every_deadline_in_six_queries(session, database_engine
     session.refresh(home)
 
     items, queries = _count_queries(database_engine, lambda: agenda.upcoming(session, [home], today))
-    assert queries == 6  # events, tasks, leases, guarantees, diagnostics, contracts
+    assert queries == 7  # events, tasks, leases, guarantees, diagnostics, candidates, contracts
     found = [(item["kind"], item["title"], item["date"], item["overdue"]) for item in items]
     assert found == [
         ("task", "Relancer le syndic", date(2026, 12, 1), True),
         ("event", "AG copro", date(2026, 12, 20), False),
+        ("insurance", "Attestation d’assurance habitation de Actuel", date(2026, 12, 20), False),
         ("revision", "Révision annuelle du loyer de Actuel", date(2026, 12, 20), False),
         ("deposit", "Restituer le dépôt de garantie de Sortant", date(2027, 1, 20), False),
         ("lease_end", "Fin du bail de Partant", date(2027, 1, 31), False),
@@ -475,7 +546,51 @@ def test_ics_export_is_valid_icalendar(session, client):
     page = client.get("/agenda")
     assert page.status_code == 200 and "Vérifier; la chaudière" in page.text
     dashboard = client.get("/")
-    assert "À venir" in dashboard.text and "Tout l’agenda" in dashboard.text
+    assert "Échéances" in dashboard.text and "Tout l’agenda" in dashboard.text
+
+
+def test_late_deadlines_are_listed_apart_and_all_kept_on_the_dashboard():
+    from app.routes.web import _dashboard_deadlines, templates
+
+    today = date(2026, 12, 8)
+    late = [{"date": date(2026, 11, day), "kind": "task", "title": f"Retard {day}", "detail": None, "property_id": 1,
+             "property_name": "Studio", "url": "/", "overdue": True, "uid": f"l{day}"} for day in range(1, 9)]
+    coming = [{**item, "date": date(2026, 12, 10 + index), "title": f"Bientôt {index}", "overdue": False}
+              for index, item in enumerate(late)]
+    kept = _dashboard_deadlines(late + coming)
+    assert [item["title"] for item in kept] == [f"Retard {day}" for day in range(1, 9)] + [f"Bientôt {i}" for i in range(6)]
+    html = templates.env.get_template("partials/agenda_list.html").render(items=kept, today=today)
+    assert html.index("En retard") < html.index("Retard 1") < html.index("À venir") < html.index("Bientôt 0")
+    assert ">8</span>" in html
+    only_coming = templates.env.get_template("partials/agenda_list.html").render(items=coming, today=today)
+    assert "En retard" not in only_coming and "À venir" not in only_coming
+
+
+def test_late_task_is_done_or_postponed_from_the_agenda_list(session, client):
+    alice, bob = create_user(session, "Alice"), create_user(session, "Bob")
+    home = _property(session, alice, "Appart")
+    today = date.today()
+    late = agenda.add_task(session, home.id, alice.id, {"title": "Relancer le syndic", "due_date": today - timedelta(days=5)})
+    other = agenda.add_task(session, home.id, alice.id, {"title": "Changer le joint", "due_date": today - timedelta(days=2)})
+    items = agenda.upcoming(session, [home], today)
+    html = web.templates.env.get_template("partials/agenda_list.html").render(items=items, today=today)
+    assert f"/properties/{home.id}/tasks/{late.id}/done" in html and f"/properties/{home.id}/tasks/{late.id}/postpone" in html
+    assert "Dans 1 semaine" in html
+
+    client.cookies.set("current_user_id", str(bob.id))
+    assert client.post(f"/properties/{home.id}/tasks/{late.id}/postpone", data={"days": "7"}).status_code in (403, 404)
+    client.cookies.set("current_user_id", str(alice.id))
+    response = client.post(f"/properties/{home.id}/tasks/{late.id}/postpone",
+                           data={"days": "7", "next": "/agenda"}, follow_redirects=False)
+    assert response.status_code == 303 and response.headers["location"] == "/agenda"
+    session.refresh(late)
+    assert late.due_date == today + timedelta(days=7)  # counted from today, not from the late date
+    assert client.post(f"/properties/{home.id}/tasks/{late.id}/postpone", data={"days": "400"}).status_code == 400
+    response = client.post(f"/properties/{home.id}/tasks/{other.id}/done",
+                           data={"done": "1", "next": "https://evil.example/"}, follow_redirects=False)
+    assert response.headers["location"] == "/agenda"  # an outside address is refused
+    session.refresh(other)
+    assert other.done_at is not None
 
 
 # ---------------------------------------------------- charge regularisation
@@ -497,7 +612,8 @@ def test_charge_statement_prorates_by_days_and_compares_provisions(session, data
     _recoverable(session, home.id, date(2025, 9, 1), 36500, category=ExpenseCategory.OTHER)
     _recoverable(session, home.id, date(2025, 9, 1), 99999, recoverable=False)  # landlord's
     _recoverable(session, home.id, date(2024, 9, 1), 99999)  # other year
-    # March paid before a provision change: its snapshot (5 000) is kept.
+    # March, the first month (from the 15th: 17 days of 31), paid before a provision change: its
+    # snapshot (5 000 × 17/31 = 2 742) is kept.
     rent.set_payment(session, tenant, "2025-03", True, user.id, today=date(2025, 4, 1))
     tenant.charges_cents = 6000
     session.add(tenant)
@@ -509,8 +625,8 @@ def test_charge_statement_prorates_by_days_and_compares_provisions(session, data
     statement = data["statements"][0]
     assert statement["days"] == 292 and statement["months"] == 10
     assert statement["share_cents"] == 58400 + 29200
-    assert statement["provisions_cents"] == 5000 + 9 * 6000
-    assert statement["balance_cents"] == 87600 - 59000
+    assert statement["provisions_cents"] == 2742 + 9 * 6000
+    assert statement["balance_cents"] == 87600 - 56742
     assert statement["suggested_provision_cents"] == 9125  # 876 € * 365/292 / 12
 
     # A flat-mate for the whole year: the expenses are shared by days of occupation.
@@ -630,3 +746,115 @@ def test_revision_letter_pdf_and_draft_with_the_letter(session, client):
     assert folder == '"[Gmail]/Brouillons"' and "\\Draft" in flags
     assert b"locataire@example.org" in raw and b"revision-loyer-" in raw and b"application/pdf" in raw
     assert mailer.drafts_url(MailAccount(user_id=1, label="x", username="a@ovh.fr", imap_host="ssl0.ovh.net")) is None
+
+
+def test_events_and_tasks_carry_time_place_people_and_notes(session, client):
+    """An event has a start and end time, a place and people; a task a time, a place, people and
+    notes, and can be edited. They show in the lists and the agenda and go to the .ics export and
+    the Nextcloud calendar as timed entries (all-day without a time)."""
+    from app.services import calendar_sync
+
+    user = create_user(session, "Alice")
+    home = _property(session, user, "Appart")
+    client.cookies.set("current_user_id", str(user.id))
+    day = date.today() + timedelta(days=3)
+    response = client.post("/agenda/events", data={
+        "property_id": str(home.id), "date": day.isoformat(), "kind": "assembly", "title": "AG copro",
+        "start_time": "14:30", "end_time": "16:00", "location": "Salle Rameau, 2e étage",
+        "people": "Syndic Durand, M. Petit", "description": "Ordre du jour : toiture"}, follow_redirects=False)
+    assert response.status_code == 303 and response.headers["location"] == "/agenda?added=event"
+    event_ = session.exec(select(Event)).one()
+    assert (event_.start_time, event_.end_time, event_.location, event_.people) == (
+        "14:30", "16:00", "Salle Rameau, 2e étage", "Syndic Durand, M. Petit")
+    for bad, message in (({"end_time": "13:00"}, "doit suivre"), ({"start_time": "", "end_time": "13:00"}, "début"),
+                         ({"start_time": "25:99"}, "invalide")):
+        data = {"property_id": str(home.id), "date": day.isoformat(), "kind": "other", "title": "X",
+                "start_time": "14:30", **bad}
+        assert message in unquote(client.post("/agenda/events", data=data, follow_redirects=False).headers["location"])
+
+    hx = {"HX-Request": "true"}
+    base = f"/properties/{home.id}/tasks"
+    listing = client.post(base, data={"title": "Visite du plombier", "due_date": day.isoformat(),
+                                      "due_time": "09:00", "location": "Cave n° 12", "people": "Plomberie Martin",
+                                      "notes": "Code portail 1234"}, headers=hx).text
+    assert "09:00 · Cave n° 12 · avec Plomberie Martin" in listing and "Code portail 1234" in listing
+    assert client.post(base, data={"title": "Sans jour", "due_time": "10:00"}, headers=hx).status_code == 400
+    task = session.exec(select(Task)).one()
+    listing = client.post(f"{base}/{task.id}/edit", data={
+        "title": "Visite du plombier", "due_date": day.isoformat(), "due_time": "10:15",
+        "location": "", "people": "Plomberie Martin, Léa", "notes": ""}, headers=hx).text
+    session.refresh(task)
+    assert (task.due_time, task.location, task.people, task.notes) == ("10:15", None, "Plomberie Martin, Léa", None)
+    assert "10:15 · avec Plomberie Martin, Léa" in listing
+    assert client.post(f"{base}/{task.id}/edit", data={"title": ""}, headers=hx).status_code == 400
+
+    page = client.get("/agenda").text
+    assert '<span class="agenda-time">14:30</span>' in page and "jusqu’à 16:00 · Salle Rameau, 2e étage" in page
+    assert '<span class="agenda-time">10:15</span>' in page
+    assert "14:30–16:00 · Salle Rameau, 2e étage · avec Syndic Durand, M. Petit" in client.get(f"/properties/{home.id}").text
+
+    body = client.get("/agenda.ics").text.replace("\r\n ", "")
+    stamp = day.strftime("%Y%m%d")
+    assert f"DTSTART:{stamp}T143000" in body and f"DTEND:{stamp}T160000" in body
+    assert f"DTSTART:{stamp}T101500" in body and f"DTEND:{stamp}T111500" in body  # one hour by default
+    assert "LOCATION:Salle Rameau\\, 2e étage" in body and "Avec : Syndic Durand\\, M. Petit" in body
+
+    ics = calendar_sync.event_ics("e@x", day, event_.title, home, event_.description, "", event_.start_time,
+                                  event_.end_time, event_.location, event_.people)
+    assert f"DTSTART:{stamp}T143000" in ics and "LOCATION:Salle Rameau" in ics and "TRANSP:OPAQUE" in ics
+    task.location, task.notes = "Cave", "Code 1234"
+    todo = calendar_sync.task_ics("t@x", task, home, "")
+    assert f"DUE:{stamp}T101500" in todo and "LOCATION:Cave" in todo and "Code 1234\\nAvec : Plomberie" in todo
+    plain = calendar_sync.event_ics("p@x", day, "Rappel", home, None, "")
+    assert f"DTSTART;VALUE=DATE:{stamp}" in plain and "TRANSP:TRANSPARENT" in plain
+
+
+def test_first_months_regularisation_deferred_to_next_year(session, client):
+    from app.models import ChargeSettlement
+    from app.services import charges
+
+    alice = create_user(session, "Alice")
+    home = _property(session, alice, "Appart")
+    # Arrived on 1 December 2025: December is regularised with 2026.
+    tenant = _tenant(session, home.id, lease_start=date(2025, 12, 1), charges_cents=5000,
+                     rent_tracking_since=date(2025, 12, 1))
+    _recoverable(session, home.id, date(2025, 6, 1), 36500)
+    _recoverable(session, home.id, date(2026, 6, 1), 73000)
+    client.cookies.set("current_user_id", str(alice.id))
+    url = f"/properties/{home.id}/tenants/{tenant.id}/charges/2025"
+
+    first = charges.statement_for(session, home, tenant.id, 2025)["statement"]
+    assert first["can_defer"] and not first["deferred"] and first["share_cents"] == 3100  # 31 days
+    assert "Reporter sur 2026" in client.get(f"/properties/{home.id}/finances?year=2025").text
+    assert client.post(f"{url}/defer", follow_redirects=False).status_code == 303
+    row = session.exec(select(ChargeSettlement)).one()
+    assert row.deferred and charges.get_settlement(session, tenant.id, 2025) is None
+    assert charges.statement_for(session, home, tenant.id, 2025)["statement"]["deferred"]
+    assert "reportée sur 2026" in client.get(f"/properties/{home.id}/finances?year=2025").text
+    page = client.get(url).text
+    assert "Annuler le report" in page and "Enregistrer la régularisation" not in page
+
+    both = charges.statement_for(session, home, tenant.id, 2026)["statement"]
+    assert both["carried"]["share_cents"] == 3100 and both["period_start"] == date(2025, 12, 1)
+    assert both["share_cents"] == 73000 + 3100
+    assert both["provisions_cents"] == 13 * 5000 and both["months"] == 13
+    assert both["suggested_provision_cents"] == 6083  # from 2026 alone
+    page = client.get(f"/properties/{home.id}/tenants/{tenant.id}/charges/2026")
+    assert "Report de 2025" in page.text
+
+    # The 2026 regularisation is recorded and settled: the deferral can no longer be undone.
+    client.post(f"/properties/{home.id}/tenants/{tenant.id}/charges/2026", data={"share": "761,00", "provisions": "650,00"})
+    client.post(f"/properties/{home.id}/tenants/{tenant.id}/charges/2026/settle", data={"settled": "1"})
+    response = client.post(f"{url}/defer", data={"undo": "1"}, follow_redirects=False)
+    assert "error=" in response.headers["location"]
+    client.post(f"/properties/{home.id}/tenants/{tenant.id}/charges/2026/settle", data={"settled": "0"})
+    client.post(f"{url}/defer", data={"undo": "1"})
+    assert charges.statement_for(session, home, tenant.id, 2026)["statement"]["carried"] is None
+    assert len(session.exec(select(ChargeSettlement)).all()) == 1  # only 2026's
+
+    # Only the first year of a lease can wait.
+    assert not charges.can_defer(tenant, 2026)
+    response = client.post(f"/properties/{home.id}/tenants/{tenant.id}/charges/2026/defer", follow_redirects=False)
+    assert "error=" in response.headers["location"]
+    ended = _tenant(session, home.id, name="Durand", lease_start=date(2025, 11, 1), lease_end=date(2025, 12, 31))
+    assert not charges.can_defer(ended, 2025)

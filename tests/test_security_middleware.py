@@ -54,3 +54,17 @@ def test_security_headers_are_added():
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["x-frame-options"] == "SAMEORIGIN"
     assert response.headers["referrer-policy"] == "same-origin"
+
+
+def test_no_page_loads_scripts_or_styles_from_another_site(client_for):
+    import re
+    from pathlib import Path
+
+    for template in Path("app/templates").rglob("*.html"):
+        text = template.read_text(encoding="utf-8")
+        assert not re.search(r'<(script|link)[^>]+(src|href)="(https?:)?//', text), template
+    # FastAPI's generated pages would load Swagger from a CDN: they are turned off.
+    client = client_for(None)
+    assert client.get("/docs").status_code == 404
+    assert client.get("/redoc").status_code == 404
+

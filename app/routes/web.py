@@ -45,17 +45,26 @@ from app.models import (
     Tag,
     User,
 )
+from app.services import deductibility as deductibility_svc
+from app.services import launcher as launcher_svc
+from app.services import properties as property_costs
 from app.services import doc_suggest
 from app.services import contact_roles
 from app.services import access_items as access_items_svc
+from app.services import illustrations as illustrations_svc
+from app.services import tenant_insurance as tenant_insurance_svc
+from app.services.finances import month_chart as finances_month_chart
 from app.services import cotenants as cotenants_svc
 from app.services import guarantees as guarantees_svc
 from app.services import rent_mail, sharing
 from app.services.entities import list_for_user as list_entities
 from app.services.documents import (
     CHUNK_SIZE,
+    FILE_TYPES,
+    ColumnFilters,
     create_zip,
     delete_document as delete_document_service,
+    folder_with_subfolders,
     invoices_by_year,
     list_document_tags,
     list_documents,
@@ -63,6 +72,7 @@ from app.services.documents import (
     SELECT_ALL_LIMIT,
     list_property_tags,
     list_user_documents,
+    list_user_tags,
     PAGE_SIZE as DOCUMENT_PAGE_SIZE,
     upload_document,
     update_document as update_document_service,
@@ -134,7 +144,6 @@ from app.services.tenancy import (
 )
 from app.services.contacts import (
     contact_is_visible,
-    sync_tenant_points,
     create_contact,
     link_property as link_contact_property,
     list_contacts_for_property,
@@ -159,11 +168,13 @@ from app.services.text_index import (
 from app.services.listings import property_listing_cards
 from app.services.activity import log_activity
 from app.services import agenda as agenda_svc
+from app.services import checklists as checklists_svc
+from app.services import help as help_svc
 from app.services import onboarding as onboarding_svc
 from app.services import rent as rent_svc
 from app.services import pwa as pwa_svc
 from app.services import revisions as revisions_svc
-from app.services.formatting import euros, register_filters
+from app.services.formatting import euros, register_filters, s
 
 
 APP_DIR = Path(__file__).parent.parent
@@ -172,6 +183,16 @@ register_filters(templates.env)
 templates.env.globals["is_tenant_current"] = is_tenant_current
 templates.env.globals["cotenant_share"] = cotenants_svc.share_amount
 templates.env.globals["cotenant_solidarity"] = cotenants_svc.solidarity_ends
+templates.env.globals["property_art"] = illustrations_svc.property_art
+templates.env.globals["details_line"] = agenda_svc.details_line
+templates.env.globals["checklist_kinds"] = lambda: checklists_svc.KINDS
+templates.env.globals["insurance_due_date"] = tenant_insurance_svc.due_date
+templates.env.globals["month_chart"] = finances_month_chart
+templates.env.globals["notary_fees"] = property_costs.notary_fees
+templates.env.globals["notary_fees_text"] = property_costs.notary_fees_text
+templates.env.globals["acquisition_cost"] = property_costs.acquisition_cost
+templates.env.globals["deductible_info"] = deductibility_svc.describe
+templates.env.globals["deductible_text"] = deductibility_svc.text
 
 
 # Changes whenever a stylesheet or script changes, so that browsers (and the
@@ -181,6 +202,7 @@ templates.env.globals["asset_version"] = pwa_svc.asset_version()
 
 router = APIRouter()
 MAX_UPLOAD_SUGGESTIONS = 30  # documents read for suggestions after one upload (first PDF pages each)
+MAX_IMPORTED = 200  # documents of one upload listed alone afterwards (« imported=… » in the address)
 
 EVENT_LABELS = {
     EventKind.WORKS.value: "Travaux",
@@ -363,10 +385,16 @@ def _render(
     current = _current_user(request, session)
     context.update(users=list_users(session), current_user=current,
                    is_admin=users_service.is_admin(session, current, settings.admin_username),
-                   self_update=settings.self_update and bool(settings.admin_username),
+                   self_update=settings.self_update and bool(settings.admin_username) and not settings.demo_mode,
                    # The sidebar's « Mes biens » list: active properties, read only when the page renders it.
                    nav_properties=lambda: [row for row in list_user_properties(session, current.id) if not row.archived]
                    if current is not None else [])
+    if context["self_update"] and current is not None and context["is_admin"]:
+        from app.services import updates as updates_svc  # noqa: PLC0415
+
+        # New commits found by the update watcher: a banner once, then a count in the menu.
+        context.update(update_banner=lambda: updates_svc.take_notice(settings),
+                       update_count=lambda: len(updates_svc.news(settings)))
     property_ = context.get("property")
     if current is not None and getattr(property_, "id", None) and "my_role" not in context:
         context["my_role"] = sharing.member_role(session, property_.id, current.id)
@@ -483,7 +511,7 @@ def _form_values(form) -> dict[str, str]:
 
 
 def _render_key_info_list(
-    request: Request, property_: Property, session: Session
+    request: Request, property_: Property, session: Session, adding: bool = False
 ) -> HTMLResponse:
     key_infos = list_key_infos(session, property_.id)
     return templates.TemplateResponse(
@@ -493,6 +521,7 @@ def _render_key_info_list(
             "property": property_,
             "key_infos": key_infos,
             "key_info_groups": _group_key_infos(key_infos),
+            "key_info_adding": adding,  # keep the add form open to add another one
         },
     )
 
@@ -512,7 +541,10 @@ def _document_list_context(
     include_subfolders: bool = True,
     tags: list[str] | None = None,
     sensitive: bool = False,
+    column_filters: ColumnFilters | None = None,
+    imported: list[int] | None = None,
 ) -> dict:
+    column_filters = column_filters or ColumnFilters()
     tree = get_folder_tree(session, property_.id) if not invoices_only else []
     folder_map = _flatten_folder_tree(tree)
     selected_folder = None
@@ -536,6 +568,8 @@ def _document_list_context(
         folder_ids=folder_ids,
         sensitive_only=sensitive,
         unclassified=folder == "unclassified",
+        column_filters=column_filters,
+        document_ids=imported or None,
     )
     documents, total = list_documents(session, property_.id, sort=sort, page=page, **filters)
     # Ids of the matching documents on other pages, for "select all" (one query).
@@ -587,6 +621,19 @@ def _document_list_context(
         "categories": list(DocumentCategory),
         "tags": list_property_tags(session, property_.id),
         "category_filter": category,
+        "columns": column_filters,
+        "file_types": FILE_TYPES,
+        # Every filter but the page and the sort, for the pagination and the column headers.
+        "filter_query": urlencode(
+            [(key, value) for key, value in (
+                ("search", search), ("category", category), ("tag", tag), ("year", year),
+                ("folder", folder), ("sensitive", "true" if sensitive else ""),
+                ("imported", ",".join(str(item) for item in imported or [])),
+            ) if value]
+            + ([("include_subfolders", "false")] if not include_subfolders else [])
+            + [("tags", item) for item in tags or []]
+            + list(column_filters.items().items())
+        ),
         "tag_filter": tag,
         "year_filter": year,
         "search": search,
@@ -610,6 +657,8 @@ def _document_list_context(
         "unclassified_count": unclassified_count,
         "tag_filters": tags or ([tag] if tag else []),
         "sensitive_filter": sensitive,
+        "imported": imported or [],
+        "imported_query": ",".join(str(item) for item in imported or []),
     }
 
 
@@ -665,13 +714,31 @@ def _render_document_list(
     **filters,
 ) -> HTMLResponse:
     context = _document_list_context(session, property_, **filters)
-    context.update(messages=messages or [], error=error, suggested=suggested or [], suggest=doc_suggest)
+    context.update(messages=messages or [], error=error, suggested=suggested or [], suggest=doc_suggest,
+                   fragment=True)
     return templates.TemplateResponse(
         request=request,
         name="partials/document_list.html",
         context=context,
         status_code=status_code,
     )
+
+
+def _imported_ids(value: str) -> list[int]:
+    """« imported=3,4,5 »: the documents just added by an upload, shown alone until left."""
+    return [int(item) for item in value.split(",") if item.strip().isdigit()][:MAX_IMPORTED]
+
+
+def _documents_back(form, property_id: int) -> str:
+    """Where to go back after an action on a document list: the list with its search, as the page
+    sent it in « next » (a documents or invoices list only), else the property's documents."""
+    default = f"/properties/{property_id}/documents"
+    value = str(form.get("next") or "")
+    parsed = urlparse(value)
+    allowed = (default, f"/properties/{property_id}/invoices", "/documents")
+    if parsed.scheme or parsed.netloc or parsed.path not in allowed or "\\" in value:
+        return default
+    return parsed.path + (f"?{parsed.query}" if parsed.query else "")
 
 
 @router.get("/documents", response_class=HTMLResponse)
@@ -683,12 +750,25 @@ def all_documents_page(
     origin: str = "",
     sort: str = "date_desc",
     page: int = 1,
+    tag: str = "",
+    folder: str = "",
     session: Session = Depends(get_session),
 ):
     """Every document of the user's properties in one place (no invoice filter)."""
     user = _require_user(request, session)
     properties = list_user_properties(session, user.id)
     selected_property = int(property_id) if property_id.isdigit() else None
+    column_filters = ColumnFilters.from_query(request.query_params)
+    folder_ids = None
+    folder_name = ""
+    if folder.isdigit():
+        try:
+            folder_property, folder_ids = folder_with_subfolders(session, int(folder), [item.id for item in properties])
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        if selected_property is not None and selected_property != folder_property:
+            folder_ids = []
+        folder_name = session.get(Folder, int(folder)).name
     try:
         rows, total = list_user_documents(
             session,
@@ -699,16 +779,22 @@ def all_documents_page(
             origin=origin,
             sort=sort,
             page=page,
+            tag=tag.strip(),
+            column_filters=column_filters,
+            folder_ids=folder_ids,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     page_count = max(1, (total + DOCUMENT_PAGE_SIZE - 1) // DOCUMENT_PAGE_SIZE)
     filters = {
         "property_id": property_id if selected_property else "",
+        "folder": folder if folder_ids is not None else "",
         "category": category,
+        "tag": tag.strip(),
         "search": search.strip(),
         "origin": origin,
         "sort": sort,
+        **column_filters.items(),
     }
     return _render(
         request,
@@ -720,9 +806,51 @@ def all_documents_page(
         page_count=page_count,
         properties=properties,
         categories=list(DocumentCategory),
+        tags=list_user_tags(session, [item.id for item in properties]),
         filters=filters,
+        sort_base="/documents?" + "".join(
+            f"{quote(key)}={quote(str(value))}&" for key, value in filters.items() if value and key != "sort"),
+        columns=column_filters,
+        file_types=FILE_TYPES,
         query_base=urlencode({key: value for key, value in filters.items() if value}),
+        folder_name=folder_name,
     )
+
+
+@router.get("/help", response_class=HTMLResponse)
+def help_panel(request: Request, path: str = "/", topic: str = ""):
+    """The « ? » side panel: the help of the page at ``path`` (or the topic chosen in its list)."""
+    chosen = help_svc.BY_KEY.get(topic) or help_svc.topic_for(path)
+    return templates.TemplateResponse(
+        request=request, name="partials/help_panel.html",
+        context={"topic": chosen, "topics": help_svc.TOPICS, "general": help_svc.GENERAL, "path": path},
+    )
+
+
+@router.get("/documents/picker")
+def document_picker(request: Request, q: str = "", property_id: int | None = None,
+                    session: Session = Depends(get_session)):
+    """The documents matching a search, for the searchable pickers (js/picker.js): at most 30,
+    newest first, with their property and date as a hint."""
+    user = _require_user(request, session)
+    properties = list_user_properties(session, user.id)
+    ids = [item.id for item in properties]
+    if property_id is not None and property_id not in ids:
+        raise HTTPException(status_code=404, detail="Bien introuvable")
+    rows, _total = list_user_documents(session, ids, property_id=property_id, search=q.strip()[:100],
+                                       sort="recent", page=1, page_size=30)
+    return [
+        {"value": document.id, "label": document.display_name,
+         "hint": " · ".join(part for part in (
+             property_name, document.doc_date.strftime("%d/%m/%Y") if document.doc_date else "") if part)}
+        for document, property_name in rows
+    ]
+
+
+def _dashboard_deadlines(items: list[dict], coming: int = 6) -> list[dict]:
+    """Every late deadline (at most ten), then the next ``coming`` ones."""
+    late = [item for item in items if item["overdue"]]
+    return late[:10] + [item for item in items if not item["overdue"]][:coming]
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -752,6 +880,20 @@ def dashboard(request: Request, session: Session = Depends(get_session)):
                 )
             ).all()
         }
+    rent_alerts = rent_svc.overdue_rents(session, [item.id for item in property_cards])
+    upcoming = (
+        checklists_svc.attach(session, user.id, _dashboard_deadlines(
+            agenda_svc.upcoming(session, property_cards, horizon_days=30, reply_days=agenda_svc.reply_days(user))))
+        if user is not None
+        else []
+    )
+    home_apps, home_tools = launcher_svc.home_apps(
+        properties=len([item for item in property_cards if not item.archived]),
+        upcoming=len(upcoming), late_rents=len(rent_alerts),
+        counts=launcher_svc.home_counts(session, user.id) if user is not None else {},
+        calls=bool(user is not None and user.call_import_dir),
+        admin=user is not None and users_service.is_admin(session, user, settings.admin_username),
+    ) if user is not None else ([], [])
     return _render(
         request,
         "dashboard.html",
@@ -759,13 +901,11 @@ def dashboard(request: Request, session: Session = Depends(get_session)):
         properties=property_cards,
         current_tenants=current_by_property,
         cover_photos=cover_photos,
-        rent_alerts=rent_svc.overdue_rents(session, [item.id for item in property_cards]),
+        rent_alerts=rent_alerts,
         today=date.today(),
-        upcoming=(
-            agenda_svc.upcoming(session, property_cards, horizon_days=30)[:6]
-            if user is not None
-            else []
-        ),
+        upcoming=upcoming,
+        home_apps=home_apps,
+        home_tools=home_tools,
         getting_started=(
             onboarding_svc.getting_started(session, user.id, [item.id for item in property_cards])
             if user is not None
@@ -1002,13 +1142,38 @@ def global_search(
         if user is not None
         else []
     )
+    # Documents whose name, tags, supplier, notes or category hold the words: found even when
+    # their text is not indexed (scans, text search turned off).
+    named, named_total = ([], 0)
+    if user is not None and query.strip():
+        named, named_total = list_user_documents(
+            session, [item.id for item in list_user_properties(session, user.id)], search=query.strip(),
+            sort="date_desc", page_size=30)
     return _render(
         request,
         "search_results.html",
         session,
         query=query,
         results=results,
+        named=named,
+        named_total=named_total,
         index_status=text_index_status(engine, settings.fts_enabled),
+    )
+
+
+@router.get("/search/quick", response_class=HTMLResponse)
+def quick_search(request: Request, query: str = "", session: Session = Depends(get_session)):
+    """Results of the Ctrl+K palette (an HTML fragment)."""
+    from app.services import quick_search as quick  # noqa: PLC0415
+
+    user = _current_user(request, session)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Connexion requise.")
+    query = query[:200]
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/palette_results.html",
+        context={"query": query, "groups": quick.search(session, user, query)},
     )
 
 
@@ -1183,7 +1348,7 @@ async def edit_property(
                 ),
             },
         )
-    return RedirectResponse(f"/properties/{property_id}", status_code=303)
+    return RedirectResponse(f"/properties/{property_id}#tab-apercu", status_code=303)
 
 
 @router.get("/properties/{property_id}", response_class=HTMLResponse)
@@ -1255,11 +1420,22 @@ def property_page(
             InspectionIssue.status == InspectionIssueStatus.OPEN,
         )
     ).one()
+    rent_status = rent_svc.rent_status_for_tenants(session, tenants)
+    tasks = agenda_svc.list_tasks(session, property_id)
+    property_contacts = contact_roles.current_first(list_property_contacts(session, property_id, user.id))
+    features = property_features(property_)
+    tenant_now = current_tenant(tenants)
+    apps = launcher_svc.property_apps(
+        property_, features, launcher_svc.property_counts(session, property_id),
+        open_tasks=len(tasks["open"]), contacts=len(property_contacts), tenant_name=tenant_now.name if tenant_now else None,
+        late_rents=sum(len(status["overdue"]) for status in rent_status.values()),
+    )
     return _render(
         request,
         "property_detail.html",
         session,
         property=property_,
+        apps=apps,
         latest_entry_inspection=latest_entry_inspection,
         latest_exit_inspection=latest_exit_inspection,
         open_inspection_issue_count=open_inspection_issue_count,
@@ -1267,23 +1443,23 @@ def property_page(
         key_infos=key_infos,
         key_info_groups=_group_key_infos(key_infos),
         tenants=tenants,
-        rent=rent_svc.rent_status_for_tenants(session, tenants),
+        rent=rent_status,
         **revisions_svc.tenant_extras(session, tenants),
-        current_tenant=current_tenant(tenants),
+        current_tenant=tenant_now,
         mailings=rent_mail.history(session, [tenant.id for tenant in tenants]),
         guarantees=guarantees_svc.for_tenants(session, [tenant.id for tenant in tenants]),
         guarantee_kinds=guarantees_svc.KINDS,
         cotenants=cotenants_svc.for_tenants(session, [tenant.id for tenant in tenants]),
         access_items=access_items_svc.list_for(session, property_id, tenants),
         access_kinds=access_items_svc.KINDS,
-        features=property_features(property_),
+        features=features,
         events=list_events(session, property_id),
-        tasks=agenda_svc.list_tasks(session, property_id),
+        tasks=tasks,
         recent_documents=documents,
         recent_invoices=invoices,
         loan_application_cards=application_cards,
         listing_cards=property_listing_cards(session, property_id),
-        property_contacts=contact_roles.current_first(list_property_contacts(session, property_id, user.id)),
+        property_contacts=property_contacts,
         contacts=list_contacts_for_property(session, property_id, user.id),
         contact_role_labels=CONTACT_ROLE_LABELS,
         cover_photo=next(
@@ -1346,10 +1522,14 @@ def _member_tenant(
     return tenant
 
 
-def _sync_tenant_contact(session: Session, tenant: Tenant, user_id: int) -> None:
-    """Copy the tenant's phone/e-mail onto their (own) contact for call/e-mail matching."""
+def _sync_tenant_contact(session: Session, tenant: Tenant, user_id: int, old_name: str | None = None) -> None:
+    """Copy the tenant's name (when the contact showed the old one), phone and e-mail onto their
+    (own) contact; the contact's other copies follow (services/contact_sync.py)."""
+    from app.services import contact_sync  # noqa: PLC0415
+
     if tenant.contact_id is not None and contact_is_visible(session, tenant.contact_id, user_id):
-        sync_tenant_points(session, tenant.contact_id, tenant.phone, tenant.email)
+        contact_sync.to_contact(session, tenant.contact_id, user_id, name=tenant.name, old_name=old_name,
+                                email=tenant.email, phone=tenant.phone)
 
 
 def _member_event(session: Session, property_id: int, event_id: int) -> Event:
@@ -1473,9 +1653,10 @@ async def edit_tenant(
             contact.id for contact in list_contacts_for_property(session, property_id, user.id)
         }:
             raise ValueError("Le contact doit être lié à ce bien.")
+        old_name = tenant.name
         tenant = save_tenant(session, property_id, values, tenant)
         log_activity(session, property_id, user.id, "tenant_edit", f"Locataire modifié : {tenant.name}", "tenant", tenant.id)
-        _sync_tenant_contact(session, tenant, user.id)
+        _sync_tenant_contact(session, tenant, user.id, old_name)
         if tenant.contact_id is not None:
             role = (
                 ContactRole.TENANT
@@ -1548,7 +1729,7 @@ def delete_tenant(
             name="partials/tenant_delete_update.html",
             context={**_tenant_context(property_, session, user.id), "oob": True},
         )
-    return RedirectResponse(f"/properties/{property_.id}", status_code=303)
+    return RedirectResponse(f"/properties/{property_.id}#tab-apercu", status_code=303)
 
 
 @router.post(
@@ -1626,7 +1807,7 @@ def delete_event(
     delete_event_service(session, event)
     if request.headers.get("HX-Request"):
         return Response(status_code=204)
-    return RedirectResponse(f"/properties/{property_.id}", status_code=303)
+    return RedirectResponse(f"/properties/{property_.id}#sec-events", status_code=303)
 
 
 @router.post("/properties/{property_id}/key-info")
@@ -1647,7 +1828,7 @@ async def add_key_info(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     log_activity(session, property_id, user.id, "key_info",
                  f"Info clé ajoutée : {str(form.get('label', '')).strip()}")
-    return _render_key_info_list(request, property_, session)
+    return _render_key_info_list(request, property_, session, adding=True)
 
 
 @router.get(
@@ -1756,10 +1937,12 @@ def documents_page(
     include_subfolders: bool = True,
     tags: list[str] | None = None,
     sensitive: bool = False,
+    imported: str = "",
     session: Session = Depends(get_session),
 ):
     user = _require_user(request, session)
     property_ = _member_property(session, property_id, user.id)
+    imported_ids = _imported_ids(imported)
     try:
         context = _document_list_context(
             session,
@@ -1774,14 +1957,21 @@ def documents_page(
             include_subfolders=include_subfolders,
             tags=tags,
             sensitive=sensitive,
+            column_filters=ColumnFilters.from_query(request.query_params),
+            imported=imported_ids,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    # Back on the documents just imported (after an edit): their suggestions are still offered.
+    suggested = _document_suggestions(session, user.id, context["documents"][:MAX_UPLOAD_SUGGESTIONS]) \
+        if imported_ids else []
     return _render(
         request,
         "documents.html",
         session,
         **context,
+        suggested=suggested,
+        suggest=doc_suggest,
         invoices_by_year={},
         text_query=text_query,
         text_results=search_document_text(
@@ -1821,6 +2011,7 @@ def invoices_page(
             sort=sort,
             page=page,
             invoices_only=True,
+            column_filters=ColumnFilters.from_query(request.query_params),
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -1890,15 +2081,22 @@ async def upload_documents(
         finally:
             await uploaded.close()
     suggested = _document_suggestions(session, user.id, added[:MAX_UPLOAD_SUGGESTIONS])
-    return _render_document_list(
+    imported = [document.id for document in added][:MAX_IMPORTED]
+    response = _render_document_list(
         request,
         session,
         property_,
         messages=messages,
         error=" ".join(errors) or None,
         suggested=suggested,
-        folder=str(folder_id or ""),
+        imported=imported or None,
+        folder="" if imported else str(folder_id or ""),
     )
+    if imported and request.headers.get("HX-Request"):
+        # The address shows the documents just imported: an edit or a refresh keeps them all listed.
+        response.headers["HX-Push-Url"] = (f"/properties/{property_id}/documents?imported="
+                                           + ",".join(str(item) for item in imported))
+    return response
 
 
 @router.post("/properties/{property_id}/folders/apply-template")
@@ -1919,7 +2117,9 @@ async def create_property_folder(
     _member_property(session, property_id, user.id)
     form = await request.form()
     try:
-        parent_id = int(str(form.get("parent_id", ""))) if form.get("parent_id") else None
+        if form.get("parent_id") and not str(form.get("parent_id")).isdigit():
+            raise ValueError("Dossier parent invalide.")
+        parent_id = int(str(form.get("parent_id"))) if form.get("parent_id") else None
         create_folder(
             session,
             property_id,
@@ -1932,7 +2132,7 @@ async def create_property_folder(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+    return RedirectResponse(_documents_back(form, property_id), status_code=303)
 
 
 @router.post("/properties/{property_id}/folders/{folder_id}/rename")
@@ -1948,7 +2148,7 @@ async def rename_property_folder(
         rename_folder(session, folder, str(form.get("name", "")))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+    return RedirectResponse(_documents_back(form, property_id), status_code=303)
 
 
 @router.post("/properties/{property_id}/folders/{folder_id}/defaults")
@@ -1969,22 +2169,23 @@ async def update_property_folder_defaults(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+    return RedirectResponse(_documents_back(form, property_id), status_code=303)
 
 
 @router.post("/properties/{property_id}/folders/{folder_id}/reorder/{direction}")
-def reorder_property_folder(
+async def reorder_property_folder(
     property_id: int, folder_id: int, direction: str, request: Request,
     session: Session = Depends(get_session),
 ):
     user = _require_user(request, session)
     _member_property(session, property_id, user.id)
     folder = _member_folder(session, property_id, folder_id)
+    form = await request.form()
     try:
         reorder_folder(session, folder, direction)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+    return RedirectResponse(_documents_back(form, property_id), status_code=303)
 
 
 @router.post("/properties/{property_id}/folders/{folder_id}/delete")
@@ -2000,7 +2201,7 @@ async def delete_property_folder(
         delete_folder(session, folder, form.get("move_contents") == "on")
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+    return RedirectResponse(_documents_back(form, property_id), status_code=303)
 
 
 @router.post("/properties/{property_id}/documents/{document_id}/move")
@@ -2022,11 +2223,11 @@ async def move_document_route(
                  f"Document classé : {document.display_name}", "document", document_id)
     if request.headers.get("HX-Request"):
         return Response(status_code=204, headers={"HX-Refresh": "true"})
-    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+    return RedirectResponse(_documents_back(form, property_id), status_code=303)
 
 
 @router.post("/properties/{property_id}/documents/{document_id}/sensitive")
-async def set_document_sensitive(
+async def document_sensitive_route(
     property_id: int, document_id: int, request: Request,
     session: Session = Depends(get_session),
 ):
@@ -2038,7 +2239,7 @@ async def set_document_sensitive(
     if value not in {"true", "false"}:
         raise HTTPException(status_code=400, detail="Valeur de sensibilité invalide.")
     set_document_sensitive(session, document, value == "true")
-    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+    return RedirectResponse(_documents_back(form, property_id), status_code=303)
 
 
 @router.post("/properties/{property_id}/documents/bulk")
@@ -2104,6 +2305,9 @@ async def bulk_documents(
                 if session.get(DocumentTag, (document.id, tag.id)) is None:
                     session.add(DocumentTag(document_id=document.id, tag_id=tag.id))
             session.commit()
+            from app.services import contact_rules
+
+            contact_rules.apply_safely(session, documents)
         elif action == "delete":
             for document in documents:
                 delete_document_service(
@@ -2131,7 +2335,7 @@ async def bulk_documents(
             raise ValueError("Action groupée invalide.")
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+    return RedirectResponse(_documents_back(form, property_id), status_code=303)
 
 
 @router.get(
@@ -2374,8 +2578,6 @@ def preview_document_page(
     user = _require_user(request, session)
     property_ = _member_property(session, property_id, user.id)
     document = _member_document(session, property_id, document_id)
-    if document.mime != "application/pdf" and not document.mime.startswith("image/"):
-        raise HTTPException(status_code=415, detail="Aperçu indisponible pour ce fichier.")
     try:
         with library.open_for_read(document, settings.library_path):
             pass
@@ -2584,9 +2786,7 @@ async def edit_document(
     log_activity(session, property_id, user.id, "document_edit",
                  f"Document modifié : {document.display_name}", "document", document_id)
     if not request.headers.get("HX-Request"):
-        return RedirectResponse(
-            f"/properties/{property_id}/documents", status_code=303
-        )
+        return RedirectResponse(_documents_back(form, property_id), status_code=303)
     referring_url = urlparse(request.headers.get("referer", ""))
     referring_filters = parse_qs(referring_url.query)
     if "/invoices" in referring_url.path or any(
@@ -2657,7 +2857,7 @@ async def apply_document_suggestions(property_id: int, document_id: int, request
                      f"Document modifié (suggestions) : {document.display_name}", "document", document_id)
     if request.headers.get("HX-Request"):
         return Response(status_code=204, headers={"HX-Refresh": "true"})
-    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+    return RedirectResponse(_documents_back(form, property_id), status_code=303)
 
 
 @router.post("/properties/{property_id}/documents/suggestions/apply")
@@ -2682,14 +2882,14 @@ async def apply_all_document_suggestions(property_id: int, request: Request,
     if errors:
         raise HTTPException(status_code=400, detail=" ".join(errors))
     log_activity(session, property_id, user.id, "document_edit",
-                 f"Suggestions appliquées à {len(documents)} document(s)", "property", property_id)
+                 f"Suggestions appliquées à {len(documents)} document{s(len(documents))}", "property", property_id)
     if request.headers.get("HX-Request"):
         return Response(status_code=204, headers={"HX-Refresh": "true"})
-    return RedirectResponse(f"/properties/{property_id}/documents", status_code=303)
+    return RedirectResponse(_documents_back(form, property_id), status_code=303)
 
 
 @router.post("/properties/{property_id}/documents/{document_id}/delete")
-def delete_document(
+async def delete_document(
     property_id: int,
     document_id: int,
     request: Request,
@@ -2706,9 +2906,7 @@ def delete_document(
                  f"Document supprimé : {name}", "document", document_id)
     if request.headers.get("HX-Request"):
         return Response(status_code=204, headers={"HX-Refresh": "true"})
-    return RedirectResponse(
-        f"/properties/{property_id}/documents", status_code=303
-    )
+    return RedirectResponse(_documents_back(await request.form(), property_id), status_code=303)
 
 
 @router.get("/properties/{property_id}/documents/{document_id}/thumbnail")

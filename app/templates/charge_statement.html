@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% from "partials/icons.html" import icon %}
+{% from "partials/rib_select.html" import rib_select %}
 {% block title %}Régularisation des charges {{ year }} — {{ tenant.name }}{% endblock %}
 {% block content %}
+  {% if mailed %}<p class="notice success no-print" role="status">{{ icon('check') }} Brouillon enregistré dans votre messagerie{% if mailed.startswith('https://mail.google.com/') %} : <a href="{{ mailed }}" target="_blank" rel="noopener">l’ouvrir dans Gmail</a>{% endif %}{% if not tenant.email %} (sans destinataire : ajoutez l’adresse du locataire){% endif %}.</p>{% endif %}
   {% set share = settlement.charges_share_cents if settlement else statement.share_cents %}
   {% set provisions = settlement.provisions_cents if settlement else statement.provisions_cents %}
   {% set balance = share - provisions %}
@@ -18,6 +20,21 @@
 
     <section class="settlement-panel" aria-labelledby="settlement-title">
       <h2 id="settlement-title">Où en est cette régularisation ?</h2>
+      {% set defer_url = '/properties/' ~ property.id ~ '/tenants/' ~ tenant.id ~ '/charges/' ~ year ~ '/defer' %}
+      {% if statement.deferred %}
+        <p class="notice">Ces mois sont reportés sur la <a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/charges/{{ year + 1 }}">régularisation {{ year + 1 }}</a>, qui couvrira les deux périodes.</p>
+        <form method="post" action="{{ defer_url }}" class="inline-form"><input type="hidden" name="undo" value="1">
+          <button type="submit" class="compact secondary outline">Annuler le report et régulariser {{ year }} à part</button></form>
+      {% elif statement.carried %}
+        <p class="notice">Cette régularisation inclut les premiers mois du bail, du {{ statement.carried.period_start.strftime('%d/%m/%Y') }} au {{ statement.carried.period_end.strftime('%d/%m/%Y') }}, reportés de {{ year - 1 }}.</p>
+      {% elif statement.can_defer and not settlement %}
+        <details class="form-section">
+          <summary>Reporter sur la régularisation {{ year + 1 }}</summary>
+          <p>Le bail a commencé le {{ tenant.lease_start.strftime('%d/%m/%Y') }} : plutôt que de régulariser ces quelques mois dès maintenant, ils peuvent l’être avec l’année {{ year + 1 }}, chaque période sur ses propres dépenses. C’est permis : la loi demande une régularisation annuelle sans en fixer la date, et les charges se réclament pendant 3 ans (loi du 6 juillet 1989, art. 7-1 et 23). Si elle arrive après la fin de {{ year + 1 }}, le locataire peut demander à payer ces charges en 12 mensualités.</p>
+          <form method="post" action="{{ defer_url }}"><button type="submit" class="secondary">Reporter sur {{ year + 1 }}</button></form>
+        </details>
+      {% endif %}
+      {% if not statement.deferred %}
       <ol class="settlement-steps">
         <li class="{{ 'done' if settlement else 'current' }}"><strong>Vérifier</strong> les montants ci-dessous (dépenses « récupérables » saisies pour {{ year }}).</li>
         <li class="{{ 'done' if settlement and settlement.settled_at else ('current' if settlement else '') }}"><strong>Enregistrer</strong> puis imprimer ou envoyer ce décompte au locataire.</li>
@@ -54,11 +71,16 @@
               <input type="hidden" name="settled" value="1">
               <button type="submit">{{ icon('check') }} {% if balance > 0 %}Le locataire a payé{% elif balance < 0 %}J’ai remboursé le locataire{% else %}Marquer comme réglée{% endif %}</button>
             </form>
+            <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/charges/{{ year }}/mail" class="rib-form" data-signable="charges">
+              {{ rib_select(rib_accounts, rib_default if balance > 0 else '') }}
+              <button type="submit" class="secondary">{{ icon('mail') }} Préparer l’e-mail au locataire</button>
+            </form>
             <form method="post" action="/properties/{{ property.id }}/tenants/{{ tenant.id }}/charges/{{ year }}/delete" onsubmit="return confirm('Supprimer cette régularisation ?')">
               <button type="submit" class="secondary outline">{{ icon('trash') }} Supprimer</button>
             </form>
           </div>
         {% endif %}
+      {% endif %}
       {% endif %}
 
       {% if settlement and statement.days and tenant.lease_end is none %}
@@ -89,7 +111,7 @@
   <article class="rent-receipt charge-statement">
     <header>
       <h1>Régularisation des charges locatives {{ year }}</h1>
-      <p class="receipt-period">Période d’occupation : du {{ statement.period_start.strftime('%d/%m/%Y') }} au {{ statement.period_end.strftime('%d/%m/%Y') }} ({{ statement.days }} jours)</p>
+      <p class="receipt-period">Période d’occupation : du {{ statement.period_start.strftime('%d/%m/%Y') }} au {{ statement.period_end.strftime('%d/%m/%Y') }} ({{ statement.days + (statement.carried.days if statement.carried else 0) }} jours{% if statement.carried %}, dont {{ statement.carried.days }} reportés de {{ year - 1 }}{% endif %})</p>
     </header>
     <div class="receipt-parties">
       <section>
@@ -106,7 +128,7 @@
 
     <section>
       <h2>Charges récupérables de l’année</h2>
-      {% if statement.categories %}
+      {% if statement.categories or statement.carried %}
         <div class="table-wrap">
           <table class="receipt-amounts statement-table">
             <thead><tr><th scope="col">Nature</th><th scope="col">Montant de l’année</th><th scope="col">Part du locataire</th></tr></thead>
@@ -115,6 +137,7 @@
                 <tr><th scope="row">{{ item.label }}</th><td>{{ item.total|euros }} €</td><td>{{ item.share|euros }} €</td></tr>
               {% endfor %}
             </tbody>
+            {% if statement.carried %}<tbody><tr><th scope="row">Report de {{ year - 1 }} (du {{ statement.carried.period_start.strftime('%d/%m/%Y') }} au {{ statement.carried.period_end.strftime('%d/%m/%Y') }})</th><td>—</td><td>{{ statement.carried.share_cents|euros }} €</td></tr></tbody>{% endif %}
             <tfoot><tr><th scope="row">Total</th><td>{{ data.total_cents|euros }} €</td><td>{{ statement.share_cents|euros }} €</td></tr></tfoot>
           </table>
         </div>
@@ -169,10 +192,10 @@
     <p class="receipt-legal">Les pièces justificatives sont tenues à la disposition du locataire pendant six mois à compter de l’envoi de ce décompte (article 23 de la loi n° 89-462 du 6 juillet 1989).</p>
     <footer class="receipt-signature">
       <p>Fait le {{ issued_on.strftime('%d/%m/%Y') }}</p>
-      <p>Signature du bailleur :</p>
+      <p>Signature du bailleur : <span class="sign-toggle" data-sign-toggle="charges" data-sign-reload></span></p>
       {% set signature_src = signature_url(current_user) %}
-      {% if signature_src %}<img class="signature-image" src="{{ signature_src }}" alt="Signature du bailleur">{% else %}<div class="signature-box" aria-hidden="true"></div>
-        <p class="muted no-print"><small><a href="/settings/account#signature-title">Ajoutez votre signature</a> pour qu’elle soit imprimée ici.</small></p>{% endif %}
+      {% if signature_src %}<p class="signature-approval">Lu et approuvé</p><img class="signature-image" src="{{ signature_src }}" alt="Signature du bailleur">{% else %}<div class="signature-box" aria-hidden="true"></div>
+        {% if not signature_url(current_user, always=True) %}<p class="muted no-print"><small><a href="/settings/account#signature-title">Ajoutez votre signature</a> pour qu’elle soit imprimée ici.</small></p>{% endif %}{% endif %}
     </footer>
   </article>
 {% endblock %}

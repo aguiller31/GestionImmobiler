@@ -1,8 +1,12 @@
 {% extends "base.html" %}
 {% block title %}{{ document.display_name }} — Aperçu{% endblock %}
+{% from "partials/icons.html" import icon %}
 {% block content %}
-  <p><a href="/properties/{{ property.id }}/documents">← Retour aux documents</a></p>
-  <h1>{{ document.display_name }}</h1>
+  <p><a href="/properties/{{ property.id }}/documents" data-doc-back>← Retour aux documents</a></p>
+  <div class="page-heading">
+    <h1>{{ document.display_name }}</h1>
+    <a role="button" class="compact secondary" href="/properties/{{ property.id }}/documents/{{ document.id }}/download">{{ icon('download') }} Télécharger</a>
+  </div>
   {% if document.is_sensitive %}<p><span class="badge sensitive">🔒 Document sensible</span></p>{% endif %}
   {% if inventory_references %}
     <p>Utilisé comme justificatif de :
@@ -13,8 +17,10 @@
   {% endif %}
   {% if document.mime == 'application/pdf' %}
     <iframe class="document-preview" src="{{ content_url }}" title="Aperçu de {{ document.display_name }}"></iframe>
-  {% else %}
+  {% elif document.mime.startswith('image/') %}
     <img class="document-preview-image" src="{{ content_url }}" alt="{{ document.display_name }}">
+  {% else %}
+    <p class="empty-state">Pas d’aperçu pour ce type de fichier ({{ document.mime }}). Utilisez « Télécharger » pour l’ouvrir.</p>
   {% endif %}
   <section aria-labelledby="document-contacts-title">
     <h2 id="document-contacts-title">Personnes</h2>

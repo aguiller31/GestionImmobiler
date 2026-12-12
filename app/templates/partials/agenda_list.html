@@ -1,20 +1,58 @@
 {# Upcoming deadlines. Needs `items`, `today`; optional `compact`. #}
-{% set kind_icons = {'event': 'calendar', 'task': 'check', 'lease_end': 'key', 'deposit': 'euro', 'revision': 'euro'} %}
-{% set kind_labels = {'event': 'Événement', 'task': 'Tâche', 'lease_end': 'Fin de bail', 'deposit': 'Dépôt de garantie', 'revision': 'Révision du loyer'} %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/checklist.html" import checklist_box %}
+{% set kind_icons = {'event': 'calendar', 'task': 'check', 'lease_end': 'key', 'deposit': 'euro', 'revision': 'euro', 'insurance': 'file', 'diagnostic': 'clipboard', 'guarantee': 'users', 'contract': 'receipt', 'lease_start': 'key', 'visit': 'users', 'candidate_reply': 'mail', 'candidate_refusal': 'mail'} %}
+{% set kind_labels = {'event': 'Événement', 'task': 'Tâche', 'lease_end': 'Fin de bail', 'deposit': 'Dépôt de garantie', 'revision': 'Révision du loyer', 'insurance': 'Assurance du locataire', 'diagnostic': 'Diagnostic', 'guarantee': 'Garantie', 'contract': 'Contrat', 'lease_start': 'Entrée dans les lieux', 'visit': 'Visite', 'candidate_reply': 'Candidat à recontacter', 'candidate_refusal': 'Refus à envoyer'} %}
+{# Late deadlines first, on their own, so they are not lost among the coming ones. #}
+{% set late_items = items|selectattr('overdue')|list %}
+{% set coming_items = items|rejectattr('overdue')|list %}
 {% if items %}
+  {% for group, entries in [('late', late_items), ('coming', coming_items)] if entries %}
+    <div class="agenda-group agenda-group-{{ group }}">
+      {% if group == 'late' %}<h3 class="agenda-group-title">{{ icon('alert') }} En retard <span class="badge error">{{ entries|length }}</span></h3>
+      {% elif late_items %}<h3 class="agenda-group-title">À venir</h3>{% endif %}
   <ul class="agenda-list">
-    {% for item in items %}
-      <li class="agenda-item agenda-{{ item.kind }}{% if item.overdue %} agenda-overdue{% endif %}">
+    {% for item in entries %}
+      <li class="agenda-item agenda-{{ item.kind }}{% if item.overdue %} agenda-overdue{% endif %}" id="{{ item.uid }}">
         <time datetime="{{ item.date.isoformat() }}" class="agenda-date">
           <strong>{{ item.date.strftime('%d/%m') }}</strong>
           <small>{% set days = (item.date - today).days %}{% if days == 0 %}aujourd’hui{% elif days == 1 %}demain{% elif days > 0 %}dans {{ days }} j{% else %}il y a {{ -days }} j{% endif %}</small>
         </time>
         <span class="agenda-icon" aria-hidden="true">{{ icon(kind_icons.get(item.kind, 'info')) }}</span>
         <div>
-          <a href="{{ item.url }}"><strong>{{ item.title }}</strong></a>
+          <a href="{{ item.url }}">{% if item.time %}<span class="agenda-time">{{ item.time }}</span> {% endif %}<strong>{{ item.title }}</strong></a>
           <small class="muted">{{ kind_labels.get(item.kind, '') }} · {{ item.property_name }}{% if item.overdue %} · <span class="late">à faire</span>{% endif %}</small>
+          {% set where = [('jusqu’à ' ~ item.end_time) if item.end_time else '', item.location or '', ('avec ' ~ item.people) if item.people else '']|select|join(' · ') %}
+          {% if where %}<small class="item-details">{{ where }}</small>{% endif %}
           {% if item.detail and not compact %}<small class="agenda-detail">{{ item.detail }}</small>{% endif %}
+          {% if item.checklist and (not compact or (item.date - today).days <= 1) %}
+            {{ checklist_box(item.checklist, request.url.path if request is defined else '/agenda', open=(item.date - today).days <= 1 and not compact) }}
+          {% endif %}
         </div>
+        {% if item.task_url %}
+          {% set back = request.url.path if request is defined else '/agenda' %}
+          <div class="agenda-actions">
+            <form method="post" action="{{ item.task_url }}/done">
+              <input type="hidden" name="done" value="1"><input type="hidden" name="next" value="{{ back }}">
+              <button type="submit" class="compact secondary outline" title="Marquer la tâche comme faite">{{ icon('check') }} Fait</button>
+            </form>
+            <details class="agenda-postpone">
+              <summary class="compact secondary outline" role="button" title="Repousser l’échéance">Reporter</summary>
+              <form method="post" action="{{ item.task_url }}/postpone">
+                <input type="hidden" name="next" value="{{ back }}">
+                <button type="submit" name="days" value="1" class="compact secondary outline">Demain</button>
+                <button type="submit" name="days" value="7" class="compact secondary outline">Dans 1 semaine</button>
+                <button type="submit" name="days" value="30" class="compact secondary outline">Dans 1 mois</button>
+              </form>
+            </details>
+          </div>
+        {% endif %}
+        {% if item.received_url %}
+          <form method="post" action="{{ item.received_url }}" class="agenda-skip">
+            <input type="hidden" name="next" value="{{ request.url.path if request is defined else '/agenda' }}">
+            <button type="submit" class="compact secondary outline" title="L’attestation a été reçue aujourd’hui : rappel dans un an">Reçue</button>
+          </form>
+        {% endif %}
         {% if item.skip_url %}
           <form method="post" action="{{ item.skip_url }}" class="agenda-skip"
                 onsubmit="return confirm('Ne pas réviser le loyer à cette date ? La prochaine révision sera proposée l’an prochain.')">
@@ -26,6 +64,8 @@
       </li>
     {% endfor %}
   </ul>
+    </div>
+  {% endfor %}
 {% else %}
   <p class="empty-state">Aucune échéance à venir. Les fins de bail, révisions de loyer, tâches datées et événements apparaîtront ici.</p>
 {% endif %}

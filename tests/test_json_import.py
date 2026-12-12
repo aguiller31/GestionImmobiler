@@ -549,6 +549,55 @@ def test_former_role_is_exported_imported_and_undone(session, database_engine):
     assert not role.former
 
 
+def test_every_contact_role_can_be_exported(session, database_engine):
+    """The export schema lists every role, so a candidate or guarantor never breaks the export."""
+    from typing import get_args
+
+    from app.schemas.import_v1 import AppearsIn, RoleAssignment
+
+    every = {r.value for r in ContactRole}
+    assert set(get_args(RoleAssignment.model_fields["role"].annotation)) == every
+    assert set(get_args(AppearsIn.model_fields["role"].annotation)) == every | {""}
+    user = User(name="Owner")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    property_ = Property(kind="apartment", name="T2", address="Toulouse")
+    session.add(property_)
+    session.commit()
+    session.refresh(property_)
+    session.add(PropertyMember(user_id=user.id, property_id=property_.id, role=MemberRole.OWNER))
+    for role in (ContactRole.CANDIDATE, ContactRole.GUARANTOR):
+        contact = create_contact(session, ContactKind.PERSON, f"Personne {role.value}", user.id)
+        session.add(ContactProperty(contact_id=contact.id, property_id=property_.id, role=role))
+    session.commit()
+    client = _client(database_engine, session, user)
+    exported = client.get(f"/properties/{property_.id}/export.json")
+    assert exported.status_code == 200
+    roles = {r["role"] for c in exported.json()["contacts"] for r in c["roles"]}
+    assert roles == {"candidate", "guarantor"}
+
+
+def test_import_history_shows_property_names_and_french_labels(session, database_engine):
+    user = User(name="Owner")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    property_ = Property(kind="apartment", name="T2 Fictif", address="Toulouse")
+    session.add(property_)
+    session.commit()
+    session.refresh(property_)
+    session.add(PropertyMember(user_id=user.id, property_id=property_.id, role=MemberRole.OWNER))
+    session.add(ImportBatch(user_id=user.id, property_id=property_.id, scope="bundle", raw_json="{}",
+                            summary="3 changement(s)", changes="[]", status="undone"))
+    session.commit()
+    page = _client(database_engine, session, user).get("/imports").text
+    history = page[page.index("Imports déjà faits"):]
+    assert "T2 Fictif" in history and "<td>Tout</td>" in history and "3 changements" in history
+    assert "bundle" not in history and "undone" not in history and "(s)" not in history
+    assert ">annulé<" in history
+
+
 def test_property_menu_offers_the_json_export_to_owners_only(session, client_for):
     from app.services.properties import create_property, parse_property_form
     from app.services.users import create_user
@@ -565,3 +614,38 @@ def test_property_menu_offers_the_json_export_to_owners_only(session, client_for
     assert link not in client_for(viewer).get(f"/properties/{property_.id}").text
     assert client_for(viewer).get(f"/properties/{property_.id}/export.json").status_code == 404
     assert client_for(owner).get(f"/properties/{property_.id}/export.json").json()["schema"] == "gestion-locative/1"
+
+
+def test_import_date_put_by_default_counts_as_no_date(session, database_engine):
+    """A date that is only the import day is filled by a JSON import that keeps existing values, and
+    the bill is still offered in the finances of any year until it is added (DOC-046)."""
+    from datetime import date
+
+    from app.services.finances import invoice_candidates
+
+    user = User(name="Owner")
+    property_ = Property(kind="apartment", name="Bien", address="Toulouse")
+    session.add_all([user, property_])
+    session.commit()
+    session.add(PropertyMember(user_id=user.id, property_id=property_.id, role=MemberRole.OWNER))
+    bill = Document(property_id=property_.id, display_name="Facture", original_name="facture.pdf",
+                    sha256="3" * 64, mime="application/pdf", size_bytes=1,
+                    category=DocumentCategory.INVOICES_WORKS, uploaded_by=user.id)
+    session.add(bill)
+    session.commit()
+    assert (bill.doc_date, bill.date_is_default) == (date.today(), True)
+    last_year = date.today().year - 1
+    assert [item["document"].id for item in invoice_candidates(session, property_.id, last_year)] == [bill.id]
+
+    metadata = {"schema": "gestion-locative/1", "documents": [
+        {"match": {"document_id": bill.id, "file_name": "facture.pdf"}, "doc_date": f"{last_year}-06-01"}]}
+    client = _client(database_engine, session, user)
+    applied = client.post("/imports/apply", data={
+        "scope": "documents", "property_id": str(property_.id), "policy": "fill_empty_only",
+        "selected": "documents:0", "raw_json": json.dumps(metadata)})
+    assert applied.status_code == 303
+    session.expire_all()
+    bill = session.get(Document, bill.id)
+    assert (bill.doc_date, bill.date_is_default) == (date(last_year, 6, 1), False)
+    assert [item["document"].id for item in invoice_candidates(session, property_.id, last_year)] == [bill.id]
+    assert invoice_candidates(session, property_.id, last_year + 1) == []

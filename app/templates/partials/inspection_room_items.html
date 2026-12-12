@@ -1,0 +1,18 @@
+{# The elements of one room of a report: editable cards while it is a draft, plain text once
+   finalized. In the fill page for the first rooms, and loaded alone when a later room comes into
+   view (routes/inspections.py, inspection_room_items). #}
+{% if icon is not defined %}{% from "partials/icons.html" import icon %}{% endif %}
+<div id="inspection-items-room-{{ room.id }}" class="inspection-items">
+        {% for item in items_by_room.get(room.id, []) %}
+          {% if inspection.status.value == 'draft' %}
+            {% include "partials/inspection_item_card.html" %}
+          {% else %}
+            <article id="item-{{ item.id }}" class="inspection-item">
+              <div class="inspection-item-head"><h3>{{ item.label }}{% if item.quantity != 1 %} <small>×{{ item.quantity }}</small>{% endif %}</h3>
+                {% if item.condition %}<span class="condition-tag condition-{{ item.condition.value }}">{{ condition_icons[item.condition] }} {{ condition_labels[item.condition] }}</span>{% else %}<span class="muted">État non renseigné</span>{% endif %}</div>
+              {% if item.comment %}<p class="inspection-item-comment">{{ item.comment }}</p>{% endif %}
+              {% set links = photos_by_item.get(item.id, []) %}{% set strip_id = "item-photos-" ~ item.id %}{% set item_label = item.label %}{% include "partials/inspection_photo_strip.html" %}
+            </article>
+          {% endif %}
+        {% endfor %}
+      </div>

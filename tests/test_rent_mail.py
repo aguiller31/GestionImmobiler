@@ -133,7 +133,8 @@ def test_reminders_list_overdue_months_and_are_sent(client_for, lease, session):
     today = date(2026, 3, 20)
     data = rent_mail.reminder_data(session, property_, tenant, owner, today)
     assert [entry["month"] for entry in data["months"]] == ["2026-01", "2026-02", "2026-03"]
-    assert data["total_cents"] == 3 * 56000
+    # January, the first month, was due at signing with the deposit.
+    assert data["total_cents"] == 3 * 56000 + 52000 and data["months"][0]["due_date"] == date(2026, 1, 1)
     pdf = rent_mail.reminder_pdf("formal", data)
     assert pdf.startswith(b"%PDF") and b"Mise en demeure" in pdf
     row = rent_mail.send_reminder(session, owner, property_, tenant, "reminder", smtp_factory=FakeSMTP)

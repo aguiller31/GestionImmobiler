@@ -7,8 +7,9 @@
 {% macro revision_letter(revision) -%}
   {% set base = "/properties/" ~ property.id ~ "/tenants/" ~ tenant.id ~ "/revisions/" ~ revision.id %}
   <span class="revision-letter-actions">
-    <a href="{{ base }}/letter.pdf" target="_blank" rel="noopener">{{ icon('file') }} Lettre PDF</a>
-    <button type="button" class="link-button" hx-post="{{ base }}/draft" hx-target="next .revision-draft-slot" hx-swap="innerHTML" title="Enregistre l’e-mail, lettre jointe, dans les brouillons de votre messagerie">{{ icon('mail') }} Préparer l’e-mail avec la lettre</button>
+    <a href="{{ base }}/letter.pdf" target="_blank" rel="noopener" data-signable="revision">{{ icon('file') }} Lettre PDF</a>
+    <button type="button" class="link-button" data-signable="revision" hx-post="{{ base }}/draft" hx-target="next .revision-draft-slot" hx-swap="innerHTML" title="Enregistre l’e-mail, lettre jointe, dans les brouillons de votre messagerie">{{ icon('mail') }} Préparer l’e-mail avec la lettre</button>
+    <span class="sign-toggle" data-sign-toggle="revision"></span>
     <span class="revision-draft-slot" aria-live="polite"></span>
   </span>
 {%- endmacro %}
@@ -31,6 +32,15 @@
     <div><dt>Dépôt</dt><dd>{{ tenant.deposit_cents|euros }} €</dd></div>
     <div><dt>Bail</dt><dd>{{ tenant.lease_start.strftime('%d/%m/%Y') }}{% if tenant.lease_end %} — {{ tenant.lease_end.strftime('%d/%m/%Y') }}{% else %} — en cours{% endif %}</dd></div>
     {% if tenant.notice_date %}<div><dt>Préavis</dt><dd>{{ tenant.notice_date.strftime('%d/%m/%Y') }}</dd></div>{% endif %}
+    {% set insurance_due = insurance_due_date(tenant, property.kind, today) if today is defined and tenant_active else none %}
+    {% if insurance_due %}
+      <div class="tenant-insurance"><dt>Assurance</dt><dd>
+        {% if tenant.insurance_checked_on %}attestation du {{ tenant.insurance_checked_on.strftime('%d/%m/%Y') }}{% else %}<span class="muted">attestation non enregistrée</span>{% endif %}
+        · <span class="{{ 'late' if insurance_due < today else 'muted' }}">à redemander {{ 'depuis' if insurance_due < today else 'le' }} {{ insurance_due.strftime('%d/%m/%Y') }}</span>
+        <button type="button" class="link-button" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/insurance"
+                hx-target="#tenant-list" hx-swap="innerHTML" title="L’attestation d’assurance habitation a été reçue aujourd’hui">Reçue aujourd’hui</button>
+      </dd></div>
+    {% endif %}
     <div><dt>Échéance</dt><dd>{% if tenant.rent_due_day %}le {{ tenant.rent_due_day }} du mois{% else %}<span class="muted">non suivie</span>{% endif %}</dd></div>
   </dl>
   {% set over_cap = rent_excess(property, tenant) if tenant_active else 0 %}
@@ -44,13 +54,14 @@
         {% if reminders %}Dernière relance : {{ reminders[0].sent_at.strftime('%d/%m/%Y') }}{% if reminders[0].kind == 'formal' %} (mise en demeure){% endif %}.{% endif %}</p>
       <div class="row-actions">
         {% if tenant.email %}
-          <button type="button" class="compact secondary outline" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/reminders/reminder/send" hx-swap="outerHTML"
+          <button type="button" class="compact secondary outline" data-signable="reminder" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/reminders/reminder/send" hx-swap="outerHTML"
                   hx-confirm="Envoyer un rappel amiable à {{ tenant.email }} ?">Relance amiable par e-mail</button>
         {% endif %}
-        <a role="button" class="compact secondary outline" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/reminders/reminder/pdf" target="_blank" rel="noopener">Rappel (PDF)</a>
-        <a role="button" class="compact secondary outline" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/reminders/formal/pdf" target="_blank" rel="noopener">Mise en demeure (PDF, à envoyer en recommandé)</a>
+        <a role="button" class="compact secondary outline" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/reminders/reminder/pdf" target="_blank" rel="noopener" data-signable="reminder">Rappel (PDF)</a>
+        <a role="button" class="compact secondary outline" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/reminders/formal/pdf" target="_blank" rel="noopener" data-signable="reminder">Mise en demeure (PDF, à envoyer en recommandé)</a>
+        <span class="sign-toggle" data-sign-toggle="reminder"></span>
         {% if tenant.email %}
-          <button type="button" class="compact secondary outline" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/reminders/formal/send" hx-swap="outerHTML"
+          <button type="button" class="compact secondary outline" data-signable="reminder" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/reminders/formal/send" hx-swap="outerHTML"
                   hx-confirm="Envoyer la mise en demeure par e-mail à {{ tenant.email }} ? (Envoyez-la aussi en recommandé avec accusé de réception.)">Mise en demeure par e-mail</button>
         {% endif %}
       </div>
@@ -62,15 +73,15 @@
     {% if paid_months %}
       <details class="tenant-receipts">
         <summary>Quittances et reçus ({{ paid_months|length }})</summary>
-        <p class="muted"><small>Une quittance pour chaque mois entièrement payé ; un reçu pour un mois payé en partie.</small></p>
+        <p class="muted"><small>Une quittance pour chaque mois entièrement payé ; un reçu pour un mois payé en partie.</small> <span class="sign-toggle" data-sign-toggle="receipt"></span></p>
         <ul class="receipt-links">
           {% for entry in paid_months[:24] %}
             <li>
-              <a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/receipts/{{ entry.month }}" target="_blank" rel="noopener">{{ entry.label|capitalize }}</a>{% if entry.partial %} <small class="muted">(reçu partiel)</small>{% endif %}
-              · <a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/receipts/{{ entry.month }}/pdf" target="_blank" rel="noopener">PDF</a>
+              <a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/receipts/{{ entry.month }}" target="_blank" rel="noopener" data-signable="receipt">{{ entry.label|capitalize }}</a>{% if entry.partial %} <small class="muted">(reçu partiel)</small>{% endif %}
+              · <a href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/receipts/{{ entry.month }}/pdf" target="_blank" rel="noopener" data-signable="receipt">PDF</a>
               {% if tenant.email %}
                 {% set sent = tenant_mailings|selectattr('kind', 'equalto', 'receipt')|selectattr('month', 'equalto', entry.month)|list %}
-                · <button type="button" class="link-button" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/receipts/{{ entry.month }}/send" hx-swap="outerHTML"
+                · <button type="button" class="link-button" data-signable="receipt" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/receipts/{{ entry.month }}/send" hx-swap="outerHTML"
                     {% if sent %}hx-confirm="Déjà envoyée le {{ sent[0].sent_at.strftime('%d/%m/%Y') }}. Renvoyer ?"{% endif %}>{{ 'Renvoyer' if sent else 'Envoyer' }} par e-mail</button>
               {% endif %}
             </li>
@@ -177,6 +188,7 @@
         </form>
       {% endif %}
     {% endif %}
+    <a role="button" class="secondary compact" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/exit" data-help="Un document signé par les deux parties : fin avancée d’un commun accord, clés et badges rendus, loyer du dernier mois au prorata et dépôt restitué.">Départ du locataire</a>
     {% if tenant.lease_end and tenant.deposit_cents %}<a role="button" class="secondary compact" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/deposit">Dépôt de garantie{% if tenant.deposit_returned_on %} (restitué){% endif %}</a>{% endif %}
     <button class="secondary compact" type="button" hx-get="/properties/{{ property.id }}/tenants/{{ tenant.id }}/edit" hx-target="#tenant-{{ tenant.id }}" hx-swap="outerHTML">{% if tenant.phone %}Modifier{% else %}Modifier / ajouter un téléphone{% endif %}</button>
     <button class="secondary compact" type="button" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/delete" hx-target="#tenant-{{ tenant.id }}" hx-swap="outerHTML" hx-confirm="Supprimer ce bail ?">Supprimer</button>

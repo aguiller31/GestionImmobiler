@@ -94,3 +94,56 @@ def test_first_year_depreciation_is_prorated():
     item = Property(name="x", address="x", purchase_price_cents=3_000_000, purchase_date=date(2025, 7, 1))
     assert tax.depreciation(item, 2025) == (3_000_000 * 85 // 100 // 30) * 184 // 365
     assert tax.depreciation(item, 2024) == 0
+
+
+def test_deductible_share_of_each_expense(client_for, session):
+    from app.services import deductibility
+
+    assert deductibility.parse_rate("") is None and deductibility.parse_rate("auto") is None
+    assert deductibility.parse_rate("50 %") == 5000 and deductibility.parse_rate("33,3") == 3330
+    assert [deductibility.text(bp) for bp in (10000, 1000, 750, 0)] == ["100 %", "10 %", "7,5 %", "0 %"]
+    for wrong in ("150", "-1", "abc"):
+        try:
+            deductibility.parse_rate(wrong)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(wrong)
+
+    owner = create_user(session, "Claire")
+    flat = _rented(session, owner, "Nu", 60000)
+    furnished = _rented(session, owner, "Meublé", 70000, furnished=True)
+    _expense(session, flat, ExpenseCategory.WORKS, 100000)  # automatic: 100 %
+    _expense(session, flat, ExpenseCategory.OTHER, 20000)  # automatic: 0 %, to review
+    session.add_all([
+        Expense(property_id=flat.id, spent_on=date(2025, 6, 1), category=ExpenseCategory.WORKS,
+                label="Extension", amount_cents=500000, deductible_bp=0),  # enlargement: not deductible
+        Expense(property_id=flat.id, spent_on=date(2025, 6, 1), category=ExpenseCategory.INSURANCE,
+                label="Assurance mixte", amount_cents=40000, deductible_bp=5000),
+        Expense(property_id=flat.id, spent_on=date(2025, 6, 1), category=ExpenseCategory.OTHER,
+                label="Frais de procédure", amount_cents=30000, deductible_bp=10000),
+    ])
+    session.commit()
+    _expense(session, furnished, ExpenseCategory.OTHER, 12000)  # LMNP: everything for the rental
+    _expense(session, furnished, ExpenseCategory.CONDO_FEES, 8000, recoverable=True)
+
+    summary = finances.yearly_summary(session, [flat, furnished], 2025)
+    data = tax.unfurnished(summary)
+    lines = {line["label"][:6]: line["cents"] for line in data["deductions"]}
+    codes = {line["code"]: line["cents"] for line in data["deductions"]}
+    assert codes["224"] == 100000 and codes["223"] == 20000
+    assert lines["Autres"] == 30000 and data["unclassified"] == 20000
+    assert tax.furnished(summary)["expenses"] == 20000
+
+    client = client_for(owner)
+    url = f"/properties/{flat.id}/expenses"
+    response = client.post(url, data={"label": "Peinture", "amount": "300", "spent_on": "2025-03-01",
+                                      "category": "works", "deductible": "75 %"}, follow_redirects=False)
+    assert response.status_code == 303
+    row = session.exec(__import__("sqlmodel").select(Expense).where(Expense.label == "Peinture")).one()
+    assert row.deductible_bp == 7500
+    page = client.get(f"/properties/{flat.id}/finances?year=2025").text
+    assert "Déductible" in page and "75 %" in page and "auto" in page
+    bad = client.post(url, data={"label": "X", "amount": "1", "spent_on": "2025-03-01", "category": "works",
+                                 "deductible": "120"}, follow_redirects=False)
+    assert "error=" in bad.headers["location"]

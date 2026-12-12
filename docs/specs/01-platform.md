@@ -175,15 +175,35 @@ restart.
 **Verified by:**
 - `tests/test_updates.py::test_restart_stops_the_server_and_exits_for_systemd`
 
+### PLAT-035 Watching for new commits
+
+**Statement.** When updating from the interface is on and `APP_UPDATE_CHECK_SEC` is not 0, the
+application SHALL fetch the remote every `APP_UPDATE_CHECK_SEC` seconds (30 by default) and look at
+every branch. A branch whose tip changed and that brings commits the running version lacks SHALL be
+reported to the administrator once: a banner on the next page (« Voir », « Ignorer »), a
+notification on their devices and a count in the menu. The same commit SHALL NOT be reported
+again, whether the administrator ignores it or does nothing; a new commit SHALL be. The first
+check SHALL only take note of the branches; news SHALL disappear once applied or ignored, and
+only the administrator SHALL see or ignore them. No check SHALL run without the feature, a git
+checkout, or while an update is applied.
+
+**Verified by:**
+- `tests/test_updates.py::test_watcher_reports_each_new_commit_once_on_every_branch`
+- `tests/test_updates.py::test_watcher_banner_and_ignore_for_the_admin`
+- `tests/test_updates.py::test_watcher_thread_needs_the_feature_and_a_repository`
+
 ## HTTP security
 
 ### PLAT-040 Security headers
 
 **Statement.** Every response SHALL carry `X-Content-Type-Options: nosniff`,
-`X-Frame-Options: SAMEORIGIN` and `Referrer-Policy: same-origin`.
+`X-Frame-Options: SAMEORIGIN` and `Referrer-Policy: same-origin`. No page SHALL load a script or a
+style sheet from another site; FastAPI's generated `/docs` and `/redoc` pages, which would, are
+turned off.
 
 **Verified by:**
 - `tests/test_security_middleware.py::test_security_headers_are_added`
+- `tests/test_security_middleware.py::test_no_page_loads_scripts_or_styles_from_another_site`
 
 ### PLAT-041 Cross-site requests refused
 
@@ -224,6 +244,15 @@ SHALL be up to date. The check SHALL run in the test suite and in CI.
 
 **Verified by:**
 - `tests/test_traceability.py::test_specifications_and_tests_are_linked`
+
+### PLAT-062 Numbers are shown the French way
+
+**Statement.** Amounts SHALL be shown with a comma and two decimals, thousands separated by a
+narrow space; surfaces and quantities SHALL be shown with a comma and without useless decimals
+(« 28 m² », « 96,5 m² »).
+
+**Verified by:**
+- `tests/test_formatting.py::test_numbers_are_shown_the_french_way`
 
 ### PLAT-061 Documentation stays navigable
 

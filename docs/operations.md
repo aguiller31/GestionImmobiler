@@ -144,6 +144,19 @@ applied to the database are not undone: restore the backup taken before the upda
 release refuses the database. A changed `deploy/gestion-locative.service` must still be copied to
 `/etc/systemd/system/` by hand.
 
+### Watching for new commits
+
+With `APP_SELF_UPDATE=1`, a background thread runs `git fetch --prune origin` every
+`APP_UPDATE_CHECK_SEC` seconds (30 by default, `0` turns it off) and looks at every branch of the
+remote, not only the one in service. A branch whose tip changed and that has commits the running
+version lacks is reported to the administrator once: a banner on the next page they open (« Voir »,
+« Ignorer »), a notification on their devices that accept them, and a count next to « Mise à
+jour » in the menu. Ignored, or simply left alone, it is not reported again; only a new commit is.
+The very first check only takes note of the branches. What was reported is kept in
+`APP_DATA_DIR/update-watch.json`. The check pauses while an update is applied and slows down
+(up to 20 times the interval) while the remote cannot be reached. A fetch only downloads what is
+new, so the cost on a Raspberry Pi is a few kilobytes every 30 seconds.
+
 ## Logs
 
 The application logs to standard output. With systemd:

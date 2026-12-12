@@ -333,6 +333,10 @@ def test_contacts_pages_show_member_contacts_and_emergency_numbers(session):
         emergency = client.get(f"/properties/{property_.id}/emergency")
         assert contact_list.status_code == contact_detail.status_code == 200
         assert "Syndic" in contact_list.text
+        # Dense list: one table row per contact, no "0 document(s)" noise.
+        assert 'class="contact-table"' in contact_list.text
+        assert "document(s)" not in contact_list.text and "0 document" not in contact_list.text
+        assert "1 contact<" in contact_list.text
         assert "Apparaît dans" in contact_detail.text
         assert "Contacts" in property_page.text
         assert "Fournisseur" not in emergency.text
@@ -347,7 +351,7 @@ def test_document_person_panel_and_tenant_application_contact_pickers(
     session.commit()
     property_ = _property(session, user)
     existing_contact = create_contact(
-        session, "person", "Thibault Leroux", user.id, email="thibault@example.test"
+        session, "person", "Camille Fictive", user.id, email="camille@example.test"
     )
     link_property(session, existing_contact.id, property_.id, ContactRole.TENANT)
     document = _document(session, property_, user)
@@ -389,12 +393,12 @@ def test_document_person_panel_and_tenant_application_contact_pickers(
             follow_redirects=True,
         )
         assert linked.status_code == 200
-        assert "Thibault Leroux" in linked.text
+        assert "Camille Fictive" in linked.text
 
         tenant_response = client.post(
             f"/properties/{property_.id}/tenants",
             data={
-                "name": "Thibault Leroux",
+                "name": "Camille Fictive",
                 "phone": "",
                 "email": "",
                 "contact_id": str(existing_contact.id),
@@ -409,7 +413,7 @@ def test_document_person_panel_and_tenant_application_contact_pickers(
         )
         assert tenant_response.status_code == 200
         tenant = session.exec(
-            select(Tenant).where(Tenant.name == "Thibault Leroux")
+            select(Tenant).where(Tenant.name == "Camille Fictive")
         ).one()
         assert tenant.contact_id == existing_contact.id
         created_tenant_response = client.post(
@@ -505,4 +509,158 @@ def test_contact_list_and_detail_query_counts_do_not_scale_with_documents(sessio
         detail_count = len(query_counts)
         event.remove(connection, "before_cursor_execute", count_query)
     assert list_count <= 10
-    assert detail_count <= 15
+    assert detail_count <= 16  # + the saved searches of the contact (CON-012)
+
+
+def test_plural_filter_follows_french_rules():
+    from app.services.formatting import plural, s
+
+    assert plural(0, "document") == "0 document"
+    # Agreement inside generated messages: « 1 objet ajouté », « 3 objets ajoutés ».
+    assert [f"{n} objet{s(n)} ajouté{s(n)}" for n in (0, 1, 3)] == ["0 objet ajouté", "1 objet ajouté", "3 objets ajoutés"]
+    assert plural(1, "document lié", "documents liés") == "1 document lié"
+    assert plural(3, "nouveau message", "nouveaux messages") == "3 nouveaux messages"
+    assert plural(2, "fichier") == "2 fichiers"
+
+
+def test_link_one_document_from_the_contact_page_with_a_searchable_picker(session, client_for):
+    """« Lier un document » on the contact's page searches the user's documents on the server
+    (name, property) and links the chosen one; another user's documents are never offered."""
+    user = User(name="Alice")
+    other = User(name="Bob")
+    session.add_all([user, other])
+    session.commit()
+    home = _property(session, user, "Studio")
+    elsewhere = _property(session, other, "Ailleurs")
+    lease = _document(session, home, user, "Bail Martin signé.pdf")
+    _document(session, home, user, "Facture chaudière.pdf")
+    _document(session, elsewhere, other, "Bail secret.pdf")
+    contact = create_contact(session, ContactKind.PERSON, "Léa Martin", user.id)
+    client = client_for(user)
+
+    page = client.get(f"/contacts/{contact.id}").text
+    assert 'data-search-url="/documents/picker"' in page and "Lier un document" in page
+    found = client.get("/documents/picker", params={"q": "bail"}).json()
+    assert [item["label"] for item in found] == ["Bail Martin signé.pdf"] and found[0]["hint"].startswith("Studio")
+    assert {item["label"] for item in client.get("/documents/picker").json()} == {
+        "Bail Martin signé.pdf", "Facture chaudière.pdf"}
+    assert client.get("/documents/picker", params={"property_id": elsewhere.id}).status_code == 404
+
+    response = client.post(f"/contacts/{contact.id}/documents", data={"document_id": str(lease.id), "role": ""},
+                           follow_redirects=False)
+    assert response.status_code == 303 and "linked=1" in response.headers["location"]
+    assert "Bail Martin signé.pdf" in client.get(f"/contacts/{contact.id}").text
+    secret = session.exec(select(Document).where(Document.display_name == "Bail secret.pdf")).one()
+    assert client.post(f"/contacts/{contact.id}/documents", data={"document_id": str(secret.id)}).status_code == 404
+    assert client.post(f"/contacts/{contact.id}/documents", data={"document_id": ""}).status_code == 400
+
+
+def test_documents_of_a_search_linked_at_once_from_the_contact(session, client_for):
+    """« Lier en une fois les documents d'une recherche »: the search of the documents page (property,
+    folder and its subfolders, words, category, tag, columns) links every document found, on every
+    page, and the contact to their property; a search without criteria is refused (CON-011)."""
+    from app.models import DocumentContact, DocumentTag, Tag
+
+    user = User(name="Alice")
+    session.add(user)
+    session.commit()
+    property_ = _property(session, user)
+    other = _property(session, user, "Garage")
+    contact = create_contact(session, "organization", "Plombier Fictif", user.id)
+    folder = Folder(property_id=property_.id, name="Travaux", name_norm="travaux")
+    session.add(folder)
+    session.commit()
+    sub = Folder(property_id=property_.id, name="Devis", name_norm="devis", parent_id=folder.id)
+    session.add(sub)
+    session.commit()
+    in_folder = _document(session, property_, user, "Facture plomberie.pdf", folder.id)
+    in_sub = _document(session, property_, user, "Devis plomberie.pdf", sub.id)
+    _document(session, property_, user, "Taxe foncière.pdf")
+    elsewhere = _document(session, other, user, "Facture plomberie garage.pdf")
+    tag = Tag(name="fuite")
+    session.add(tag)
+    session.commit()
+    session.add(DocumentTag(document_id=elsewhere.id, tag_id=tag.id))
+    session.commit()
+    client = client_for(user)
+
+    response = client.post(f"/contacts/{contact.id}/link-search", data={"role": ""}, follow_redirects=False)
+    assert "link_error=" in response.headers["location"]
+    assert "Choisissez au moins un crit" in client.get(response.headers["location"]).text
+
+    response = client.post(f"/contacts/{contact.id}/link-search", data={"folder": str(folder.id), "search": "plomberie"},
+                           follow_redirects=False)
+    assert "linked=2#" in response.headers["location"]
+    linked = {link.document_id for link in session.exec(
+        select(DocumentContact).where(DocumentContact.contact_id == contact.id)).all()}
+    assert linked == {in_folder.id, in_sub.id}
+    assert session.exec(select(ContactProperty).where(ContactProperty.contact_id == contact.id)).one().property_id == property_.id
+
+    response = client.post(f"/contacts/{contact.id}/link-search", data={"tag": "fuite", "role": "other"},
+                           follow_redirects=False)
+    assert "linked=1#" in response.headers["location"]
+    assert {link.property_id for link in session.exec(
+        select(ContactProperty).where(ContactProperty.contact_id == contact.id)).all()} == {property_.id, other.id}
+    # Another user's folder or property is refused.
+    response = client.post(f"/contacts/{contact.id}/link-search", data={"folder": "99999"}, follow_redirects=False)
+    assert "link_error=" in response.headers["location"]
+    # « Voir ces documents »: the page of all documents takes the same search, the folder included.
+    page = client.get(f"/documents?folder={folder.id}&search=plomberie").text
+    assert "Facture plomberie.pdf" in page and "Devis plomberie.pdf" in page and "garage" not in page
+    assert "Dossier « Travaux » et ses sous-dossiers" in page
+    detail = client.get(f"/contacts/{contact.id}").text
+    assert 'action="/contacts/' in detail and "link-search" in detail and "link-folder" not in detail
+
+
+def test_saved_search_links_the_documents_added_or_changed_later(session, client_for, tmp_path):
+    """« Garder cette recherche »: the search is saved on the contact (several per contact, shown
+    with a link to see them), and each document added or changed later that it finds is linked;
+    « Ne plus lier » stops it, the links made stay (CON-012)."""
+    import io
+
+    from app.models import ContactDocumentRule, DocumentContact
+    from app.services import contact_rules
+    from app.services.documents import update_document, upload_document
+
+    user = User(name="Alice")
+    session.add(user)
+    session.commit()
+    property_ = _property(session, user)
+    contact = create_contact(session, "organization", "Assureur Fictif", user.id)
+    client = client_for(user)
+    response = client.post(f"/contacts/{contact.id}/link-search", data={
+        "category": "Assurance", "save": "on", "role": "insurer"}, follow_redirects=False)
+    assert "rule=saved" in response.headers["location"]
+    client.post(f"/contacts/{contact.id}/link-search", data={"search": "sinistre", "save": "on"})
+    client.post(f"/contacts/{contact.id}/link-search", data={"search": "sinistre", "save": "on"})  # kept once
+    rules = session.exec(select(ContactDocumentRule).where(ContactDocumentRule.contact_id == contact.id)).all()
+    assert len(rules) == 2
+    page = client.get(f"/contacts/{contact.id}").text
+    assert "Recherches enregistrées" in page and "catégorie Assurance" in page and "« sinistre »" in page
+    assert "/documents?category=Assurance" in page
+
+    def links():
+        return {link.document_id: link.role for link in session.exec(
+            select(DocumentContact).where(DocumentContact.contact_id == contact.id)).all()}
+
+    # A new file whose name the search finds is linked as soon as it is added.
+    added, _message = upload_document(session, property_.id, user.id, "Déclaration sinistre.pdf",
+                                      io.BytesIO(b"%PDF-1.4 sinistre"), tmp_path, 10_000, library_root=tmp_path / "lib")
+    assert added.id in links()
+    # Another one is linked once classified in « Assurance », with the saved role.
+    other, _message = upload_document(session, property_.id, user.id, "Attestation 2027.pdf",
+                                      io.BytesIO(b"%PDF-1.4 attestation"), tmp_path, 10_000, library_root=tmp_path / "lib")
+    assert other.id not in links()
+    update_document(session, other, "Attestation 2027.pdf", "Assurance", "", "", "", "", "",
+                    rename_file=False, library_root=tmp_path / "lib")
+    assert links()[other.id] == ContactRole.INSURER
+
+    # « Ne plus lier »: later documents are no longer linked, the links made stay.
+    for rule in rules:
+        client.post(f"/contacts/{contact.id}/link-rules/{rule.id}/delete")
+    assert contact_rules.for_contact(session, contact.id, user.id) == []
+    late, _message = upload_document(session, property_.id, user.id, "Autre sinistre.pdf",
+                                     io.BytesIO(b"%PDF-1.4 autre"), tmp_path, 10_000, library_root=tmp_path / "lib")
+    assert late.id not in links() and other.id in links()
+    # Someone else's rule cannot be deleted.
+    assert client.post(f"/contacts/{contact.id}/link-rules/99999/delete").status_code == 404

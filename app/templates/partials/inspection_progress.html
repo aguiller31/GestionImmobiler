@@ -2,7 +2,3 @@
   <label for="inspection-progress-value">Avancement : {{ progress.checked }}/{{ progress.total }} éléments vérifiés</label>
   <progress id="inspection-progress-value" value="{{ progress.checked }}" max="{{ progress.total if progress.total else 1 }}"></progress>
 </div>
-{% if item %}
-  {% set oob = true %}{% include "partials/inspection_condition_buttons.html" %}
-  <input id="inspection-quantity-{{ item.id }}" hx-swap-oob="outerHTML" type="number" name="quantity" min="0" max="1000000" inputmode="numeric" value="{{ item.quantity }}">
-{% endif %}

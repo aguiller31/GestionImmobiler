@@ -1,0 +1,32 @@
+{# The list of things to do and bring of one agenda item (services/checklists.py).
+   Each change is saved at once with HTMX; « Enregistrer » does it without JavaScript. #}
+{% from "partials/icons.html" import icon %}
+{% macro checklist_box(cl, back='/agenda', open=false) -%}
+  <details class="checklist-box" {% if open %}open{% endif %}>
+    <summary><span class="checklist-count" data-checklist-count>{{ cl.done_count }}/{{ cl.total }}</span> {{ cl.label }}</summary>
+    <form method="post" action="/checklists/{{ cl.ref }}" class="checklist-form"
+          hx-post="/checklists/{{ cl.ref }}" hx-trigger="change" hx-swap="none">
+      <input type="hidden" name="next" value="{{ back }}">
+      {% for title, entries in [('À faire', cl.todo), ('À prendre', cl.bring)] if entries %}
+        <fieldset>
+          <legend>{{ title }}</legend>
+          {% for entry in entries %}
+            <label><input type="checkbox" name="done" value="{{ entry.text }}" {% if entry.done %}checked{% endif %}> {{ entry.text }}</label>
+          {% endfor %}
+        </fieldset>
+      {% endfor %}
+      <noscript><button type="submit" class="compact secondary outline">Enregistrer</button></noscript>
+    </form>
+    <form method="post" action="/checklists/{{ cl.ref }}" class="checklist-kind">
+      <input type="hidden" name="next" value="{{ back }}">
+      <label>Liste
+        <select name="kind" onchange="this.form.requestSubmit()">
+          {% for key, label in checklist_kinds().items() %}<option value="{{ key }}" {% if key == cl.kind %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          <option value="none">Aucune liste</option>
+        </select>
+      </label>
+      <noscript><button type="submit" class="compact secondary outline">Changer</button></noscript>
+      <a href="/settings/checklists#list-{{ cl.kind }}">Modifier mes listes</a>
+    </form>
+  </details>
+{%- endmacro %}

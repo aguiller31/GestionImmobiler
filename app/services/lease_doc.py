@@ -21,7 +21,9 @@ from app.models import Property, PropertyKind, Tenant, User
 from app.services.bookings import MONTHS
 from app.services.identity import display_name, landlord_lines, tenant_address
 from app.services import signature as signature_svc
+from app.services import template_vars
 from app.services.simple_pdf import Line, mark, render
+from app.services.formatting import s
 
 ANNEXES = [
     ("dpe", "Diagnostic de performance énergétique (DPE)"),
@@ -214,20 +216,122 @@ KINDS = {"0": "Nu (non meublé)", "1": "Meublé (mobilier du décret 2015-981)",
 DEFAULT_ANNEXES = ("dpe", "erp", "notice", "inspection", "surface", "repairs", "charges_list")
 
 
-def defaults(property_: Property, tenant: Tenant) -> dict:
-    """The form values before anything is typed: from the property and the lease."""
+# The fields that describe the home rather than one lease: kept on the property (« Descriptif pour
+# le bail »), they fill every lease of the property, and editing them in a lease updates the property.
+PROPERTY_FIELDS = ("rooms", "habitat", "regime", "tantiemes", "tantiemes_total", "period", "fiscal_id", "heating",
+                   "hot_water", "private_annexes", "common_equipment", "internet", "dpe_class", "max_occupants",
+                   "description", "furniture_list")
+
+
+def property_details(property_: Property) -> dict:
+    """The property's description for its leases: {field: text, "picks": {field: [ticked]}}."""
+    try:
+        value = json.loads(property_.lease_details or "{}")
+    except ValueError:
+        return {"picks": {}}
+    if not isinstance(value, dict):
+        return {"picks": {}}
+    details = {key: value[key] for key in PROPERTY_FIELDS if isinstance(value.get(key), str)}
+    picks = value.get("picks") if isinstance(value.get("picks"), dict) else {}
+    details["picks"] = {key: list(items) for key, items in picks.items() if key in PROPERTY_FIELDS and isinstance(items, list)}
+    return details
+
+
+def _with_property_details(options: dict, property_: Property) -> dict:
+    details = property_details(property_)
+    if len(details) == 1 and not details["picks"]:
+        return options  # nothing typed on the property yet: keep the lease's own values
+    for key in PROPERTY_FIELDS:
+        if key in details:
+            options[key] = details[key]
+    picks = {key: value for key, value in (options.get("picks") or {}).items() if key not in PROPERTY_FIELDS}
+    options["picks"] = {**picks, **details["picks"]}
+    return options
+
+
+def save_property_details(property_: Property, options: dict) -> None:
+    """Keep the home's part of the lease options on the property (lot included)."""
+    details = {key: str(options.get(key) or "") for key in PROPERTY_FIELDS}
+    details["picks"] = {key: value for key, value in (options.get("picks") or {}).items() if key in PROPERTY_FIELDS}
+    property_.lease_details = json.dumps(details, ensure_ascii=False)
+    if options.get("lot") is not None and str(options["lot"]).strip() != (property_.lot or ""):
+        property_.lot = str(options["lot"]).strip()[:100] or None
+
+
+def _allowed(prefs: dict | None, picks: dict | None = None) -> dict:
+    """The suggestions to accept: this user's (services/user_templates.py), plus what is ticked."""
+    suggestions = (prefs or {}).get("suggestions") or SUGGESTIONS
+    picks = picks or {}
+    return {key: (multi, (*values, *(value for value in picks.get(key, ()) if value not in values)))
+            for key, (multi, values) in suggestions.items()}
+
+
+def parse_property_details(form, property_: Property, prefs: dict | None = None) -> dict:
+    """The « Descriptif pour le bail » form of the property: same fields and checks as in the lease."""
+    options = {key: "" for key in PROPERTY_FIELDS}
+    options.update(property_details(property_))
+    options["lot"] = property_.lot or ""
+    for key in (*PROPERTY_FIELDS, "lot"):
+        if key in form:
+            options[key] = str(form.get(key, "")).strip()[:TEXT_FIELDS[key]]
+    if options.get("habitat") not in ("collectif", "individuel", ""):
+        raise ValueError("Type d’habitat invalide.")
+    if options.get("regime") not in ("copropriété", "monopropriété", ""):
+        raise ValueError("Régime juridique invalide.")
+    picks = {}
+    allowed = _allowed(prefs, options.get("picks"))
+    for key in PROPERTY_FIELDS:
+        if key not in allowed:
+            continue
+        multi, values = allowed[key]
+        chosen = [value for value in values if value in form.getlist(f"{key}__pick")]
+        if chosen:
+            picks[key] = chosen if multi else chosen[:1]
+    options["picks"] = picks
+    _check_shares(options)
+    return options
+
+
+def _check_shares(options: dict) -> None:
+    for key in ("tantiemes", "tantiemes_total"):
+        value = str(options.get(key) or "").replace(" ", "").replace("\u202f", "")
+        if key == "tantiemes_total" and not value and options["picks"].get(key):
+            value = options["picks"][key][0].replace(" ", "")
+        if value and not value.isdigit():
+            raise ValueError("Tantièmes : un nombre entier, sans lettres.")
+        options[key] = value
+    if options["picks"].get("tantiemes_total"):
+        options["picks"] = {k: v for k, v in options["picks"].items() if k != "tantiemes_total"}
+    if options["tantiemes"] and options["tantiemes_total"] and int(options["tantiemes"]) > int(options["tantiemes_total"]):
+        raise ValueError("Tantièmes : la quote-part dépasse le total.")
+
+
+def defaults(property_: Property, tenant: Tenant, prefs: dict | None = None) -> dict:
+    """The form values before anything is typed: from the property and the lease, the optional
+    clauses ticked as the user chose (``prefs``, services/user_templates.lease_prefs)."""
+    flag_defaults = (prefs or {}).get("flag_defaults") or {}
     furnished = bool(property_.is_furnished)
     options = {key: "" for key in TEXT_FIELDS}
     options.update({
         "furnished": furnished, "duration": "1y" if furnished else "3y", "surface": property_.surface_m2,
         "charges_mode": "provision", "irl_quarter": default_irl_quarter(tenant.lease_start),
         "habitat": "collectif", "regime": "copropriété", "lot": property_.lot or "", "works": "Néant", "equipped": False, "first_letting": False, "tense_zone": bool(property_.rent_reference_cents or property_.rent_reference_max_cents),
-        "teom": True, **{key: default for key, (_, default) in CLAUSE_FLAGS.items()}, "teom_mode": "date",
+        "teom": True, **{key: flag_defaults.get(key, default) for key, (_, default) in CLAUSE_FLAGS.items()}, "teom_mode": "date",
         "picks": {"payment_method": ["virement"], "visit_hours": ["17 h et 19 h"], "teom_date": ["1er novembre"]}, "annexes": [*DEFAULT_ANNEXES, *(("inventory",) if furnished else ())],
         # Guarantor (normalized name) → parts of their forms left blank (services/surety_docs.py).
         "surety_blank": {},
+        # The user's own optional clauses ticked (services/user_templates.own_clauses): key →
+        # {label, text}, the text kept as it was when ticked.
+        "own_clauses": {item["key"]: {"label": item["label"], "text": item["text"]}
+                        for item in (prefs or {}).get("own_clauses") or [] if item.get("on")},
+        # « Dossier du bail »: annex → document id, "generated" or "" where it differs from the
+        # file found by itself (services/lease_bundle.py).
+        "bundle": {},
+        # « Liste des charges récupérables » printed by the app: sections left out, notes, own
+        # précision (services/charges_list.py).
+        "charges_list": {},
     })
-    return options
+    return _with_property_details(options, property_)
 
 
 def stored(tenant: Tenant) -> dict:
@@ -238,13 +342,17 @@ def stored(tenant: Tenant) -> dict:
     return value if isinstance(value, dict) else {}
 
 
-def load_options(property_: Property, tenant: Tenant) -> dict:
+def load_options(property_: Property, tenant: Tenant, prefs: dict | None = None) -> dict:
     """The defaults, overridden by what was last typed for this lease (draft and final agree)."""
-    options = defaults(property_, tenant)
-    for key, value in stored(tenant).items():
+    options = defaults(property_, tenant, prefs)
+    saved = stored(tenant)
+    if saved and "own_clauses" not in saved:  # a lease filled before: own clauses not ticked by themselves
+        options["own_clauses"] = {}
+    for key, value in saved.items():
         if key in options and (value is None or type(value) is type(options[key]) or key == "surface"):
             options[key] = value
-    return options
+    # The home's description comes from the property, whatever an older lease kept.
+    return _with_property_details(options, property_)
 
 
 def remember(tenant: Tenant, options: dict) -> None:
@@ -313,9 +421,10 @@ def _flag(form, key: str, default: bool) -> bool:
     return default if value is None else str(value) in ("1", "on", "true")
 
 
-def parse_form(form, property_: Property, tenant: Tenant) -> dict:
-    """The lease options: a field missing from the form keeps its saved or default value."""
-    base = load_options(property_, tenant)
+def parse_form(form, property_: Property, tenant: Tenant, prefs: dict | None = None) -> dict:
+    """The lease options: a field missing from the form keeps its saved or default value. The
+    suggestions accepted are the user's (``prefs``) and those already ticked."""
+    base = load_options(property_, tenant, prefs)
     kind = str(form.get("furnished", "1" if base["furnished"] else "2" if base["equipped"] else "0"))
     if kind not in KINDS:
         raise ValueError("Type de logement invalide.")
@@ -340,25 +449,22 @@ def parse_form(form, property_: Property, tenant: Tenant) -> dict:
             options[key] = str(form.get(key, "")).strip()[:limit]
     for key in FLAGS:
         options[key] = _flag(form, key, base[key])
+    if "own_clauses_sent" in form:
+        before = base.get("own_clauses") or {}
+        offered = {item["key"]: item for item in (prefs or {}).get("own_clauses") or []}
+        options["own_clauses"] = {
+            key: before[key] if key in before else {"label": offered[key]["label"], "text": offered[key]["text"]}
+            for key in [*offered, *(key for key in before if key not in offered)]
+            if form.get(f"own__{key}") and (key in before or key in offered)}
     if "picks_sent" in form:
         picks = {}
-        for key, (multi, values) in SUGGESTIONS.items():
+        for key, (multi, values) in _allowed(prefs, base.get("picks")).items():
             chosen = [value for value in values if value in form.getlist(f"{key}__pick")] if hasattr(form, "getlist") \
                 else [value for value in values if value in (form.get(f"{key}__pick") or [])]
             if chosen:
                 picks[key] = chosen if multi else chosen[:1]
         options["picks"] = picks
-    for key in ("tantiemes", "tantiemes_total"):
-        value = options[key].replace(" ", "").replace("\u202f", "")
-        if key == "tantiemes_total" and not value and options["picks"].get(key):
-            value = options["picks"][key][0].replace(" ", "")
-        if value and not value.isdigit():
-            raise ValueError("Tantièmes : un nombre entier, sans lettres.")
-        options[key] = value
-    if options["picks"].get("tantiemes_total"):
-        options["picks"] = {k: v for k, v in options["picks"].items() if k != "tantiemes_total"}
-    if options["tantiemes"] and options["tantiemes_total"] and int(options["tantiemes"]) > int(options["tantiemes_total"]):
-        raise ValueError("Tantièmes : la quote-part dépasse le total.")
+    _check_shares(options)
     if options["rent_complement"] and field(options, "dpe_class").upper() in ("F", "G"):
         raise ValueError("Complément de loyer impossible pour un logement classé F ou G au DPE.")
     months = options["mobility_months"]
@@ -474,7 +580,7 @@ def parking_lease_pdf(landlord: User, property_: Property, tenant: Tenant, optio
              "et un mois après une mise en demeure restée sans effet, le contrat sera résilié de plein droit."),
     ]
     if options["clauses"]:
-        lines += [h("Clauses particulières"), Line(options["clauses"])]
+        lines += [h("Clauses particulières"), Line(template_vars.lease_text(options["clauses"], tenant, options, property_))]
     lines += [
         Line(f"Fait en deux exemplaires originaux, {options['signed_at'].rstrip('.') or 'à …, le …'}.", space_before=18),
         Line("Le bailleur (« lu et approuvé »)                                        Le locataire (« lu et approuvé »)", space_before=10),
@@ -616,9 +722,12 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
               Line(", ".join([display_name(landlord, property_), *landlord_lines(landlord, property_)])
                    + (f" — {landlord.email}" if landlord.email else "")),
               sub("Locataires : " + ", ".join(people) if plural else "Le locataire")]
-    details = [tenant.name]
+    from app.services import civility  # noqa: PLC0415
+
+    gender = civility.gender_of(tenant)
+    details = [civility.addressed(tenant.name, gender)]
     if get("tenant_birth"):
-        details.append(f"né(e) le {get('tenant_birth')}")
+        details.append(f"{civility.agree(gender, 'né', 'née')} le {get('tenant_birth')}")
     for key, label in (("nationality", "nationalité"), ("occupation", "profession"), ("marital", "situation de famille")):
         if get(key):
             details.append(f"{label} : {get(key)}")
@@ -656,7 +765,7 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
             f"Chauffage : {get('heating')}" if get("heating") else "",
             f"eau chaude sanitaire : {get('hot_water')}" if get("hot_water") else "") if part) + "."))
     if get("max_occupants"):
-        lines.append(Line(f"Le logement est équipé pour recevoir {get('max_occupants')} personne(s) au maximum."))
+        lines.append(Line(f"Le logement est équipé pour recevoir {get('max_occupants')} personne{s(int(get('max_occupants')) if str(get('max_occupants')).isdigit() else 2)} au maximum."))
     lines.append(Line("Le logement répond aux critères de décence (décret n° 2002-120 du 30 janvier 2002). Rappel : en "
                       "France métropolitaine, le niveau de performance minimal correspond à la classe F du DPE depuis "
                       "le 1er janvier 2025, E à compter du 1er janvier 2028 et D à compter du 1er janvier 2034."
@@ -975,8 +1084,12 @@ def lease_pdf(landlord: User, property_: Property, tenant: Tenant, options: dict
                       "indiquée." if flag("electronic_registered") else "")
                    + " Pour l’exécution du bail, le bailleur élit domicile à son adresse "
                    "ci-dessus et le locataire dans les lieux loués.")]
-    if get("clauses"):
-        lines += [h("Clauses particulières"), Line(get("clauses"))]
+    own = [template_vars.lease_text(item.get("text", ""), tenant, options, property_)
+           for item in (o.get("own_clauses") or {}).values() if isinstance(item, dict)]
+    clauses = template_vars.lease_text(get("clauses"), tenant, options, property_) if get("clauses") else ""
+    own = [text for text in own if text]
+    if own or clauses:
+        lines += [h("Clauses particulières"), *(Line(text) for text in own), *([Line(clauses)] if clauses else [])]
     lines += [h("Informations du locataire"),
               Line("L’état des risques annexé indique, le cas échéant, les sinistres ayant donné lieu à indemnisation "
                    "au titre des catastrophes naturelles ou technologiques. Les diagnostics annexés sont communiqués à "

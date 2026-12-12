@@ -26,6 +26,7 @@ Reread a lease, a letter or a tax summary before using it.
 - [Upkeep: tasks, agenda, contracts, diagnostics, claims](#upkeep-tasks-agenda-contracts-diagnostics-claims)
 - [Contacts and exchanges](#contacts-and-exchanges)
 - [Your settings](#your-settings)
+- [Your own templates](#your-own-templates)
 - [Sharing, roles and the tenant portal](#sharing-roles-and-the-tenant-portal)
 - [Personal data](#personal-data)
 - [Printing](#printing)
@@ -40,9 +41,13 @@ Reread a lease, a letter or a tax summary before using it.
    This identity is printed as the landlord on receipts, letters and leases (PROP-011); a receipt
    needs the address.
 4. Optionally import your handwritten signature (« Ma signature ») so that it is printed on
-   generated PDFs (PROP-012).
+   generated PDFs, preceded by « Lu et approuvé ». Next to each signed document, the box « Avec
+   ma signature » leaves it out of that kind of document (remembered on the device), e-mail
+   drafts included (PROP-012).
 
-To try the application with sample data, see [installation.md](installation.md#demo-data).
+To try the application with sample data, click « Découvrir la démo » on the sign-in page, or run
+`python -m scripts.demo`, and follow the guided tour at `/demo` (see
+[installation.md](installation.md#demo-data)).
 
 Without passwords, anyone on the network picks a user in the switcher at the bottom of the
 sidebar. Setting a password turns sign-in on for everybody (see [security.md](security.md)).
@@ -54,18 +59,38 @@ sidebar. Setting a password turns sign-in on for everybody (see [security.md](se
   to the logo collapses it to icons; the choice is remembered on the device.
 - **Phone**: a top bar and a bottom tab bar (Mes biens, Documents, Agenda, Finances, Plus);
   « Plus » opens the other pages.
-- **Search** (top of the sidebar): documents, contacts and properties (UI-013).
-- **Property pages** have a tab bar: Documents, Photos, Factures, Finances, Contrats, Inventaire,
-  États des lieux, Candidats, Fiche d’urgence, Partage. The property's own page is split into
-  tabs too (Aperçu, À faire et journal, Échanges et contacts, Documents, Prêts et annonces,
-  Historique); the tab is kept in the address.
+- **Quick search**: Ctrl+K (⌘ K on a Mac) or « / » from any page, or a click in the search box:
+  pages, properties, contacts and documents appear as you type; ↑ ↓ to choose, Entrée to open,
+  Échap to close. The last line searches the text of the documents (UI-013).
+- **Home pages as apps**: « Accueil » (the first page) shows each area of the application as a
+  tile (Mes biens, Documents, Agenda, Finances, Contacts, Courriers, then the tools), and each
+  property opens on its own « Accueil » with one tile per tab. A tile says what the area is for
+  and shows where things stand (« 3 documents », « 1 tâche ouverte », « 2 loyers en retard »);
+  the « ? » of a tile, or hovering it with a mouse, explains it in detail. The sidebar and the tab
+  bar lead to the same places (UI-024).
+- **Property pages** have one tab bar: Accueil, Aperçu, À faire, Échanges, Documents, Photos, Finances,
+  Contrats, Inventaire, États des lieux, Candidats, and under « Autres » Factures, Prêts et
+  annonces, Historique, Fiche d’urgence, Partage. Aperçu, À faire, Échanges, Prêts et annonces and
+  Historique are parts of the property's own page, shown without reloading; the part is kept in
+  the address. The forms to add key information are folded once the list has something.
 - **Actions without reload**: most changes (inventory, check-in report, lease form) are saved in
   place; a toast confirms them and the page keeps its scroll position and open panels.
 - **Installable app**: on HTTPS the browser offers to install the application (button in the
   sidebar, instructions for iPhone). Installed, it works offline for the pages already viewed,
   receives files shared from other apps, and shows the number of overdue items on its icon
   (INT-030 to INT-033). See [installation.md](installation.md#https).
-- **Themes**: light or dark, following the system (UI-012).
+- **Choosing a document or a contact**: the long lists (annexes of the lease file, files to send
+  after signing, document of a diagnostic or of a contract, contact of an exchange…) are search
+  fields: type a few letters of the name, accents and case ignored, then ↑ ↓ and Entrée, or a
+  click. On a contact page, « Lier un document » searches all your documents the same way
+  (UI-022).
+- **Built-in help**: the « Aide » button at the top right of each page (or the « ? » key) opens a
+  panel on the right explaining the page, with the help of the other pages at the bottom. While it
+  is open, small « ? » appear next to the main elements: hover or touch them for an explanation.
+  Échap closes it; on a large screen it stays open from page to page if you leave it open (UI-023).
+- **Themes**: light or dark, following the system by default; the « Thème » button under the
+  tools (or in « Plus » on a phone) switches between automatique, sombre and clair, remembered on
+  the device (UI-012).
 
 ## Properties
 
@@ -130,8 +155,21 @@ the flag only hides them in the application, the export and the text index.
   supplier and a readable name, read from the file name and the first pages of a PDF. Nothing
   changes until you click « Appliquer » (one suggestion, or all). The same suggestions appear in
   each document's edit form. Sensitive documents are never read (DOC-040 to DOC-043).
-- **Filters**: text, category, folder, tag (combined with AND), year. The total of the listed
-  invoices is shown (DOC-005).
+- **Just imported**: after an upload the list shows only the documents you just added, with a
+  notice; edit them one by one, the others stay listed (the address keeps them, even after a
+  refresh). « Voir tous les documents » goes back to the whole list (DOC-045).
+- **Date by default**: a document without a date is dated by its import day, shown greyed (hover:
+  « Date d’import »). Type its real date or apply the suggested one to replace it; empty the date
+  to get the import date back. A JSON import that fills empty values only, and « Ajouter depuis
+  les factures » in the finances, still treat it as undated (DOC-046).
+- **Filters**: text, folder, year and several tags (combined with AND) above the list. The total
+  of the listed invoices is shown (DOC-005).
+- **Column filters**: under each column title, filter by name, file type (PDF, images, others),
+  category, a date range, tag, and on the invoices by supplier and amount (min, max); on the page
+  of all documents also by property. A click on a column title sorts by it, a second click
+  reverses the order; ✕ clears the filters (DOC-010). The search stays after an action: moving,
+  marking sensitive, a bulk action or a folder change brings you back to the same filtered list,
+  and « Retour aux documents » on a preview too (DOC-044).
 - **Bulk actions**: tick documents, or the box in the header for the whole page; a banner then
   offers to select every document matching the filters (up to 2 000), including those on other
   pages. Move, tag, download as ZIP, delete (DOC-006, DOC-007).
@@ -146,7 +184,8 @@ internet…), « Attestations », « Locataires et baux », « Diagnostics », �
 ### Photos
 
 « Photos » on a property: drop several images, group them by room or context, edit captions,
-choose the cover shown on the dashboard card, open the full-screen viewer, download originals,
+choose the cover shown on the dashboard card (without photo, the card shows a drawing of the
+property's kind, UI-016), open the full-screen viewer, download originals,
 move a photo to another property (PHO-001 to PHO-004). Thumbnails are 320 px, the viewer loads a
 1600 px version; the original is never changed.
 
@@ -250,10 +289,36 @@ lists deductions (unpaid rent is suggested), the amount to refund and, when late
 10 % of the monthly rent per started month. It prints a PDF statement; once the refund date is
 recorded the deadline leaves the agenda (TEN-030, TEN-031).
 
+### End-of-lease protocol
+
+« Départ du locataire » on a lease prepares a « Protocole de fin de location », one PDF that both
+parties sign (« Lu et approuvé ») in two copies (TEN-033):
+
+1. the notice given and its usual end, and the end agreed: when it comes before the end of the
+   notice, the early end by mutual consent (Code civil, article 1193), with, if ticked, the
+   waiver of the rest of the notice;
+2. the keys, badges and remotes handed back, taken from « Clés, badges et télécommandes » (untick
+   one that was not returned);
+3. the last month's rent and charges in proportion to its days (100 € × 10/31 days = 32,26 €),
+   what was paid, and the refund or what is still owed;
+4. the deposit returned (the « Dépôt de garantie » statement, or an amount typed);
+5. the total paid to the tenant, how and when, and, if ticked, « solde de tout compte ».
+
+« Enregistrer la fin du bail » records the end and notice dates and marks the ticked items as
+returned, so the rent follow-up counts the last month in proportion. « Préparer l’e-mail » saves
+a draft with the protocol attached. A parking space or a cellar rented on its own follows its
+contract and the Code civil: the protocol does not cite the 1989 law, and its deposit statement
+shows no legal deadline.
+
 ## Generating the lease
 
 « Bail et avenants » on a lease opens the lease form. Everything typed is saved with the lease,
 so the draft and the lease to sign always say the same thing (TEN-005).
+
+The description of the home (habitat, régime, lot and tantièmes, période de construction,
+chauffage, eau chaude, annexes, équipements, internet, mobilier…) belongs to the property: fill it
+once with « Descriptif pour le bail » in the property's general information, and every lease of
+the property starts from it. Changing it in a lease updates the property too (TEN-004).
 
 ### What the lease contains
 
@@ -282,6 +347,48 @@ so the draft and the lease to sign always say the same thing (TEN-005).
   deposit, no revision, flat-rate charges, no solidarity clause.
 - **Parking or cellar rented alone**: a Code civil contract instead (free duration, notice,
   optional indexation on ILC, IRL or ICC, space number, vehicle, access devices, use; TEN-004).
+
+### Lease file (« Dossier du bail »)
+
+The annexes ticked on the form are listed in the lease; « Dossier du bail », below the form, joins
+their files after the lease in one PDF with a contents page (TEN-027). Each file is found by
+itself: the document linked to the diagnostic (« Diagnostics » on the property), the signed scan
+of the entry report, or a document whose name says what it is (« Notice d'information »,
+« Règlement de copropriété », « Acte de cautionnement »…). The furnished inventory is printed from
+the inventory if no document is chosen, and « Liste des charges récupérables » is printed by the
+application (the annex of the décret n° 87-713 du 26 août 1987, word for word, with a summary of
+its articles 2 and 3 on staff costs; « Aperçu » shows it; TEN-052). « Personnaliser la liste des
+charges récupérables », below the lease file, leaves out the sections without object for the home
+(no lift, no green spaces…; the list names them as not reproduced), hides the notes and adds your
+précision, such as how the charges are paid. The decree's list is limitative: no charge can be
+added to it (TEN-053). Change any choice in its list, or leave the annex out: it
+is then named on the contents page as handed over apart. « Garder ces choix » keeps them. Then
+download the file, save it in the documents, or prepare the e-mail to the tenant with it attached.
+The tenant's own papers (identity, payslips) are not annexes of the lease and are never joined.
+
+An annex can also be set to « Transmise par e-mail après la signature »: it stays out of the PDF
+and the contents page lists it among the annexes sent by e-mail (TEN-028).
+
+### After the signing: the signed lease and its annexes by e-mail
+
+« Envoi après la signature », below the lease file, prepares one e-mail draft with, as separate
+attachments: the scanned signed lease (a document whose name holds « bail signé », never a
+« projet »), each guarantor's signed surety deed (« Acte de cautionnement » with their name), and
+the annexes set to « Transmise par e-mail ». Each file is found like those of the lease file;
+choose another document of the property in its list, untick what should not go, or add any other
+document under « Ajouter d'autres documents du bien ». For a home with an inventory, « Inventaire
+du mobilier avec photos » attaches the inventory printed by the application, each room followed by
+its photos as cropped and drawn on in the inventory (« Aperçu » shows it first; TEN-029). Tick the recipients (tenant, co-tenants,
+guarantors with an e-mail address) and add other addresses if needed. The message is yours; the
+list of attachments and your signature follow it. The draft lands in your mailbox's drafts, to
+check before sending; files over 20 MB in total are refused, send them in two e-mails then.
+
+Under « Fichiers », « Compresser les documents » makes the scans and photos lighter (pages kept
+at about 200 dpi, re-encoded as JPEG; a file that would not get lighter goes as it is): a heavy
+scanned lease often goes from several MB to a few hundred KB. « Joindre un seul fichier zip à
+l’e-mail » attaches one zip instead of one file per document. « Télécharger en zip » downloads
+the ticked files in one zip, to send them another way or keep them; no recipient is needed and
+there is no size limit. These two choices are kept for the next time (TEN-054).
 
 ### Filling the form quickly
 
@@ -352,12 +459,23 @@ reminder (TEN-007).
 
 ### Tracking payments
 
-Each tracked month is a toggle on the tenant card; click it when the rent arrives. A month is
+The tenant card shows the last twelve months on one line, oldest on the left: ✓ received, ½ partly
+received, ! late, • due today, dashed to come; older months are folded below. Click a month for its
+detail (due, received, date) and its actions: « Marquer reçu » (or « Annuler la réception »), a
+partial amount, its receipt (RENT-015). A month is
 overdue when it is unpaid and its due date has passed (the due day itself is not late; RENT-002).
 The dashboard lists overdue months with « Marquer payé »; the property page shows a banner and a
 « Loyer en retard » badge (RENT-005).
 
-- **Partial payments**: « J’ai reçu un montant » adds an amount; the month shows what remains and
+- **First month**: it is paid on the day the lease starts (signing), with the rent of the days
+  left in the month and the security deposit. The card shows the detail and the total; the month
+  is not late before that day, reads « à encaisser aujourd’hui » on the day and turns late the day
+  after. A lease prepared ahead already shows this first payment. The deposit is never counted as
+  rent in « Finances » (RENT-009). Months checked as paid are counted in « Finances » (rent and
+  charges received).
+- **Last month**: when the lease ends before the end of a month, that month asks only the rent and
+  charges of the days until the end of the lease (RENT-014).
+- **Partial payments**: « Montant reçu » in a month's detail adds an amount; the month shows what remains and
   turns paid when the total is reached (RENT-008).
 - **Amounts of the time**: a paid month keeps the rent and charges in force when it was paid; a
   later revision does not change it (RENT-007).
@@ -392,9 +510,19 @@ with the provisions received, prorated by days of occupation and split between o
 (RENT-030). Each lease opens a printable statement you can adjust, record, mark as paid or
 refunded, and apply the suggested new provision.
 
+When a lease starts late in the year, « Reporter sur l’année suivante » leaves its first months
+to the next year's regularisation, which then covers both periods (« Report de 2025 » line); the
+suggested provision is computed on the full year only. The law (loi du 6 juillet 1989, art. 23)
+asks for a yearly regularisation but sets no date; charges can be claimed for three years
+(art. 7-1), and a regularisation made after the end of the following year can be paid by the
+tenant in twelve monthly instalments. « Annuler le report » brings it back, as long as the next
+year's regularisation is not paid (RENT-033).
+
 ## Candidates
 
-The « Candidats » tab follows the people applying to rent the property.
+The « Candidats » tab follows the people applying to rent the property. The table compares
+them; click a name to open that candidate's panel on the right: documents to tick, letters,
+« Retenir et créer le bail », guarantors and the edit form. A click outside or Échap closes it.
 
 - **Candidate**: name, contact details, visit, status, monthly income, occupation and every
   situation that applies (CDD, temp work, work-study, student, self-employed, job seeker,
@@ -407,7 +535,8 @@ The « Candidats » tab follows the people applying to rent the property.
   one document of the section is enough, « (facultatif) » for an optional one). Documents the law
   forbids asking for (décret n° 2015-1437: bank statements, divorce judgement, photo…) are
   flagged (LET-012). Lines for a situation (`Étudiant : …`) are asked only of candidates in that
-  situation.
+  situation. End a line or a `#` title with `[si étudiant]`, `[si Visale]`, `[si sans garant]`,
+  `[si salarié, CDD]`… to ask it only in these cases (LET-017). The lists are also in « Mes modèles ».
 - **Dated boxes**: « 3 derniers bulletins de salaire » becomes one box per month named from today
   (« septembre, octobre et novembre 2026 »), and likewise for receipts, benefit notices, tax
   notices and balance sheets, so you ask exactly for the documents due (LET-016).
@@ -430,13 +559,27 @@ The « Candidats » tab follows the people applying to rent the property.
   press « Garder ce contact ». A contact you already had with the same e-mail is used instead.
 - **Their guarantors**: when the candidate becomes your tenant, each guarantor becomes a contact
   too (« Garant » role on the property, CON-009), and their name in the lease's « Garanties »
-  opens it, with their e-mails and calls.
+  opens it, with their e-mails and calls. When the lease ends (end date, or keys returned on the
+  deposit page), they become « Ancien garant » by themselves.
+- **Guarantors of an existing lease**: in the lease's « Garanties », « Ajouter aux contacts » (or
+  « Ajouter les N garants aux contacts ») creates the contact, or completes the one you already have
+  with the same e-mail or name. A guarantor added by hand is added to your contacts too unless you
+  untick it (CON-010).
+
+**Reminders.** The agenda reminds you to answer a candidate after a number of days without news
+from you (from when they were added or changed, their visit, or your last letter; none while a
+visit is planned): set it at the top of the candidates page (7 days by default, 0 for none). Once
+you retain a candidate, it reminds you to send a refusal to the others still waiting (« Envoyer un
+refus aux N autres candidats »), until each is refused (LET-023).
 
 ## Letters: visits, documents, acceptance, refusal, notice
 
 « Courriers » (main menu, or « Plus › Courriers » on a property for its letters only) writes the
 messages you would otherwise write by hand. Pick the kind and the recipient, then tick options:
-the text on the right is rewritten at each change and every change is saved as a draft.
+the text on the right is rewritten at each change and every change is saved as a draft. When the
+person is in none of the lists, choose « Autre (saisir le destinataire) ». Then type their name,
+and if you like their postal address (printed on the letter), their e-mail (for the draft) and the
+property concerned.
 
 - **« Proposer une visite »** (LTR-005): a date and time, several slots, a request for
   availability or the confirmation of the date agreed; where to meet (door, parking entrance,
@@ -477,6 +620,12 @@ the text on the right is rewritten at each change and every change is saved as a
   when it is too late for that date, when a mention is missing, for a protected tenant over 65,
   a home bought already let, co-tenants and spouses. A bail mobilité or a student lease ends by
   itself: you get a reminder of the end date instead.
+
+  **Notice of a parking or cellar** (LTR-020): next to « Fin de la location », choose « à une date
+  précise » or a delay (« 1 mois après réception »…). The letter then writes « un mois après la
+  réception de cette lettre recommandée » (or the hand delivery, or the service by a commissaire de
+  justice); the checks show the estimated date, counting three days of delivery, and warn when the
+  delay is shorter than the notice of the contract.
 - **Send it**: copy the text, open it in your mail program, or save it with the PDF in your
   mailbox drafts (« Enregistrer dans mes brouillons e-mail »). Send the notice itself by
   registered letter with acknowledgement of receipt, by a commissaire de justice or by hand
@@ -504,19 +653,30 @@ doubt, ask an ADIL (free legal advice on housing).
 
 - **Rooms**: add one from a template (« Ajouter la pièce et ses objets ») or empty; rename,
   reorder, delete once empty (INV-001).
-- **Items**: label, quantity (− / +), category, condition, brand and model, notes, purchase
-  document (an invoice of the property), purchase date and price. « Plus » moves, duplicates,
-  reorders or deletes an item (INV-002). Every action stays on the page (INV-012).
+- **Items**: each item is one line: its name (with brand and notes), quantity, category,
+  condition, purchase document and photos. Tap the name to open its panel: label, condition,
+  quantity, category, brand and model, notes, purchase document (an invoice of the property),
+  purchase date and price, its photos; « Déplacer, dupliquer, supprimer » holds the rarer actions
+  (INV-002, INV-014). « Enregistrer » updates that line only. Every action stays on the page
+  (INV-012). The room's own actions (rename, reorder, delete) are under « Gérer la pièce ».
 - **Bulk condition**: tick items and set their condition at once.
 - **Photos** (INV-003):
-  - « Photo » takes a picture with the phone or picks files; they are added to the property's
-    gallery and linked to the item.
-  - « Galerie » opens the gallery in a window. « Suggérées » comes first: photos whose caption or
+  - The camera button of a line takes a picture with the phone or picks files; they are added to
+    the property's gallery and linked to the item.
+  - The folder button (« Galerie ») opens the gallery in a window. « Suggérées » comes first: photos whose caption or
     file name holds a word of the item (« fourchette.jpg » for « Fourchettes »). Then the photos of
     the item's room (a photo filed under « Salon » is offered for an item of the « Séjour »), then
-    the other rooms. Tap the
-    photos to tick or untick them, then « Enregistrer »: several photos are linked or unlinked at
-    once.
+    the other rooms, all shown at once in small tiles (three per row on a phone, where the
+    window opens from the bottom of the screen). Type in the filter to narrow them by name or
+    caption. Tap the photos to tick or untick them, then « Enregistrer »: several photos are
+    linked or unlinked at once. « Nouvelle photo » takes or imports a photo from the window: it
+    is added to the item at once, and the window closes.
+  - **Zoom, crop, draw** (INV-013): tap a photo of the item (or the pencil on a photo of the
+    gallery, before linking it). « Agrandir » zooms in (at 100 % the whole photo fits the
+    window; − goes down to 50 %), « Recadrer » keeps the part you drag,
+    « Dessiner » draws freehand to point at a scratch or a stain (colour, width, « Annuler le
+    trait »). Only the numbers are saved: the original photo stays untouched in the gallery and
+    for the other items, and no copy of the image takes up space.
   - Unlinking or deleting an item never deletes a photo.
 - **Filters**: condition, category, text.
 - **Import and export**: « Exporter en CSV » (French spreadsheet format), « Importer » (that CSV
@@ -529,9 +689,14 @@ doubt, ask an ADIL (free legal advice on housing).
 « États des lieux » on a property.
 
 1. **Entry**: « Faire un état des lieux d’entrée » snapshots the active inventory (INS-001).
-2. **Fill** on a phone: for each line choose the condition (the chosen one is filled, bold and
-   ticked; INS-007), tick « Vérifié », add a comment and photos; add meter readings, rooms and
-   items. Everything is saved as you go (INS-002).
+2. **Fill** on a phone: for each element tap its condition (the chosen one is filled and bold;
+   INS-007), tick « Vérifié », take a photo with the camera button. « Détails » opens the rest:
+   quantity, comment, the report's photos (« Retirer »), « Signaler un problème », and the
+   **photos of the inventory** — those of the item, then of the other items of the room. Tap one
+   to see it large; « Utiliser » adds it to the report, so there is no need to take the same
+   picture again (INS-008). A room's general condition, notes and photos are under « État
+   général, notes et photos de la pièce ». Add meter readings and missing elements. Everything is
+   saved as you go (INS-002); on a long report the rooms load as you scroll.
 3. **Finalize** once every line is checked; the report becomes read-only until reopened with a
    confirmation (INS-003).
 4. **Report**: « Rapport imprimable »; tick « Ajouter une annexe photo » then « Actualiser le
@@ -544,6 +709,28 @@ doubt, ask an ADIL (free legal advice on housing).
    (INS-004).
 7. **Signed copy**: upload the signed scan; it is filed with the property's documents in
    « Locataires et baux » (INS-005).
+8. **Sign electronically** (« Signer », once finalized; INS-010, INS-011):
+   - *On site*: on the phone or tablet, the landlord (or « Utiliser ma signature enregistrée »)
+     and each tenant sign with a finger. Each signature records the report's exact content.
+   - *From home*: « Créer le lien de signature » gives the tenant a personal link, valid 14 days,
+     sent by e-mail or to copy. They read the report with its photos, tick « J'ai lu l'état des
+     lieux et je l'approuve » and sign; you are notified.
+   - Once both have signed, the signed PDF is filed in « Locataires et baux », used by the
+     « Dossier du bail », and can be sent by e-mail; the tenant also finds it in their portal.
+   - For an entry report, the tenant can ask to complete it for 10 days (the first month of the
+     heating period for the heating) from the portal or the link; each request is added to the
+     PDF and becomes a task. Reopening a signed report deletes its signatures.
+9. **On paper**: « Imprimer un état des lieux à remplir à la main » prints the inventory's rooms,
+   items and quantities with a box per condition to tick, observations, free lines and notes per
+   room, meters, keys and signatures. Choose the kind and the tenant or leave them to write by
+   hand; untick the standard surfaces (floor, walls…) if you do not want them (INS-009). The
+   header carries the landlord, a representative line and, for an exit, the tenant's new address
+   and the entry report's date, as décret n° 2016-382 requires.
+   « Présentation : Bailleur, locataire, constat final » prints instead the condition you state
+   (from the inventory) in a « Bailleur » column, a « Locataire » column the tenant fills only if
+   they disagree, and a « Constat final » column agreed together in case of disagreement; quantity,
+   observations (the inventory's notes) and room notes stay (INS-018). If you cannot agree, the
+   law provides a report by a commissaire de justice at shared cost.
 
 ## Listings and short stays
 
@@ -575,8 +762,22 @@ again (FIN-004, UPK-032).
 ### Yearly summary
 
 « Finances »: per property and in total, the rent and charges received, the expenses by
-category, the result and the gross yield, exported as CSV (FIN-003). A property's page adds the
+category, the result and the gross yield, exported as CSV (FIN-003). Each total shows its change
+from the previous year, and « Mois par mois » charts income and expenses month by month (hover a
+bar for its amount, « Voir les montants » for the table). « Taux d’encaissement » compares what
+was received with what was due for the months already due that year. A property's page adds the
 net yield and the cash flow of the year, also per month (FIN-005).
+
+The yields are computed on the acquisition cost: the purchase price plus the « Frais de notaire »
+of the property's general information, typed as an amount (« 15000 ») or a percentage of the
+price (« 7,5 % »). The LMNP depreciation of the building uses the same cost (FIN-006).
+
+Two tabs sit above the figures. « Vue fiscale » is the view for the tax return: loan interest,
+insurance and fees are expenses because they are deductible, while the capital repaid is not a
+charge and is left out. « Finances réelles » is your bank account's view: receipts, expenses paid
+and everything paid to the lender (capital included, from the schedule of each accepted loan),
+giving the cash flow per property and per month. The interest recorded as an expense is not
+counted twice (FIN-007).
 
 ### Tax return
 
@@ -585,8 +786,15 @@ net yield and the cash flow of the year, also per month (FIN-005).
 - **Unfurnished** (form 2044): the lines filled from rents and expenses, micro-foncier against the
   real regime, and how a deficit splits between global income and carry-forward (TAX-001,
   TAX-002).
+- **Deductible share**: each expense counts for its « Part déductible des impôts », shown in the
+  « Déductible » column of a property's expenses. Left empty, it follows the category and the
+  regime: for an unfurnished home, works of repair, maintenance and improvement, property tax,
+  insurance, condo fees, management and loan costs are 100 % deductible, recoverable charges are
+  not, and « Autre » or utilities wait for you to give a rate; for a furnished home (LMNP),
+  everything spent for the rental is deductible. Type 0 % for construction or enlargement works,
+  or a partial rate for a mixed expense (TAX-005). The micro regimes ignore expenses.
 - **Furnished** (LMNP, BIC): micro-BIC against the real regime with the depreciation of the
-  building (land share excluded, over 30 years) and of furniture, which may not create a deficit
+  building (price and notary fees, land share excluded, over 30 years) and of furniture, which may not create a deficit
   (TAX-003).
 
 ### Accounting export (FEC)
@@ -623,11 +831,32 @@ documents, and the finances, tax page, CSV and FEC take a « Détenteur » filte
 
 Each property has an « À faire » list (optional due date; FIN-030). « Agenda » gathers every
 deadline: rents, revisions, tasks, lease ends, deposit returns, diagnostics, contract renewals,
-guarantees, maintenance (FIN-031). « Ajouter à mon calendrier » downloads them as `.ics`.
+guarantees, maintenance, and the tenant's yearly home insurance certificate (FIN-031, TEN-032:
+« Reçue » on the agenda or on the tenant card records it and sets the next reminder a year later). « Ajouter à mon calendrier » downloads them as `.ics`. Late deadlines are listed apart,
+above the coming ones, on the agenda and on the dashboard. A task has « Fait » and « Reporter »
+(tomorrow, in a week, in a month) right in the list.
 
-**Nextcloud**: « Mes réglages → Agenda et tâches Nextcloud » sends deadlines to a Nextcloud
+Events and tasks take details: start and end time, place and people for an event; time, place,
+people and notes for a task (« Heure, lieu, personnes, notes » under the new task, the pencil to
+change an existing one). They show under the title, the agenda sorts a day by time, and the
+calendar export and Nextcloud get timed appointments with their place (FIN-032).
+
+**Lists for the day (« Mes listes »)**: what to do and bring for a lease signing, an entry or exit
+inspection, a visit, works or a general assembly. The application proposes a list for each; rewrite
+yours (one item per line, « À faire » and « À prendre ») or go back to the proposed one. Agenda
+entries get the list their kind or title suggests: an « État des lieux » event, a task « Signature du
+bail », a candidate's visit (now shown on the agenda, as is a coming lease's move-in day), a lease end.
+Unfold it under the entry (already open for today and tomorrow) and tick as you go; « Liste » picks
+another list or « Aucune liste » for this entry. Reminders: the morning phone notification gives,
+the day before and on the day, what is left to bring and to do; the `.ics` file and Nextcloud carry
+the list and two alarms, the day before and on the day (FIN-033).
+
+**Nextcloud**: « Mes réglages → Nextcloud : agenda, tâches et contacts » sends deadlines to a Nextcloud
 calendar and keeps tasks in sync both ways (a task ticked on the phone is ticked here; INT-001 to
 INT-005). Use an app password; a self-signed certificate may be accepted explicitly.
+« Envoyer vers Nextcloud » on a contact's page copies it to your Nextcloud address book (the one
+named in the settings, « Contacts » by default); sending again updates the same card. Without a
+Nextcloud account in your settings the button is disabled (INT-006).
 
 ### Property contracts
 
@@ -667,6 +896,26 @@ plumber, notary, tenant…; a role may be former, « Ancien syndic »; TEN-012),
 appear and loan applications (CON-002). Contacts found in documents are suggested (CON-003); two
 contacts can be merged (CON-004). A contact who is the tenant of a lease in progress cannot be
 deleted (CON-007).
+
+« Lier en une fois les documents d'une recherche », on a contact page, takes the search of the
+Documents page (property, folder and its subfolders, words, category, tag, name, file type,
+dates) and links every document it finds to the contact, with a role; « Voir ces documents »
+shows them first in a new tab. Documents of a loan application can still be linked at once
+(CON-011). « Garder cette recherche » (ticked by default) saves it: each document added later,
+or changed so that it now matches (a category or a tag set after the upload), is linked too.
+Several searches can be saved per contact; they are listed in words with « Voir » and « Ne plus
+lier », which keeps the links already made (CON-012).
+
+« Genre » on a contact's form (Femme, Homme, Autre, Non renseigné) decides how the letters and
+e-mails address the tenant, candidate or guarantor linked to it: « Bonjour Madame Martin, »,
+« Madame, », « née le … » in the lease and the surety deed. « Autre » and « Non renseigné » keep
+« Madame, Monsieur » and the name alone. In your own texts, `{civilité}`, `{nom_civilité}` and
+`{genre}` give the same (CON-013).
+
+The contact card is the reference for the people of a lease: change a guarantor or a tenant on
+« Locataires et historique » and its card follows; change the card and the lease follows (the
+guarantor's name, e-mail, phone and address; the tenant's e-mail, phone and name). Old e-mail
+addresses and numbers stay on the card as secondary values (CON-014).
 
 ### Exchanges
 
@@ -719,18 +968,93 @@ message by its Message-ID in the right account
 | --- | --- |
 | Mon profil | Identity printed as landlord (PROP-011). |
 | Ma signature | Handwritten signature (PNG or JPEG), cropped and printed on PDFs (PROP-012). |
+| Mes comptes bancaires (RIB) | Several IBANs, each with the RIB document of the bank, one by default; offered in the e-mails asking for a payment (RENT-032, below). |
 | Comptes Gmail | Reading exchanges and sending e-mails (COM-001, COM-030). |
 | Dossier des appels | Calls folder (COM-012). |
-| Agenda et tâches Nextcloud | CalDAV synchronisation (INT-005). |
-| Notifications | « Activer sur cet appareil »: a morning digest of the day's deadlines and late rents, plus server alerts (INT-010 to INT-012). |
+| Nextcloud : agenda, tâches et contacts | CalDAV synchronisation (INT-005). |
+| Notifications | « Activer sur cet appareil »: a morning digest of the day's deadlines and late rents, plus server alerts (INT-010 to INT-012). The weekly summary by e-mail (Mondays: unpaid rents, late deadlines and the week's) is ticked here too; it needs your profile e-mail and a mail account (INT-013). |
+
+**Bank accounts** (RENT-032): add each account (name, holder, IBAN, BIC, bank) and, if you have it,
+the RIB the bank gives you (PDF or image). The IBAN is checked with its key. In the e-mails
+prepared by the application — a letter (the proposal ticks your default account), the lease's
+draft, the lease dossier, the annexes after signing, the charges regularisation (« Préparer
+l'e-mail au locataire » on its page) — choose « Coordonnées bancaires dans l'e-mail »: the holder,
+IBAN, BIC and bank are written before your signature and the RIB is attached. The rent notices and
+reminders sent by e-mail give your default account, without the file.
 
 Other tools: « Sécurité » (password, authenticator codes, passkeys, devices; ACC-010 to ACC-018),
 « API et webhooks » ([api.md](api.md)), « Sauvegardes et export »
 ([operations.md](operations.md#backups)), « Données personnelles », « Utilisateurs »
 (administrator only; ACC-003), « État du service » ([operations.md](operations.md#health-and-status)),
 « Mise à jour » (administrator only, when `APP_SELF_UPDATE=1`: fetch a branch, review its commits,
-check it out and/or update it, restart; PLAT-031 to PLAT-034,
+check it out and/or update it, restart; new commits on any branch are announced once by a banner
+and a notification, « Ignorer » silences them until the next commit; PLAT-031 to PLAT-035,
 [operations.md](operations.md#updating-from-the-interface)).
+
+## Your own templates
+
+« Mes modèles », under the tools, sets once for all your properties what the forms offer; other
+users keep theirs. Each section has a « Revenir … » button back to the application's lists, and a
+lease or a letter already filled keeps what it holds (LTR-013).
+
+- **Bail**: for each field with suggestions to tick (heating, equipment, furniture, charges,
+  clauses particulières…), untick what you never use and add your own, one per line: they show
+  after the others in the lease form and the property's « Descriptif pour le bail ». For the
+  optional clauses, choose those offered and those ticked for a new lease.
+- **Courriers**: for each kind of letter, what is ticked or chosen when you create one (tone,
+  closing, delays, what to bring to the signing…), the wording items no longer offered, and your
+  own phrases (« [prénom] », « [nom] », « [bien] », « [adresse] » are replaced): each becomes a
+  box in the letter, ticked by default or not, and goes just before the signature.
+- **Pièces à demander**: the lists of documents asked of candidates and guarantors, with the
+  `[si …]` cases above.
+
+Your own **optional lease clauses** (LTR-016) are added under « Clauses facultatives »: a name, the
+text printed in « Clauses particulières » when the box is ticked on a lease, and whether it is
+ticked for a new lease. A lease filled before does not get it by itself.
+
+**Obsolete elements** (LTR-018): tick « Obsolète » next to an optional clause, under « Marquer
+obsolète » in a suggestion field, on one of your clauses or on one of your phrases. Nothing changes
+in the documents: the element stays offered and printed. It is only flagged « obsolète » in the
+lease form and the letter editor, and a notice lists those ticked, so you can check they are still
+right.
+
+**Sharing** (LTR-019): under « Partager », choose a user (or all of them), the parts to send (Bail,
+a kind of letter, Pièces à demander) and a word. A copy is sent: your later changes are not, and
+nothing about your properties, tenants or candidates is. The recipient sees it at the top of « Mes
+modèles » and chooses, part by part, « Ajouter à mes modèles » (your own suggestions, clauses,
+choices, options, phrases and document lines are added to theirs; their own settings stay),
+« Remplacer les miens » or « Ignorer ». You can withdraw a share not answered yet.
+
+The page ends with « Variables et conditions : mode d’emploi » (LTR-017): every variable with an
+example and a condition to test it, the operators, complete examples and the error messages.
+
+Each kind of letter can go further (LTR-015):
+
+- **Options et choix**: rename a choice by typing its new name, untick « Proposé » to hide it, add
+  your own (a tone « Amical » that writes like « Chaleureux », a closing « À très vite »).
+- **Vos options**: your own tick boxes, lists or free texts, offered in every letter of the kind
+  under « Vos options » and usable in your texts (« Relancer plus tard » is `{relancer_plus_tard}`).
+- **Votre message**: write the e-mail yourself. « Partir du texte de l’application » starts from
+  `{salutation}`, `{texte_application}`, `{phrases}` and `{signature}`; click a variable on the right
+  to insert it; « Voir l’aperçu » writes it for one of your candidates or tenants before saving.
+
+Texts accept variables and conditions (LTR-014), for example:
+
+```
+{salutation}
+
+{si statut = Visité}Merci d’être venu(e) visiter {bien}.{fin}
+{si situation contient étudiant}Pensez à votre certificat de scolarité.
+{sinon si garantie = Visale}Merci d’ajouter votre visa Visale.
+{sinon si non garant et taux < 3}Un garant renforcerait votre dossier.{fin}
+Le loyer est de {loyer} hors charges ({loyer_cc} charges comprises).
+
+{signature}
+```
+
+Comparisons ignore case and accents; `et`, `ou`, `non`, `contient`, `>`, `<` are available; `{{`
+writes a brace. The same works in your phrases, in a text retouched inside a letter, and in your
+own lease clauses (`{si meuble}…{sinon}…{fin}`, `{loyer}`, `{duree}`…).
 
 ## Sharing, roles and the tenant portal
 
@@ -763,7 +1087,8 @@ au format PDF » to keep a file):
 - **Inventory**: a document titled « Inventaire et état détaillé du mobilier » with the property,
   one table per room (item, quantity, category, condition, brand and model, notes) and signature
   blocks for landlord and tenant. Tick « Inclure les photos à l’impression » to add each item's
-  photos, full size.
+  photos, full size, with their crop and drawing; a photo shared by several items is printed
+  once, with the list of its items.
 - **Check-in report**: header, meters, one table per room, issues, signature blocks, and with
   « Ajouter une annexe photo » the photos at full width (up to 11.5 cm high).
 - **Emergency sheet**, receipts, statements.

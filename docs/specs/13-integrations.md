@@ -60,6 +60,20 @@ synchronisation now; the agenda page SHALL show the synchronisation state.
 
 ## Push notifications
 
+### INT-006 Contacts sent to Nextcloud
+
+**Statement.** A contact SHALL be sent to its owner's Nextcloud address book only when that user has
+a Nextcloud account in their settings (one per user; otherwise the button is disabled and the
+request refused). It SHALL become a vCard 3.0 (name, every e-mail and phone, address, roles and
+notes, special characters escaped) in the address book named in the settings (« Contacts » by
+default, created when missing); sending again SHALL replace the same card, never duplicate it.
+Another user SHALL NOT send someone else's contact.
+
+**Verified by:**
+- `tests/test_carddav.py::test_contact_becomes_a_vcard_and_is_updated_not_duplicated`
+- `tests/test_carddav.py::test_named_addressbook_is_created_and_no_account_means_no_sending`
+- `tests/test_carddav.py::test_send_button_only_with_a_nextcloud_account`
+
 ### INT-010 Web Push protocol
 
 **Statement.** Notifications SHALL be sent with the Web Push protocol implemented on the standard
@@ -89,6 +103,18 @@ SHALL NOT be sent when there is nothing to say. The settings page SHALL offer to
 - `tests/test_push.py::test_digest_once_a_day_after_the_hour`
 - `tests/test_push.py::test_digest_is_empty_without_deadlines`
 - `tests/test_push.py::test_settings_page_offers_notifications`
+
+### INT-013 Weekly summary by e-mail
+
+**Statement.** A user who asks for it SHALL receive on Monday, once, after `NOTIFY_HOUR`, an e-mail
+sent from their own mail account to their profile address listing the unpaid rents, the late
+deadlines and those of the coming seven days; nothing SHALL be sent when there is nothing to say.
+The setting SHALL require a profile address and SHALL offer to send the summary at once.
+
+**Verified by:**
+- `tests/test_digest.py::test_weekly_summary_lists_unpaid_rents_late_and_coming_deadlines`
+- `tests/test_digest.py::test_weekly_summary_goes_on_monday_once_to_users_who_asked`
+- `tests/test_digest.py::test_weekly_summary_setting_and_send_now`
 
 ## API and webhooks
 

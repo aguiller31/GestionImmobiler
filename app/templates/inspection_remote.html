@@ -1,0 +1,92 @@
+<!doctype html>
+{# The tenant's page behind a signing link (routes/inspection_signing.py): the report with its
+   photos, then the signature; once signed, the copy and the remarks. No account, no menu. #}
+{% from "partials/signature_pad.html" import signature_pad %}
+<html lang="fr" data-theme="light">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <title>{{ kind_label }} — {{ property.address or property.name }}</title>
+    <link rel="stylesheet" href="/static/css/app.css?v={{ asset_version }}">
+    <link rel="stylesheet" href="/static/css/design.css?v={{ asset_version }}">
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  </head>
+  <body class="portal">
+    <main class="container portal-main remote-report">
+      <header class="page-heading">
+        <div>
+          <p class="eyebrow">{{ property.address or property.name }}</p>
+          <h1>{{ kind_label }} du {{ inspection.inspection_date.strftime('%d/%m/%Y') }}</h1>
+          <p class="muted">Bonjour {{ link.name }}, relisez l’état des lieux ci-dessous puis signez en bas de la page.</p>
+        </div>
+      </header>
+      {% if message %}<p class="notice success" role="status">{{ message }}</p>{% endif %}
+      {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+
+      {% if link.used_at %}
+        <section class="card">
+          <h2>Votre copie</h2>
+          <p>Vous avez signé le {{ link.used_at.strftime('%d/%m/%Y') }}.</p>
+          <a role="button" href="/locataire/edl/{{ token }}/etat-des-lieux.pdf">Télécharger l’état des lieux (PDF)</a>
+        </section>
+        {% if window and (window.general or window.heating) %}
+          <section class="card">
+            <h2>Compléter l’état des lieux</h2>
+            {% for remark in remarks %}<blockquote><p class="preserve-lines">{{ remark.text }}</p><footer>{{ remark.created_at.strftime('%d/%m/%Y') }}</footer></blockquote>{% endfor %}
+            {% set remark_action = "/locataire/edl/" ~ token ~ "/remarques" %}{% include "partials/inspection_remark_form.html" %}
+          </section>
+        {% endif %}
+      {% endif %}
+
+      <section class="card">
+        <h2>En-tête</h2>
+        <dl class="tenant-details">
+          <div><dt>Logement</dt><dd>{{ 'Meublé' if inspection.is_furnished else 'Non meublé' }}</dd></div>
+          <div><dt>Personnes présentes</dt><dd>{{ inspection.present_people or '—' }}</dd></div>
+          <div><dt>Clés remises</dt><dd>{{ inspection.keys_count if inspection.keys_count is not none else '—' }}{% if inspection.keys_notes %} · {{ inspection.keys_notes }}{% endif %}</dd></div>
+        </dl>
+        {% if inspection.general_notes %}<p class="preserve-lines">{{ inspection.general_notes }}</p>{% endif %}
+        <h3>Compteurs</h3>
+        <ul>{% for meter in meters %}<li>{{ meter_labels[meter.kind.value] }} — {{ meter.label }} : <strong>{{ meter.reading }} {{ meter.unit }}</strong></li>{% else %}<li>Aucun relevé.</li>{% endfor %}</ul>
+      </section>
+
+      {% for room in rooms %}
+        <section class="card report-room">
+          <h2>{{ room.name }}</h2>
+          {% if room.general_condition %}<p>État général : {{ condition_labels[room.general_condition] }}</p>{% endif %}
+          {% if room.notes %}<p class="preserve-lines">{{ room.notes }}</p>{% endif %}
+          {% set room_links = room_photos.get(room.id, []) %}
+          {% if room_links %}<div class="remote-photos">{% for link_ in room_links %}<a href="/locataire/edl/{{ token }}/photos/{{ link_.photo_id }}.jpg?large=1" target="_blank" rel="noopener"><img loading="lazy" src="/locataire/edl/{{ token }}/photos/{{ link_.photo_id }}.jpg" alt="Photo de {{ room.name }}"></a>{% endfor %}</div>{% endif %}
+          <ul>
+            {% for item in items_by_room.get(room.id, []) %}
+              <li><strong>{{ item.label }}</strong>{% if item.quantity != 1 %} ×{{ item.quantity }}{% endif %} : {{ condition_labels[item.condition] if item.condition else '—' }}{% if item.comment %} — {{ item.comment }}{% endif %}
+                {% set item_links = photos_by_item.get(item.id, []) %}
+                {% if item_links %}<div class="remote-photos">{% for link_ in item_links %}<a href="/locataire/edl/{{ token }}/photos/{{ link_.photo_id }}.jpg?large=1" target="_blank" rel="noopener"><img loading="lazy" src="/locataire/edl/{{ token }}/photos/{{ link_.photo_id }}.jpg" alt="Photo de {{ item.label }}"></a>{% endfor %}</div>{% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+        </section>
+      {% endfor %}
+
+      {% if signatures %}
+        <section class="card">
+          <h2>Signatures</h2>
+          <ul class="signature-list">
+            {% for row in signatures %}<li><strong>{{ roles[row.role] }}</strong><span>{{ row.name }}</span><img src="data:image/jpeg;base64,{{ b64(row.jpeg) }}" alt="Signature de {{ row.name }}"><small class="muted">Le {{ row.signed_at.strftime('%d/%m/%Y') }}</small></li>{% endfor %}
+          </ul>
+        </section>
+      {% endif %}
+
+      {% if not link.used_at %}
+        <section class="card" id="signer">
+          <h2>Signer</h2>
+          <p class="muted">Votre signature est enregistrée avec la date, l’heure et le contenu exact de l’état des lieux. Vous recevrez une copie signée.</p>
+          {{ signature_pad('/locataire/edl/' ~ token ~ '/signer', 'tenant', 'Votre nom', link.name, submit='Signer l’état des lieux', approve=true) }}
+        </section>
+      {% endif %}
+    </main>
+    <script defer src="/static/js/signature_pad.js?v={{ asset_version }}"></script>
+  </body>
+</html>

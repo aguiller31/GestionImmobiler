@@ -83,7 +83,7 @@
       <label>Valable jusqu’au<input type="date" name="valid_until" value="{{ form.get('valid_until', '') }}"></label>
       <label class="wide">Notes<input name="notes" maxlength="500" value="{{ form.get('notes', '') }}" placeholder="ex. diagnostiqueur, résultat, anomalies"></label>
       <label class="wide">Rapport (document du bien)
-        <select name="document_id"><option value="">Aucun</option>{% for doc in documents %}<option value="{{ doc.id }}"{% if form.get('document_id') == doc.id|string %} selected{% endif %}>{{ doc.display_name }}</option>{% endfor %}</select>
+        <select name="document_id" data-searchable><option value="">Aucun</option>{% for doc in documents %}<option value="{{ doc.id }}"{% if form.get('document_id') == doc.id|string %} selected{% endif %}>{{ doc.display_name }}</option>{% endfor %}</select>
       </label>
       {% for key, hint in kind_hints.items() %}<p class="muted wide diag-only" data-kind="{{ key }}"><small>{{ hint }}</small></p>{% endfor %}
       <div class="form-actions wide"><button type="submit">{% if editing %}Enregistrer{% else %}Ajouter{% endif %}</button>{% if editing %} <a href="/properties/{{ property.id }}/diagnostics" role="button" class="secondary outline">Annuler</a>{% endif %}</div>

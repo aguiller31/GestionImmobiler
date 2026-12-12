@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "partials/detail_fields.html" import detail_fields %}
 {% from "partials/icons.html" import icon %}
 {% block title %}Agenda — Gestion immobilière{% endblock %}
 {% block content %}
@@ -11,7 +12,7 @@
           <button type="submit" class="secondary outline">{{ icon('calendar') }} Synchroniser avec Nextcloud</button>
         </form>
       {% endif %}
-      <a role="button" class="secondary outline" href="/agenda.ics" download>{{ icon('download') }} Fichier .ics</a>
+      <a role="button" class="secondary outline" href="/agenda.ics" download data-help="Télécharge les échéances de l’année pour votre calendrier (Google, Apple, Outlook). Pour une mise à jour automatique, réglez Nextcloud.">{{ icon('download') }} Fichier .ics</a>
     </div>
   </div>
   <p class="page-intro">Tout ce qui arrive à échéance sur vos biens : événements, tâches à faire, fins de bail, restitution des dépôts de garantie et révisions annuelles des loyers.</p>
@@ -53,6 +54,7 @@
                 {% for kind in event_kinds %}<option value="{{ kind.value }}" {% if kind.value == 'other' %}selected{% endif %}>{{ event_labels[kind.value] }}</option>{% endfor %}
               </select>
             </label>
+            {{ detail_fields('event') }}
             <label class="wide">Détails (facultatif) <textarea name="description" rows="2" maxlength="5000"></textarea></label>
             <div class="form-actions wide"><button type="submit">Ajouter l’événement</button></div>
           </form>
@@ -68,6 +70,7 @@
             </label>
             <label>À faire pour le (facultatif) <input type="date" name="due_date"></label>
             <label class="wide">Tâche <input name="title" maxlength="200" required placeholder="Ex. : Relancer le syndic pour la fuite"></label>
+            {{ detail_fields('task') }}
             <div class="form-actions wide"><button type="submit">Ajouter la tâche</button></div>
           </form>
         </details>

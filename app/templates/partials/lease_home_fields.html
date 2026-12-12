@@ -1,0 +1,30 @@
+{# The home's description in a lease (kept on the property). Needs picks/text imported with context. #}
+{% from "partials/lease_fields.html" import picks, text with context %}
+<div class="form-grid">
+  <label>Type d’habitat
+    <select name="habitat">{% for value in ('collectif', 'individuel') %}<option {% if opts.habitat == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select>
+  </label>
+  <label>Régime juridique
+    <select name="regime">{% for value in ('copropriété', 'monopropriété') %}<option {% if opts.regime == value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select>
+  </label>
+  {{ text('lot', 'N° de lot', limit=40) }}
+  {{ text('tantiemes', 'Tantièmes du lot', 'en chiffres, ex. 120', 12, hint='imprimés en chiffres et en lettres') }}
+  {{ text('tantiemes_total', 'Sur un total de', 'autre total, en chiffres', 12) }}
+  {{ text('period', 'Période de construction', limit=60) }}
+  {{ text('fiscal_id', 'Identifiant fiscal du logement', limit=40, hint='avis de taxe foncière') }}
+  {{ text('heating', 'Chauffage', '', 120) }}
+  {{ text('hot_water', 'Eau chaude', '', 120) }}
+  {{ text('private_annexes', 'Annexes privatives', 'précisions', 300) }}
+  {{ text('common_equipment', 'Équipements communs', '', 300) }}
+  {{ text('internet', 'Internet', '', 120) }}
+  {{ text('dpe_class', 'Classe DPE', '', 2) }}
+  {{ text('max_occupants', 'Occupants au maximum', '', 3) }}
+  <div class="wide lease-field">
+    <label for="lease-furniture_list">Mobilier fourni <small class="muted">(nu avec quelques meubles : la liste est reprise au bail ; meublé : en plus de l’inventaire)</small></label>
+    {{ picks('furniture_list') }}<textarea id="lease-furniture_list" name="furniture_list" rows="2" maxlength="2000" placeholder="autres meubles, à préciser">{{ opts.furniture_list }}</textarea>
+  </div>
+  <div class="wide lease-field">
+    <label for="lease-description">Description, équipements</label>
+    {{ picks('description') }}<textarea id="lease-description" name="description" rows="3" maxlength="3000">{{ opts.description }}</textarea>
+  </div>
+</div>

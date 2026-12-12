@@ -10,7 +10,8 @@ import pytest
 sync_api = pytest.importorskip("playwright.sync_api")
 
 PAGES = ["/", "/agenda", "/finances", "/finances/tax", "/finances/bank", "/contacts", "/letters", "/documents", "/entities",
-         "/settings/account", "/settings/api", "/security", "/status", "/backups", "/privacy"]
+         "/settings/account", "/settings/api", "/settings/security", "/status", "/settings/backups", "/settings/privacy",
+         "/settings/library", "/settings/calls", "/users", "/imports", "/share"]
 
 # Accessibility basics, in the page: language, names of controls, links and images, unique ids.
 A11Y = """() => {
@@ -114,11 +115,22 @@ def test_pages_phone_fit_the_screen(phone):
 
 
 def test_search(page):
-    page.goto("/")
-    box = page.get_by_role("searchbox").first
-    box.fill("bail")
-    box.press("Enter")
-    page.wait_for_load_state("networkidle")
+    # Ctrl+K opens the quick search; the first result is chosen, Enter opens it.
+    page.goto("/agenda")
+    page.keyboard.press("Control+k")
+    palette = page.locator("#palette")
+    assert palette.is_visible()
+    page.keyboard.type("bail")
+    page.locator(".palette-hit[aria-selected=true]").first.wait_for()
+    target = page.locator(".palette-hit[aria-selected=true]").first.get_attribute("href")
+    page.keyboard.press("Enter")
+    page.wait_for_url("**" + target.split("#")[0])
+    # « / » opens it too; Escape closes it. The full search page stays reachable.
+    page.keyboard.press("/")
+    assert palette.is_visible()
+    page.keyboard.press("Escape")
+    assert not palette.is_visible()
+    page.goto("/search?query=bail")
     assert "bail" in page.content().lower()
 
 
@@ -130,7 +142,8 @@ def test_create_entity_and_assign_property(page):
     page.wait_for_load_state("networkidle")
     assert page.get_by_role("heading", name="SCI Test E2E").is_visible()
 
-    page.goto(_property_pages(page)[0])
+    # A property opens on its « Accueil » tiles; the details are under « Aperçu ».
+    page.goto(_property_pages(page)[0] + "#tab-apercu")
     page.click("#property-info button:has-text('Modifier')")
     page.select_option("select[name=entity_id]", label="SCI Test E2E")
     page.click(".property-inline-edit button[type=submit]")
@@ -147,6 +160,15 @@ def test_dashboard_renders_in_both_themes(browser, base_url, scheme):
     page = context.new_page()
     page.goto("/")
     assert page.locator("h1").first.is_visible()
+    assert page.evaluate("document.documentElement.dataset.theme") == scheme
+    background = page.evaluate("getComputedStyle(document.body).backgroundColor")
+    red = int(re.search(r"\d+", background).group(0))
+    assert (red < 60) if scheme == "dark" else (red > 200)
+    # The « Thème » button overrides the system choice and is remembered.
+    page.locator(".app-sidebar [data-theme-toggle]").click()
+    assert page.evaluate("document.documentElement.dataset.theme") == "dark"
+    page.reload()
+    assert page.evaluate("document.documentElement.dataset.theme") == "dark"
     context.close()
 
 
