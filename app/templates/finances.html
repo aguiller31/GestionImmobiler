@@ -60,6 +60,7 @@
           {% for item in entities %}<option value="{{ item.id }}" {% if entity == item.id|string %}selected{% endif %}>{{ item.name }}</option>{% endfor %}
         </select>
         {% endif %}
+        {% if view == 'real' %}<input type="hidden" name="view" value="real">{% endif %}
         <noscript><button type="submit">Afficher</button></noscript>
       </form>
       {% if not property %}<a role="button" class="secondary outline" href="/finances/tax?year={{ year }}{{ entity_query }}">Déclaration</a>{% endif %}
@@ -69,17 +70,43 @@
       {% if not property %}<a role="button" class="secondary outline" href="/finances/fec?year={{ year }}{{ entity_query }}" title="Fichier des écritures comptables, pour un comptable">{{ icon('download') }} FEC</a>{% endif %}
     </div>
   </div>
+  {% set base_url = ('/properties/' ~ property.id ~ '/finances') if property else '/finances' %}
+  {% set base_query = '?year=' ~ year ~ (entity_query if not property and entity_query is defined else '') %}
+  <nav class="area-tabs finance-views" aria-label="Vue des finances">
+    <a href="{{ base_url }}{{ base_query }}" {% if view != 'real' %}aria-current="page"{% endif %}>Vue fiscale</a>
+    <a href="{{ base_url }}{{ base_query }}&amp;view=real" {% if view == 'real' %}aria-current="page"{% endif %}>Finances réelles</a>
+  </nav>
+  {% if view == 'real' %}
+  <p class="page-intro">
+    L’argent réellement entré et sorti en {{ year }} : loyers, charges et séjours encaissés, dépenses payées et
+    <strong>tout ce qui a été versé au prêteur</strong> (capital, intérêts, assurance et frais, d’après le tableau d’amortissement de chaque prêt accepté).
+    Les intérêts déjà saisis en dépense ne sont pas comptés deux fois.
+  </p>
+  {% else %}
   <p class="page-intro">
     Les <strong>revenus</strong> viennent des mois cochés « payé » dans le suivi des loyers de chaque locataire.
     Les <strong>dépenses</strong> sont celles que vous saisissez{% if property %} ci-dessous{% else %} dans la page Finances de chaque bien{% endif %} (travaux, taxe foncière, copropriété…).
     Ce bilan aide à préparer la déclaration des revenus fonciers ; il ne remplace pas l’avis d’un comptable.
+    <strong>Vue fiscale</strong> : seuls les intérêts, l’assurance et les frais d’emprunt sont des charges déductibles ; le capital remboursé n’en est pas une, il n’apparaît donc pas ici (voir « Finances réelles »).
   </p>
+  {% endif %}
+
+  {% if view == 'real' %}
+  {% set r = real.totals %}
+  <div class="finance-cards">
+    <article><span>Encaissements</span><strong>{{ r.income|euros }} €</strong><small>loyers, charges{% if totals.stays %} et séjours{% endif %}</small></article>
+    <article><span>Dépenses payées</span><strong>{{ r.paid|euros }} €</strong><small>hors remboursements de prêt</small></article>
+    <article><span>Versé au prêteur</span><strong>{{ r.loan|euros }} €</strong>
+      <small>{% if r.loan %}dont {{ r.principal|euros }} € de capital, {{ r.interest|euros }} € d’intérêts{% if r.insurance %}, {{ r.insurance|euros }} € d’assurance{% endif %}{% if r.fees %}, {{ r.fees|euros }} € de frais{% endif %}{% else %}aucun prêt accepté{% if property %} (<a href="/properties/{{ property.id }}/applications/new">ajouter un prêt</a>){% endif %}{% endif %}</small></article>
+    <article class="{{ 'positive' if r.cash_flow >= 0 else 'negative' }}"><span>Cash-flow</span><strong>{{ r.cash_flow|euros }} €</strong><small>soit {{ r.monthly|euros }} € par mois</small></article>
+  </div>
+  {% else %}
 
   <div class="finance-cards">
     <article><span>Loyers encaissés</span><strong>{{ totals.rent|euros }} €</strong><small>hors charges</small>{{ versus('rent') }}</article>
     <article><span>Charges encaissées</span><strong>{{ totals.charges|euros }} €</strong><small>provisions versées par les locataires</small>{{ versus('charges') }}</article>
     {% if totals.stays %}<article><span>Locations courtes</span><strong>{{ totals.stays|euros }} €</strong><small>net des commissions</small>{{ versus('stays') }}</article>{% endif %}
-    <article><span>Dépenses</span><strong>{{ totals.expenses|euros }} €</strong><small>&nbsp;</small>{{ versus('expenses') }}</article>
+    <article><span>Dépenses</span><strong>{{ totals.expenses|euros }} €</strong><small>{% if totals.by_category.get(loan_interest) %}dont {{ totals.by_category[loan_interest]|euros }} € d’intérêts d’emprunt{% else %}sans le capital remboursé{% endif %}</small>{{ versus('expenses') }}</article>
     <article class="{{ 'positive' if totals.result >= 0 else 'negative' }}"><span>Résultat</span><strong>{{ totals.result|euros }} €</strong><small>encaissements − dépenses</small>{{ versus('result') }}</article>
     {% set paid_in = summary.collection %}
     {% if paid_in.rate is not none %}
@@ -92,18 +119,17 @@
       {% if cash %}
         <article><span>Rendement net</span><strong>{% if cash.net_yield is not none %}{{ cash.net_yield|decimal_fr }} %{% else %}—{% endif %}</strong>
           <small>loyers − dépenses non récupérables, hors intérêts</small></article>
-        <article class="{{ 'positive' if cash.cash_flow >= 0 else 'negative' }}"><span>Cash-flow</span><strong>{{ cash.cash_flow|euros }} €</strong>
-          <small>{% if cash.has_loans %}après {{ cash.loan_payments|euros }} € de mensualités de prêt{% else %}aucun prêt accepté{% endif %}, soit {{ cash.monthly|euros }} € par mois</small></article>
       {% endif %}
     {% endif %}
   </div>
+  {% endif %}
   {% with chart=month_chart(summary.months) %}{% include "partials/finance_chart.html" %}{% endwith %}
 
   {% if property and cash and cash.loans %}
     {% set read_only = my_role is defined and my_role and my_role.value == 'viewer' %}
     <section aria-labelledby="loans-title">
       <h2 id="loans-title">Prêts {{ year }}</h2>
-      <p class="muted"><small>D’après le tableau d’amortissement de chaque prêt accepté. Intérêts, assurance et frais se déduisent (ligne 250 de la 2044) ; le capital remboursé non. Les échéances comptent dans le cash-flow.</small></p>
+      <p class="muted"><small>D’après le tableau d’amortissement de chaque prêt accepté. Intérêts, assurance et frais se déduisent (ligne 250 de la 2044) ; le capital remboursé non. Toutes les échéances, capital compris, comptent dans « Finances réelles ».</small></p>
       <div class="table-wrap">
         <table class="finance-table">
           <thead><tr><th scope="col">Prêt</th><th scope="col">Échéances</th><th scope="col">Capital remboursé</th><th scope="col">Intérêts</th><th scope="col">Assurance</th><th scope="col">Frais</th><th scope="col">Déductible</th><th scope="col">Restant dû au 31/12</th><th scope="col"><span class="sr-only">Dépense</span></th></tr></thead>
@@ -151,7 +177,25 @@
   {% if not property %}
     <section aria-labelledby="by-property-title">
       <h2 id="by-property-title">Par bien</h2>
-      {% if summary.rows %}
+      {% if summary.rows and view == 'real' %}
+        <div class="table-wrap">
+          <table class="finance-table">
+            <thead><tr><th scope="col">Bien</th><th scope="col">Encaissements</th><th scope="col">Dépenses payées</th><th scope="col">Capital remboursé</th><th scope="col">Intérêts, assurance, frais</th><th scope="col">Cash-flow</th></tr></thead>
+            <tbody>
+              {% for item in real.rows %}
+                <tr>
+                  <th scope="row"><a href="/properties/{{ item.property.id }}/finances?year={{ year }}&amp;view=real">{{ item.property.name }}</a></th>
+                  <td>{{ item.income|euros }} €</td>
+                  <td>{{ item.paid|euros }} €</td>
+                  <td>{{ item.principal|euros }} €</td>
+                  <td>{{ (item.interest + item.insurance + item.fees)|euros }} €</td>
+                  <td class="{{ 'positive' if item.cash_flow >= 0 else 'negative' }}">{{ item.cash_flow|euros }} €</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% elif summary.rows %}
         <div class="table-wrap">
           <table class="finance-table">
             <thead><tr><th scope="col">Bien</th><th scope="col">Loyers</th><th scope="col">Charges</th><th scope="col">Dépenses</th><th scope="col">Résultat</th><th scope="col">Rendement brut</th></tr></thead>

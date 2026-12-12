@@ -18,6 +18,11 @@ at start-up too.
 - « Frais de notaire » in the property's general information, as an amount (15 000) or a percentage
   of the price (7,5 %). They are added to the price for the gross and net yields and for the LMNP
   depreciation of the building (FIN-006, migration 49).
+- « Finances » has two views. « Vue fiscale » (as before) now says why only the loan interest,
+  insurance and fees are expenses: they are deductible, the capital repaid is not a charge.
+  « Finances réelles » shows the money that came in and went out: receipts, expenses paid and
+  everything paid to the lender (capital, interest, insurance, fees), with the cash flow per
+  property and per month; recorded interest is not counted twice (FIN-007).
 
 ### Your own templates (« Mes modèles »)
 - A new page sets, per user, the lease's suggestions (hide built-in ones, add your own, own clauses

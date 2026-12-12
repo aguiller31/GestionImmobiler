@@ -743,6 +743,13 @@ The yields are computed on the acquisition cost: the purchase price plus the « 
 of the property's general information, typed as an amount (« 15000 ») or a percentage of the
 price (« 7,5 % »). The LMNP depreciation of the building uses the same cost (FIN-006).
 
+Two tabs sit above the figures. « Vue fiscale » is the view for the tax return: loan interest,
+insurance and fees are expenses because they are deductible, while the capital repaid is not a
+charge and is left out. « Finances réelles » is your bank account's view: receipts, expenses paid
+and everything paid to the lender (capital included, from the schedule of each accepted loan),
+giving the cash flow per property and per month. The interest recorded as an expense is not
+counted twice (FIN-007).
+
 ### Tax return
 
 « Finances → Déclaration » (previous year by default):

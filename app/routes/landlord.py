@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlmodel import Session, select
 
 from app.db import get_session
-from app.models import Document, EventKind, RentPayment
+from app.models import Document, EventKind, ExpenseCategory, RentPayment
 from app.routes.web import (
     EVENT_LABELS,
     _editable_property,
@@ -392,7 +392,7 @@ def _entity_ctx(session: Session, user_id: int, entity: str | None) -> dict:
 
 @router.get("/finances", response_class=HTMLResponse)
 def finances_page(request: Request, year: str | None = None, entity: str | None = None,
-                  session: Session = Depends(get_session)):
+                  view: str | None = None, session: Session = Depends(get_session)):
     user = _require_user(request, session)
     selected = _year(year)
     ctx = _entity_ctx(session, user.id, entity)
@@ -401,8 +401,18 @@ def finances_page(request: Request, year: str | None = None, entity: str | None 
     return _render(
         request, "finances.html", session,
         summary=summary, change=finances_svc.compare(summary, previous), year=selected, years=range(date.today().year, date.today().year - 8, -1),
-        property=None, **ctx,
+        property=None, **_view_ctx(session, summary, view), **ctx,
     )
+
+
+def _view_ctx(session: Session, summary: dict, view: str | None) -> dict:
+    """« Vue fiscale » (default) or « Finances réelles » (``view=real``)."""
+    from app.services import cashflow as cashflow_svc
+
+    common = {"loan_interest": ExpenseCategory.LOAN_INTEREST}
+    if view == "real":
+        return {"view": "real", "real": cashflow_svc.real(session, summary), **common}
+    return {"view": "tax", "real": None, **common}
 
 
 @router.get("/finances/tax", response_class=HTMLResponse)
@@ -450,7 +460,7 @@ def finances_csv(request: Request, year: str | None = None, entity: str | None =
 
 @router.get("/properties/{property_id}/finances", response_class=HTMLResponse)
 def property_finances_page(
-    property_id: int, request: Request, year: str | None = None,
+    property_id: int, request: Request, year: str | None = None, view: str | None = None,
     session: Session = Depends(get_session),
 ):
     user = _require_user(request, session)
@@ -471,6 +481,7 @@ def property_finances_page(
         request, "finances.html", session,
         summary=summary, change=change, year=selected, years=range(date.today().year, date.today().year - 8, -1),
         property=property_, documents=documents, categories=finances_svc.CATEGORY_LABELS, cash=cash,
+        **_view_ctx(session, summary, view),
         today=date.today(), error=request.query_params.get("error"),
         regularisation=charges_svc.property_statements(session, property_, selected),
         invoice_candidates=finances_svc.invoice_candidates(session, property_id, selected),

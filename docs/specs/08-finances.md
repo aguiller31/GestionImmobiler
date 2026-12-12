@@ -74,6 +74,19 @@ gross and net yields and of the LMNP depreciation of the building.
 **Verified by:**
 - `tests/test_cashflow.py::test_notary_fees_as_amount_or_percentage_raise_the_acquisition_cost`
 
+### FIN-007 Tax view and real finances
+
+**Statement.** The finances pages SHALL offer a « Vue fiscale », where loan interest, insurance
+and fees are expenses and the capital repaid is not (stated on the page), and a « Finances
+réelles » view where the year's cash flow subtracts every payment to the lender (capital,
+interest, insurance and fees from the schedules of accepted loans), without counting the
+recorded loan interest twice; a property without a loan in the application keeps its loan
+interest expenses.
+
+**Verified by:**
+- `tests/test_cashflow.py::test_real_finances_count_every_payment_to_the_lender_once`
+- `tests/test_cashflow.py::test_net_yield_and_cash_flow`
+
 ### FIN-010 Bank statement import
 
 **Statement.** Bank statements SHALL be read from CSV (French or English number formats) and OFX.
