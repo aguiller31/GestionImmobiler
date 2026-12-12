@@ -10,6 +10,15 @@ Database migrations 33 to 50 run by themselves at start-up; take a backup before
 new `letters`, `template_shares`, `bank_accounts`, `checklists`, `checklist_runs` and `contact_document_rules` tables are created
 at start-up too.
 
+### End of a lease
+- « Départ du locataire » prepares a « Protocole de fin de location » signed by both parties: early
+  end by mutual consent before the end of the notice, keys, badges and remotes handed back, last
+  month in proportion to its days with the refund of what was overpaid, deposit returned, total
+  paid and an optional « solde de tout compte ». It can record the end on the lease and save an
+  e-mail draft with the PDF (TEN-033).
+- The deposit statement of a parking space or a cellar rented on its own no longer shows the
+  deadlines and late-return increase of the 1989 law, which do not apply to it.
+
 ### Home pages
 - « Accueil » presents every area of the application as an app tile with what it is for, a live
   status (documents, deadlines in 30 days, late rents…) and a detailed help in a popover (« ? » or

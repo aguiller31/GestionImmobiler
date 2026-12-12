@@ -409,6 +409,29 @@ reminder a year later.
 
 ## Personal data
 
+### TEN-033 End-of-lease protocol
+
+**Statement.** « Départ du locataire » on a lease SHALL produce a « Protocole de fin de location »
+to be signed by the landlord and the tenant (« Lu et approuvé »), prefilled and editable: the
+notice date and its usual end (one month for a parking space, a cellar, a furnished home, a
+mobility or student lease; three months otherwise), the end agreed, and, when it comes before the
+end of the notice, the early end by mutual consent (article 1193 of the Code civil; for a home,
+the landlord accepting a notice shorter than article 15 of the loi du 6 juillet 1989) with the
+optional waiver of the rest of the notice; the keys, badges and remotes of the tenant handed back
+(ticked one by one); the rent and charges of the last month in proportion to its days, what was
+paid for it and later, and the refund or the amount still owed; the deposit returned (from the
+deposit statement unless typed); the total paid to the tenant and how; and an optional « solde de
+tout compte ». « Enregistrer la fin du bail » SHALL record the end and notice dates and the items
+ticked as handed back, and « Préparer l’e-mail » SHALL save a draft with the protocol attached. A
+parking space or a cellar rented on its own SHALL cite the Code civil, not the 1989 law, and its
+deposit statement SHALL have no legal deadline nor late-return increase.
+
+**Verified by:**
+- `tests/test_exit_agreement.py::test_protocol_prorates_the_last_month_and_returns_the_deposit`
+- `tests/test_exit_agreement.py::test_untick_an_item_amounts_typed_and_tenant_still_owing`
+- `tests/test_exit_agreement.py::test_deposit_of_a_parking_has_no_1989_deadline`
+- `tests/test_exit_agreement.py::test_protocol_page_pdf_and_recording_the_end`
+
 ### TEN-040 Retention
 
 **Statement.** Former tenants whose lease ended more than `PRIVACY_RETENTION_YEARS` ago SHALL be

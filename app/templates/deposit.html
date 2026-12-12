@@ -10,10 +10,15 @@
   <header class="page-heading">
     <div>
       <h1>Restitution du dépôt de garantie</h1>
-      <p class="page-intro">Délai : un mois après la remise des clés si l’état des lieux de sortie est conforme à celui d’entrée, deux mois sinon. Chaque mois de retard commencé coûte 10 % du loyer hors charges.</p>
+      {% if data.standalone %}
+        <p class="page-intro">Un parking ou une cave loué seul suit son contrat et le Code civil : le délai de restitution est celui prévu au contrat (les délais de la loi de 1989 ne s’appliquent pas).</p>
+      {% else %}
+        <p class="page-intro">Délai : un mois après la remise des clés si l’état des lieux de sortie est conforme à celui d’entrée, deux mois sinon. Chaque mois de retard commencé coûte 10 % du loyer hors charges.</p>
+      {% endif %}
     </div>
     <div class="heading-actions">
       <a role="button" class="secondary compact" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/deposit/pdf" target="_blank" rel="noopener">Décompte (PDF)</a>
+      <a role="button" class="secondary compact" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/exit">Protocole de fin de location</a>
     </div>
   </header>
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
@@ -29,7 +34,7 @@
       {% else %}
         <div><dt>À restituer</dt><dd><strong>{{ data.refund_cents|euros }} €</strong></dd></div>
       {% endif %}
-      <div><dt>Date limite</dt><dd>{{ data.deadline.strftime('%d/%m/%Y') if data.deadline else 'indiquez la remise des clés' }}</dd></div>
+      <div><dt>Date limite</dt><dd>{{ data.deadline.strftime('%d/%m/%Y') if data.deadline else ('selon le contrat' if data.standalone else 'indiquez la remise des clés') }}</dd></div>
       {% if data.penalty_cents %}
         <div><dt>Majoration de retard</dt><dd class="guarantee-ended">{{ data.late_months }} mois : {{ data.penalty_cents|euros }} €</dd></div>
       {% endif %}

@@ -1738,15 +1738,17 @@ def delete_guarantee(
 # ------------------------------------------------------------ deposit return
 
 
-def _deposit_context(session, tenant, values: dict | None = None) -> dict:
+def _deposit_context(session, tenant, values: dict | None = None, property_=None) -> dict:
     from app.services import deposit as deposit_svc
+    from app.services.lease_doc import is_standalone
 
     if values is None:
         deductions = deposit_svc.saved_deductions(tenant) if tenant.deposit_deductions is not None \
             else deposit_svc.suggested_deductions(session, tenant)
         values = {"deductions": deductions, "conform": tenant.deposit_conform,
                   "keys_returned": tenant.deposit_keys_returned, "returned_on": tenant.deposit_returned_on}
-    data = deposit_svc.statement(tenant, values["deductions"], values["conform"], values["keys_returned"], values["returned_on"])
+    data = deposit_svc.statement(tenant, values["deductions"], values["conform"], values["keys_returned"], values["returned_on"],
+                                 standalone=property_ is not None and is_standalone(property_))
     return {"values": values, "data": data, "max_lines": deposit_svc.MAX_LINES}
 
 
@@ -1757,7 +1759,7 @@ def deposit_page(property_id: int, tenant_id: int, request: Request, session: Se
     tenant = _member_tenant(session, property_id, tenant_id)
     return _render(request, "deposit.html", session, property=property_, tenant=tenant,
                    saved=request.query_params.get("saved"), error=request.query_params.get("error"),
-                   **_deposit_context(session, tenant))
+                   **_deposit_context(session, tenant, property_=property_))
 
 
 @router.get("/properties/{property_id}/tenants/{tenant_id}/deposit/pdf")
@@ -1767,7 +1769,7 @@ def deposit_pdf(property_id: int, tenant_id: int, request: Request, session: Ses
     user = _require_user(request, session)
     property_ = _member_property(session, property_id, user.id)
     tenant = _member_tenant(session, property_id, tenant_id)
-    data = _deposit_context(session, tenant)["data"]
+    data = _deposit_context(session, tenant, property_=property_)["data"]
     return Response(
         deposit_svc.statement_pdf(user, property_, tenant, data), media_type="application/pdf",
         headers={"Content-Disposition": f'inline; filename="depot-de-garantie-{tenant.id}.pdf"'},
@@ -1854,3 +1856,103 @@ def delete_cotenant(
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return _cotenant_response(request, session, property_, user, tenant)
+
+
+# ------------------------------------------------------------- end of a lease (protocol)
+
+
+def _exit_values(session, property_, tenant, params) -> tuple[dict, str | None]:
+    """Values of the protocol: the defaults, or what was typed (``params`` carries ``filled``)."""
+    from app.services import exit_agreement as exit_svc
+
+    base = exit_svc.defaults(session, property_, tenant)
+    if not params.get("filled"):
+        return base, None
+    try:
+        return exit_svc.parse_form(params, base), None
+    except ValueError as exc:
+        return base, str(exc)
+
+
+def _exit_query(form) -> str:
+    from urllib.parse import urlencode
+
+    skip = {"action", "saved", "drafted", "drafts_url", "error"}
+    return urlencode([(key, str(value)) for key, value in form.multi_items() if key not in skip])
+
+
+@router.get("/properties/{property_id}/tenants/{tenant_id}/exit", response_class=HTMLResponse)
+def exit_page(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    from app.services import exit_agreement as exit_svc
+
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    values, error = _exit_values(session, property_, tenant, request.query_params)
+    return _render(request, "exit_agreement.html", session, property=property_, tenant=tenant,
+                   values=values, data=exit_svc.compute(session, property_, tenant, values),
+                   items=exit_svc.tenant_items(session, property_.id, tenant.id), kinds=exit_svc.access_svc.KINDS,
+                   methods=exit_svc.PAYMENT_METHODS, error=error or request.query_params.get("error"),
+                   saved=request.query_params.get("saved"), drafted=request.query_params.get("drafted"),
+                   drafts_url=next((url for url in [request.query_params.get("drafts_url", "")]
+                                    if url.startswith("https://mail.google.com/")), None),
+                   query=_exit_query(request.query_params) if request.query_params.get("filled") else "")
+
+
+@router.get("/properties/{property_id}/tenants/{tenant_id}/exit/pdf")
+def exit_pdf(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    from app.services import exit_agreement as exit_svc
+
+    user = _require_user(request, session)
+    property_ = _member_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    values, error = _exit_values(session, property_, tenant, request.query_params)
+    if error:
+        raise HTTPException(status_code=400, detail=error)
+    data = exit_svc.compute(session, property_, tenant, values)
+    return Response(exit_svc.pdf(user, property_, tenant, data), media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="{exit_svc.filename(tenant)}"'})
+
+
+@router.post("/properties/{property_id}/tenants/{tenant_id}/exit")
+async def exit_action(property_id: int, tenant_id: int, request: Request, session: Session = Depends(get_session)):
+    """« Enregistrer la fin du bail » (dates, items handed back) or « Préparer l’e-mail » (a draft
+    with the protocol attached); the page comes back with what was typed."""
+    from app.services import exit_agreement as exit_svc
+    from app.services import mailer
+    from app.services.identity import person_name
+    from app.services.revision_letter import person_name_of
+
+    user = _require_user(request, session)
+    property_ = _editable_property(session, property_id, user.id)
+    tenant = _member_tenant(session, property_id, tenant_id)
+    form = await request.form()
+    back = f"/properties/{property_id}/tenants/{tenant_id}/exit?{_exit_query(form)}"
+    try:
+        values = exit_svc.parse_form(form, exit_svc.defaults(session, property_, tenant))
+    except ValueError as exc:
+        return RedirectResponse(f"{back}&error={quote(str(exc))}", status_code=303)
+    action = str(form.get("action", ""))
+    if action == "apply":
+        exit_svc.apply(session, property_, tenant, values)
+        log_activity(session, property_id, user.id, "tenant",
+                     f"Fin de location de {tenant.name} enregistrée au {values['end_date'].strftime('%d/%m/%Y')}",
+                     "tenant", tenant.id)
+        return RedirectResponse(f"{back}&saved=1", status_code=303)
+    if action == "draft":
+        data = exit_svc.compute(session, property_, tenant, values)
+        body = "\n".join([
+            f"Bonjour {person_name_of(tenant)},", "",
+            "Vous trouverez ci-joint le protocole de fin de location, qui reprend la date de fin convenue, "
+            "les clés et badges rendus, le loyer du dernier mois au prorata et la restitution du dépôt de garantie.",
+            "Merci de me le retourner signé, précédé de la mention « Lu et approuvé ».", "",
+            "Bien cordialement,", "", person_name(user),
+        ])
+        try:
+            url = mailer.save_draft_as_user(session, user, [tenant.email] if tenant.email else [],
+                                            f"Fin de location — {property_.name}", body,
+                                            [(exit_svc.filename(tenant), exit_svc.pdf(user, property_, tenant, data))])
+        except (ValueError, OSError) as exc:
+            return RedirectResponse(f"{back}&error={quote(str(exc))}", status_code=303)
+        return RedirectResponse(f"{back}&drafted=1" + (f"&drafts_url={quote(url)}" if url else ""), status_code=303)
+    raise HTTPException(status_code=400, detail="Action inconnue.")

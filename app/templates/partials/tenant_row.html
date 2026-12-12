@@ -186,6 +186,7 @@
         </form>
       {% endif %}
     {% endif %}
+    <a role="button" class="secondary compact" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/exit" data-help="Un document signé par les deux parties : fin avancée d’un commun accord, clés et badges rendus, loyer du dernier mois au prorata et dépôt restitué.">Départ du locataire</a>
     {% if tenant.lease_end and tenant.deposit_cents %}<a role="button" class="secondary compact" href="/properties/{{ property.id }}/tenants/{{ tenant.id }}/deposit">Dépôt de garantie{% if tenant.deposit_returned_on %} (restitué){% endif %}</a>{% endif %}
     <button class="secondary compact" type="button" hx-get="/properties/{{ property.id }}/tenants/{{ tenant.id }}/edit" hx-target="#tenant-{{ tenant.id }}" hx-swap="outerHTML">{% if tenant.phone %}Modifier{% else %}Modifier / ajouter un téléphone{% endif %}</button>
     <button class="secondary compact" type="button" hx-post="/properties/{{ property.id }}/tenants/{{ tenant.id }}/delete" hx-target="#tenant-{{ tenant.id }}" hx-swap="outerHTML" hx-confirm="Supprimer ce bail ?">Supprimer</button>

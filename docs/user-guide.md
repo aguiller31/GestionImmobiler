@@ -287,6 +287,27 @@ lists deductions (unpaid rent is suggested), the amount to refund and, when late
 10 % of the monthly rent per started month. It prints a PDF statement; once the refund date is
 recorded the deadline leaves the agenda (TEN-030, TEN-031).
 
+### End-of-lease protocol
+
+« Départ du locataire » on a lease prepares a « Protocole de fin de location », one PDF that both
+parties sign (« Lu et approuvé ») in two copies (TEN-033):
+
+1. the notice given and its usual end, and the end agreed: when it comes before the end of the
+   notice, the early end by mutual consent (Code civil, article 1193), with, if ticked, the
+   waiver of the rest of the notice;
+2. the keys, badges and remotes handed back, taken from « Clés, badges et télécommandes » (untick
+   one that was not returned);
+3. the last month's rent and charges in proportion to its days (100 € × 10/31 days = 32,26 €),
+   what was paid, and the refund or what is still owed;
+4. the deposit returned (the « Dépôt de garantie » statement, or an amount typed);
+5. the total paid to the tenant, how and when, and, if ticked, « solde de tout compte ».
+
+« Enregistrer la fin du bail » records the end and notice dates and marks the ticked items as
+returned, so the rent follow-up counts the last month in proportion. « Préparer l’e-mail » saves
+a draft with the protocol attached. A parking space or a cellar rented on its own follows its
+contract and the Code civil: the protocol does not cite the 1989 law, and its deposit statement
+shows no legal deadline.
+
 ## Generating the lease
 
 « Bail et avenants » on a lease opens the lease form. Everything typed is saved with the lease,

@@ -112,6 +112,17 @@ TOPICS: tuple[Topic, ...] = (
         ("Rappels", "Un diagnostic qui expire apparaît dans l’agenda avant la date."),
         ("Document", "Liez le rapport : il sera joint au dossier du bail."),
     )),
+    Topic("exit", "Départ du locataire", P + r"/tenants/\d+/exit", (
+        "Le protocole de fin de location, signé par vous et le locataire : fin convenue, clés et badges "
+        "rendus, dernier mois au prorata, dépôt restitué."), (
+        ("Fin avant le préavis", "D’un commun accord, la location peut finir avant la fin du préavis : "
+         "cochez la renonciation pour que le loyer ne soit dû que jusqu’à la remise des clés."),
+        ("Montants", "Laissés vides, le loyer payé vient du suivi des loyers et le dépôt du décompte du "
+         "dépôt de garantie ; tapez un montant pour le remplacer."),
+        ("Enregistrer la fin du bail", "Note la date de fin, le congé et les clés cochées comme rendues : "
+         "le dernier mois est ensuite suivi au prorata."),
+        ("Parking ou cave", "Loué seul, il suit son contrat et le Code civil, pas la loi de 1989."),
+    )),
     Topic("emergency", "Fiche d’urgence", P + r"/emergency", (
         "Une fiche imprimable à laisser au locataire : contacts utiles, coupures d’eau, de gaz et "
         "d’électricité."), ()),

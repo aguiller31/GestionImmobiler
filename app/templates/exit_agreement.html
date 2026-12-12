@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Protocole de fin de location — {{ tenant.name }}{% endblock %}
+{% block content %}
+  {% set read_only = my_role is defined and my_role and my_role.value == 'viewer' %}
+  {% set base = "/properties/" ~ property.id ~ "/tenants/" ~ tenant.id %}
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="/">Accueil</a> <span aria-hidden="true">›</span>
+    <a href="/properties/{{ property.id }}#tab-apercu">{{ property.name }}</a> <span aria-hidden="true">›</span>
+    <span aria-current="page">Départ de {{ tenant.name }}</span>
+  </nav>
+  <header class="page-heading">
+    <div>
+      <h1>Protocole de fin de location</h1>
+      <p class="page-intro">Un seul document, signé par vous et le locataire : la fin {% if data.early %}avancée d’un commun accord{% else %}de la location{% endif %}, les clés et badges rendus, le loyer du dernier mois au prorata et le dépôt de garantie restitué.
+        {% if data.standalone %}Pour un {{ 'parking' if property.kind.value == 'parking' else 'bien' }} loué seul, le contrat et le Code civil s’appliquent, pas la loi de 1989.{% endif %}</p>
+    </div>
+    <div class="heading-actions">
+      <a role="button" class="secondary compact" href="{{ base }}/exit/pdf{% if query %}?{{ query }}{% endif %}" target="_blank" rel="noopener">Protocole (PDF)</a>
+    </div>
+  </header>
+  {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+  {% if saved %}<p class="notice success" role="status">Fin du bail enregistrée : le dernier mois est suivi au prorata et les clés cochées sont notées comme rendues.</p>{% endif %}
+  {% if drafted %}<p class="notice success" role="status">Brouillon enregistré avec le protocole en pièce jointe{% if not tenant.email %} (sans destinataire : ajoutez l’adresse du locataire){% endif %}.
+    {% if drafts_url %}<a href="{{ drafts_url }}" target="_blank" rel="noopener">Ouvrir le brouillon dans Gmail</a>{% else %}Ouvrez le dossier « Brouillons » de votre messagerie pour le relire et l’envoyer.{% endif %}</p>{% endif %}
+
+  <section class="card">
+    <h2>Ce que dit le protocole</h2>
+    <dl class="tenant-details">
+      <div><dt>Fin de la location</dt><dd>{{ values.end_date.strftime('%d/%m/%Y') }}{% if data.early %} <span class="badge">avant la fin du préavis ({{ values.notice_end.strftime('%d/%m/%Y') }})</span>{% endif %}</dd></div>
+      <div><dt>Clés, badges rendus</dt><dd>{{ data['items']|length }} élément{{ 's' if data['items']|length > 1 }}</dd></div>
+      <div><dt>{{ data.period.label|capitalize }}</dt><dd>
+        {% if data.period.full %}dû en entier : {{ data.period.due|euros }} €{% else %}{{ data.period.days }}/{{ data.period.days_in_month }} jours : {{ data.period.due|euros }} €{% endif %}
+        — payé {{ data.paid_cents|euros }} €</dd></div>
+      <div><dt>{% if data.rent_balance_cents >= 0 %}Trop-perçu à rembourser{% else %}Reste dû sur le loyer{% endif %}</dt><dd>{{ (data.rent_balance_cents|abs)|euros }} €</dd></div>
+      <div><dt>Dépôt restitué</dt><dd>{{ data.deposit_back_cents|euros }} € sur {{ data.deposit_paid_cents|euros }} €</dd></div>
+      <div><dt>{% if data.owed_cents %}Le locataire doit encore{% else %}À verser au locataire{% endif %}</dt><dd><strong>{{ (data.owed_cents or data.total_cents)|euros }} €</strong></dd></div>
+    </dl>
+  </section>
+
+  <section class="card">
+    <h2>Préparer le protocole</h2>
+    <form method="get" action="{{ base }}/exit" class="form-grid">
+      <input type="hidden" name="filled" value="1">
+      <label>Congé donné par le locataire le
+        <input type="date" name="notice_date" value="{{ values.notice_date.isoformat() if values.notice_date else '' }}">
+      </label>
+      <label>Fin normale du préavis
+        <input type="date" name="notice_end" value="{{ values.notice_end.isoformat() if values.notice_end else '' }}">
+        <small class="muted">{% if data.standalone %}Selon le contrat (souvent un mois).{% else %}Un mois en meublé ou en zone tendue, trois mois sinon.{% endif %}</small>
+      </label>
+      <label>Fin de la location convenue (remise des clés)
+        <input type="date" name="end_date" required value="{{ values.end_date.isoformat() }}">
+      </label>
+      <label class="inline-label wide"><input type="checkbox" name="waive" value="1" {% if values.waive %}checked{% endif %}> Le loyer n’est dû que jusqu’à cette date : renonciation au reste du préavis</label>
+
+      <fieldset class="wide">
+        <legend>Clés, badges et télécommandes rendus</legend>
+        {% for item in items %}
+          <label class="inline-label"><input type="checkbox" name="item" value="{{ item.id }}" {% if item.id in values['items'] %}checked{% endif %}>
+            {{ item.quantity }} × {{ kinds.get(item.kind, item.kind) }}{% if item.label %} ({{ item.label }}){% endif %}{% if item.returned_on %} — rendu le {{ item.returned_on.strftime('%d/%m/%Y') }}{% endif %}</label>
+        {% else %}
+          <p class="muted">Aucun élément noté pour ce locataire : le protocole dira que toutes les clés et moyens d’accès ont été rendus. Vous pouvez les ajouter dans « Clés, badges et télécommandes » sur la page du bien.</p>
+        {% endfor %}
+      </fieldset>
+
+      <label>Payé pour {{ data.period.label }} (€)
+        <input name="paid" inputmode="decimal" value="{{ (values.paid_cents|euros)|replace(' ', '') if values.paid_cents is not none else '' }}" placeholder="{{ (data.recorded_cents|euros)|replace(' ', '') }}">
+        <small class="muted">Vide : ce que le suivi des loyers a enregistré ({{ data.recorded_cents|euros }} €).</small>
+      </label>
+      <label>Dépôt restitué (€)
+        <input name="deposit" inputmode="decimal" value="{{ (values.deposit_cents|euros)|replace(' ', '') if values.deposit_cents is not none else '' }}" placeholder="{{ (data.deposit.refund_cents|euros)|replace(' ', '') }}">
+        <small class="muted">Vide : le décompte du <a href="{{ base }}/deposit">dépôt de garantie</a> ({{ data.deposit.refund_cents|euros }} €, retenues comprises).</small>
+      </label>
+      <label>Versé par
+        <input name="method" list="exit-methods" value="{{ values.method }}" maxlength="60">
+        <datalist id="exit-methods">{% for method in methods %}<option value="{{ method }}">{% endfor %}</datalist>
+      </label>
+      <label>Versé le
+        <input type="date" name="paid_on" value="{{ values.paid_on.isoformat() if values.paid_on else '' }}">
+      </label>
+      <label>Fait à
+        <input name="place" value="{{ values.place }}" maxlength="80" placeholder="ex. Toulouse">
+      </label>
+      <label class="inline-label wide"><input type="checkbox" name="settled" value="1" {% if values.settled %}checked{% endif %}> Solde de tout compte : les parties reconnaissent que leurs comptes sont soldés</label>
+
+      <div class="form-actions wide">
+        <button type="submit" class="secondary">Mettre à jour l’aperçu</button>
+        <button type="submit" formaction="{{ base }}/exit/pdf" formtarget="_blank">Voir le PDF</button>
+        {% if not read_only %}
+          <button type="submit" class="secondary" formmethod="post" formaction="{{ base }}/exit" name="action" value="apply"
+                  data-help="Enregistre la date de fin et le congé dans le bail, note les clés cochées comme rendues : le dernier mois est alors suivi au prorata.">Enregistrer la fin du bail</button>
+          <button type="submit" class="secondary" formmethod="post" formaction="{{ base }}/exit" name="action" value="draft">Préparer l’e-mail</button>
+        {% endif %}
+      </div>
+    </form>
+  </section>
+{% endblock %}
